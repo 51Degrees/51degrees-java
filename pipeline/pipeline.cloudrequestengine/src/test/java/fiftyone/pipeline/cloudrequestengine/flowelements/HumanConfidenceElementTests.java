@@ -277,6 +277,61 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
     }
 
     /**
+     * Without a License Key the sealed result is not redeemed, but a failed
+     * request is still recorded once, as the Cloud Request Engine's error,
+     * where no other element reads the answer.
+     */
+    @Test
+    public void withoutALicenseKeyAFailedRequestIsOneEngineError()
+        throws Exception {
+        answer = null;
+        answerJsonCalls();
+        CloudRequestEngine engine = builder().build();
+
+        Read read = process(engine, sealed());
+
+        assertEquals("Medium", read.humanConfidence);
+        assertEquals("Active", read.source);
+        assertEquals(1, calls.size());
+        assertEquals(1, read.errors.size(), read.errors.toString());
+        assertTrue(read.errors.get(0).getFlowElement() == engine);
+    }
+
+    /**
+     * Without a transaction kept for the page the sealed result is not
+     * redeemed, but a failed request is still recorded once, as the Cloud
+     * Request Engine's error, where no other element reads the answer.
+     */
+    @Test
+    public void withoutAKeptTransactionAFailedRequestIsOneEngineError()
+        throws Exception {
+        answer = null;
+        answerJsonCalls();
+        CloudRequestEngine engine = builder().setLicenseKey(LICENSE).build();
+        Read read = new Read();
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+                .setSuppressProcessException(true)
+                .addFlowElement(engine)
+                .addFlowElement(new HumanConfidenceElementBuilder(loggerFactory)
+                    .setRequestEngine(engine).build())
+                .build();
+             FlowData data = pipeline.createFlowData()) {
+            data.addEvidence(sealed());
+            data.addEvidence("query.humanconfidencepage", "NOT-A-PAGE-ID");
+            data.process();
+            read(data, read);
+            data.getErrors().forEach(read.errors::add);
+        }
+
+        assertEquals("Medium", read.humanConfidence);
+        assertEquals("Active", read.source);
+        assertEquals(1, calls.size());
+        assertNull(calls.get(0).get("humanconfidence"));
+        assertEquals(1, read.errors.size(), read.errors.toString());
+        assertTrue(read.errors.get(0).getFlowElement() == engine);
+    }
+
+    /**
      * A Pipeline with no Cloud Request Engine gives Medium and Active.
      */
     @Test

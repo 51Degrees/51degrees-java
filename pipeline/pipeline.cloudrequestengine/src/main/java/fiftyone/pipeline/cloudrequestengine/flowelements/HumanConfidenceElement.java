@@ -260,12 +260,6 @@ public class HumanConfidenceElement
         if (request == null || request.getProcessStarted() == false) {
             return null;
         }
-        // Without the License Key and the transaction kept for the page,
-        // the engine sent no sealed result, so the answer is not about it.
-        if (sealed && ((CloudRequestDataInternal) request).isRedeeming()
-            == false) {
-            return null;
-        }
         String json;
         try {
             json = request.getJsonResponse();
@@ -275,6 +269,13 @@ public class HumanConfidenceElement
             if (failure != null && internal.firstToMeetFailure()) {
                 data.addError(failure, requestEngine);
             }
+            return null;
+        }
+        // Without the License Key and the transaction kept for the page,
+        // the engine sent no sealed result, so the answer is not about it.
+        // A failure is recorded above all the same.
+        if (sealed && ((CloudRequestDataInternal) request).isRedeeming()
+            == false) {
             return null;
         }
         if (json == null || json.isEmpty()) {
