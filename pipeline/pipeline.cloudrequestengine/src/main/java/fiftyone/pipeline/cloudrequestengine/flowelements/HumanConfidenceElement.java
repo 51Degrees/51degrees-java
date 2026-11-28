@@ -117,6 +117,16 @@ public class HumanConfidenceElement
     /** The source on every request that carries a sealed result. */
     public static final String ACTIVE = "Active";
 
+    /**
+     * Why neither Property has a value on a request without a sealed
+     * result, where the Pipeline has no Cloud Request Engine.
+     */
+    static final String NO_REQUEST_ENGINE =
+        "The Pipeline has no CloudRequestEngine, so HumanConfidence and " +
+        "HumanConfidenceSource have a value only on a request that carries " +
+        "a sealed result. Add a CloudRequestEngine before the " +
+        "HumanConfidenceElement for other requests.";
+
     /** The reason given where the cloud request gave no response. */
     static final String NO_RESPONSE =
         "The cloud request gave no response, so '%s' has no value.";
@@ -177,12 +187,35 @@ public class HumanConfidenceElement
                 value == null ? NOT_REDEEMED_VALUE : value));
             result.put(HUMAN_CONFIDENCE_SOURCE,
                 new AspectPropertyValueDefault<>(ACTIVE));
+        } else if (hasRequestEngine(data) == false) {
+            result.put(HUMAN_CONFIDENCE, noRequestEngine());
+            result.put(HUMAN_CONFIDENCE_SOURCE, noRequestEngine());
         } else {
             result.put(HUMAN_CONFIDENCE,
                 humanConfidenceFromResponse(derived));
             result.put(HUMAN_CONFIDENCE_SOURCE,
                 fromResponse(derived, HUMAN_CONFIDENCE_SOURCE));
         }
+    }
+
+    /**
+     * Whether this element was given a Cloud Request Engine and the
+     * Pipeline holds it.
+     */
+    private boolean hasRequestEngine(FlowData data) {
+        return requestEngine != null &&
+            data.getPipeline().getElement(requestEngine.getClass()) != null;
+    }
+
+    /**
+     * A Property with no value, and the reason, on a request without a
+     * sealed result where the Pipeline has no Cloud Request Engine. See
+     * https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#where-the-sealed-result-is-not-redeemed
+     */
+    private static AspectPropertyValue<String> noRequestEngine() {
+        AspectPropertyValue<String> value = new AspectPropertyValueDefault<>();
+        value.setNoValueMessage(NO_REQUEST_ENGINE);
+        return value;
     }
 
     /**

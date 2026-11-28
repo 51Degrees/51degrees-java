@@ -299,7 +299,8 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
      * An element built with no Cloud Request Engine at all builds in a
      * Pipeline that has none. A sealed request gives Medium and Active
      * with no error and no request, and any other request gives each
-     * Property no value and a reason.
+     * Property no value and a message that says the Pipeline has no Cloud
+     * Request Engine.
      */
     @Test
     @SuppressWarnings("unchecked")
@@ -332,12 +333,44 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
                             HumanConfidenceElement.ELEMENT_DATA_KEY)
                             .get(name);
                     assertFalse(value.hasValue(), name);
-                    assertTrue(value.getNoValueMessage().contains(name),
-                        value.getNoValueMessage());
+                    assertEquals(HumanConfidenceElement.NO_REQUEST_ENGINE,
+                        value.getNoValueMessage(), name);
                 }
                 assertTrue(data.getErrors() == null ||
                     data.getErrors().isEmpty(), String.valueOf(
                     data.getErrors()));
+            }
+        }
+        assertTrue(calls.isEmpty(), "A request was made: " + calls);
+    }
+
+    /**
+     * An element given a Cloud Request Engine that is not in its Pipeline
+     * gives each Property no value on a request without a sealed result,
+     * and a message that says the Pipeline has no Cloud Request Engine.
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    public void withTheEngineOutsideThePipelineTheMessageSaysSo()
+        throws Exception {
+        answerJsonCalls();
+        CloudRequestEngine engine = builder().setLicenseKey(LICENSE).build();
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+                .addFlowElement(new HumanConfidenceElementBuilder(loggerFactory)
+                    .setRequestEngine(engine).build())
+                .build();
+             FlowData data = pipeline.createFlowData()) {
+            data.addEvidence(plain());
+            data.process();
+            for (String name : Arrays.asList(
+                HumanConfidenceElement.HUMAN_CONFIDENCE,
+                HumanConfidenceElement.HUMAN_CONFIDENCE_SOURCE)) {
+                AspectPropertyValue<String> value =
+                    (AspectPropertyValue<String>) data.get(
+                        HumanConfidenceElement.ELEMENT_DATA_KEY).get(name);
+                assertFalse(value.hasValue(), name);
+                assertEquals(HumanConfidenceElement.NO_REQUEST_ENGINE,
+                    value.getNoValueMessage(), name);
             }
         }
         assertTrue(calls.isEmpty(), "A request was made: " + calls);
