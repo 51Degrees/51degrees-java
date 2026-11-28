@@ -23,6 +23,7 @@
 package fiftyone.pipeline.cloudrequestengine.flowelements;
 
 import fiftyone.pipeline.cloudrequestengine.data.CloudRequestData;
+import fiftyone.pipeline.core.data.AccessiblePropertyMetaData;
 import fiftyone.pipeline.core.data.ElementData;
 import fiftyone.pipeline.core.data.ElementDataBase;
 import fiftyone.pipeline.core.data.ElementPropertyMetaData;
@@ -35,15 +36,20 @@ import fiftyone.pipeline.core.exceptions.PipelineConfigurationException;
 import fiftyone.pipeline.core.flowelements.FlowElement;
 import fiftyone.pipeline.core.flowelements.FlowElementBase;
 import fiftyone.pipeline.core.flowelements.Pipeline;
+import fiftyone.pipeline.engines.Constants.MissingPropertyMessages;
 import fiftyone.pipeline.engines.data.AspectPropertyValue;
 import fiftyone.pipeline.engines.data.AspectPropertyValueDefault;
 import org.json.JSONException;
 import org.json.JSONObject;
 import org.slf4j.Logger;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+
+import static fiftyone.pipeline.util.StringManipulation.stringJoin;
 
 /**
  * Gives the HumanConfidence and HumanConfidenceSource Properties of the
@@ -65,10 +71,10 @@ import java.util.List;
  * is always {@code Active}, and HumanConfidence is the redeemed Value, or
  * {@code Medium} wherever the sealed result was not redeemed. Reading either
  * Property never throws. On any other request the two Properties are the
- * ones in the answer's {@code derived} member. There, a HumanConfidence
- * other than exactly {@code High}, {@code Medium}, {@code Low} or
- * {@code Unknown} has no value, with the reason for a Property the answer
- * leaves out.
+ * ones in the answer's {@code derived} member. There, a Property the
+ * answer leaves out, and a HumanConfidence other than exactly
+ * {@code High}, {@code Medium}, {@code Low} or {@code Unknown}, has no
+ * value, with the Missing Properties reason any cloud engine gives.
  * <p>
  * A consumer reads only the two Properties. It never reads a Value from a
  * sealed result and never redeems one itself. See the Human Confidence
@@ -110,10 +116,6 @@ public class HumanConfidenceElement
 
     /** The source on every request that carries a sealed result. */
     public static final String ACTIVE = "Active";
-
-    /** The reason given where the cloud response leaves a Property out. */
-    static final String MISSING =
-        "The cloud response did not include the property '%s'.";
 
     /** The reason given where the cloud request gave no response. */
     static final String NO_RESPONSE =
@@ -259,7 +261,7 @@ public class HumanConfidenceElement
      * Any other value has no value and the reason for a Property the
      * response leaves out.
      */
-    private static AspectPropertyValue<String> humanConfidenceFromResponse(
+    private AspectPropertyValue<String> humanConfidenceFromResponse(
         JSONObject derived) {
         AspectPropertyValue<String> value =
             fromResponse(derived, HUMAN_CONFIDENCE);
@@ -269,8 +271,7 @@ public class HumanConfidenceElement
             if ((raw instanceof String &&
                 HUMAN_CONFIDENCE_VALUES.contains(raw)) == false) {
                 value = new AspectPropertyValueDefault<>();
-                value.setNoValueMessage(
-                    String.format(MISSING, HUMAN_CONFIDENCE));
+                value.setNoValueMessage(missingReason(HUMAN_CONFIDENCE));
             }
         }
         return value;
@@ -278,10 +279,11 @@ public class HumanConfidenceElement
 
     /**
      * The Property as the answer's {@code derived} member gives it, with
-     * the cloud's null reason where the value is null, and a reason of
-     * this element's where the member or the response is missing.
+     * the cloud's null reason where the value is null, the Missing
+     * Properties reason where the member leaves the Property out, and a
+     * reason of this element's where there is no response.
      */
-    private static AspectPropertyValue<String> fromResponse(
+    private AspectPropertyValue<String> fromResponse(
         JSONObject derived,
         String name) {
         AspectPropertyValue<String> value = new AspectPropertyValueDefault<>();
@@ -291,7 +293,7 @@ public class HumanConfidenceElement
         }
         String key = keyIgnoringCase(derived, name);
         if (key == null) {
-            value.setNoValueMessage(String.format(MISSING, name));
+            value.setNoValueMessage(missingReason(name));
         } else if (derived.isNull(key)) {
             String reason = member(derived, name + "nullreason");
             value.setNoValueMessage(reason == null ? "Unknown" : reason);
@@ -299,6 +301,39 @@ public class HumanConfidenceElement
             value.setValue(derived.get(key).toString());
         }
         return value;
+    }
+
+    /**
+     * The reason for a Property the response leaves out, worked out from
+     * the products the resource key gives, as for a Property any cloud
+     * engine's response leaves out. See
+     * https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/properties.md#missing-properties
+     */
+    private String missingReason(String name) {
+        Map<String, AccessiblePropertyMetaData.ProductMetaData> products =
+            requestEngine.getPublicProperties();
+        String message = String.format(
+            MissingPropertyMessages.PREFIX, name, ELEMENT_DATA_KEY);
+        if (products == null) {
+            return message + MissingPropertyMessages.CLOUD_REQUEST_FAILED;
+        }
+        AccessiblePropertyMetaData.ProductMetaData product =
+            products.get(ELEMENT_DATA_KEY);
+        if (product == null || product.properties == null ||
+            product.properties.isEmpty()) {
+            return message + String.format(
+                MissingPropertyMessages.PRODUCT_NOT_IN_CLOUD_RESOURCE,
+                ELEMENT_DATA_KEY);
+        }
+        List<String> names = new ArrayList<>();
+        for (AccessiblePropertyMetaData.PropertyMetaData property :
+            product.properties) {
+            names.add(property.name);
+        }
+        return message + String.format(
+            MissingPropertyMessages.PROPERTY_NOT_IN_CLOUD_RESOURCE,
+            ELEMENT_DATA_KEY,
+            stringJoin(names, MissingPropertyMessages.LIST_SEPARATOR));
     }
 
     /** A string member of the object, ignoring case, or null. */

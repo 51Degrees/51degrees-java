@@ -27,6 +27,7 @@ import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.data.FlowError;
 import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.core.flowelements.PipelineBuilder;
+import fiftyone.pipeline.engines.Constants.MissingPropertyMessages;
 import fiftyone.pipeline.engines.data.AspectPropertyValue;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -600,7 +601,8 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
     /**
      * On a request without a sealed result, a HumanConfidence in the
      * response that is not one of the Property's values has no value and
-     * the reason for a Property the response leaves out.
+     * the Missing Properties reason, as for a Property the response leaves
+     * out. The resource key here gives no derived Properties.
      * HumanConfidenceSource is still the one in the response.
      */
     @ParameterizedTest
@@ -624,10 +626,55 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
 
         assertNull(read.humanConfidence);
         assertEquals(
-            String.format(HumanConfidenceElement.MISSING,
-                HumanConfidenceElement.HUMAN_CONFIDENCE),
+            String.format(MissingPropertyMessages.PREFIX,
+                HumanConfidenceElement.HUMAN_CONFIDENCE, "derived") +
+            String.format(MissingPropertyMessages.PRODUCT_NOT_IN_CLOUD_RESOURCE,
+                "derived"),
             read.humanConfidenceReason);
         assertEquals("Passive", read.source);
+    }
+
+    /**
+     * On a request without a sealed result, a Property the response leaves
+     * out has no value and the Missing Properties reason. The resource key
+     * here gives the derived Properties, so the reason lists them.
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    public void unsealedPropertyLeftOutHasTheMissingPropertiesReason()
+        throws Exception {
+        accessiblePropertiesResponse = "{'Products': {'derived': {" +
+            "'DataTier': 'tier','Properties': [" +
+            "{'Name': 'HumanConfidence','Type': 'String'," +
+            "'Category': 'Bot Detection'}," +
+            "{'Name': 'HumanConfidenceSource','Type': 'String'," +
+            "'Category': 'Bot Detection'}]}}}";
+        answer = "{'derived':{'humanconfidence':'High'}}";
+        answerJsonCalls();
+        CloudRequestEngine engine = builder().setLicenseKey(LICENSE).build();
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+                .addFlowElement(engine)
+                .addFlowElement(new HumanConfidenceElementBuilder(loggerFactory)
+                    .setRequestEngine(engine).build())
+                .build();
+             FlowData data = pipeline.createFlowData()) {
+            data.addEvidence(plain());
+            data.process();
+            AspectPropertyValue<String> source =
+                (AspectPropertyValue<String>) data.get(
+                    HumanConfidenceElement.ELEMENT_DATA_KEY)
+                    .get(HumanConfidenceElement.HUMAN_CONFIDENCE_SOURCE);
+            assertFalse(source.hasValue());
+            assertEquals(
+                String.format(MissingPropertyMessages.PREFIX,
+                    HumanConfidenceElement.HUMAN_CONFIDENCE_SOURCE,
+                    "derived") +
+                String.format(
+                    MissingPropertyMessages.PROPERTY_NOT_IN_CLOUD_RESOURCE,
+                    "derived",
+                    "HumanConfidence,HumanConfidenceSource"),
+                source.getNoValueMessage());
+        }
     }
 
     private static Map<String, String> plain() {

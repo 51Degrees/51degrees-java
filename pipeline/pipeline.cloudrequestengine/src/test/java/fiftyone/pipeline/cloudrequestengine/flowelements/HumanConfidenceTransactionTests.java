@@ -28,6 +28,7 @@ import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.data.FlowError;
 import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.core.flowelements.PipelineBuilder;
+import fiftyone.pipeline.engines.Constants.MissingPropertyMessages;
 import fiftyone.pipeline.engines.caching.FlowCache;
 import fiftyone.pipeline.engines.data.AspectPropertyValue;
 import org.junit.jupiter.api.BeforeEach;
@@ -728,8 +729,8 @@ public class HumanConfidenceTransactionTests
 
     /**
      * A response without a derived member leaves both Properties out, so
-     * each gives the missing Property reason rather than the reason for no
-     * response.
+     * each gives the Missing Properties reason rather than the reason for
+     * no response. The resource key here gives no derived Properties.
      */
     @Test
     public void notCarried_NoDerivedMemberGivesTheMissingReason()
@@ -745,7 +746,11 @@ public class HumanConfidenceTransactionTests
                 AspectPropertyValue<String> value = property(data, name);
                 assertFalse(value.hasValue());
                 assertEquals(
-                    String.format(HumanConfidenceElement.MISSING, name),
+                    String.format(MissingPropertyMessages.PREFIX,
+                        name, "derived") +
+                    String.format(
+                        MissingPropertyMessages.PRODUCT_NOT_IN_CLOUD_RESOURCE,
+                        "derived"),
                     value.getNoValueMessage());
             }
         }
