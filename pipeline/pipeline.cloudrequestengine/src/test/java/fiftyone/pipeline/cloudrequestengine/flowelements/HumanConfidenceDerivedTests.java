@@ -59,6 +59,15 @@ public class HumanConfidenceDerivedTests extends CloudRequestEngineTestsBase {
         "Rules:\n" +
         "  - Else: true\n";
 
+    /** A script that gives HumanConfidence as Low on every request. */
+    private static final String HUMAN_CONFIDENCE_YAML = "Format: 1\n" +
+        "Name: HumanConfidence\n" +
+        "Version: 1.0.0\n" +
+        "Output: { Name: HumanConfidence, Description: Always low., " +
+        "ValueType: string, IsList: false }\n" +
+        "Rules:\n" +
+        "  - Else: Low\n";
+
     public HumanConfidenceDerivedTests() throws MalformedURLException {
         super();
     }
@@ -116,6 +125,36 @@ public class HumanConfidenceDerivedTests extends CloudRequestEngineTestsBase {
                 HumanConfidenceElement.HUMAN_CONFIDENCE_SOURCE)).getValue());
             assertEquals(true, ((AspectPropertyValue<Boolean>) shared.get(
                 "Always")).getValue());
+        }
+    }
+
+    /**
+     * On a request without a sealed result, the HumanConfidence the
+     * Derived Property Element's script gives stands, and the Human
+     * Confidence element writes only the Property the script leaves out.
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    public void withoutASealedResultTheScriptsValueStands()
+        throws Exception {
+        CloudRequestEngine engine = engine();
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+                .addFlowElement(engine)
+                .addFlowElement(new DerivedPropertyElementBuilder(loggerFactory)
+                    .addScript("HumanConfidence", HUMAN_CONFIDENCE_YAML)
+                    .build())
+                .addFlowElement(new HumanConfidenceElementBuilder(loggerFactory)
+                    .setRequestEngine(engine).build())
+                .build();
+             FlowData data = pipeline.createFlowData()) {
+            data.addEvidence("query.User-Agent", "iPhone");
+            data.process();
+            ElementData shared = data.get(
+                DerivedPropertyElement.ELEMENT_DATA_KEY);
+            assertEquals("Low", ((AspectPropertyValue<String>) shared.get(
+                HumanConfidenceElement.HUMAN_CONFIDENCE)).getValue());
+            assertEquals("Passive", ((AspectPropertyValue<String>) shared.get(
+                HumanConfidenceElement.HUMAN_CONFIDENCE_SOURCE)).getValue());
         }
     }
 

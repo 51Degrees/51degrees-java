@@ -60,9 +60,11 @@ import static fiftyone.pipeline.util.StringManipulation.stringJoin;
  * The Derived Property Element writes the same {@code derived} Element
  * Data. Where the Pipeline has one, add this element after it. This
  * element then writes its two Properties into that Element Data, so a
- * consumer reads every derived Property in one place. A Pipeline where an
- * element that writes the {@code derived} Element Data comes after this
- * one is refused. A member of a parallel group is not checked.
+ * consumer reads every derived Property in one place. On a request
+ * without a sealed result, a Property the Derived Property Element has
+ * written stands. A Pipeline where an element that writes the
+ * {@code derived} Element Data comes after this one is refused. A member
+ * of a parallel group is not checked.
  * <p>
  * A request carries a sealed result where its Evidence holds
  * {@code query.humanconfidence} with a value that is not empty. The Cloud
@@ -188,13 +190,29 @@ public class HumanConfidenceElement
             result.put(HUMAN_CONFIDENCE_SOURCE,
                 new AspectPropertyValueDefault<>(ACTIVE));
         } else if (hasRequestEngine(data) == false) {
-            result.put(HUMAN_CONFIDENCE, noRequestEngine());
-            result.put(HUMAN_CONFIDENCE_SOURCE, noRequestEngine());
+            putUnlessWritten(result, HUMAN_CONFIDENCE, noRequestEngine());
+            putUnlessWritten(result, HUMAN_CONFIDENCE_SOURCE,
+                noRequestEngine());
         } else {
-            result.put(HUMAN_CONFIDENCE,
+            putUnlessWritten(result, HUMAN_CONFIDENCE,
                 humanConfidenceFromResponse(derived));
-            result.put(HUMAN_CONFIDENCE_SOURCE,
+            putUnlessWritten(result, HUMAN_CONFIDENCE_SOURCE,
                 fromResponse(derived, HUMAN_CONFIDENCE_SOURCE));
+        }
+    }
+
+    /**
+     * Writes the Property where no element before this one, such as the
+     * Derived Property Element, has written it. On a request without a
+     * sealed result, this element changes nothing the Pipeline gives. See
+     * https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#when-humanconfidence-arrives-sealed
+     */
+    private static void putUnlessWritten(
+        ElementData result,
+        String name,
+        AspectPropertyValue<String> value) {
+        if (result.asKeyMap().containsKey(name) == false) {
+            result.put(name, value);
         }
     }
 
