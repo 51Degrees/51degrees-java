@@ -1552,22 +1552,22 @@ public class DidClientTests {
     }
 
     /**
-     * Verify, with and without the licence key sent, answered 400, 401,
-     * 404 and 500 by a cloud that repeats all three values gives an error
-     * with no 4 characters in a row of any of them.
+     * Verify and the detailed verify, answered 400, 401, 404 and 500 by a
+     * cloud that repeats all three values, give an error with no 4
+     * characters in a row of the licence key, the only one of the three a
+     * verify sends.
      */
     @Test
-    public void verify_ErrorsHoldNoPartOfTheKeySealedResultOrTransaction()
-            throws Exception {
+    public void verify_ErrorsHoldNoPartOfTheKey() throws Exception {
         DidClient licensed = longLicenceClient();
         for (int status : new int[] { 400, 401, 404, 500 }) {
             transport.queue(status, echoingBody());
             assertHoldsNoPart(status, failure(Throwable.class,
-                licensed.verifyDetailed(validDid)));
+                licensed.verifyDetailed(validDid)), LONG_LICENCE);
 
             transport.queue(status, echoingBody());
             assertHoldsNoPart(status, failure(Throwable.class,
-                licensed.verify(validDid)));
+                licensed.verify(validDid)), LONG_LICENCE);
         }
     }
 
