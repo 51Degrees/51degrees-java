@@ -49,6 +49,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
@@ -432,7 +433,7 @@ public final class DidClient {
             Throwable error = unwrap(failure);
             if (error == null) {
                 try {
-                    answer = readKeys(response);
+                    answer = readKeys(response, licenceKey);
                 } catch (DidHttpException unreadable) {
                     error = unreadable;
                 }
@@ -459,24 +460,28 @@ public final class DidClient {
         return promise;
     }
 
-    /** The key list a key endpoint answer carries. */
-    private static List<SigningKey> readKeys(HttpTransport.Response response)
+    /**
+     * The key list a key endpoint answer carries. The licence key, where
+     * the client has one, is hidden in any error.
+     */
+    private static List<SigningKey> readKeys(
+            HttpTransport.Response response, String licence)
             throws DidHttpException {
         if (response.getStatusCode() != 200) {
-            throw httpError("The public key list", response);
+            throw httpError("The public key list", response, licence);
         }
         try {
             return parseKeys(response.getBody());
         } catch (JSONException unreadable) {
             throw new DidHttpException(
                 "The public key list could not be read: "
-                + unreadable.getMessage(),
-                response.getStatusCode(), response.getBody());
+                + hide(unreadable.getMessage(), licence),
+                response.getStatusCode(), hide(response.getBody(), licence));
         } catch (DateTimeException unreadable) {
             throw new DidHttpException(
                 "The public key list could not be read: "
-                + unreadable.getMessage(),
-                response.getStatusCode(), response.getBody());
+                + hide(unreadable.getMessage(), licence),
+                response.getStatusCode(), hide(response.getBody(), licence));
         }
     }
 
@@ -852,7 +857,8 @@ public final class DidClient {
      * {@code id/verify}, with the resource key, the identifier and the
      * licence key in the form body, so the licence key never reaches a URL.
      * A client without one sends the same GET as {@link #verify(FodId)}.
-     * The licence key is shown masked in the message of every error.
+     * The licence key is replaced in full by {@code [hidden]} in every
+     * error.
      *
      * @param fodId the identifier
      * @return the typed answer, or a future failed as
@@ -920,6 +926,7 @@ public final class DidClient {
             // keep owid as a compatibility alias.
             String encoded = encode(fodId);
             final String licence = withLicence ? licenceKey : null;
+            final String hidden = licenceKey;
             CompletableFuture<HttpTransport.Response> sent;
             if (licence != null) {
                 String form = "resource=" + encode(resourceKey)
@@ -932,7 +939,7 @@ public final class DidClient {
                     + encode(resourceKey)
                     + "?51did=" + encoded + "&owid=" + encoded, null);
             }
-            return sent.thenApply(response -> readVerify(response, licence));
+            return sent.thenApply(response -> readVerify(response, hidden));
         } catch (RuntimeException refused) {
             return failed(refused);
         }
@@ -940,7 +947,7 @@ public final class DidClient {
 
     /**
      * The typed answer a verify endpoint answer carries, with the licence
-     * key the request sent, or null, masked in the message of any error.
+     * key the client holds, or null, hidden in any error.
      */
     private static Verification readVerify(
             HttpTransport.Response response, String licence) {
@@ -958,7 +965,7 @@ public final class DidClient {
             }
             if (json.has("errors")) {
                 throw new IllegalArgumentException(
-                    maskLicence(errorsText(json), licence));
+                    hide(errorsText(json), licence));
             }
         }
         throw new CompletionException(
@@ -1055,7 +1062,8 @@ public final class DidClient {
             String url = endpoint + "id/redeem";
             return send("POST", url,
                 form.toString().getBytes(StandardCharsets.UTF_8))
-                .thenApply(this::readRedeem);
+                .thenApply(response ->
+                    readRedeem(response, sealedResult, transaction));
         } catch (RuntimeException refused) {
             return failed(refused);
         }
@@ -1063,10 +1071,14 @@ public final class DidClient {
 
     /**
      * The typed result a redeem answer carries. The request sent the
-     * licence key, and the answer can name it, so the messages of the
-     * errors show the key masked.
+     * licence key, the sealed result and the transaction, and the answer
+     * can name any of them, so each is hidden in any error.
      */
-    private RedeemResult readRedeem(HttpTransport.Response response) {
+    private RedeemResult readRedeem(
+            HttpTransport.Response response,
+            String sealedResult,
+            String transaction) {
+        String[] hidden = { licenceKey, sealedResult, transaction };
         int status = response.getStatusCode();
         JSONObject json = asObject(response.getBody());
         switch (status) {
@@ -1080,16 +1092,16 @@ public final class DidClient {
             case 400:
                 if (json != null && json.has("errors")) {
                     throw new IllegalArgumentException(
-                        maskLicence(errorsText(json), licenceKey));
+                        hide(errorsText(json), hidden));
                 }
                 throw new CompletionException(
-                    httpError("Redemption", response, licenceKey));
+                    httpError("Redemption", response, hidden));
             case 404:
                 throw new CompletionException(new DidNotSupportedException(
-                    endpoint, response.getBody()));
+                    endpoint, hide(response.getBody(), hidden)));
             default:
                 throw new CompletionException(
-                    httpError("Redemption", response, licenceKey));
+                    httpError("Redemption", response, hidden));
         }
     }
 
@@ -1169,54 +1181,126 @@ public final class DidClient {
         }
     }
 
-    private static DidHttpException httpError(
-            String what, HttpTransport.Response response) {
-        return httpError(what, response, null);
-    }
-
     /**
-     * An error whose message summarises the body, with the licence key the
-     * request sent masked in it.
+     * An error whose message summarises the body. Each value given, being
+     * the licence key, sealed result or transaction the request sent, is
+     * hidden in the body before the summary is cut short, and the error
+     * carries the body with the values hidden.
      */
     private static DidHttpException httpError(
-            String what, HttpTransport.Response response, String licence) {
-        String body = response.getBody();
-        String masked = maskLicence(body, licence);
-        String summary = masked.length() > 200 ?
-            masked.substring(0, 200) :
-            masked;
+            String what, HttpTransport.Response response, String... values) {
+        String body = hide(response.getBody(), values);
+        String summary = body != null && body.length() > 200 ?
+            body.substring(0, 200) :
+            body;
         return new DidHttpException(
             what + " answered HTTP " + response.getStatusCode() + ": "
             + summary, response.getStatusCode(), body);
     }
 
+    /** What replaces a licence key, sealed result or transaction. */
+    private static final String HIDDEN = "[hidden]";
+
     /**
-     * The text with the licence key shown only by its last 4 characters,
-     * every character before them replaced by '*', or replaced in full when
-     * it has 4 characters or fewer. This is how every 51Degrees package
-     * writes a licence key in a message, and it matches
-     * fiftyone.pipeline.util.LicenseKeyMask, which this package cannot use
-     * because it depends on nothing in the Pipeline.
+     * The text with each value replaced in full by {@link #HIDDEN}. Each
+     * value is replaced as written, URL encoded as a form encodes it,
+     * percent encoded with a space as {@code %20}, each with upper and
+     * lower case escapes, and JSON escaped as org.json, Newtonsoft and
+     * System.Text.Json write it. All the forms of all the values are
+     * replaced longest first, so a value that holds another is replaced
+     * whole.
      */
-    private static String maskLicence(String text, String licence) {
-        if (text == null || licence == null || licence.isEmpty()) {
+    private static String hide(String text, String... values) {
+        if (text == null || values == null) {
             return text;
         }
-        String result = text.replace(licence, maskKey(licence));
-        String encoded = encode(licence);
-        if (encoded.equals(licence) == false) {
-            result = result.replace(encoded, maskKey(encoded));
+        List<String> forms = new ArrayList<String>();
+        for (String value : values) {
+            if (value == null || value.isEmpty()) {
+                continue;
+            }
+            for (String form : formsOf(value)) {
+                if (form.isEmpty() == false && forms.contains(form) == false) {
+                    forms.add(form);
+                }
+            }
+        }
+        Collections.sort(forms, new Comparator<String>() {
+            @Override
+            public int compare(String a, String b) {
+                return b.length() - a.length();
+            }
+        });
+        String result = text;
+        for (String form : forms) {
+            result = result.replace(form, HIDDEN);
         }
         return result;
     }
 
-    private static String maskKey(String key) {
-        int hidden = key.length() > 4 ? key.length() - 4 : key.length();
-        StringBuilder masked = new StringBuilder(key.length());
-        for (int i = 0; i < hidden; i++) {
-            masked.append('*');
+    /** The forms of one value that {@link #hide} replaces. */
+    private static List<String> formsOf(String value) {
+        List<String> forms = new ArrayList<String>();
+        forms.add(value);
+        String encoded = encode(value);
+        String percent = encoded.replace("+", "%20");
+        for (String form : new String[] { encoded, percent }) {
+            forms.add(form);
+            forms.add(lowerCaseEscapes(form));
         }
-        return masked.append(key, hidden, key.length()).toString();
+        String quoted = JSONObject.quote(value);
+        String json = quoted.substring(1, quoted.length() - 1);
+        forms.add(json);
+        forms.add(json.replace("/", "\\/"));
+        forms.add(jsonEscaped(value, true));
+        forms.add(jsonEscaped(value, false));
+        return forms;
+    }
+
+    /**
+     * The URL or percent encoded text with each escape in lower case, as
+     * some services write them.
+     */
+    private static String lowerCaseEscapes(String encoded) {
+        StringBuilder result = new StringBuilder(encoded.length());
+        for (int i = 0; i < encoded.length(); i++) {
+            char c = encoded.charAt(i);
+            result.append(c);
+            if (c == '%' && i + 2 < encoded.length()) {
+                result.append(Character.toLowerCase(encoded.charAt(i + 1)));
+                result.append(Character.toLowerCase(encoded.charAt(i + 2)));
+                i += 2;
+            }
+        }
+        return result.toString();
+    }
+
+    /** The characters System.Text.Json writes as they are by default. */
+    private static final String JSON_PLAIN =
+        " !#$%()*,-./:;=?@[]^_{|}~";
+
+    /**
+     * The text as System.Text.Json writes it by default. Each character
+     * other than an ASCII letter, a digit or one of {@link #JSON_PLAIN} is
+     * written as a backslash, the letter u and four hexadecimal digits, in
+     * upper or lower case.
+     */
+    private static String jsonEscaped(String value, boolean upperCase) {
+        StringBuilder result = new StringBuilder(value.length() * 6);
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            boolean plain = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+                || (c >= '0' && c <= '9')
+                || JSON_PLAIN.indexOf(c) >= 0;
+            if (plain) {
+                result.append(c);
+            } else {
+                String hex = Integer.toHexString(0x10000 | c).substring(1);
+                result.append('\\').append('u').append(
+                    upperCase ? hex.toUpperCase(Locale.ROOT) : hex);
+            }
+        }
+        return result.toString();
     }
 
     /** The body as a JSON object, or null when it is not one. */

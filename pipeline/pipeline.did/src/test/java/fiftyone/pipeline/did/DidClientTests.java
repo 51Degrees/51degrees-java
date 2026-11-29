@@ -30,6 +30,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 import java.io.IOException;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -69,8 +70,9 @@ public class DidClientTests {
 
     private static final String ENDPOINT = "https://example.test/api/v4/";
     private static final String TEST_LICENCE = "TESTKEYNOTREALABCDEFGHIJ1234";
-    private static final String TEST_LICENCE_MASKED =
-        "************************1234";
+    private static final String TEST_LICENCE_LAST_FOUR = "1234";
+    /** What replaces a licence key, sealed result or transaction. */
+    private static final String HIDDEN = "[hidden]";
     private static final Instant WEEK1 = Instant.parse("2026-08-03T00:00:00Z");
     private static final Instant WEEK2 = WEEK1.plus(Duration.ofDays(7));
     private static final Instant WEEK3 = WEEK2.plus(Duration.ofDays(7));
@@ -1400,12 +1402,11 @@ public class DidClientTests {
 
     /**
      * The service answers a refused licence key with a body that names it.
-     * The error message shows the key only by its last 4 characters, with
-     * every character before them replaced, as every 51Degrees package
-     * writes a licence key in a message.
+     * The error message replaces the whole key, its last 4 characters
+     * included.
      */
     @Test
-    public void redeem_RefusedLicenceIsMaskedInTheMessage() {
+    public void redeem_RefusedLicenceIsHiddenInTheMessage() {
         transport.queue(401,
             "Invalid license key(s) supplied: " + TEST_LICENCE);
 
@@ -1414,13 +1415,13 @@ public class DidClientTests {
 
         assertEquals(401, error.getStatusCode());
         assertFalse(error.getMessage(),
-            error.getMessage().contains(TEST_LICENCE));
+            error.getMessage().contains(TEST_LICENCE_LAST_FOUR));
         assertTrue(error.getMessage(),
-            error.getMessage().contains(TEST_LICENCE_MASKED));
+            error.getMessage().contains(HIDDEN));
     }
 
     @Test
-    public void redeem_LicenceInErrorsIsMaskedInTheMessage() {
+    public void redeem_LicenceInErrorsIsHiddenInTheMessage() {
         transport.queue(400, "{\"errors\":[\"The license key "
             + TEST_LICENCE + " does not include this product.\"]}");
 
@@ -1429,17 +1430,14 @@ public class DidClientTests {
             licensedClient().redeem(validDid, "sealed", "abc"));
 
         assertFalse(error.getMessage(),
-            error.getMessage().contains(TEST_LICENCE));
+            error.getMessage().contains(TEST_LICENCE_LAST_FOUR));
         assertTrue(error.getMessage(),
-            error.getMessage().contains(TEST_LICENCE_MASKED));
+            error.getMessage().contains(HIDDEN));
     }
 
-    /**
-     * A key of 4 characters or fewer is replaced in full, because its last
-     * 4 characters would be all of it.
-     */
+    /** A key of 4 characters or fewer is replaced in full too. */
     @Test
-    public void redeem_ShortLicenceIsMaskedInFull() {
+    public void redeem_ShortLicenceIsHiddenInFull() {
         DidClient shortLicence = DidClient.builder("resource")
             .licenceKey("1234")
             .endpoint(ENDPOINT)
@@ -1451,7 +1449,173 @@ public class DidClientTests {
             shortLicence.redeem(validDid, "sealed", "abc"));
 
         assertFalse(error.getMessage(), error.getMessage().contains("1234"));
-        assertTrue(error.getMessage(), error.getMessage().endsWith("****"));
+        assertTrue(error.getMessage(), error.getMessage().endsWith(HIDDEN));
+    }
+
+    // ----- No licence key, sealed result or transaction in an error -----
+
+    /** A licence key, long and unlike any word in a message. */
+    private static final String LONG_LICENCE =
+        "LkQ7zX2wP9vR4jT6mN8bY3cH5gF1dS0aEu";
+    /**
+     * A sealed result, long, distinct from the other two, and with
+     * characters a form and JSON escape.
+     */
+    private static final String LONG_SEALED =
+        "Sv+Kq3/Wz8Jx1=Rn5Hb7Mc0Tf4Gy6Pd2Lk9Ue+Qa/";
+    /** A transaction, long and distinct from the other two. */
+    private static final String LONG_TRANSACTION =
+        "Tx8Gm3Vb6Nq1Zr4Wk7Yp2Hs5Jc0Fd9Xe";
+
+    /**
+     * A stand-in cloud's answer, a JSON object, that repeats the licence
+     * key, the sealed result and the transaction in its errors list and in
+     * members of its own. In the errors list each is written as it is, URL
+     * encoded, URL encoded with lower case escapes, and with {@code +}
+     * escaped as System.Text.Json writes it.
+     */
+    private static String echoingBody() throws Exception {
+        String[] names = { "license", "sealedResult", "transaction" };
+        String[] values = { LONG_LICENCE, LONG_SEALED, LONG_TRANSACTION };
+        StringBuilder errors = new StringBuilder();
+        StringBuilder members = new StringBuilder();
+        for (int i = 0; i < values.length; i++) {
+            String encoded = URLEncoder.encode(values[i], "UTF-8");
+            for (String form : new String[] {
+                    values[i],
+                    encoded,
+                    lowerCaseEscapes(encoded),
+                    values[i].replace("+", "\\u002B") }) {
+                errors.append(errors.length() == 0 ? "" : ",")
+                    .append("\"Not valid: ").append(form).append(".\"");
+            }
+            members.append(",\"").append(names[i]).append("\":\"")
+                .append(values[i]).append('"');
+        }
+        return "{\"errors\":[" + errors + "]" + members + "}";
+    }
+
+    /** The URL encoded text with each escape in lower case. */
+    private static String lowerCaseEscapes(String encoded) {
+        StringBuilder result = new StringBuilder(encoded.length());
+        for (int i = 0; i < encoded.length(); i++) {
+            char c = encoded.charAt(i);
+            result.append(c);
+            if (c == '%' && i + 2 < encoded.length()) {
+                result.append(encoded.substring(i + 1, i + 3)
+                    .toLowerCase(Locale.ROOT));
+                i += 2;
+            }
+        }
+        return result.toString();
+    }
+
+    private DidClient longLicenceClient() {
+        return DidClient.builder("resource")
+            .licenceKey(LONG_LICENCE)
+            .endpoint(ENDPOINT)
+            .transport(transport)
+            .clock(clock)
+            .build();
+    }
+
+    /**
+     * Redeem answered 400, 401, 404 and 500 by a cloud that repeats all
+     * three values gives an error with no 4 characters in a row of any of
+     * them, in its message, its body or anything it carries.
+     */
+    @Test
+    public void redeem_ErrorsHoldNoPartOfTheKeySealedResultOrTransaction()
+            throws Exception {
+        for (int status : new int[] { 400, 401, 404, 500 }) {
+            transport.queue(status, echoingBody());
+
+            Throwable error = failure(Throwable.class,
+                longLicenceClient().redeem(
+                    validDid, LONG_SEALED, LONG_TRANSACTION));
+
+            assertHoldsNoPart(status, error);
+        }
+        // A 400 without an errors list, and a body that is not JSON, are
+        // reported with the body.
+        transport.queue(400, "{\"detail\":\"" + LONG_LICENCE + " "
+            + LONG_SEALED + " " + LONG_TRANSACTION + "\"}");
+        assertHoldsNoPart(400, failure(DidHttpException.class,
+            longLicenceClient().redeem(
+                validDid, LONG_SEALED, LONG_TRANSACTION)));
+        transport.queue(500, "Refused " + LONG_LICENCE + " "
+            + URLEncoder.encode(LONG_SEALED, "UTF-8") + " "
+            + LONG_TRANSACTION);
+        assertHoldsNoPart(500, failure(DidHttpException.class,
+            longLicenceClient().redeem(
+                validDid, LONG_SEALED, LONG_TRANSACTION)));
+    }
+
+    /**
+     * Verify, with and without the licence key sent, answered 400, 401,
+     * 404 and 500 by a cloud that repeats all three values gives an error
+     * with no 4 characters in a row of any of them.
+     */
+    @Test
+    public void verify_ErrorsHoldNoPartOfTheKeySealedResultOrTransaction()
+            throws Exception {
+        DidClient licensed = longLicenceClient();
+        for (int status : new int[] { 400, 401, 404, 500 }) {
+            transport.queue(status, echoingBody());
+            assertHoldsNoPart(status, failure(Throwable.class,
+                licensed.verifyDetailed(validDid)));
+
+            transport.queue(status, echoingBody());
+            assertHoldsNoPart(status, failure(Throwable.class,
+                licensed.verify(validDid)));
+        }
+    }
+
+    /**
+     * The public key list answered 400, 401, 404 and 500, or with a body
+     * that cannot be read, by a cloud that repeats all three values gives
+     * an error with no 4 characters in a row of the licence key.
+     */
+    @Test
+    public void publicKeys_ErrorsHoldNoPartOfTheKey() throws Exception {
+        for (int status : new int[] { 400, 401, 404, 500, 200 }) {
+            transport.queue(status, echoingBody());
+            assertHoldsNoPart(status, failure(Throwable.class,
+                longLicenceClient().publicKeys()), LONG_LICENCE);
+        }
+    }
+
+    /**
+     * Fails where the error, its causes, the body it carries or the text
+     * of the error and its stack trace hold 4 characters in a row of any
+     * of the licence key, the sealed result and the transaction, in any
+     * of the forms {@link #echoingBody()} writes them.
+     */
+    private static void assertHoldsNoPart(int status, Throwable error) {
+        assertHoldsNoPart(status, error,
+            LONG_LICENCE, LONG_SEALED, LONG_TRANSACTION);
+    }
+
+    private static void assertHoldsNoPart(
+            int status, Throwable error, String... values) {
+        List<String> texts = new ArrayList<String>();
+        for (Throwable t = error; t != null; t = t.getCause()) {
+            texts.add(t.toString());
+            texts.add(String.valueOf(t.getMessage()));
+            texts.add(String.valueOf(t.getLocalizedMessage()));
+            if (t instanceof DidHttpException) {
+                texts.add(((DidHttpException) t).getBody());
+            }
+        }
+        for (String text : texts) {
+            for (String value : values) {
+                for (int i = 0; i + 4 <= value.length(); i++) {
+                    String part = value.substring(i, i + 4);
+                    assertFalse("HTTP " + status + ": " + text,
+                        text.contains(part));
+                }
+            }
+        }
     }
 
     private DidClient licensedClient() {
@@ -1913,25 +2077,25 @@ public class DidClientTests {
         assertNull(request.getBody());
     }
 
-    /** The licence key the detailed call sent is masked in its errors. */
+    /** The licence key the detailed call sent is hidden in its errors. */
     @Test
-    public void verifyDetailed_MasksTheLicenceKeyInErrors() {
+    public void verifyDetailed_HidesTheLicenceKeyInErrors() {
         DidClient licensed = licensedClient();
 
         transport.queue(401, "{\"errors\":[\"Key " + TEST_LICENCE
             + " is not valid.\"]}");
         DidHttpException error = failure(DidHttpException.class,
             licensed.verifyDetailed(validDid));
-        assertFalse(error.getMessage().contains(TEST_LICENCE));
-        assertTrue(error.getMessage().contains(TEST_LICENCE_MASKED));
+        assertFalse(error.getMessage().contains(TEST_LICENCE_LAST_FOUR));
+        assertTrue(error.getMessage().contains(HIDDEN));
 
         transport.queue(400, "{\"errors\":[\"Key " + TEST_LICENCE
             + " is not valid.\"]}");
         IllegalArgumentException refused = failure(
             IllegalArgumentException.class,
             licensed.verifyDetailed(validDid));
-        assertFalse(refused.getMessage().contains(TEST_LICENCE));
-        assertTrue(refused.getMessage().contains(TEST_LICENCE_MASKED));
+        assertFalse(refused.getMessage().contains(TEST_LICENCE_LAST_FOUR));
+        assertTrue(refused.getMessage().contains(HIDDEN));
     }
 
     @Test
