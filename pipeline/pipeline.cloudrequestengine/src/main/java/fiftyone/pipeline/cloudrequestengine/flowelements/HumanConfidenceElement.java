@@ -67,7 +67,9 @@ import static fiftyone.pipeline.util.StringManipulation.stringJoin;
  * of a parallel group is not checked.
  * <p>
  * A request carries a sealed result where its Evidence holds
- * {@code query.humanconfidence} with a value that is not empty. The Cloud
+ * {@code query.humanconfidence} with a value that is neither empty nor only
+ * white space, as
+ * {@link fiftyone.pipeline.core.data.SealedHumanConfidence} tests. The Cloud
  * Request Engine sends it in the JSON call, and the answer's {@code derived}
  * member holds the redeemed Value. On such a request HumanConfidenceSource
  * is always {@code Active}, and HumanConfidence is the redeemed Value, or

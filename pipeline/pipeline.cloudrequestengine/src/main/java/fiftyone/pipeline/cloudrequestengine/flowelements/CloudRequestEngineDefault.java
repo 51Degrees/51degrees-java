@@ -30,6 +30,7 @@ import fiftyone.pipeline.core.data.AccessiblePropertyMetaData;
 import fiftyone.pipeline.core.data.EvidenceKeyFilter;
 import fiftyone.pipeline.core.data.EvidenceKeyFilterWhitelist;
 import fiftyone.pipeline.core.data.FlowData;
+import fiftyone.pipeline.core.data.SealedHumanConfidence;
 import fiftyone.pipeline.core.data.factories.ElementDataFactory;
 import fiftyone.pipeline.core.exceptions.PropertyNotLoadedException;
 import fiftyone.pipeline.engines.data.AspectPropertyMetaData;
@@ -104,7 +105,7 @@ public class CloudRequestEngineDefault
      * sealed".
      */
     public static final String SEALED_HUMAN_CONFIDENCE_EVIDENCE =
-        "query.humanconfidence";
+        SealedHumanConfidence.EVIDENCE_KEY;
 
     /**
      * The Evidence that carries the id of a {@link HumanConfidencePage},
@@ -605,26 +606,18 @@ public class CloudRequestEngineDefault
     /**
      * Whether the Flow Data's Evidence holds a sealed Human Confidence
      * result, being {@link #SEALED_HUMAN_CONFIDENCE_EVIDENCE} with a value
-     * that is not empty.
+     * that is neither empty nor only white space. The test is
+     * {@link SealedHumanConfidence#carriesSealedResult(FlowData)}.
      * @param data the Flow Data
      * @return true if the request carries a sealed result
      */
     public static boolean carriesSealedResult(FlowData data) {
-        for (Map.Entry<String, Object> entry :
-            data.getEvidence().asKeyMap().entrySet()) {
-            if (SEALED_HUMAN_CONFIDENCE_EVIDENCE.equalsIgnoreCase(
-                    entry.getKey()) &&
-                entry.getValue() != null &&
-                entry.getValue().toString().isEmpty() == false) {
-                return true;
-            }
-        }
-        return false;
+        return SealedHumanConfidence.carriesSealedResult(data);
     }
 
     /**
      * Whether any Evidence named humanconfidence, under any prefix or
-     * none, has a value that is not empty. Only
+     * none, has a value that is neither empty nor only white space. Only
      * {@link #SEALED_HUMAN_CONFIDENCE_EVIDENCE} is ever sent. One under any
      * other key is left out, and so are transaction and challenge.
      */
@@ -632,8 +625,7 @@ public class CloudRequestEngineDefault
         for (Map.Entry<String, Object> entry :
             data.getEvidence().asKeyMap().entrySet()) {
             if (isHumanConfidence(entry.getKey()) &&
-                entry.getValue() != null &&
-                entry.getValue().toString().isEmpty() == false) {
+                SealedHumanConfidence.isSealedResult(entry.getValue())) {
                 return true;
             }
         }
@@ -646,10 +638,10 @@ public class CloudRequestEngineDefault
     }
 
     /**
-     * A request with Evidence named humanconfidence, under any key, is
-     * neither served from nor stored in the cache, because a sealed result
-     * redeems once. See the caching specification, "Values created for one
-     * request".
+     * A request with Evidence named humanconfidence, under any key, whose
+     * value is neither empty nor only white space, is neither served from
+     * nor stored in the cache, because a sealed result redeems once. See
+     * the caching specification, "Values created for one request".
      * @param flowData the Flow Data being processed
      * @return false where the Evidence holds a humanconfidence value
      */
@@ -807,8 +799,10 @@ public class CloudRequestEngineDefault
         }
         String result = message;
         List<String> longestFirst = new ArrayList<>();
+        // A value that is empty or only white space is no sealed result,
+        // transaction or key, so the message's white space is left as is.
         for (String value : values) {
-            if (value != null && value.isEmpty() == false) {
+            if (SealedHumanConfidence.isNullOrWhiteSpace(value) == false) {
                 longestFirst.add(value);
             }
         }

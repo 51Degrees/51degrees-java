@@ -28,6 +28,7 @@ import fiftyone.pipeline.core.data.ElementPropertyMetaDataDefault;
 import fiftyone.pipeline.core.data.EvidenceKeyFilter;
 import fiftyone.pipeline.core.data.EvidenceKeyFilterWhitelist;
 import fiftyone.pipeline.core.data.FlowData;
+import fiftyone.pipeline.core.data.SealedHumanConfidence;
 import fiftyone.pipeline.core.data.TryGetResult;
 import fiftyone.pipeline.core.data.factories.ElementDataFactory;
 import fiftyone.pipeline.core.exceptions.PipelineConfigurationException;
@@ -63,7 +64,8 @@ import java.util.TreeSet;
  * source property once, then runs each script.
  * <p>
  * The one evidence it reads is {@code query.humanconfidence}. On a request
- * where that is not empty, which carries a sealed Human Confidence result
+ * where that is neither empty nor only white space, which carries a sealed
+ * Human Confidence result
  * this element cannot redeem, an element that writes HumanConfidence gives
  * {@code Medium}, with HumanConfidenceSource {@code Active}, in place of
  * the value its script works out.
@@ -96,12 +98,6 @@ public final class DerivedPropertyElement
         "before it, the property being excluded in the engine " +
         "configuration, the property not being included in the resource " +
         "key, or JavaScript that populates the property not having run yet.";
-
-    /**
-     * The evidence that carries a sealed Human Confidence result.
-     */
-    private static final String SEALED_RESULT_EVIDENCE =
-        "query.humanconfidence";
 
     private static final String HUMAN_CONFIDENCE = "HumanConfidence";
 
@@ -278,18 +274,12 @@ public final class DerivedPropertyElement
 
     /**
      * Whether the request's evidence holds a {@code query.humanconfidence}
-     * that is not empty, matched without regard to case.
+     * that is neither empty nor only white space, matched without regard
+     * to case. The test is
+     * {@link SealedHumanConfidence#carriesSealedResult(FlowData)}.
      */
     private static boolean carriesSealedResult(FlowData data) {
-        for (Map.Entry<String, Object> entry :
-            data.getEvidence().asKeyMap().entrySet()) {
-            if (SEALED_RESULT_EVIDENCE.equalsIgnoreCase(entry.getKey()) &&
-                entry.getValue() != null &&
-                entry.getValue().toString().isEmpty() == false) {
-                return true;
-            }
-        }
-        return false;
+        return SealedHumanConfidence.carriesSealedResult(data);
     }
 
     private void processScript(

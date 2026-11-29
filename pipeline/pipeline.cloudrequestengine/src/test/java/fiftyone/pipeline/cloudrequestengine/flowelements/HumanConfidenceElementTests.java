@@ -687,6 +687,37 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
     }
 
     /**
+     * A humanconfidence of only white space, with the id of a page the
+     * engine served, is no sealed result. The call holds neither it nor a
+     * transaction, and both Properties are as on a request without one.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = { " ", "\t " })
+    public void whiteSpaceHumanConfidenceIsNoSealedResult(String blank)
+        throws Exception {
+        answer = "{'derived':{'humanconfidence':'Low',"
+            + "'humanconfidencesource':'Passive'}}";
+        answerJsonCalls();
+        Map<String, String> evidence = plain();
+        evidence.put("query.humanconfidence", blank);
+
+        Read unsealed =
+            process(builder().setLicenseKey(LICENSE).build(), plain());
+        Read read = process(builder().setLicenseKey(LICENSE).build(), evidence);
+
+        assertEquals("Low", read.humanConfidence);
+        assertEquals("Passive", read.source);
+        assertEquals(unsealed.humanConfidence, read.humanConfidence);
+        assertEquals(unsealed.source, read.source);
+        assertEquals(unsealed.humanConfidenceReason,
+            read.humanConfidenceReason);
+        assertEquals(2, calls.size());
+        assertNull(calls.get(1).get("humanconfidence"));
+        assertNull(calls.get(1).get("transaction"));
+        assertTrue(read.errors.isEmpty(), read.errors.toString());
+    }
+
+    /**
      * On a request without a sealed result, a HumanConfidence in the
      * response that is not one of the Property's values has no value and
      * the Missing Properties reason, as for a Property the response leaves

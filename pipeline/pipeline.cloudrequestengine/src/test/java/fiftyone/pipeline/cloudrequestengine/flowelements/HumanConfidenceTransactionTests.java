@@ -33,6 +33,8 @@ import fiftyone.pipeline.engines.caching.FlowCache;
 import fiftyone.pipeline.engines.data.AspectPropertyValue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.invocation.Invocation;
 import org.slf4j.ILoggerFactory;
 import org.slf4j.Logger;
@@ -601,19 +603,134 @@ public class HumanConfidenceTransactionTests
         verify(cache, never()).put(any(), any());
     }
 
-    /** An empty humanconfidence is no sealed result and changes nothing. */
-    @Test
-    public void form_EmptyHumanConfidenceChangesNothing() throws Exception {
+    /**
+     * An empty humanconfidence, or one of only white space, is no sealed
+     * result and changes nothing.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = { "", " ", "\t ", "   \u0085" })
+    public void form_EmptyHumanConfidenceChangesNothing(String empty)
+        throws Exception {
         try (Pipeline pipeline = pipeline()) {
             try (FlowData data = pipeline.createFlowData()) {
-                data.addEvidence("query.humanconfidence", "");
-                data.addEvidence("header.humanconfidence", "");
+                data.addEvidence("query.humanconfidence", empty);
+                data.addEvidence("header.humanconfidence", empty);
                 data.addEvidence("query.transaction", "from-the-page");
                 data.process();
             }
+            Map<String, List<String>> call = form(calls.get(0));
             assertEquals(Collections.singletonList("from-the-page"),
-                form(calls.get(0)).get("transaction"));
+                call.get("transaction"));
+            assertNull(call.get("humanconfidence"));
         }
+    }
+
+    // A humanconfidence of only white space.
+
+    /**
+     * A humanconfidence of only white space, with the id of a page the
+     * engine served, is not sent, and nor is the page's transaction. The
+     * two Properties are the ones in the response, as on a request without
+     * a sealed result. The page's transaction is still kept, so a sealed
+     * result from the same page then redeems with it.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = { " ", "\t " })
+    public void blank_IsNoSealedResultAndKeepsTheTransaction(String blank)
+        throws Exception {
+        answer = "{'derived':{'humanconfidence':'Low'," +
+            "'humanconfidencesource':'Passive'}}";
+        try (Pipeline pipeline = pipeline()) {
+            HumanConfidencePage page = engine.newHumanConfidencePage();
+            try (FlowData data = pipeline.createFlowData()) {
+                data.addEvidence("header.user-agent", "Mozilla/5.0");
+                data.addEvidence("query.humanconfidence", blank);
+                data.addEvidence("query.humanconfidencepage", page.getId());
+                data.process();
+                assertEquals("Low",
+                    property(data, HumanConfidenceElement.HUMAN_CONFIDENCE)
+                        .getValue());
+                assertEquals("Passive", property(data,
+                    HumanConfidenceElement.HUMAN_CONFIDENCE_SOURCE)
+                    .getValue());
+            }
+            Map<String, List<String>> call = form(calls.get(0));
+            assertNull(call.get("humanconfidence"),
+                "A humanconfidence of only white space was sent.");
+            assertNull(call.get("transaction"),
+                "The page's transaction was sent.");
+            assertFalse(calls.get(0).contains(page.getTransaction()));
+
+            answer = REDEEMED;
+            try (FlowData data = process(pipeline, page.getId())) {
+                assertEquals("High",
+                    property(data, HumanConfidenceElement.HUMAN_CONFIDENCE)
+                        .getValue());
+                assertEquals("Active", property(data,
+                    HumanConfidenceElement.HUMAN_CONFIDENCE_SOURCE)
+                    .getValue());
+            }
+            Map<String, List<String>> redeemed = form(calls.get(1));
+            assertEquals(Collections.singletonList(SEALED),
+                redeemed.get("humanconfidence"));
+            assertEquals(Collections.singletonList(page.getTransaction()),
+                redeemed.get("transaction"),
+                "The page's transaction was not kept.");
+        }
+    }
+
+    /**
+     * A sealed result, by contrast, is sent with the page's transaction,
+     * gives the redeemed Value with Active, and uses the transaction up.
+     */
+    @Test
+    public void blank_SealedResultUsesTheTransaction() throws Exception {
+        try (Pipeline pipeline = pipeline()) {
+            HumanConfidencePage page = engine.newHumanConfidencePage();
+            try (FlowData data = process(pipeline, page.getId())) {
+                assertEquals("High",
+                    property(data, HumanConfidenceElement.HUMAN_CONFIDENCE)
+                        .getValue());
+                assertEquals("Active", property(data,
+                    HumanConfidenceElement.HUMAN_CONFIDENCE_SOURCE)
+                    .getValue());
+            }
+            Map<String, List<String>> call = form(calls.get(0));
+            assertEquals(Collections.singletonList(SEALED),
+                call.get("humanconfidence"));
+            assertEquals(Collections.singletonList(page.getTransaction()),
+                call.get("transaction"));
+            try (FlowData data = process(pipeline, page.getId())) {
+                assertNotRedeemed(data);
+            }
+            assertNull(form(calls.get(1)).get("transaction"),
+                "The page's transaction was used twice.");
+        }
+    }
+
+    /**
+     * A request with a humanconfidence of only white space uses the cache,
+     * as a request without a sealed result does.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = { " ", "\t " })
+    public void blank_CacheIsUsed(String blank) throws Exception {
+        answer = "{'derived':{'humanconfidence':'Low'," +
+            "'humanconfidencesource':'Passive'}}";
+        try (Pipeline pipeline = pipeline(requestEngine(LICENSE)
+                .setCacheSize(10))) {
+            for (int i = 0; i < 2; i++) {
+                try (FlowData data = pipeline.createFlowData()) {
+                    data.addEvidence("header.user-agent", "Mozilla/5.0");
+                    data.addEvidence("query.humanconfidence", blank);
+                    data.process();
+                    assertEquals("Passive", property(data,
+                        HumanConfidenceElement.HUMAN_CONFIDENCE_SOURCE)
+                        .getValue());
+                }
+            }
+        }
+        assertEquals(1, calls.size());
     }
 
     // Messages on any request.

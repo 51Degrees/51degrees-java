@@ -104,15 +104,19 @@ public class SealedHumanConfidenceTests {
     }
 
     /**
-     * With no sealed result, an empty {@code query.humanconfidence}, or a
-     * value named humanconfidence under another key, the script's value
-     * stands and no HumanConfidenceSource is written.
+     * With no sealed result, a {@code query.humanconfidence} that is empty
+     * or only white space, or a value named humanconfidence under another
+     * key, the script's value stands and no HumanConfidenceSource is
+     * written.
      */
     @Test
     public void withoutASealedResultTheScriptsValueStands() throws Exception {
         String[][] requests = {
             { null, null },
             { "query.humanconfidence", "" },
+            { "query.humanconfidence", " " },
+            { "query.humanconfidence", "\t " },
+            { "query.humanconfidence", "   \u0085" },
             { "header.humanconfidence", SEALED },
         };
         for (boolean verified : new boolean[] { true, false }) {
