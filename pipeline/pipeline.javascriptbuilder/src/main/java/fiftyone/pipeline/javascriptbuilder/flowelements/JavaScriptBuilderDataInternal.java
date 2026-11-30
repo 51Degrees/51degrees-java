@@ -47,8 +47,8 @@ public class JavaScriptBuilderDataInternal
     }
 
     /**
-     * Holds only its values, so it is reused through its Flow Element's
-     * pool once the Flow Data that holds it is closed.
+     * Holds only its values, so it is closed when the Flow Data that holds
+     * it is closed, and a read after that throws.
      */
     @Override
     protected boolean isPoolable() {
