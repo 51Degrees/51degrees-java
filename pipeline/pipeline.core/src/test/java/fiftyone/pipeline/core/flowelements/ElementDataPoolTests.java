@@ -33,25 +33,26 @@ import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Element Data that can be pooled is given out again once the Flow Data that
- * held it is closed, so a Flow Element allocates one instance for each
- * request running at once, not one for every request. A pooled instance
- * holds nothing of the request it served before.
+ * Element Data that can be pooled is closed when the Flow Data that holds it
+ * is closed. A kept reference then raises on every read, and never shows the
+ * values of another request.
  * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/thread-safety.md#element-data">Specification</a>
  */
 public class ElementDataPoolTests {
@@ -223,7 +224,7 @@ public class ElementDataPoolTests {
     }
 
     @Test
-    public void oneThread_AllocatesOneInstance() throws Exception {
+    public void oneThread_EachRequestReadsItsOwnValues() throws Exception {
         AtomicInteger allocated = new AtomicInteger();
         try (Pipeline pipeline = new PipelineBuilder(
                 LoggerFactory.getILoggerFactory())
@@ -234,15 +235,10 @@ public class ElementDataPoolTests {
                 request(pipeline, i);
             }
         }
-        assertEquals(
-            "Element Data allocated for " + REQUESTS + " requests one after " +
-                "another",
-            1,
-            allocated.get());
     }
 
     @Test
-    public void manyThreads_AllocatesNoMoreThanRunAtOnce() throws Exception {
+    public void manyThreads_EachRequestReadsItsOwnValues() throws Exception {
         AtomicInteger allocated = new AtomicInteger();
         ExecutorService threads = Executors.newFixedThreadPool(THREADS);
         try (Pipeline pipeline = new PipelineBuilder(
@@ -266,14 +262,11 @@ public class ElementDataPoolTests {
         } finally {
             threads.shutdownNow();
         }
-        assertTrue(
-            "Element Data allocated for " + (THREADS * REQUESTS) +
-                " requests on " + THREADS + " threads: " + allocated.get(),
-            allocated.get() <= THREADS);
     }
 
     @Test
-    public void runningLazyTask_KeepsTheInstanceFromItsPool() throws Exception {
+    public void runningLazyTask_InstanceIsClosedAndNotGivenOutAgain()
+        throws Exception {
         TaskStarter starter = new TaskStarter();
         CompletableFuture<Void> running = new CompletableFuture<>();
         try (Pipeline pipeline = new PipelineBuilder(
@@ -283,31 +276,22 @@ public class ElementDataPoolTests {
                 .build()) {
             starter.next = running;
             TaskData first = process(pipeline);
-
             starter.next = CompletableFuture.completedFuture(null);
             TaskData second = process(pipeline);
-            assertNotSame(
-                "An instance went back to its pool while its lazy task ran",
-                first,
-                second);
-
-            TaskData third = process(pipeline);
-            assertSame(
-                "An instance whose lazy task had finished was not pooled",
-                second,
-                third);
+            assertNotSame(first, second);
+            assertTrue(first.isClosed());
+            assertTrue(second.isClosed());
         } finally {
             running.complete(null);
         }
     }
 
     /**
-     * Closing a Flow Data a second time, as happens when the code that used
-     * it and a web filter both close it, must not give back an instance that
-     * the pool has since given to another request.
+     * Every way to read a kept reference fails once its Flow Data is closed,
+     * and the next request reads only its own values.
      */
     @Test
-    public void closingTwice_GivesNoInstanceToTwoRequests() throws Exception {
+    public void keptAfterClose_EveryReadRaises() throws Exception {
         AtomicInteger allocated = new AtomicInteger();
         try (Pipeline pipeline = new PipelineBuilder(
                 LoggerFactory.getILoggerFactory())
@@ -318,40 +302,195 @@ public class ElementDataPoolTests {
             try {
                 first.addEvidence("query.request", "first");
                 first.process();
-                Object pooled = first.get("counter");
+                ElementDataBase kept = (ElementDataBase) first.get("counter");
+                Map<String, Object> view = kept.asKeyMap();
+                assertEquals("first", kept.get("request"));
                 first.close();
 
                 try (FlowData second = pipeline.createFlowData()) {
                     second.addEvidence("query.request", "second");
                     second.process();
-                    assertSame(
-                        "The instance was not reused, so this proves nothing",
-                        pooled,
-                        second.get("counter"));
+                    assertNotSame(kept, second.get("counter"));
+                    assertRaises(() -> kept.get("request"));
+                    assertRaises(kept::asKeyMap);
+                    assertRaises(() -> view.get("request"));
+                    assertRaises(view::size);
+                    assertRaises(() -> view.entrySet().iterator());
+                    assertRaises(view::toString);
+                    assertRaises(() ->
+                        ((ElementDataBase) first.get("counter")).get("request"));
+                    assertRaises(() -> ((ElementDataBase) first
+                        .elementDataAsMap().get("counter")).get("request"));
+                    assertEquals("second",
+                        ((ElementDataBase) second.get("counter")).get("request"));
+                }
+            } finally {
+                // A second close does nothing.
+                first.close();
+            }
+        }
+    }
 
+    /**
+     * An iteration started before the close fails at its next step.
+     */
+    @Test
+    public void iterationAcrossClose_Raises() throws Exception {
+        AtomicInteger allocated = new AtomicInteger();
+        try (Pipeline pipeline = new PipelineBuilder(
+                LoggerFactory.getILoggerFactory())
+                .addFlowElement(new Counter(allocated))
+                .setAutoCloseElements(true)
+                .build()) {
+            FlowData first = pipeline.createFlowData();
+            try {
+                first.addEvidence("query.request", "0");
+                first.process();
+                Iterator<Map.Entry<String, Object>> each =
+                    ((ElementDataBase) first.get("counter"))
+                        .asKeyMap().entrySet().iterator();
+                assertTrue(each.hasNext());
+                first.close();
+                assertRaises(each::next);
+            } finally {
+                // A second close does nothing.
+                first.close();
+            }
+        }
+    }
+
+    /**
+     * A thread reads a kept reference while this one closes its Flow Data
+     * and runs more requests. Each read gives the kept request's value or
+     * raises, and never another request's value.
+     */
+    @Test
+    public void readRacingClose_NeverSeesAnotherRequest() throws Exception {
+        AtomicInteger allocated = new AtomicInteger();
+        AtomicInteger foreign = new AtomicInteger();
+        AtomicInteger raised = new AtomicInteger();
+        int rounds = 500;
+        try (Pipeline pipeline = new PipelineBuilder(
+                LoggerFactory.getILoggerFactory())
+                .addFlowElement(new Counter(allocated))
+                .setAutoCloseElements(true)
+                .build()) {
+            for (int round = 0; round < rounds; round++) {
+                final String own = "kept" + round;
+                FlowData first = pipeline.createFlowData();
+                try {
+                    first.addEvidence("query.request", own);
+                    first.process();
+                    ElementDataBase kept =
+                        (ElementDataBase) first.get("counter");
+                    AtomicBoolean stop = new AtomicBoolean(false);
+                    Thread reader = new Thread(() -> {
+                        // The read after stop is set comes after the close,
+                        // so it must raise.
+                        boolean last = false;
+                        while (last == false) {
+                            last = stop.get();
+                            try {
+                                if (own.equals(kept.get("request")) == false) {
+                                    foreign.incrementAndGet();
+                                }
+                            } catch (IllegalStateException e) {
+                                raised.incrementAndGet();
+                                return;
+                            }
+                        }
+                    });
+                    reader.start();
                     first.close();
-
-                    try (FlowData third = pipeline.createFlowData()) {
-                        third.addEvidence("query.request", "third");
-                        third.process();
-                        assertNotSame(
-                            "A second close gave an instance that another " +
-                                "request holds back to its pool",
-                            pooled,
-                            third.get("counter"));
+                    for (int i = 1; i < 4; i++) {
+                        request(pipeline, i);
                     }
+                    stop.set(true);
+                    reader.join();
+                } finally {
+                    // A second close does nothing.
+                    first.close();
+                }
+            }
+        }
+        assertEquals("Reads that gave another request's value",
+            0, foreign.get());
+        assertEquals("Readers that saw the close", rounds, raised.get());
+    }
+
+    /**
+     * A cache holds the instance after its Flow Data is closed, so it stays
+     * open.
+     */
+    @Test
+    public void keptFromPool_StaysOpen() throws Exception {
+        AtomicInteger allocated = new AtomicInteger();
+        try (Pipeline pipeline = new PipelineBuilder(
+                LoggerFactory.getILoggerFactory())
+                .addFlowElement(new Counter(allocated))
+                .setAutoCloseElements(true)
+                .build()) {
+            ElementDataBase kept;
+            FlowData first = pipeline.createFlowData();
+            try {
+                first.addEvidence("query.request", "cached");
+                first.process();
+                kept = (ElementDataBase) first.get("counter");
+                kept.keepFromPool();
+            } finally {
+                // A second close does nothing.
+                first.close();
+            }
+            assertEquals("cached", kept.get("request"));
+        }
+    }
+
+    /**
+     * Closing a Flow Data a second time, as happens when the code that used
+     * it and a web filter both close it, changes nothing for a later
+     * request.
+     */
+    @Test
+    public void closingTwice_LeavesTheNextRequestAlone() throws Exception {
+        AtomicInteger allocated = new AtomicInteger();
+        try (Pipeline pipeline = new PipelineBuilder(
+                LoggerFactory.getILoggerFactory())
+                .addFlowElement(new Counter(allocated))
+                .setAutoCloseElements(true)
+                .build()) {
+            FlowData first = pipeline.createFlowData();
+            try {
+                first.addEvidence("query.request", "first");
+                first.process();
+                first.close();
+                try (FlowData second = pipeline.createFlowData()) {
+                    second.addEvidence("query.request", "second");
+                    second.process();
+                    first.close();
                     assertEquals(
                         "The second request's value was overwritten",
                         "second",
-                        ((ElementDataBase) second.get("counter")).get("request"));
+                        ((ElementDataBase) second.get("counter"))
+                            .get("request"));
                 }
             } finally {
                 first.close();
             }
         }
-        assertEquals(
-            "Element Data allocated for three requests, two at once",
-            2,
-            allocated.get());
+    }
+
+    private static void assertRaises(ThrowingRunnable read) {
+        try {
+            read.run();
+        } catch (IllegalStateException e) {
+            return;
+        } catch (Exception e) {
+            throw new AssertionError("Raised " + e, e);
+        }
+        throw new AssertionError("A read after close did not raise");
+    }
+
+    private interface ThrowingRunnable {
+        void run() throws Exception;
     }
 }
