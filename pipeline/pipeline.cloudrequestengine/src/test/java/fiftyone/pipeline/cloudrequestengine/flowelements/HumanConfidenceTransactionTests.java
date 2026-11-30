@@ -31,6 +31,7 @@ import fiftyone.pipeline.core.flowelements.PipelineBuilder;
 import fiftyone.pipeline.engines.Constants.MissingPropertyMessages;
 import fiftyone.pipeline.engines.caching.FlowCache;
 import fiftyone.pipeline.engines.data.AspectPropertyValue;
+import fiftyone.pipeline.engines.data.AspectPropertyValues;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -176,12 +177,12 @@ public class HumanConfidenceTransactionTests
         }
     }
 
-    @SuppressWarnings("unchecked")
     private static AspectPropertyValue<String> property(
         FlowData data,
         String name) {
         ElementData derived = data.get(HumanConfidenceElement.ELEMENT_DATA_KEY);
-        return (AspectPropertyValue<String>) derived.get(name);
+        return AspectPropertyValues.checkedValue(name, derived.get(name),
+            String.class);
     }
 
     /** The fields of a form, by name, each name once. */

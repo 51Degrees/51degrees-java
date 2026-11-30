@@ -36,7 +36,23 @@
 
     <properties>
         <org.json.version>20231013</org.json.version>
+        <!-- The published Cloud Request Engine of the same release as
+             device-detection.version. The publish sets it to the version
+             it built. -->
+        <pipeline.cloudrequestengine.version>4.5.130</pipeline.cloudrequestengine.version>
     </properties>
+
+    <!-- With -Pdev the example uses this repository's Cloud Request Engine,
+         as it does the other packages, so that every pipeline package it
+         loads comes from the same build. -->
+    <profiles>
+        <profile>
+            <id>dev</id>
+            <properties>
+                <pipeline.cloudrequestengine.version>${project.version}</pipeline.cloudrequestengine.version>
+            </properties>
+        </profile>
+    </profiles>
 
     <dependencies>
         <dependency>
@@ -47,7 +63,7 @@
         <dependency>
             <groupId>${project.groupId}</groupId>
             <artifactId>pipeline.cloudrequestengine</artifactId>
-            <version>${project.version}</version>
+            <version>${pipeline.cloudrequestengine.version}</version>
         </dependency>
         <dependency>
             <groupId>junit</groupId>

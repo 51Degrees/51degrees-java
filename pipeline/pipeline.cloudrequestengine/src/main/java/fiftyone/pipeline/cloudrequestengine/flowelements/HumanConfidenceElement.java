@@ -226,7 +226,12 @@ public class HumanConfidenceElement
 
     private final CloudRequestEngine requestEngine;
 
-    private final List<ElementPropertyMetaData> properties;
+    /**
+     * The two Properties, made on the first call to {@link #getProperties()}
+     * because each names this element, which the constructor must not pass
+     * on before it returns.
+     */
+    private volatile List<ElementPropertyMetaData> properties;
 
     private final EvidenceKeyFilter evidenceKeyFilter =
         new EvidenceKeyFilterWhitelist(
@@ -241,7 +246,6 @@ public class HumanConfidenceElement
      *                      element reads, which comes before this element
      *                      in the Pipeline, or null where there is none
      */
-    @SuppressWarnings("this-escape")
     public HumanConfidenceElement(
         final Logger logger,
         CloudRequestEngine requestEngine) {
@@ -254,11 +258,6 @@ public class HumanConfidenceElement
             }
         });
         this.requestEngine = requestEngine;
-        this.properties = Collections.unmodifiableList(Arrays.asList(
-            (ElementPropertyMetaData) new ElementPropertyMetaDataDefault(
-                HUMAN_CONFIDENCE, this, "", String.class, true),
-            new ElementPropertyMetaDataDefault(
-                HUMAN_CONFIDENCE_SOURCE, this, "", String.class, true)));
     }
 
     @Override
@@ -675,7 +674,24 @@ public class HumanConfidenceElement
 
     @Override
     public List<ElementPropertyMetaData> getProperties() {
-        return properties;
+        List<ElementPropertyMetaData> made = properties;
+        if (made == null) {
+            synchronized (this) {
+                made = properties;
+                if (made == null) {
+                    made = Collections.unmodifiableList(Arrays.asList(
+                        (ElementPropertyMetaData)
+                            new ElementPropertyMetaDataDefault(
+                                HUMAN_CONFIDENCE, this, "", String.class,
+                                true),
+                        new ElementPropertyMetaDataDefault(
+                            HUMAN_CONFIDENCE_SOURCE, this, "", String.class,
+                            true)));
+                    properties = made;
+                }
+            }
+        }
+        return made;
     }
 
     @Override

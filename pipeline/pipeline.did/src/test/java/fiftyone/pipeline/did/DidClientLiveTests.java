@@ -108,9 +108,6 @@ public class DidClientLiveTests {
     public void create_Parse_VerifyOffline_VerifyThroughTheCloud()
             throws Exception {
         FodId fodId = create();
-        if (fodId == null) {
-            return;
-        }
 
         assertEquals(DidClient.SignatureCheck.VERIFIED,
             client.verifySignatureDetailed(fodId).join());
@@ -121,9 +118,6 @@ public class DidClientLiveTests {
     @Test
     public void redeem_GarbageResult_IsUnreadable() throws Exception {
         FodId fodId = create();
-        if (fodId == null) {
-            return;
-        }
 
         RedeemResult result;
         try {
@@ -174,9 +168,6 @@ public class DidClientLiveTests {
             client.hasLicenseKey());
 
         Answer answer = identifiersFor("id.usage", "standard");
-        if (answer.held) {
-            return;
-        }
         List<FodId> identifiers = answer.identifiers;
         Assume.assumeTrue(
             LiveCloudKeys.notEntitled("id.usage=standard", answer.reason,
@@ -257,9 +248,6 @@ public class DidClientLiveTests {
 
         Answer answer = identifiersCreatedFor(
             "id.usage", "standard", CREATED_FOR);
-        if (answer.held) {
-            return;
-        }
         List<FodId> identifiers = answer.identifiers;
         Assume.assumeTrue(
             LiveCloudKeys.notEntitled("id.usage=standard", answer.reason,
@@ -320,9 +308,6 @@ public class DidClientLiveTests {
     public void verifyDetailed_A51DidMadeWithoutHumanConfidenceHasNoValue()
             throws Exception {
         FodId fodId = create();
-        if (fodId == null) {
-            return;
-        }
 
         Verification verification = client.verifyDetailed(fodId).join();
 
@@ -346,9 +331,6 @@ public class DidClientLiveTests {
             LiveCloudKeys.noLicenseKey(licenseKeyName),
             client.hasLicenseKey());
         FodId fodId = create();
-        if (fodId == null) {
-            return;
-        }
         String sealed = sealedFrom("verify-context", fodId.asBase64());
 
         RedeemResult redeemed = client.redeem(fodId, sealed, null).join();
@@ -420,8 +402,12 @@ public class DidClientLiveTests {
     /**
      * Creates a 51Did for this connection through the cloud {@code json}
      * endpoint, the same call a page or the cloud request engine makes.
-     * Where the call requested HumanConfidence, it asserts that this first
-     * call returned no 51Did and returns null, and the test ends there.
+     * <p>
+     * This call, like every call these tests make to the {@code json}
+     * endpoint, asks for FODiD values only. A call that does not request
+     * HumanConfidence gets its 51Did on the first call, so the 51Did is
+     * expected here even when the answer also carries the browser tests
+     * for the key's other products.
      */
     private FodId create() throws Exception {
         // id.usage is required. Without it the service takes the caller
@@ -437,15 +423,10 @@ public class DidClientLiveTests {
             ? connection.getErrorStream()
             : connection.getInputStream());
         assertEquals("Creating a 51Did: " + body, 200, status);
-        JSONObject answer = new JSONObject(body);
-        JSONObject fodid = answer.optJSONObject("fodid");
+        JSONObject fodid = new JSONObject(body).optJSONObject("fodid");
         String value = fodid == null
             ? null
             : fodid.optString("idprobglobal", null);
-        if (heldForTheBrowserTests(
-                answer, value == null || value.isEmpty())) {
-            return null;
-        }
         if (value == null) {
             fail(LiveCloudKeys.notEntitled(
                 "a request for FODiD.IdProbGlobal with "
@@ -491,21 +472,10 @@ public class DidClientLiveTests {
     private static final class Answer {
         final List<FodId> identifiers;
         final String reason;
-        /**
-         * Whether the call requested HumanConfidence, so the answer held
-         * the 51Did back, which was asserted. The test then ends, as it
-         * checks that first call only.
-         */
-        final boolean held;
 
         Answer(List<FodId> identifiers, String reason) {
-            this(identifiers, reason, false);
-        }
-
-        Answer(List<FodId> identifiers, String reason, boolean held) {
             this.identifiers = Collections.unmodifiableList(identifiers);
             this.reason = reason;
-            this.held = held;
         }
     }
 
@@ -568,49 +538,17 @@ public class DidClientLiveTests {
         assertEquals("Creating a 51Did: " + body, 200, status);
 
         List<FodId> identifiers = new ArrayList<>();
-        JSONObject answer = new JSONObject(body);
-        JSONObject fodid = answer.optJSONObject("fodid");
-        if (fodid != null) {
-            for (String field : new String[] { "idprobglobal", "idproblic" }) {
-                String found = fodid.optString(field, null);
-                if (found != null && !found.isEmpty()) {
-                    identifiers.add(FodId.fromBase64(found));
-                }
-            }
-        }
-        if (heldForTheBrowserTests(answer, identifiers.isEmpty())) {
-            return new Answer(identifiers, null, true);
-        }
+        JSONObject fodid = new JSONObject(body).optJSONObject("fodid");
         if (fodid == null) {
             return new Answer(identifiers, null);
         }
-        return new Answer(identifiers, LiveCloudKeys.nullReason(fodid));
-    }
-
-    /**
-     * Where a server's first call requested HumanConfidence, being where
-     * the answer holds the browser tests the cloud hands out with it, that
-     * call returns no 51Did, and this asserts so. The test checks that
-     * first call only. Where the call did not request HumanConfidence, the
-     * 51Did comes on the first call, as before, and this does nothing.
-     *
-     * @param answer the answer to the first call
-     * @param none   whether the answer holds no 51Did
-     * @return true where the call requested HumanConfidence, so the test
-     *         ends with this first call
-     */
-    private static boolean heldForTheBrowserTests(
-            JSONObject answer, boolean none) {
-        JSONObject browser = answer.optJSONObject("browserderived");
-        String tests = browser == null
-            ? null
-            : browser.optString("browsertestsjavascript", null);
-        if (tests == null || tests.isEmpty()) {
-            return false;
+        for (String field : new String[] { "idprobglobal", "idproblic" }) {
+            String found = fodid.optString(field, null);
+            if (found != null && !found.isEmpty()) {
+                identifiers.add(FodId.fromBase64(found));
+            }
         }
-        assertTrue("A server's first call that requested HumanConfidence "
-            + "returned a 51Did.", none);
-        return true;
+        return new Answer(identifiers, LiveCloudKeys.nullReason(fodid));
     }
 
     /**
@@ -666,9 +604,6 @@ public class DidClientLiveTests {
             String terms = one[2];
 
             Answer answer = identifiersFor("id.usage", name);
-            if (answer.held) {
-                return;
-            }
             List<FodId> identifiers = answer.identifiers;
             if (identifiers.isEmpty()) {
                 fail(LiveCloudKeys.notEntitled(
@@ -725,9 +660,6 @@ public class DidClientLiveTests {
             // string, so sending one would leave the bit clear and this
             // would prove the opposite of what it says.
             Answer answer = identifiersFor("tcstring", one[0]);
-            if (answer.held) {
-                return;
-            }
             List<FodId> identifiers = answer.identifiers;
             if (identifiers.isEmpty()) {
                 fail(LiveCloudKeys.notEntitled(

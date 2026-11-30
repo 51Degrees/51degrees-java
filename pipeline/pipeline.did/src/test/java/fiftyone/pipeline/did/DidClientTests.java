@@ -171,11 +171,13 @@ public class DidClientTests {
     }
 
     /**
-     * The earlier names, the builder's licenceKey and hasLicenceKey, still
-     * work as deprecated aliases of licenseKey and hasLicenseKey.
+     * The builder's licenceKey and the client's hasLicenceKey, deprecated
+     * aliases of licenseKey and hasLicenseKey, act as those do.
+     *
+     * @deprecated Calls the deprecated aliases, so it is removed with them.
      */
     @Test
-    @SuppressWarnings("deprecation")
+    @Deprecated
     public void licenceKey_DeprecatedAliasesStillWork() throws Exception {
         DidClient old = DidClient.builder("resource")
             .licenceKey("oldname")
@@ -1226,7 +1228,6 @@ public class DidClientTests {
     }
 
     @Test
-    @SuppressWarnings("deprecation")
     public void redeem_Expired() throws Exception {
         transport.queue(200, "{\"context\":\"expired\","
             + "\"verifiedAt\":\"2026-08-07T09:15:32Z\","
@@ -1235,7 +1236,7 @@ public class DidClientTests {
         RedeemResult result =
             client.redeem(validDid, "sealed", "abc").join();
 
-        assertEquals(RedeemResult.Context.EXPIRED, result.getContext());
+        assertEquals("expired", result.getContext().getValue());
         assertEquals(RedeemResult.Signature.UNKNOWN, result.getSignature());
         assertEquals(Integer.valueOf(14), result.getSecondsSinceVerified());
         assertEquals(Instant.parse("2026-08-07T09:15:32Z"),
@@ -1244,39 +1245,36 @@ public class DidClientTests {
     }
 
     @Test
-    @SuppressWarnings("deprecation")
     public void redeem_Replayed() throws Exception {
         transport.queue(200, "{\"context\":\"replayed\"}");
 
         RedeemResult result =
             client.redeem(validDid, "sealed", "abc").join();
 
-        assertEquals(RedeemResult.Context.REPLAYED, result.getContext());
+        assertEquals("replayed", result.getContext().getValue());
         assertNull(result.getVerifiedAt());
         assertNull(result.getSecondsSinceVerified());
     }
 
     @Test
-    @SuppressWarnings("deprecation")
     public void redeem_Unreadable() throws Exception {
         transport.queue(200, "{\"context\":\"unreadable\"}");
 
         RedeemResult result =
             client.redeem(validDid, "sealed", "abc").join();
 
-        assertEquals(RedeemResult.Context.UNREADABLE, result.getContext());
+        assertEquals("unreadable", result.getContext().getValue());
         assertEquals(RedeemResult.Signature.UNKNOWN, result.getSignature());
     }
 
     @Test
-    @SuppressWarnings("deprecation")
     public void redeem_503Unconfirmed() throws Exception {
         transport.queue(503, "{\"context\":\"unconfirmed\"}");
 
         RedeemResult result =
             client.redeem(validDid, "sealed", "abc").join();
 
-        assertEquals(RedeemResult.Context.UNCONFIRMED, result.getContext());
+        assertEquals("unconfirmed", result.getContext().getValue());
         assertEquals(503, result.getStatusCode());
     }
 
@@ -1286,7 +1284,6 @@ public class DidClientTests {
      * success all read as unconfirmed, with no unsealed result.
      */
     @Test
-    @SuppressWarnings("deprecation")
     public void redeem_503IsUnconfirmedWhateverTheBodySays()
             throws Exception {
         String[] bodies = {
@@ -1312,8 +1309,8 @@ public class DidClientTests {
 
             assertEquals(body, Outcome.UNCONFIRMED, result.getOutcome());
             assertEquals(body, "unconfirmed", result.getStatusValue());
-            assertEquals(body, RedeemResult.Context.UNCONFIRMED,
-                result.getContext());
+            assertEquals(body, "unconfirmed",
+                result.getContext().getValue());
             assertEquals(body, "unconfirmed", result.getContextValue());
             assertEquals(body, RedeemResult.Signature.UNKNOWN,
                 result.getSignature());
@@ -1330,7 +1327,6 @@ public class DidClientTests {
     }
 
     @Test
-    @SuppressWarnings("deprecation")
     public void redeem_UnknownContextFailsClosedAndKeepsTheRawValue()
             throws Exception {
         transport.queue(200, "{\"context\":\"something-new\"}");
@@ -1338,19 +1334,18 @@ public class DidClientTests {
         RedeemResult result =
             client.redeem(validDid, "sealed", "abc").join();
 
-        assertEquals(RedeemResult.Context.UNREADABLE, result.getContext());
+        assertEquals("unreadable", result.getContext().getValue());
         assertEquals("something-new", result.getContextValue());
     }
 
     @Test
-    @SuppressWarnings("deprecation")
     public void redeem_MissingContextFailsClosed() throws Exception {
         transport.queue(200, "{}");
 
         RedeemResult result =
             client.redeem(validDid, "sealed", "abc").join();
 
-        assertEquals(RedeemResult.Context.UNREADABLE, result.getContext());
+        assertEquals("unreadable", result.getContext().getValue());
         assertEquals("unreadable", result.getContextValue());
     }
 
@@ -1411,7 +1406,6 @@ public class DidClientTests {
      * other member of such a body is read.
      */
     @Test
-    @SuppressWarnings("deprecation")
     public void redeem_200WithoutStatusOrContextIsUnreadable()
             throws Exception {
         String[] bodies = {
@@ -1428,8 +1422,8 @@ public class DidClientTests {
                 client.redeem(validDid, "sealed", "abc").join();
 
             assertEquals(body, Outcome.UNREADABLE, result.getOutcome());
-            assertEquals(body, RedeemResult.Context.UNREADABLE,
-                result.getContext());
+            assertEquals(body, "unreadable",
+                result.getContext().getValue());
             assertEquals(body, RedeemResult.Signature.UNKNOWN,
                 result.getSignature());
             assertNull(body, result.getStatusValue());

@@ -29,6 +29,7 @@ import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.core.flowelements.PipelineBuilder;
 import fiftyone.pipeline.engines.Constants.MissingPropertyMessages;
 import fiftyone.pipeline.engines.data.AspectPropertyValue;
+import fiftyone.pipeline.engines.data.AspectPropertyValues;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -171,16 +172,20 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
         return read;
     }
 
-    @SuppressWarnings("unchecked")
+    /** The Property of the {@code derived} Element Data, read as text. */
+    private static AspectPropertyValue<String> property(
+        FlowData data,
+        String name) {
+        return AspectPropertyValues.checkedValue(name,
+            data.get(HumanConfidenceElement.ELEMENT_DATA_KEY).get(name),
+            String.class);
+    }
+
     private static void read(FlowData data, Read read) {
         AspectPropertyValue<String> value =
-            (AspectPropertyValue<String>) data.get(
-                HumanConfidenceElement.ELEMENT_DATA_KEY)
-                .get(HumanConfidenceElement.HUMAN_CONFIDENCE);
+            property(data, HumanConfidenceElement.HUMAN_CONFIDENCE);
         AspectPropertyValue<String> source =
-            (AspectPropertyValue<String>) data.get(
-                HumanConfidenceElement.ELEMENT_DATA_KEY)
-                .get(HumanConfidenceElement.HUMAN_CONFIDENCE_SOURCE);
+            property(data, HumanConfidenceElement.HUMAN_CONFIDENCE_SOURCE);
         read.humanConfidence = value.hasValue() ? value.getValue() : null;
         read.humanConfidenceReason =
             value.hasValue() ? null : value.getNoValueMessage();
@@ -544,7 +549,6 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
      * Request Engine.
      */
     @Test
-    @SuppressWarnings("unchecked")
     public void withoutAnyCloudRequestEngineThePipelineStillWorks()
         throws Exception {
         answerJsonCalls();
@@ -572,9 +576,7 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
                     HumanConfidenceElement.HUMAN_CONFIDENCE,
                     HumanConfidenceElement.HUMAN_CONFIDENCE_SOURCE)) {
                     AspectPropertyValue<String> value =
-                        (AspectPropertyValue<String>) data.get(
-                            HumanConfidenceElement.ELEMENT_DATA_KEY)
-                            .get(name);
+                        property(data, name);
                     assertFalse(value.hasValue(), name);
                     assertEquals(HumanConfidenceElement.NO_REQUEST_ENGINE,
                         value.getNoValueMessage(), name);
@@ -593,7 +595,6 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
      * and a message that says the Pipeline has no Cloud Request Engine.
      */
     @Test
-    @SuppressWarnings("unchecked")
     public void withTheEngineOutsideThePipelineTheMessageSaysSo()
         throws Exception {
         answerJsonCalls();
@@ -609,8 +610,7 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
                 HumanConfidenceElement.HUMAN_CONFIDENCE,
                 HumanConfidenceElement.HUMAN_CONFIDENCE_SOURCE)) {
                 AspectPropertyValue<String> value =
-                    (AspectPropertyValue<String>) data.get(
-                        HumanConfidenceElement.ELEMENT_DATA_KEY).get(name);
+                    property(data, name);
                 assertFalse(value.hasValue(), name);
                 assertEquals(HumanConfidenceElement.NO_REQUEST_ENGINE,
                     value.getNoValueMessage(), name);
@@ -956,7 +956,6 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
      * here gives the derived Properties, so the reason lists them.
      */
     @Test
-    @SuppressWarnings("unchecked")
     public void unsealedPropertyLeftOutHasTheMissingPropertiesReason()
         throws Exception {
         accessiblePropertiesResponse = "{'Products': {'derived': {" +
@@ -977,9 +976,7 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
             data.addEvidence(plain());
             data.process();
             AspectPropertyValue<String> source =
-                (AspectPropertyValue<String>) data.get(
-                    HumanConfidenceElement.ELEMENT_DATA_KEY)
-                    .get(HumanConfidenceElement.HUMAN_CONFIDENCE_SOURCE);
+                property(data, HumanConfidenceElement.HUMAN_CONFIDENCE_SOURCE);
             assertFalse(source.hasValue());
             assertEquals(
                 String.format(MissingPropertyMessages.PREFIX,

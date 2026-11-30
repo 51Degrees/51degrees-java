@@ -407,7 +407,6 @@ public final class RedeemResult {
      * factors or Human Confidence. Only {@link #fromResponse} calls it.
      */
     private static RedeemResult unreadable(int statusCode, String raw) {
-        @SuppressWarnings("deprecation")
         Context context = Context.UNREADABLE;
         return new RedeemResult(
             Outcome.UNREADABLE,
@@ -430,7 +429,6 @@ public final class RedeemResult {
      * from the body. Only {@link #fromResponse} calls it.
      */
     private static RedeemResult unconfirmed(String raw) {
-        @SuppressWarnings("deprecation")
         Context context = Context.UNCONFIRMED;
         return new RedeemResult(
             Outcome.UNCONFIRMED,

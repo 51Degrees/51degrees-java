@@ -30,6 +30,7 @@ import fiftyone.pipeline.core.flowelements.PipelineBuilder;
 import fiftyone.pipeline.derivedproperty.flowelements.DerivedPropertyElement;
 import fiftyone.pipeline.derivedproperty.flowelements.DerivedPropertyElementBuilder;
 import fiftyone.pipeline.engines.data.AspectPropertyValue;
+import fiftyone.pipeline.engines.data.AspectPropertyValues;
 import org.junit.jupiter.api.Test;
 
 import java.net.MalformedURLException;
@@ -100,7 +101,6 @@ public class HumanConfidenceDerivedTests extends CloudRequestEngineTestsBase {
      * Data, and the derived property is still there.
      */
     @Test
-    @SuppressWarnings("unchecked")
     public void afterTheDerivedPropertyElementBothShareTheElementData()
         throws Exception {
         CloudRequestEngine engine = engine();
@@ -119,12 +119,14 @@ public class HumanConfidenceDerivedTests extends CloudRequestEngineTestsBase {
                 String.valueOf(data.getErrors()));
             ElementData shared = data.get(
                 DerivedPropertyElement.ELEMENT_DATA_KEY);
-            assertEquals("High", ((AspectPropertyValue<String>) shared.get(
-                HumanConfidenceElement.HUMAN_CONFIDENCE)).getValue());
-            assertEquals("Passive", ((AspectPropertyValue<String>) shared.get(
-                HumanConfidenceElement.HUMAN_CONFIDENCE_SOURCE)).getValue());
-            assertEquals(true, ((AspectPropertyValue<Boolean>) shared.get(
-                "Always")).getValue());
+            assertEquals("High", value(shared,
+                HumanConfidenceElement.HUMAN_CONFIDENCE, String.class)
+                .getValue());
+            assertEquals("Passive", value(shared,
+                HumanConfidenceElement.HUMAN_CONFIDENCE_SOURCE, String.class)
+                .getValue());
+            assertEquals(true, value(shared,
+                "Always", Boolean.class).getValue());
         }
     }
 
@@ -134,7 +136,6 @@ public class HumanConfidenceDerivedTests extends CloudRequestEngineTestsBase {
      * Confidence element writes only the Property the script leaves out.
      */
     @Test
-    @SuppressWarnings("unchecked")
     public void withoutASealedResultTheScriptsValueStands()
         throws Exception {
         CloudRequestEngine engine = engine();
@@ -151,10 +152,12 @@ public class HumanConfidenceDerivedTests extends CloudRequestEngineTestsBase {
             data.process();
             ElementData shared = data.get(
                 DerivedPropertyElement.ELEMENT_DATA_KEY);
-            assertEquals("Low", ((AspectPropertyValue<String>) shared.get(
-                HumanConfidenceElement.HUMAN_CONFIDENCE)).getValue());
-            assertEquals("Passive", ((AspectPropertyValue<String>) shared.get(
-                HumanConfidenceElement.HUMAN_CONFIDENCE_SOURCE)).getValue());
+            assertEquals("Low", value(shared,
+                HumanConfidenceElement.HUMAN_CONFIDENCE, String.class)
+                .getValue());
+            assertEquals("Passive", value(shared,
+                HumanConfidenceElement.HUMAN_CONFIDENCE_SOURCE, String.class)
+                .getValue());
         }
     }
 
@@ -175,5 +178,13 @@ public class HumanConfidenceDerivedTests extends CloudRequestEngineTestsBase {
         PipelineConfigurationException e = assertThrows(
             PipelineConfigurationException.class, builder::build);
         assertTrue(e.getMessage().contains("derived"), e.getMessage());
+    }
+
+    /** The Property of the Element Data, read as a value of the type. */
+    private static <V> AspectPropertyValue<V> value(
+        ElementData data,
+        String name,
+        Class<V> type) {
+        return AspectPropertyValues.checkedValue(name, data.get(name), type);
     }
 }

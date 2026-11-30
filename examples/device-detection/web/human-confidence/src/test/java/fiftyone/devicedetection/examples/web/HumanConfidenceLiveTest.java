@@ -22,6 +22,7 @@
 
 package fiftyone.devicedetection.examples.web;
 
+import fiftyone.pipeline.core.data.SealedHumanConfidence;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -55,21 +56,25 @@ import static org.junit.Assume.assumeTrue;
  * The production cloud does not serve HumanConfidenceSource yet, so the
  * tests ask the staging cloud.
  * <p>
- * Each test reads its own key. The Bespoke key in
- * RESOURCE_KEY_BESPOKE_STAGING, which the staging cloud resolves, has
- * products that offer HumanConfidenceSource, so its answer carries the source
- * Passive and a level. The key in _51DEGREES_RESOURCE_KEY_BASIC has products
- * that don't, so the cloud answers the source as null, with the reason, and
- * the example's answer carries no source. The example is given the key the
+ * Each test reads its own key. A call that presents a Resource Key alone,
+ * a server's call included, is the browser route, so the cloud answers
+ * HumanConfidence as a sealed result. The route decides the sealing and
+ * never the source, so a source given beside it is Passive or Active. The
+ * Bespoke key in RESOURCE_KEY_BESPOKE_STAGING, which the staging cloud
+ * resolves, has products that offer HumanConfidence, so its answer carries
+ * a sealed result. The example's passive step reads the two Properties, so
+ * it shows no level, says why, and shows the source as the cloud gives it. The key in
+ * _51DEGREES_RESOURCE_KEY_BASIC has products that don't offer
+ * HumanConfidenceSource, so the cloud answers the source as null, with the
+ * reason, and the example's answer carries no source. The example is given the key the
  * test checks, as a person running it would set it in
  * _51DEGREES_RESOURCE_KEY. A test is skipped when its key or
  * CLOUD_STAGING_ENDPOINT isn't set, naming the variable, and fails when the
  * answer lacks what it checks. The Bespoke test first fails, naming the
  * variable and the property, when the service's list of the key's
  * properties doesn't include HumanConfidence, then when the service, asked
- * for HumanConfidenceSource with the key, doesn't answer it as Passive. The
- * list isn't asked about the source, as a key can be served the source when
- * a request names it without the list holding it. Keys are never printed.
+ * for HumanConfidence with the key, doesn't answer it as a sealed result.
+ * Keys are never printed.
  */
 public class HumanConfidenceLiveTest {
 
@@ -87,17 +92,22 @@ public class HumanConfidenceLiveTest {
 
     private static final String SOURCE = "humanconfidencesource";
 
+    private static final String HUMAN_CONFIDENCE = "humanconfidence";
+
     private static final String SOURCE_REASON =
             "humanconfidencesourcenullreason";
-
-    private static final String PASSIVE = "Passive";
 
     private static final String USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
             + "(KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36";
 
-    private static final List<String> LEVELS =
-            Arrays.asList("High", "Medium", "Low");
+    /** The values HumanConfidenceSource takes. */
+    private static final List<String> SOURCES =
+            Arrays.asList("Passive", "Active");
+
+    /** Every value HumanConfidence takes when it is not sealed. */
+    private static final List<String> UNSEALED =
+            Arrays.asList("High", "Medium", "Low", "Unknown");
 
     private static final int TIMEOUT_MS = 20000;
 
@@ -111,36 +121,46 @@ public class HumanConfidenceLiveTest {
     }
 
     @Test
-    public void bespokeKeysPassiveAnswerCarriesTheSourcePassive()
+    public void bespokeKeysResourceKeyCallGetsASealedValueNotALevel()
             throws IOException {
         String key = key(BESPOKE_KEY);
         requireProperties(BESPOKE_KEY, key, "HumanConfidence");
-        JSONObject served = servedSource(key);
-        assertEquals("The staging cloud didn't answer HumanConfidenceSource "
-                        + "as " + PASSIVE + " for the key in " + BESPOKE_KEY
-                        + ": " + redact(served.toString(), key)
-                        + ". Set the variable to a key whose products "
-                        + "include it.",
-                PASSIVE, served.optString(SOURCE, null));
+        JSONObject served = served(key);
+        String said = redact(served.toString(), key);
+        Object value = served.opt(HUMAN_CONFIDENCE);
+        assertTrue("The staging cloud didn't answer HumanConfidence as a "
+                        + "sealed result for the key in " + BESPOKE_KEY
+                        + ", which a call with a Resource Key alone gets: "
+                        + said,
+                SealedHumanConfidence.isSealedResult(value)
+                        && UNSEALED.contains(value) == false);
+        assertTrue("The staging cloud gave a source other than Passive or "
+                        + "Active with the sealed result for the key in "
+                        + BESPOKE_KEY + ": " + said,
+                served.has(SOURCE) == false || served.isNull(SOURCE)
+                        || SOURCES.contains(served.opt(SOURCE)));
         JSONObject answer = passive(key);
         String text = redact(answer.toString(), key);
 
         assertFalse("The example's passive call failed: " + text,
                 answer.has("error"));
-        assertEquals("The answer for the key in " + BESPOKE_KEY
-                        + " carries the source " + PASSIVE + ": " + text
-                        + ". The service says: "
-                        + redact(served.toString(), key),
-                PASSIVE, answer.optString("source", null));
-        assertTrue("The passive level for the key in " + BESPOKE_KEY
-                        + " is one of the plain levels: " + text,
-                LEVELS.contains(answer.optString("humanConfidence", null)));
+        // The sealed result is for the server to redeem, so the passive
+        // step never shows it as the level.
+        assertFalse("The example showed a level for a sealed result: "
+                        + text,
+                answer.has("humanConfidence"));
+        assertTrue("The example says why it shows no level: " + text,
+                answer.opt("humanConfidenceReason") instanceof String);
+        assertTrue("The example showed a source other than Passive or "
+                        + "Active: " + text,
+                answer.has("source") == false
+                        || SOURCES.contains(answer.opt("source")));
     }
 
     @Test
     public void basicKeysPassiveAnswerCarriesNoSource() throws IOException {
         String key = key(BASIC_KEY);
-        JSONObject served = servedSource(key);
+        JSONObject served = served(key);
         JSONObject answer = passive(key);
         String text = redact(answer.toString(), key);
 
@@ -307,13 +327,13 @@ public class HumanConfidenceLiveTest {
     }
 
     /**
-     * Asks the service for HumanConfidenceSource with the key, and returns
-     * the source's value and null reason from the answer, as the service
-     * gave them.
+     * Asks the service for HumanConfidence and HumanConfidenceSource with
+     * the key, and returns their values and null reasons from the answer,
+     * as the service gave them.
      */
-    private static JSONObject servedSource(String key) throws IOException {
+    private static JSONObject served(String key) throws IOException {
         String form = "user-agent=" + encode(USER_AGENT)
-                + "&values=" + encode("derived.humanconfidencesource");
+                + "&values=" + encode(HumanConfidence.PASSIVE_VALUES);
         HttpURLConnection connection = (HttpURLConnection)
                 new URL(api() + key + ".json").openConnection();
         connection.setConnectTimeout(TIMEOUT_MS);
@@ -334,6 +354,7 @@ public class HumanConfidenceLiveTest {
         JSONObject served = new JSONObject();
         if (derived != null) {
             for (String name : new String[] {
+                    HUMAN_CONFIDENCE, HUMAN_CONFIDENCE + "nullreason",
                     SOURCE, SOURCE_REASON }) {
                 if (derived.has(name)) {
                     served.put(name, derived.get(name));
