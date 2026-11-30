@@ -40,9 +40,10 @@ import java.util.Map;
  * several threads at once, even once processing has finished, and a caller
  * that shares one across threads is responsible for any locking.
  * <p>
- * Closing a Flow Data may return its Element Data to an object pool, from
- * which another request can take it. Keeping a reference to Element Data
- * after its Flow Data is closed is not supported.
+ * Closing a Flow Data closes the Element Data that can be pooled. A read of
+ * it after that, through a kept Element Data or a kept Flow Data, fails with
+ * an {@link IllegalStateException}. It never returns another request's
+ * values.
  * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/conceptual-overview.md#flow-data">Specification</a>
  * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/thread-safety.md#flow-data">Thread safety</a>
  */
