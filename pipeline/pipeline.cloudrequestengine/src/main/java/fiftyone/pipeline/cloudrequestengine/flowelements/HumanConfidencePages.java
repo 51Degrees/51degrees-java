@@ -100,6 +100,23 @@ final class HumanConfidencePages {
         }
     }
 
+    /**
+     * Whether a transaction is kept for a page, leaving it kept.
+     * @param key the page id, or null
+     * @return true where a transaction that has not expired is kept for
+     * the key
+     */
+    boolean holds(String key) {
+        if (key == null) {
+            return false;
+        }
+        synchronized (pages) {
+            Kept kept = pages.get(key);
+            return kept != null &&
+                expired(kept, nanoClock.getAsLong()) == false;
+        }
+    }
+
     private void dropExpired(long now) {
         Iterator<Kept> oldest = pages.values().iterator();
         while (oldest.hasNext() && expired(oldest.next(), now)) {

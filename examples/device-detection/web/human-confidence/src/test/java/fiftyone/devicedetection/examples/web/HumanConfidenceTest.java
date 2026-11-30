@@ -69,7 +69,9 @@ public class HumanConfidenceTest {
     /** The JSON call's answer where the sealed value was redeemed before. */
     private static final String REPLAYED =
             "{\"derived\":{"
-            + "\"humanconfidencesource\":\"Active\","
+            + "\"humanconfidencesource\":null,"
+            + "\"humanconfidencesourcenullreason\":"
+            + "\"No value: the sealed result was replayed. Each one redeems once, so get a new one from the page.\","
             + "\"humanconfidence\":\"Medium\"}}";
     private static final String PASSIVE =
             "{\"derived\":{"
@@ -294,7 +296,8 @@ public class HumanConfidenceTest {
 
     /**
      * A page's transaction is used once, so the same value sent again is
-     * not sent to the cloud, and the second answer is Medium, still Active.
+     * not sent to the cloud, and the second answer is Medium with no source
+     * and a message that says why.
      */
     @Test
     public void activeSentTwiceIsMediumTheSecondTime() throws IOException {
@@ -303,7 +306,10 @@ public class HumanConfidenceTest {
                 + pageId(read(open(base)));
         post(base + "active", form).getResponseCode();
         JSONObject second = new JSONObject(read(post(base + "active", form)));
-        assertEquals("Active", second.optString("source"));
+        assertFalse(second.toString(), second.has("source"));
+        assertEquals(
+                "No value: no transaction is kept for this page. Send the sealed result once, with its page id, to the server that served the page.",
+                second.optString("sourceReason"));
         assertEquals("Medium", second.optString("humanConfidence"));
         assertEquals(1, sealedForms.size());
         assertEquals(0, hcRedeemCalls.get());
@@ -316,7 +322,10 @@ public class HumanConfidenceTest {
         JSONObject answer = new JSONObject(read(post(base + "active",
                 "humanconfidence=v&humanconfidencepage="
                 + pageId(read(open(base))))));
-        assertEquals("Active", answer.optString("source"));
+        assertFalse(answer.toString(), answer.has("source"));
+        assertEquals(
+                "No value: the Cloud Request Engine has no License Key. Give it a License Key valid for Human Confidence.",
+                answer.optString("sourceReason"));
         assertEquals("Medium", answer.optString("humanConfidence"));
         assertEquals(0, hcRedeemCalls.get());
     }
@@ -339,6 +348,10 @@ public class HumanConfidenceTest {
         assertFalse(page.contains("fetch(\"redeem\""));
         assertFalse(page.contains("sealedResult"));
         assertFalse(page.contains("answer.status"));
+        // The page always sends the sealed value, and never reads the
+        // source to decide.
+        assertFalse(page.contains("humanconfidencesource"));
+        assertFalse(page.contains("\"Active\""));
     }
 
     /**

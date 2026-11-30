@@ -102,7 +102,7 @@ public class DidClientTests {
         validDid = key2.fodIdAt(canonicalPayload(), WEEK2).asBase64Url();
         clock = new MutableClock(WEEK2.plus(Duration.ofDays(1)));
         client = DidClient.builder("resource")
-            .licenceKey("licence")
+            .licenseKey("licence")
             .endpoint(ENDPOINT)
             .transport(transport)
             .clock(clock)
@@ -144,9 +144,55 @@ public class DidClientTests {
     }
 
     @Test
-    public void licenceKey_BlankCountsAsNone() {
-        assertFalse(new DidClient("resource", " ", ENDPOINT).hasLicenceKey());
-        assertTrue(client.hasLicenceKey());
+    public void licenseKey_BlankCountsAsNone() {
+        assertFalse(new DidClient("resource", " ", ENDPOINT).hasLicenseKey());
+        assertTrue(client.hasLicenseKey());
+    }
+
+    /**
+     * The builder's licenseKey sets the License Key a redeem sends, and
+     * hasLicenseKey reports it.
+     */
+    @Test
+    public void licenseKey_IsSentAndReported() throws Exception {
+        DidClient named = DidClient.builder("resource")
+            .licenseKey("newname")
+            .endpoint(ENDPOINT).transport(transport).build();
+        transport.queue(200, "{\"context\":\"unreadable\"}");
+
+        named.redeem(validDid, "sealed", null).join();
+
+        String form = new String(
+            transport.last().getBody(), StandardCharsets.UTF_8);
+        assertTrue(form, form.contains("&license=newname"));
+        assertTrue(named.hasLicenseKey());
+        assertFalse(DidClient.builder("resource").endpoint(ENDPOINT)
+            .transport(transport).build().hasLicenseKey());
+    }
+
+    /**
+     * The earlier names, the builder's licenceKey and hasLicenceKey, still
+     * work as deprecated aliases of licenseKey and hasLicenseKey.
+     */
+    @Test
+    @SuppressWarnings("deprecation")
+    public void licenceKey_DeprecatedAliasesStillWork() throws Exception {
+        DidClient old = DidClient.builder("resource")
+            .licenceKey("oldname")
+            .endpoint(ENDPOINT).transport(transport).build();
+        transport.queue(200, "{\"context\":\"unreadable\"}");
+
+        old.redeem(validDid, "sealed", null).join();
+
+        String form = new String(
+            transport.last().getBody(), StandardCharsets.UTF_8);
+        assertTrue(form, form.contains("&license=oldname"));
+        assertTrue(old.hasLicenceKey());
+        assertTrue(old.hasLicenseKey());
+        DidClient none = DidClient.builder("resource")
+            .licenceKey(" ")
+            .endpoint(ENDPOINT).transport(transport).build();
+        assertFalse(none.hasLicenceKey());
     }
 
     // ----- Public keys -----
@@ -1439,7 +1485,7 @@ public class DidClientTests {
     @Test
     public void redeem_ShortLicenceIsHiddenInFull() {
         DidClient shortLicence = DidClient.builder("resource")
-            .licenceKey("1234")
+            .licenseKey("1234")
             .endpoint(ENDPOINT)
             .transport(transport)
             .build();
@@ -1512,7 +1558,7 @@ public class DidClientTests {
 
     private DidClient longLicenceClient() {
         return DidClient.builder("resource")
-            .licenceKey(LONG_LICENCE)
+            .licenseKey(LONG_LICENCE)
             .endpoint(ENDPOINT)
             .transport(transport)
             .clock(clock)
@@ -1620,7 +1666,7 @@ public class DidClientTests {
 
     private DidClient licensedClient() {
         return DidClient.builder("resource")
-            .licenceKey(TEST_LICENCE)
+            .licenseKey(TEST_LICENCE)
             .endpoint(ENDPOINT)
             .transport(transport)
             .clock(clock)
@@ -1861,7 +1907,7 @@ public class DidClientTests {
         assertEquals(RedeemResult.Context.VERIFIED, result.getContext());
         assertNull(result.getHumanConfidence());
         assertNull(result.getHumanConfidenceValue());
-        assertEquals(HumanConfidence.NOT_RETURNED,
+        assertEquals("No value: the remote server returned no Human Confidence Value. Check that the cloud endpoint supports Human Confidence.",
             result.getHumanConfidenceNullReason());
     }
 
@@ -2118,7 +2164,7 @@ public class DidClientTests {
         Verification valid = client.verifyDetailed(validDid).join();
         assertTrue(valid.isValid());
         assertNull(valid.getHumanConfidence());
-        assertEquals(HumanConfidence.NOT_RETURNED,
+        assertEquals("No value: the remote server returned no Human Confidence Value. Check that the cloud endpoint supports Human Confidence.",
             valid.getHumanConfidenceNullReason());
 
         transport.queue(400, "{\"valid\":false}");

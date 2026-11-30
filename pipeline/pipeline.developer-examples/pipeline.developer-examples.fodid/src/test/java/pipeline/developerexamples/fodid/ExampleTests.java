@@ -65,7 +65,7 @@ public class ExampleTests {
             .asBase64Url();
         transport = new FakeTransport();
         client = DidClient.builder("resource")
-            .licenceKey("licence")
+            .licenseKey("licence")
             .endpoint(ENDPOINT)
             .transport(transport)
             .build();

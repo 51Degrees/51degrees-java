@@ -47,6 +47,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import static fiftyone.pipeline.util.StringManipulation.stringJoin;
@@ -71,10 +72,16 @@ import static fiftyone.pipeline.util.StringManipulation.stringJoin;
  * white space, as
  * {@link fiftyone.pipeline.core.data.SealedHumanConfidence} tests. The Cloud
  * Request Engine sends it in the JSON call, and the answer's {@code derived}
- * member holds the redeemed Value. On such a request HumanConfidenceSource
- * is always {@code Active}, and HumanConfidence is the redeemed Value, or
- * {@code Medium} wherever the sealed result was not redeemed. Reading either
- * Property never throws. On any other request the two Properties are the
+ * member holds the redeemed Value and its source. Where the sealed result
+ * redeemed, HumanConfidence is the Value, being {@code High}, {@code Medium}
+ * or {@code Low}, and HumanConfidenceSource is {@code Passive} or
+ * {@code Active}, as the answer gives them. This element never chooses
+ * either source itself. Wherever the sealed result was not redeemed,
+ * HumanConfidence is {@code Medium} and HumanConfidenceSource has no value,
+ * with a message that says why. That message is the cloud's null reason
+ * where the answer holds HumanConfidenceSource as null, and otherwise one
+ * of this element's own. Reading either Property never throws, and there
+ * is no status Property. On any other request the two Properties are the
  * ones in the answer's {@code derived} member. There, a Property the
  * answer leaves out, and a HumanConfidence other than exactly
  * {@code High}, {@code Medium}, {@code Low} or {@code Unknown}, has no
@@ -118,8 +125,79 @@ public class HumanConfidenceElement
     /** The Value on a request whose sealed result was not redeemed. */
     public static final String NOT_REDEEMED_VALUE = "Medium";
 
-    /** The source on every request that carries a sealed result. */
-    public static final String ACTIVE = "Active";
+    /*
+     * The messages that say why a sealed result was not redeemed. Each
+     * says what happened and then what to do, worded exactly as the Human
+     * Confidence specification's table gives it, the same in every
+     * language. Where more than one case applies, the message is for the
+     * first of them in the order below. See the Human Confidence
+     * specification, "Where the sealed result is not redeemed".
+     */
+
+    /**
+     * Why a sealed result was not redeemed where nothing in the Pipeline
+     * redeems it: where it has no Cloud Request Engine, where this element
+     * was not given the one it has or that one sends no sealed result, and
+     * where that engine did not process the request before this element.
+     */
+    static final String SEALED_NOTHING_REDEEMS =
+        "No value: nothing in the Pipeline redeems the sealed result. Add a Cloud Request Engine with a License Key valid for Human Confidence, as the package documentation shows.";
+
+    /** Why a sealed result was not redeemed with no License Key. */
+    static final String SEALED_NO_LICENSE_KEY =
+        "No value: the Cloud Request Engine has no License Key. Give it a License Key valid for Human Confidence.";
+
+    /** Why a sealed result was not redeemed with no kept transaction. */
+    static final String SEALED_NO_TRANSACTION =
+        "No value: no transaction is kept for this page. Send the sealed result once, with its page id, to the server that served the page.";
+
+    /**
+     * Why a sealed result was not redeemed where the Cloud Request Engine
+     * made no request because it is in a recovery period. This Cloud
+     * Request Engine has no recovery period, so this element does not give
+     * this message.
+     */
+    static final String SEALED_NO_REQUEST =
+        "No value: the Cloud Request Engine made no request, because it is in a recovery period. Try again later.";
+
+    /**
+     * Why a sealed result was not redeemed where the request failed or did
+     * not complete within the timeout, or where the engine made no request
+     * because a call for the accepted Evidence keys or the Properties
+     * failed.
+     */
+    static final String SEALED_REQUEST_FAILED =
+        "No value: the request to the remote server failed or timed out. Check the connection to the remote server and try again.";
+
+    /**
+     * Why a sealed result was not redeemed where the cloud's errors say the
+     * credential does not cover HumanConfidence.
+     */
+    static final String SEALED_NOT_COVERED =
+        "No value: the License Key does not cover HumanConfidence. Use a License Key valid for Human Confidence.";
+
+    /**
+     * Why a sealed result was not redeemed where the answer has no
+     * {@code derived} member, or one with no {@code humanconfidence}.
+     */
+    static final String SEALED_NO_HUMAN_CONFIDENCE =
+        "No value: the remote server returned no HumanConfidence. Check that the cloud endpoint supports Human Confidence.";
+
+    /**
+     * Why a sealed result was not redeemed where the answer's
+     * {@code humanconfidence} is not {@code High}, {@code Medium} or
+     * {@code Low}.
+     */
+    static final String SEALED_UNKNOWN_HUMAN_CONFIDENCE =
+        "No value: the remote server returned a HumanConfidence this package does not know. Update the package.";
+
+    /**
+     * Why a sealed result was not redeemed where the answer's
+     * {@code humanconfidencesource} is not {@code Passive} or
+     * {@code Active}, and there is no null reason for it.
+     */
+    static final String SEALED_UNKNOWN_SOURCE =
+        "No value: the remote server returned a HumanConfidenceSource this package does not know. Update the package.";
 
     /**
      * Why neither Property has a value on a request without a sealed
@@ -137,6 +215,10 @@ public class HumanConfidenceElement
 
     private static final List<String> REDEEMED_VALUES =
         Arrays.asList("High", "Medium", "Low");
+
+    /** The values of HumanConfidenceSource for a redeemed sealed result. */
+    private static final List<String> REDEEMED_SOURCES =
+        Arrays.asList("Passive", "Active");
 
     /** The values of HumanConfidence on a request without a sealed result. */
     private static final List<String> HUMAN_CONFIDENCE_VALUES =
@@ -183,15 +265,12 @@ public class HumanConfidenceElement
     protected void processInternal(FlowData data) {
         ElementData result = data.getOrAdd(
             getElementDataKey(), getDataFactory());
-        boolean sealed = CloudRequestEngineDefault.carriesSealedResult(data);
-        JSONObject derived = derived(data, sealed);
-        if (sealed) {
-            String value = redeemedValue(derived);
-            result.put(HUMAN_CONFIDENCE, new AspectPropertyValueDefault<>(
-                value == null ? NOT_REDEEMED_VALUE : value));
-            result.put(HUMAN_CONFIDENCE_SOURCE,
-                new AspectPropertyValueDefault<>(ACTIVE));
-        } else if (hasRequestEngine(data) == false) {
+        if (CloudRequestEngineDefault.carriesSealedResult(data)) {
+            putRedemption(data, result);
+            return;
+        }
+        JSONObject derived = derived(data);
+        if (hasRequestEngine(data) == false) {
             putUnlessWritten(result, HUMAN_CONFIDENCE, noRequestEngine());
             putUnlessWritten(result, HUMAN_CONFIDENCE_SOURCE,
                 noRequestEngine());
@@ -239,74 +318,203 @@ public class HumanConfidenceElement
     }
 
     /**
-     * The {@code derived} member of the JSON call's answer, empty where the
-     * answer leaves it out, or null where there is no answer to read. It
-     * is null where the Pipeline has no Cloud Request
-     * Engine, where the engine made no request, where the request failed,
-     * and, on a request that carries a sealed result, where the engine has
-     * no License Key or kept no transaction for the page, because the
-     * sealed result is then not redeemed. A
-     * failed request is recorded once as the Cloud Request Engine's error,
+     * What the JSON call gave for one request. A failed request is
+     * recorded once as the Cloud Request Engine's error when it is read,
      * and this element adds no error of its own.
      */
-    private JSONObject derived(FlowData data, boolean sealed) {
+    private static final class Answer {
+        /** Whether the engine processed the Flow Data before this element. */
+        boolean processStarted = false;
+        /** Whether the engine made a request for the Flow Data. */
+        boolean requestMade = false;
+        /** Whether the engine sent the sealed result to be redeemed. */
+        boolean redeeming = false;
+        /** Why the request failed, or null. */
+        Throwable failure = null;
+        /** The whole answer, or null where there is none to read. */
+        JSONObject response = null;
+    }
+
+    private Answer answer(FlowData data) {
+        Answer answer = new Answer();
         if (requestEngine == null) {
-            return null;
+            return answer;
         }
         CloudRequestData request;
         try {
             request = data.getFromElement(requestEngine);
         } catch (RuntimeException notInPipeline) {
-            return null;
+            return answer;
         }
         if (request == null || request.getProcessStarted() == false) {
-            return null;
+            return answer;
         }
+        answer.processStarted = true;
+        CloudRequestDataInternal internal = request;
+        // The engine starts processing and then can still make no request,
+        // as where it can't fetch the accepted Evidence keys.
+        answer.requestMade = internal.isRequestMade();
+        answer.redeeming = internal.isRedeeming();
         String json;
         try {
             json = request.getJsonResponse();
         } catch (RuntimeException failed) {
-            CloudRequestDataInternal internal = request;
             Throwable failure = internal.getRequestFailure();
             if (failure != null && internal.firstToMeetFailure()) {
                 data.addError(failure, requestEngine);
             }
-            return null;
+            answer.failure = failure == null ? failed : failure;
+            return answer;
         }
-        // Without the License Key and the transaction kept for the page,
-        // the engine sent no sealed result, so the answer is not about it.
-        // A failure is recorded above all the same.
-        if (sealed && ((CloudRequestDataInternal) request).isRedeeming()
-            == false) {
-            return null;
-        }
-        if (json == null || json.isEmpty()) {
-            return null;
-        }
-        try {
-            JSONObject answer = new JSONObject(json);
-            for (String key : answer.keySet()) {
-                if (ELEMENT_DATA_KEY.equalsIgnoreCase(key)) {
-                    JSONObject member = answer.optJSONObject(key);
-                    return member == null ? new JSONObject() : member;
-                }
+        if (json != null && json.isEmpty() == false) {
+            try {
+                answer.response = new JSONObject(json);
+            } catch (JSONException unreadable) {
+                answer.response = null;
             }
-            // The answer has no derived member, so each Property is left
-            // out of the response, and its reason is the missing one.
-            return new JSONObject();
-        } catch (JSONException unreadable) {
+        }
+        return answer;
+    }
+
+    /**
+     * The {@code derived} member of the JSON call's answer, empty where the
+     * answer leaves it out, or null where there is no answer to read, as
+     * where the Pipeline has no Cloud Request Engine, where the engine made
+     * no request, and where the request failed.
+     */
+    private JSONObject derived(FlowData data) {
+        JSONObject response = answer(data).response;
+        if (response == null) {
             return null;
+        }
+        JSONObject member = derivedMember(response);
+        // An answer with no derived member leaves each Property out, and
+        // its reason is the missing one.
+        return member == null ? new JSONObject() : member;
+    }
+
+    /** The answer's {@code derived} member, or null where it has none. */
+    private static JSONObject derivedMember(JSONObject response) {
+        String key = keyIgnoringCase(response, ELEMENT_DATA_KEY);
+        return key == null ? null : response.optJSONObject(key);
+    }
+
+    /**
+     * Writes the two Properties on a request that carries a sealed
+     * result. See
+     * https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#where-the-sealed-result-is-not-redeemed
+     */
+    private void putRedemption(FlowData data, ElementData result) {
+        // The answer is always read, so a failed request is recorded once
+        // whatever the reason the sealed result was not redeemed.
+        Answer answer = answer(data);
+        String reason = notRedeemedReason(data, answer);
+        if (reason == null) {
+            JSONObject derived = derivedMember(answer.response);
+            result.put(HUMAN_CONFIDENCE, new AspectPropertyValueDefault<>(
+                member(derived, HUMAN_CONFIDENCE)));
+            result.put(HUMAN_CONFIDENCE_SOURCE,
+                new AspectPropertyValueDefault<>(
+                    member(derived, HUMAN_CONFIDENCE_SOURCE)));
+        } else {
+            result.put(HUMAN_CONFIDENCE,
+                new AspectPropertyValueDefault<>(NOT_REDEEMED_VALUE));
+            AspectPropertyValue<String> source =
+                new AspectPropertyValueDefault<>();
+            source.setNoValueMessage(reason);
+            result.put(HUMAN_CONFIDENCE_SOURCE, source);
         }
     }
 
     /**
-     * The redeemed Value, being {@code High}, {@code Medium} or {@code Low}
-     * exactly, or null for anything else, a missing or null value and
-     * {@code Unknown} included.
+     * Why the sealed result the request carries was not redeemed, or null
+     * where it redeemed. Where more than one case applies, the reason is
+     * the first in the specification's order. Where the answer holds
+     * HumanConfidenceSource as null, the reason is the cloud's null reason,
+     * as it gave it.
      */
-    private static String redeemedValue(JSONObject derived) {
-        String value = member(derived, HUMAN_CONFIDENCE);
-        return value != null && REDEEMED_VALUES.contains(value) ? value : null;
+    private String notRedeemedReason(FlowData data, Answer answer) {
+        // A Cloud Request Engine this element was not given, one that sends
+        // no sealed result, and one that has not processed the request
+        // before this element each leave nothing that redeems it.
+        if (hasRequestEngine(data) == false ||
+            requestEngine instanceof CloudRequestEngineDefault == false ||
+            answer.processStarted == false) {
+            return SEALED_NOTHING_REDEEMS;
+        }
+        CloudRequestEngineDefault redeemer =
+            (CloudRequestEngineDefault) requestEngine;
+        if (redeemer.hasLicenseKey() == false) {
+            return SEALED_NO_LICENSE_KEY;
+        }
+        // This engine has no recovery period, so where it made no request
+        // a call for what it needs to make one failed.
+        if (answer.redeeming == false) {
+            // Where no request was made, the transaction was not used, so
+            // whether one is kept for the page decides which case is first.
+            return answer.requestMade == false &&
+                redeemer.keepsTransactionFor(data) ?
+                    SEALED_REQUEST_FAILED : SEALED_NO_TRANSACTION;
+        }
+        if (answer.requestMade == false) {
+            return SEALED_REQUEST_FAILED;
+        }
+        if (answer.failure != null) {
+            return namesHumanConfidence(answer.failure) ?
+                SEALED_NOT_COVERED : SEALED_REQUEST_FAILED;
+        }
+        if (answer.response == null) {
+            return SEALED_REQUEST_FAILED;
+        }
+        JSONObject derived = derivedMember(answer.response);
+        String sourceKey = derived == null ? null :
+            keyIgnoringCase(derived, HUMAN_CONFIDENCE_SOURCE);
+        if (sourceKey != null && derived.isNull(sourceKey)) {
+            String nullReason = member(
+                derived, HUMAN_CONFIDENCE_SOURCE + "nullreason");
+            if (nullReason != null) {
+                return nullReason;
+            }
+        }
+        String valueKey = derived == null ? null :
+            keyIgnoringCase(derived, HUMAN_CONFIDENCE);
+        if (valueKey == null) {
+            return SEALED_NO_HUMAN_CONFIDENCE;
+        }
+        Object value = derived.get(valueKey);
+        if ((value instanceof String &&
+            REDEEMED_VALUES.contains(value)) == false) {
+            return SEALED_UNKNOWN_HUMAN_CONFIDENCE;
+        }
+        Object source = sourceKey == null ? null : derived.get(sourceKey);
+        if ((source instanceof String &&
+            REDEEMED_SOURCES.contains(source)) == false) {
+            return SEALED_UNKNOWN_SOURCE;
+        }
+        return null;
+    }
+
+    /**
+     * Whether a failure's message, or the message of any error it holds,
+     * names HumanConfidence, as the cloud's errors do where the credential
+     * does not cover it.
+     */
+    private static boolean namesHumanConfidence(Throwable failure) {
+        List<Throwable> pending = new ArrayList<>();
+        pending.add(failure);
+        for (int i = 0; i < pending.size() && i < 32; i++) {
+            Throwable current = pending.get(i);
+            String message = current.getMessage();
+            if (message != null && message.toLowerCase(Locale.ROOT)
+                .contains(HUMAN_CONFIDENCE.toLowerCase(Locale.ROOT))) {
+                return true;
+            }
+            if (current.getCause() != null && current.getCause() != current) {
+                pending.add(current.getCause());
+            }
+            pending.addAll(Arrays.asList(current.getSuppressed()));
+        }
+        return false;
     }
 
     /**

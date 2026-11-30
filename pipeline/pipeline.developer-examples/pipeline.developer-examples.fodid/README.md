@@ -67,7 +67,7 @@ and falls back to the public cloud), and `did`, `sealedResult` and
 `transaction` are what the page passed on from `verify-full`:
 
 ```java
-DidClient client = new DidClient(resourceKey, licenceKey);
+DidClient client = new DidClient(resourceKey, licenseKey);
 ```
 
 ```java

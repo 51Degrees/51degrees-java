@@ -37,13 +37,21 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * A request with a sealed Human Confidence result, being a non-empty
  * {@code query.humanconfidence}, gives HumanConfidence {@code Medium} and
- * HumanConfidenceSource {@code Active} from an element that writes
+ * HumanConfidenceSource no value, with the message that says why, from
+ * an element that writes
  * HumanConfidence, and never the High or Low its script works out. Every
  * other request is unchanged.
  */
 public class SealedHumanConfidenceTests {
 
     private static final String SEALED = "sealed-result-0123456789";
+
+    /**
+     * The message where nothing in the Pipeline redeems the sealed result,
+     * exactly as the Human Confidence specification's table gives it.
+     */
+    private static final String NOTHING_REDEEMS =
+        "No value: nothing in the Pipeline redeems the sealed result. Add a Cloud Request Engine with a License Key valid for Human Confidence, as the package documentation shows.";
 
     /**
      * A script that creates HumanConfidence, giving High or Low from one
@@ -79,12 +87,12 @@ public class SealedHumanConfidenceTests {
         "  - Else: false\n";
 
     /**
-     * A sealed result gives Medium and Active, whether the script would
-     * give High or Low, and the evidence key's letter case does not
-     * matter.
+     * A sealed result gives Medium and HumanConfidenceSource no value,
+     * with the message that says why, whether the script would give High
+     * or Low, and the evidence key's letter case does not matter.
      */
     @Test
-    public void aSealedResultGivesMediumAndActive() throws Exception {
+    public void aSealedResultGivesMediumAndNoSource() throws Exception {
         for (boolean verified : new boolean[] { true, false }) {
             for (String key : new String[] {
                 "query.humanconfidence", "query.HumanConfidence" }) {
@@ -94,8 +102,12 @@ public class SealedHumanConfidenceTests {
                     process(data, key, SEALED);
                     assertEquals("Medium", value(data, "HumanConfidence"),
                         key + " " + verified);
-                    assertEquals("Active",
-                        value(data, "HumanConfidenceSource"));
+                    AspectPropertyValue<String> source = data
+                        .get(IDerivedPropertyData.class)
+                        .getAs("HumanConfidenceSource", String.class);
+                    assertFalse(source.hasValue());
+                    assertEquals(NOTHING_REDEEMS,
+                        source.getNoValueMessage());
                     assertTrue(data.getErrors() == null ||
                         data.getErrors().isEmpty());
                 }
@@ -151,6 +163,35 @@ public class SealedHumanConfidenceTests {
             assertFalse(derived.asKeyMap().containsKey("HumanConfidence"));
             assertFalse(derived.asKeyMap().containsKey(
                 "HumanConfidenceSource"));
+        }
+    }
+
+    /**
+     * Where the Pipeline has a Cloud Request Engine but no element after
+     * this one redeems through it, the message says nothing in the
+     * Pipeline redeems the sealed result.
+     */
+    @Test
+    public void withACloudRequestEngineNothingRedeems() throws Exception {
+        try (Pipeline pipeline = new TestPipelineBuilder()
+                .addFlowElement(new StubSourceElement("cloud-response",
+                    Collections.<String>emptyList(), null))
+                .addFlowElement(new StubSourceElement("signature",
+                    Collections.singletonList("Verified"),
+                    DerivedPropertyElementTests.map("Verified", true)))
+                .addFlowElement(DerivedPropertyElementTests.builder()
+                    .addScript("HumanConfidence", HUMAN_CONFIDENCE_YAML)
+                    .build())
+                .setAutoCloseElements(true)
+                .build();
+            FlowData data = pipeline.createFlowData()) {
+            process(data, "query.humanconfidence", SEALED);
+            assertEquals("Medium", value(data, "HumanConfidence"));
+            AspectPropertyValue<String> source = data
+                .get(IDerivedPropertyData.class)
+                .getAs("HumanConfidenceSource", String.class);
+            assertFalse(source.hasValue());
+            assertEquals(NOTHING_REDEEMS, source.getNoValueMessage());
         }
     }
 

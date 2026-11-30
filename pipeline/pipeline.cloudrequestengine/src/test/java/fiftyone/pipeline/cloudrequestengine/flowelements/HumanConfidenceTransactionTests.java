@@ -201,16 +201,18 @@ public class HumanConfidenceTransactionTests
     }
 
     /**
-     * Medium and Active, read without an exception, and no error from the
+     * Medium and HumanConfidenceSource no value with the message, read
+     * without an exception, and no error from the
      * Human Confidence element.
      */
-    private void assertNotRedeemed(FlowData data) {
+    private void assertNotRedeemed(FlowData data, String message) {
         assertEquals("Medium",
             property(data, HumanConfidenceElement.HUMAN_CONFIDENCE)
                 .getValue());
-        assertEquals("Active",
-            property(data, HumanConfidenceElement.HUMAN_CONFIDENCE_SOURCE)
-                .getValue());
+        AspectPropertyValue<String> source =
+            property(data, HumanConfidenceElement.HUMAN_CONFIDENCE_SOURCE);
+        assertFalse(source.hasValue());
+        assertEquals(message, source.getNoValueMessage());
         if (data.getErrors() != null) {
             for (FlowError error : data.getErrors()) {
                 assertNotSame(element, error.getFlowElement(),
@@ -253,7 +255,8 @@ public class HumanConfidenceTransactionTests
             engine.newHumanConfidencePage();
             for (String pageId : Arrays.asList("not-a-page-id", null)) {
                 try (FlowData data = process(pipeline, pageId)) {
-                    assertNotRedeemed(data);
+                    assertNotRedeemed(data,
+                        "No value: no transaction is kept for this page. Send the sealed result once, with its page id, to the server that served the page.");
                 }
             }
             for (String call : calls) {
@@ -274,7 +277,8 @@ public class HumanConfidenceTransactionTests
                         .getValue());
             }
             try (FlowData second = process(pipeline, page.getId())) {
-                assertNotRedeemed(second);
+                assertNotRedeemed(second,
+                    "No value: no transaction is kept for this page. Send the sealed result once, with its page id, to the server that served the page.");
             }
             assertNull(form(calls.get(1)).get("humanconfidence"));
             assertNull(form(calls.get(1)).get("transaction"));
@@ -337,7 +341,8 @@ public class HumanConfidenceTransactionTests
                 data.addEvidence("query.license", LICENSE);
                 data.addEvidence("header.licence", LICENSE);
                 data.process();
-                assertNotRedeemed(data);
+                assertNotRedeemed(data,
+                    "No value: the Cloud Request Engine has no License Key. Give it a License Key valid for Human Confidence.");
             }
             Map<String, List<String>> call = form(calls.get(0));
             assertNull(call.get("license"));
@@ -347,11 +352,12 @@ public class HumanConfidenceTransactionTests
     }
 
     /**
-     * The Cloud Request Engine makes no request, here because it still
-     * lacks the accepted Evidence keys when it processes.
+     * The Cloud Request Engine makes no request because the call for the
+     * accepted Evidence keys failed. The engine has no recovery period, so
+     * the message is the one for a failed request.
      */
     @Test
-    public void notRedeemed_NoRequestMade() throws Exception {
+    public void notRedeemed_NoRequestMadeAsACallFailed() throws Exception {
         doThrow(new IOException("unreachable"))
             .when(httpClient)
             .getResponseString(
@@ -360,7 +366,31 @@ public class HumanConfidenceTransactionTests
         try (Pipeline pipeline = pipeline()) {
             HumanConfidencePage page = engine.newHumanConfidencePage();
             try (FlowData data = process(pipeline, page.getId())) {
-                assertNotRedeemed(data);
+                assertNotRedeemed(data,
+                    "No value: the request to the remote server failed or timed out. Check the connection to the remote server and try again.");
+            }
+        }
+        assertTrue(calls.isEmpty());
+    }
+
+    /**
+     * Where no request is made and no transaction is kept for the page,
+     * the message is for the first of those cases in the specification's
+     * order, being no transaction. The current code gives the message for
+     * no request.
+     */
+    @Test
+    public void notRedeemed_NoRequestMadeAndNoTransaction() throws Exception {
+        doThrow(new IOException("unreachable"))
+            .when(httpClient)
+            .getResponseString(
+                argThat(c -> c.getURL().getPath().endsWith("evidencekeys")),
+                anyMap());
+        try (Pipeline pipeline = pipeline()) {
+            engine.newHumanConfidencePage();
+            try (FlowData data = process(pipeline, "not-a-page-id")) {
+                assertNotRedeemed(data,
+                    "No value: no transaction is kept for this page. Send the sealed result once, with its page id, to the server that served the page.");
             }
         }
         assertTrue(calls.isEmpty());
@@ -372,7 +402,8 @@ public class HumanConfidenceTransactionTests
         try (Pipeline pipeline = pipeline()) {
             HumanConfidencePage page = engine.newHumanConfidencePage();
             try (FlowData data = process(pipeline, page.getId())) {
-                assertNotRedeemed(data);
+                assertNotRedeemed(data,
+                    "No value: the request to the remote server failed or timed out. Check the connection to the remote server and try again.");
                 assertEquals(1, data.getErrors().size());
                 assertSame(engine,
                     data.getErrors().iterator().next().getFlowElement());
@@ -460,7 +491,8 @@ public class HumanConfidenceTransactionTests
                 data.addEvidence("cookie.humanconfidence", SEALED);
                 data.addEvidence("header.humanconfidence", SEALED + "2");
                 data.process();
-                assertNotRedeemed(data);
+                assertNotRedeemed(data,
+                    "No value: the request to the remote server failed or timed out. Check the connection to the remote server and try again.");
                 messages = logged();
                 for (FlowError error : data.getErrors()) {
                     for (Throwable t = error.getThrowable(); t != null;
@@ -681,7 +713,7 @@ public class HumanConfidenceTransactionTests
 
     /**
      * A sealed result, by contrast, is sent with the page's transaction,
-     * gives the redeemed Value with Active, and uses the transaction up.
+     * gives the redeemed Value with its source, and uses the transaction up.
      */
     @Test
     public void blank_SealedResultUsesTheTransaction() throws Exception {
@@ -701,7 +733,8 @@ public class HumanConfidenceTransactionTests
             assertEquals(Collections.singletonList(page.getTransaction()),
                 call.get("transaction"));
             try (FlowData data = process(pipeline, page.getId())) {
-                assertNotRedeemed(data);
+                assertNotRedeemed(data,
+                    "No value: no transaction is kept for this page. Send the sealed result once, with its page id, to the server that served the page.");
             }
             assertNull(form(calls.get(1)).get("transaction"),
                 "The page's transaction was used twice.");

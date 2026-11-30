@@ -67,8 +67,10 @@ import java.util.TreeSet;
  * where that is neither empty nor only white space, which carries a sealed
  * Human Confidence result
  * this element cannot redeem, an element that writes HumanConfidence gives
- * {@code Medium}, with HumanConfidenceSource {@code Active}, in place of
- * the value its script works out.
+ * {@code Medium}, with HumanConfidenceSource no value and a message that
+ * says why, in place of the value its script works out. A Human Confidence
+ * element after this one redeems the sealed result through a Cloud Request
+ * Engine.
  * <p>
  * Every Derived Property Element in a Pipeline writes into the same Element
  * Data, so two of them must not be members of the same parallel group.
@@ -103,6 +105,16 @@ public final class DerivedPropertyElement
 
     private static final String HUMAN_CONFIDENCE_SOURCE =
         "HumanConfidenceSource";
+
+    /**
+     * Why HumanConfidenceSource has no value on a request that carries a
+     * sealed result, which this element can't redeem, whether or not the
+     * Pipeline has a Cloud Request Engine. Worded exactly as the Human
+     * Confidence specification's table gives it, the same in every
+     * language.
+     */
+    static final String SEALED_NOTHING_REDEEMS =
+        "No value: nothing in the Pipeline redeems the sealed result. Add a Cloud Request Engine with a License Key valid for Human Confidence, as the package documentation shows.";
 
     private static final TypedKey<IDerivedPropertyData> DATA_KEY =
         new TypedKeyDefault<>(ELEMENT_DATA_KEY, IDerivedPropertyData.class);
@@ -262,13 +274,16 @@ public final class DerivedPropertyElement
             processScript(script, slots, sources, out);
         }
         // This element cannot redeem a sealed result, so it gives Medium
-        // and Active. See
+        // and HumanConfidenceSource no value. A Human Confidence element
+        // after this one replaces both where it redeems. See
         // https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#where-the-sealed-result-is-not-redeemed
         if (writesHumanConfidence && carriesSealedResult(data)) {
             out.put(HUMAN_CONFIDENCE,
                 new AspectPropertyValueDefault<>("Medium"));
-            out.put(HUMAN_CONFIDENCE_SOURCE,
-                new AspectPropertyValueDefault<>("Active"));
+            AspectPropertyValue<String> source =
+                new AspectPropertyValueDefault<>();
+            source.setNoValueMessage(SEALED_NOTHING_REDEEMS);
+            out.put(HUMAN_CONFIDENCE_SOURCE, source);
         }
     }
 

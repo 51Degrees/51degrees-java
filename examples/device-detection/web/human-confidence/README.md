@@ -7,7 +7,7 @@ console program, because the browser tests only run in a browser.
 
 | Example | Description |
 | --- | --- |
-| `HumanConfidence` | A demo web server that serves `page.html` and reads `HumanConfidence` and `HumanConfidenceSource` from a 51Degrees Pipeline, for the passive step and again for the sealed active value. It uses the JDK's own HTTP server, the Cloud Request Engine and the Human Confidence element from `pipeline.cloudrequestengine`, and `org.json`. |
+| `HumanConfidence` | A demo web server that serves `page.html` and reads `HumanConfidence` and `HumanConfidenceSource` from a 51Degrees Pipeline, for the passive step and again for the sealed value the page sends. It uses the JDK's own HTTP server, the Cloud Request Engine and the Human Confidence element from `pipeline.cloudrequestengine`, and `org.json`. |
 
 ## The flow
 
@@ -23,25 +23,48 @@ The page shows three rows, one for each step.
    level, `High`, `Medium`, or `Low`. The server reads it rather than
    reading it from the page, because a level sent by a browser can be
    forged.
-2. **Active.** The page loads the 51Degrees client script from the
+2. **In the page.** The page loads the 51Degrees client script from the
    address the package gives the page, which carries a transaction the
    package keeps for that page. It runs the
-   browser tests, which take a few seconds. When the script completes,
-   `HumanConfidenceSource` is `Active` and `HumanConfidence` holds a sealed
-   value. The browser can't read it or change it.
-3. **Active, read by the server.** The page sends the sealed value to the
-   server as `humanconfidence`, with the page id the package gave it as
-   `humanconfidencepage`. The server adds both to the Evidence as query
+   browser tests, which take a few seconds. Through the browser
+   `HumanConfidence` is always a sealed value, whether the tests ran or
+   not. The browser can't read it or change it.
+3. **Redeemed by the server.** The page always sends the sealed value to
+   the server as `humanconfidence`, with the page id the package gave it as
+   `humanconfidencepage`. It never reads `HumanConfidenceSource` to decide.
+   The server adds both to the Evidence as query
    values and processes the request with the Pipeline,
    then reads the same two properties. The example never redeems the
    sealed value itself. The Pipeline redeems it through its normal call to
    the cloud, with the account's License Key and the page's transaction,
    and never caches that call.
-   `HumanConfidenceSource` is `Active`, and `HumanConfidence` is the level
-   the sealed value redeemed to. A sealed value redeems once, within ten
+   `HumanConfidence` is the level the sealed value redeemed to, and
+   `HumanConfidenceSource` is `Passive` or `Active`, as the sealed value
+   carries it. A sealed value redeems once, within ten
    seconds of the tests. Where it does not redeem, `HumanConfidence` is
-   `Medium`. The page then offers to send the same value again, which
+   `Medium` and `HumanConfidenceSource` has no value, with a message that
+   says why. The page then offers to send the same value again, which
    gives `Medium`.
+
+## The page code
+
+These are the lines a page writes. The server puts the page id the package
+gives the page in place of `PAGE`, and the client script's address, which
+carries the page's transaction, in the script tag.
+
+```js
+fod.complete(function (data) {
+  var value = (data.derived && data.derived.humanconfidence) || "";
+  var body = new URLSearchParams();
+  body.set("humanconfidence", value);
+  body.set("humanconfidencepage", PAGE);
+  fetch("active", { method: "POST", body: body });
+});
+```
+
+The page sends the sealed value every time, and doesn't look at
+`HumanConfidenceSource` first. The server reads `HumanConfidence` and
+`HumanConfidenceSource` from its Pipeline.
 
 ## When the results complete
 
@@ -121,15 +144,16 @@ process is stopped. To use another cloud address, also set
 ## What you should see
 
 1. The first row shows `Passive` and a level.
-2. After a few seconds, the second row shows `Active` and a sealed value.
-3. The third row shows `Active` and the level the sealed value redeemed to.
-4. **Send the same value again** shows `Medium`, because a sealed value
-   redeems once.
+2. After a few seconds, the second row shows a sealed value.
+3. The third row shows `Active` and the level the sealed value redeemed to,
+   or `Passive` where the browser tests didn't run.
+4. **Send the same value again** shows `Medium` and the reason, because a
+   sealed value redeems once.
 
-Results vary by browser and device. If the second row stays `Passive`, the
+Results vary by browser and device. If the third row shows `Passive`, the
 browser tests didn't run. The cloud you're using may not have the tests yet,
-or the Resource Key may not include `HumanConfidenceSource`. A sealed value
-sent more than ten seconds after the tests gives `Medium`.
+or the page's policy may block them. A sealed value sent more than ten
+seconds after the tests gives `Medium`.
 
 ## Tests
 

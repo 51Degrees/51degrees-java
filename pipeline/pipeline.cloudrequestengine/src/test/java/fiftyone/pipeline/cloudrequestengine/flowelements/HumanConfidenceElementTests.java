@@ -31,6 +31,9 @@ import fiftyone.pipeline.engines.Constants.MissingPropertyMessages;
 import fiftyone.pipeline.engines.data.AspectPropertyValue;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
@@ -45,6 +48,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -132,6 +136,7 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
         String humanConfidence;
         String source;
         String humanConfidenceReason;
+        String sourceReason;
         final List<FlowError> errors = new ArrayList<>();
     }
 
@@ -180,6 +185,8 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
         read.humanConfidenceReason =
             value.hasValue() ? null : value.getNoValueMessage();
         read.source = source.hasValue() ? source.getValue() : null;
+        read.sourceReason =
+            source.hasValue() ? null : source.getNoValueMessage();
     }
 
     private static Map<String, String> sealed() {
@@ -191,20 +198,25 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
 
     /**
      * A sealed result that redeems gives the Value in the response as
-     * HumanConfidence, with HumanConfidenceSource Active, and the call
-     * carries the sealed result exactly as it arrived and the License Key.
+     * HumanConfidence, with HumanConfidenceSource Passive or Active as the
+     * response gives it, and the call carries the sealed result exactly as
+     * it arrived and the License Key.
      */
     @ParameterizedTest
-    @ValueSource(strings = { "High", "Medium", "Low" })
-    public void redeemedValueIsGivenWithActive(String value) throws Exception {
+    @CsvSource({
+        "High, Active", "Medium, Active", "Low, Active",
+        "High, Passive", "Medium, Passive", "Low, Passive" })
+    public void redeemedValueIsGivenWithItsSource(String value, String given)
+        throws Exception {
         answer = "{'derived':{'humanconfidence':'" + value
-            + "','humanconfidencesource':'Active'}}";
+            + "','humanconfidencesource':'" + given + "'}}";
         answerJsonCalls();
 
         Read read = process(builder().setLicenseKey(LICENSE).build(), sealed());
 
         assertEquals(value, read.humanConfidence);
-        assertEquals("Active", read.source);
+        assertEquals(given, read.source);
+        assertNull(read.sourceReason);
         assertEquals(1, calls.size());
         assertEquals(SEALED, calls.get(0).get("humanconfidence"));
         assertEquals(LICENSE, calls.get(0).get("license"));
@@ -213,34 +225,130 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
         assertTrue(read.errors.isEmpty(), read.errors.toString());
     }
 
+    /** Each answer that does not redeem, with the message it gives. */
+    static Stream<Arguments> answersThatDoNotRedeem() {
+        return Stream.of(
+            Arguments.of("{'derived':{'humanconfidence':'Unknown',"
+                + "'humanconfidencesource':'Active'}}",
+                "No value: the remote server returned a HumanConfidence this package does not know. Update the package."),
+            Arguments.of("{'derived':{'humanconfidence':null,"
+                + "'humanconfidencesource':'Active'}}",
+                "No value: the remote server returned a HumanConfidence this package does not know. Update the package."),
+            Arguments.of("{'derived':{'humanconfidence':'high',"
+                + "'humanconfidencesource':'Active'}}",
+                "No value: the remote server returned a HumanConfidence this package does not know. Update the package."),
+            Arguments.of("{'derived':{}}",
+                "No value: the remote server returned no HumanConfidence. Check that the cloud endpoint supports Human Confidence."),
+            Arguments.of("{'device':{'value':'1'}}",
+                "No value: the remote server returned no HumanConfidence. Check that the cloud endpoint supports Human Confidence."),
+            Arguments.of("{'derived':{'humanconfidence':'High'}}",
+                "No value: the remote server returned a HumanConfidenceSource this package does not know. Update the package."),
+            Arguments.of("{'derived':{'humanconfidence':'High',"
+                + "'humanconfidencesource':'active'}}",
+                "No value: the remote server returned a HumanConfidenceSource this package does not know. Update the package."),
+            Arguments.of("{'derived':{'humanconfidence':'High',"
+                + "'humanconfidencesource':'Unknown'}}",
+                "No value: the remote server returned a HumanConfidenceSource this package does not know. Update the package."),
+            Arguments.of("{'derived':{'humanconfidence':'High',"
+                + "'humanconfidencesource':null}}",
+                "No value: the remote server returned a HumanConfidenceSource this package does not know. Update the package."));
+    }
+
     /**
-     * Each answer that does not hold a redeemed Value gives Medium and
-     * Active, and the read adds no error of its own.
+     * Each answer that does not hold a redeemed Value and source gives
+     * Medium and HumanConfidenceSource no value, with the message for that
+     * case, and the read adds no error of its own.
      */
     @ParameterizedTest
-    @ValueSource(strings = {
-        "{'derived':{'humanconfidence':'Unknown'}}",
-        "{'derived':{'humanconfidence':null,"
-            + "'humanconfidencenullreason':'Not covered'},"
-            + "'errors':['HumanConfidence is not covered']}",
-        "{'derived':{'humanconfidence':'high'}}",
-        "{'derived':{}}",
-        "{'device':{'value':'1'}}",
-        "{'derived':{'humanconfidence':'Passive-only'}}",
-    })
-    public void answerWithoutARedeemedValueGivesMediumAndActive(String body)
-        throws Exception {
+    @MethodSource("answersThatDoNotRedeem")
+    public void answerWithoutARedeemedValueGivesMediumAndNoSource(
+        String body,
+        String message) throws Exception {
         answer = body;
         answerJsonCalls();
 
         Read read = process(builder().setLicenseKey(LICENSE).build(), sealed());
 
         assertEquals("Medium", read.humanConfidence);
-        assertEquals("Active", read.source);
+        assertNull(read.source);
+        assertEquals(message, read.sourceReason);
         for (FlowError error : read.errors) {
             assertFalse(error.getFlowElement()
                 instanceof HumanConfidenceElement, error.toString());
         }
+    }
+
+    /**
+     * Where the response holds humanconfidencesource as null, its null
+     * reason, which the remote server words for the redemption's status,
+     * reaches HumanConfidenceSource unchanged, and no status Property is
+     * added.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "No value: the sealed result expired. Redeem it within 10 seconds of it being made.",
+        "No value: the sealed result was replayed. Each one redeems once, so get a new one from the page.",
+        "No value: the sealed result was unreadable. Send it exactly as the page received it, with its transaction.",
+        "No value: the redemption was unconfirmed. Try again." })
+    public void nullSourceGivesTheCloudsReasonUnchanged(String reason)
+        throws Exception {
+        answer = "{'derived':{'humanconfidence':'Medium',"
+            + "'humanconfidencesource':null,"
+            + "'humanconfidencesourcenullreason':'" + reason + "'}}";
+        answerJsonCalls();
+        CloudRequestEngine engine = builder().setLicenseKey(LICENSE).build();
+        Map<String, String> evidence = new LinkedHashMap<>(sealed());
+        evidence.put("query.humanconfidencepage",
+            ((CloudRequestEngineDefault) engine)
+                .newHumanConfidencePage().getId());
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+                .setSuppressProcessException(true)
+                .addFlowElement(engine)
+                .addFlowElement(new HumanConfidenceElementBuilder(loggerFactory)
+                    .setRequestEngine(engine).build())
+                .build();
+             FlowData data = pipeline.createFlowData()) {
+            data.addEvidence(evidence);
+            data.process();
+            Read read = new Read();
+            read(data, read);
+            assertEquals("Medium", read.humanConfidence);
+            assertNull(read.source);
+            assertEquals(reason, read.sourceReason);
+            assertEquals(new java.util.HashSet<>(Arrays.asList(
+                    HumanConfidenceElement.HUMAN_CONFIDENCE,
+                    HumanConfidenceElement.HUMAN_CONFIDENCE_SOURCE)),
+                new java.util.HashSet<>(data.get(
+                    HumanConfidenceElement.ELEMENT_DATA_KEY)
+                    .asKeyMap().keySet()));
+            assertTrue(data.getErrors() == null ||
+                data.getErrors().isEmpty(), String.valueOf(data.getErrors()));
+        }
+        assertEquals("derived.HumanConfidence,derived.HumanConfidenceSource",
+            calls.get(0).get("values"));
+    }
+
+    /**
+     * Where the cloud's errors say the credential does not cover
+     * HumanConfidence, the sealed result is not redeemed, and the message
+     * says so. The failure is recorded once, as the Cloud Request Engine's
+     * error.
+     */
+    @Test
+    public void notCoveredGivesMediumAndItsMessage() throws Exception {
+        answer = "{'errors':['The License Key does not cover the "
+            + "HumanConfidence property.']}";
+        answerJsonCalls();
+        CloudRequestEngine engine = builder().setLicenseKey(LICENSE).build();
+
+        Read read = process(engine, sealed());
+
+        assertEquals("Medium", read.humanConfidence);
+        assertNull(read.source);
+        assertEquals("No value: the License Key does not cover HumanConfidence. Use a License Key valid for Human Confidence.",
+            read.sourceReason);
+        assertEquals(1, read.errors.size(), read.errors.toString());
+        assertTrue(read.errors.get(0).getFlowElement() == engine);
     }
 
     /**
@@ -249,18 +357,22 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
      */
     @Test
     public void withoutALicenseKeyTheValueIsMedium() throws Exception {
-        answer = "{'derived':{'humanconfidence':'High'}}";
+        answer = "{'derived':{'humanconfidence':'High',"
+            + "'humanconfidencesource':'Active'}}";
         answerJsonCalls();
 
         Read read = process(builder().build(), sealed());
 
         assertEquals("Medium", read.humanConfidence);
-        assertEquals("Active", read.source);
+        assertNull(read.source);
+        assertEquals("No value: the Cloud Request Engine has no License Key. Give it a License Key valid for Human Confidence.",
+            read.sourceReason);
     }
 
     /**
-     * A failed request gives Medium and Active. The failure is recorded
-     * once, as the Cloud Request Engine's error, and the element adds none.
+     * A failed request gives Medium and HumanConfidenceSource no value. The
+     * failure is recorded once, as the Cloud Request Engine's error, and
+     * the element adds none.
      */
     @Test
     public void failedRequestGivesMediumAndOneEngineError() throws Exception {
@@ -271,7 +383,9 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
         Read read = process(engine, sealed());
 
         assertEquals("Medium", read.humanConfidence);
-        assertEquals("Active", read.source);
+        assertNull(read.source);
+        assertEquals("No value: the request to the remote server failed or timed out. Check the connection to the remote server and try again.",
+            read.sourceReason);
         assertEquals(1, read.errors.size(), read.errors.toString());
         assertTrue(read.errors.get(0).getFlowElement() == engine);
     }
@@ -291,7 +405,9 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
         Read read = process(engine, sealed());
 
         assertEquals("Medium", read.humanConfidence);
-        assertEquals("Active", read.source);
+        assertNull(read.source);
+        assertEquals("No value: the Cloud Request Engine has no License Key. Give it a License Key valid for Human Confidence.",
+            read.sourceReason);
         assertEquals(1, calls.size());
         assertEquals(1, read.errors.size(), read.errors.toString());
         assertTrue(read.errors.get(0).getFlowElement() == engine);
@@ -324,7 +440,9 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
         }
 
         assertEquals("Medium", read.humanConfidence);
-        assertEquals("Active", read.source);
+        assertNull(read.source);
+        assertEquals("No value: no transaction is kept for this page. Send the sealed result once, with its page id, to the server that served the page.",
+            read.sourceReason);
         assertEquals(1, calls.size());
         assertNull(calls.get(0).get("humanconfidence"));
         assertEquals(1, read.errors.size(), read.errors.toString());
@@ -332,7 +450,8 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
     }
 
     /**
-     * A Pipeline with no Cloud Request Engine gives Medium and Active.
+     * A Pipeline with no Cloud Request Engine gives Medium and HumanConfidenceSource
+     * no value, with the message that says so.
      */
     @Test
     public void withoutACloudRequestEngineTheValueIsMedium() throws Exception {
@@ -346,13 +465,80 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
             Read read = new Read();
             read(data, read);
             assertEquals("Medium", read.humanConfidence);
-            assertEquals("Active", read.source);
+            assertNull(read.source);
+            assertEquals("No value: nothing in the Pipeline redeems the sealed result. Add a Cloud Request Engine with a License Key valid for Human Confidence, as the package documentation shows.",
+                read.sourceReason);
         }
     }
 
     /**
+     * A Pipeline that has a Cloud Request Engine, where this element was
+     * not given it, has nothing that redeems, so the message says nothing
+     * in the Pipeline redeems the sealed result. The current code sets
+     * HumanConfidenceSource Active.
+     */
+    @Test
+    public void withACloudRequestEngineButNothingThatRedeems()
+        throws Exception {
+        answerJsonCalls();
+        CloudRequestEngine engine = builder().setLicenseKey(LICENSE).build();
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+                .addFlowElement(engine)
+                .addFlowElement(new HumanConfidenceElementBuilder(loggerFactory)
+                    .setRequestEngine(null).build())
+                .build();
+             FlowData data = pipeline.createFlowData()) {
+            data.addEvidence(sealed());
+            data.process();
+            Read read = new Read();
+            read(data, read);
+            assertEquals("Medium", read.humanConfidence);
+            assertNull(read.source);
+            assertEquals(
+                "No value: nothing in the Pipeline redeems the sealed result. Add a Cloud Request Engine with a License Key valid for Human Confidence, as the package documentation shows.",
+                read.sourceReason);
+        }
+    }
+
+    /**
+     * Each message is worded exactly as the Human Confidence
+     * specification's table gives it, the same in every language. The
+     * current code words each one its own way.
+     */
+    @Test
+    public void theMessagesAreTheSpecificationsWording() {
+        assertEquals(
+            "No value: nothing in the Pipeline redeems the sealed result. Add a Cloud Request Engine with a License Key valid for Human Confidence, as the package documentation shows.",
+            HumanConfidenceElement.SEALED_NOTHING_REDEEMS);
+        assertEquals(
+            "No value: the Cloud Request Engine has no License Key. Give it a License Key valid for Human Confidence.",
+            HumanConfidenceElement.SEALED_NO_LICENSE_KEY);
+        assertEquals(
+            "No value: no transaction is kept for this page. Send the sealed result once, with its page id, to the server that served the page.",
+            HumanConfidenceElement.SEALED_NO_TRANSACTION);
+        assertEquals(
+            "No value: the Cloud Request Engine made no request, because it is in a recovery period. Try again later.",
+            HumanConfidenceElement.SEALED_NO_REQUEST);
+        assertEquals(
+            "No value: the request to the remote server failed or timed out. Check the connection to the remote server and try again.",
+            HumanConfidenceElement.SEALED_REQUEST_FAILED);
+        assertEquals(
+            "No value: the License Key does not cover HumanConfidence. Use a License Key valid for Human Confidence.",
+            HumanConfidenceElement.SEALED_NOT_COVERED);
+        assertEquals(
+            "No value: the remote server returned no HumanConfidence. Check that the cloud endpoint supports Human Confidence.",
+            HumanConfidenceElement.SEALED_NO_HUMAN_CONFIDENCE);
+        assertEquals(
+            "No value: the remote server returned a HumanConfidence this package does not know. Update the package.",
+            HumanConfidenceElement.SEALED_UNKNOWN_HUMAN_CONFIDENCE);
+        assertEquals(
+            "No value: the remote server returned a HumanConfidenceSource this package does not know. Update the package.",
+            HumanConfidenceElement.SEALED_UNKNOWN_SOURCE);
+    }
+
+    /**
      * An element built with no Cloud Request Engine at all builds in a
-     * Pipeline that has none. A sealed request gives Medium and Active
+     * Pipeline that has none. A sealed request gives Medium and no source
      * with no error and no request, and any other request gives each
      * Property no value and a message that says the Pipeline has no Cloud
      * Request Engine.
@@ -372,7 +558,9 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
                 Read read = new Read();
                 read(data, read);
                 assertEquals("Medium", read.humanConfidence);
-                assertEquals("Active", read.source);
+                assertNull(read.source);
+                assertEquals("No value: nothing in the Pipeline redeems the sealed result. Add a Cloud Request Engine with a License Key valid for Human Confidence, as the package documentation shows.",
+                    read.sourceReason);
                 assertTrue(data.getErrors() == null ||
                     data.getErrors().isEmpty(), String.valueOf(
                     data.getErrors()));
@@ -437,7 +625,8 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
      */
     @Test
     public void twoReadsMakeOneRequest() throws Exception {
-        answer = "{'derived':{'humanconfidence':'High'}}";
+        answer = "{'derived':{'humanconfidence':'High',"
+            + "'humanconfidencesource':'Active'}}";
         answerJsonCalls();
         CloudRequestEngine engine = builder().setLicenseKey(LICENSE).build();
         try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
@@ -468,7 +657,8 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
      */
     @Test
     public void sealedRequestIsNotCached() throws Exception {
-        answer = "{'derived':{'humanconfidence':'High'}}";
+        answer = "{'derived':{'humanconfidence':'High',"
+            + "'humanconfidencesource':'Active'}}";
         answerJsonCalls();
         CloudRequestEngine engine = builder()
             .setLicenseKey(LICENSE)
@@ -494,7 +684,8 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
      */
     @Test
     public void sealedCallHoldsNoTransactionFromTheRequest() throws Exception {
-        answer = "{'derived':{'humanconfidence':'High'}}";
+        answer = "{'derived':{'humanconfidence':'High',"
+            + "'humanconfidencesource':'Active'}}";
         answerJsonCalls();
         CloudRequestEngine engine = builder().setLicenseKey(LICENSE).build();
         Map<String, String> evidence = sealed();
@@ -521,14 +712,15 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
     }
 
     /**
-     * A call that carries a sealed result names derived.humanconfidence,
-     * which is added where the configured list does not hold it, and the
+     * A call that carries a sealed result names derived.HumanConfidence
+     * and derived.HumanConfidenceSource, each added where the configured list does not hold it, and the
      * report of Properties the answer left out does not name it.
      */
     @Test
     public void sealedCallNamesHumanConfidence() throws Exception {
         answer = "{'device':{'value':'1'},"
-            + "'derived':{'humanconfidence':'Low'}}";
+            + "'derived':{'humanconfidence':'Low',"
+            + "'humanconfidencesource':'Passive'}}";
         answerJsonCalls();
         CloudRequestEngine engine = builder()
             .setLicenseKey(LICENSE)
@@ -538,7 +730,8 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
         Read read = process(engine, sealed());
 
         assertEquals("Low", read.humanConfidence);
-        assertEquals("device.value,derived.humanconfidence",
+        assertEquals("device.value,derived.HumanConfidence,"
+            + "derived.HumanConfidenceSource",
             calls.get(0).get("values"));
         for (String warning : warnings()) {
             assertFalse(warning.toLowerCase().contains("humanconfidence"),
@@ -548,7 +741,8 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
 
     /**
      * With no configured Requested Properties, a call that carries a sealed
-     * result still names derived.humanconfidence, and the report of
+     * result still names derived.HumanConfidence and
+     * derived.HumanConfidenceSource, and the report of
      * Properties the answer left out does not name it. A call without a
      * sealed result names no values.
      */
@@ -561,7 +755,8 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
 
         process(engine, sealed());
 
-        assertEquals("derived.humanconfidence", calls.get(0).get("values"));
+        assertEquals("derived.HumanConfidence,derived.HumanConfidenceSource",
+            calls.get(0).get("values"));
         for (String warning : warnings()) {
             assertFalse(warning.toLowerCase().contains("humanconfidence"),
                 warning);
@@ -638,7 +833,7 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
     /**
      * On a request that carries a sealed result, a HumanConfidence in the
      * response other than exactly High, Medium or Low gives Medium and
-     * Active. That covers a fresh sealed result, a word in another case,
+     * HumanConfidenceSource no value, with the message for that case. That covers a fresh sealed result, a word in another case,
      * Unknown, an empty value and a value that is not a JSON string.
      */
     @ParameterizedTest
@@ -652,7 +847,7 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
         "{'value':'High'}",
         "['High']",
     })
-    public void sealedValueOutsideHighMediumAndLowGivesMediumAndActive(
+    public void sealedValueOutsideHighMediumAndLowGivesMediumAndNoSource(
         String value) throws Exception {
         answer = "{'derived':{'humanconfidence':" + value
             + ",'humanconfidencesource':'Passive'}}";
@@ -661,7 +856,9 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
         Read read = process(builder().setLicenseKey(LICENSE).build(), sealed());
 
         assertEquals("Medium", read.humanConfidence);
-        assertEquals("Active", read.source);
+        assertNull(read.source);
+        assertEquals("No value: the remote server returned a HumanConfidence this package does not know. Update the package.",
+            read.sourceReason);
         for (FlowError error : read.errors) {
             assertFalse(error.getFlowElement()
                 instanceof HumanConfidenceElement, error.toString());

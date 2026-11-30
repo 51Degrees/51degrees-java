@@ -69,19 +69,21 @@ import java.util.concurrent.Executors;
  * carries them whatever the Resource Key's saved list of properties holds.
  * The server reads them rather than reading a level from the page, because
  * a level a browser sends can be forged.</li>
- * <li>Active. The page loads the 51Degrees client script from the address
- * the package gives the page, which carries the page's transaction. When
- * the script
- * completes, HumanConfidenceSource is Active and HumanConfidence holds a
- * sealed value the browser can't read or change.</li>
- * <li>Read by the server. The page sends the sealed value to this server
+ * <li>In the page. The page loads the 51Degrees client script from the
+ * address the package gives the page, which carries the page's
+ * transaction. Through the browser HumanConfidence is always a sealed
+ * value the browser can't read or change.</li>
+ * <li>Redeemed by the server. The page always sends the sealed value to
+ * this server, and never reads HumanConfidenceSource to decide. It sends it
  * as humanconfidence, with the page id the package gave it as
  * humanconfidencepage. The server adds both to the Evidence as query
  * values and processes the request with the Pipeline. The
  * Pipeline redeems the sealed value with the License Key, which stays on
  * this server, and the server reads the same two Properties. A sealed
- * value redeems once, within ten seconds. Where it does not redeem,
- * HumanConfidence is Medium.</li>
+ * value redeems once, within ten seconds. Where it redeems,
+ * HumanConfidenceSource is Passive or Active as the sealed value carries
+ * it. Where it does not redeem, HumanConfidence is Medium and
+ * HumanConfidenceSource has no value, with a message that says why.</li>
  * </ol>
  * Environment variables:
  * <ul>
@@ -164,7 +166,7 @@ public class HumanConfidence {
         String license = env.get("_51DEGREES_LICENSE_KEY");
         if (isBlank(license)) {
             System.out.println("No _51DEGREES_LICENSE_KEY set. The page still "
-                    + "shows Passive and Active. The sealed value redeems "
+                    + "shows the passive step and the sealed value. It redeems "
                     + "only with a License Key, so the third row shows "
                     + "Medium.");
             license = null;

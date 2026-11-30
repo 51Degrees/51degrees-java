@@ -45,7 +45,7 @@ __NOTICE__
           class="c-eg-status c-eg-status--none">waiting&#8230;</span></td>
       </tr>
       <tr class="c-eg-table__row">
-        <td class="c-eg-table__cell c-eg-table__cell--key">3. Active, read by the server</td>
+        <td class="c-eg-table__cell c-eg-table__cell--key">3. Sealed result, redeemed by the server</td>
         <td class="c-eg-table__cell"><span id="server-source"
           class="c-eg-status c-eg-status--none">waiting&#8230;</span></td>
         <td class="c-eg-table__cell"><span id="server-level"
@@ -124,13 +124,17 @@ __NOTICE__
       show("server-level", answer.error, NONE);
       return;
     }
-    show("server-source", answer.source || "not returned", NONE);
+    show("server-source", answer.source || answer.sourceReason
+      || "not returned", NONE);
     show("server-level", answer.humanConfidence || "not returned",
       levelClass(answer.humanConfidence));
   }
 
   // Step 2. The client script runs the browser tests, sends the answers,
   // and calls back through its complete function with the final result.
+  // Through the browser HumanConfidence is always a sealed result, so the
+  // page always sends it to the server with the page id, and reads nothing
+  // else to decide.
   var script = document.createElement("script");
   script.async = true;
   script.src = SCRIPT;
@@ -144,23 +148,12 @@ __NOTICE__
     }
     window.fod.complete(function (data) {
       var derived = (data && data.derived) || {};
-      var source = derived.humanconfidencesource;
-      var value = derived.humanconfidence;
-      if (source !== "Active") {
-        show("active-source", (source || "not returned") + " after "
-          + seconds(), NONE);
-        show("active-value", value || "not returned", levelClass(value));
-        show("server-source", "nothing sent", NONE);
-        show("server-level", "", NONE);
-        document.getElementById("note").textContent = "The browser tests "
-          + "didn't run, so the result stays passive. The cloud may not "
-          + "have this page's tests yet, or the Resource Key may not "
-          + "include HumanConfidenceSource.";
-        return;
-      }
-      show("active-source", "Active after " + seconds(), PASS);
-      show("active-value", "sealed value, " + String(value).length
-        + " characters, unreadable here", NONE);
+      var value = derived.humanconfidence == null
+        ? "" : String(derived.humanconfidence);
+      show("active-source", "sealed, after " + seconds(), NONE);
+      show("active-value", value === "" ? "not returned"
+        : "sealed value, " + value.length + " characters, unreadable here",
+        NONE);
       send(value).then(function (answer) {
         showActive(answer);
         var again = document.getElementById("again");
@@ -169,7 +162,8 @@ __NOTICE__
           // A sealed value redeems once, so the second answer is Medium.
           send(value).then(function (second) {
             document.getElementById("again-result").textContent =
-              " Second time: " + (second.humanConfidence || second.error);
+              " Second time: " + (second.humanConfidence || second.error)
+              + (second.sourceReason ? ". " + second.sourceReason : "");
           });
         };
       }).catch(function (error) {

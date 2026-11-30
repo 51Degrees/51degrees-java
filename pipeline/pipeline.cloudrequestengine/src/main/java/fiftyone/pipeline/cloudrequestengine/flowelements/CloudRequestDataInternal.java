@@ -201,6 +201,16 @@ public class CloudRequestDataInternal extends AspectDataBase
         return task != null && task.isDone() == false;
     }
 
+    /**
+     * Whether the engine made a request for this Flow Data, or has a
+     * response for it.
+     * @return true if a request was started or a response is held
+     */
+    boolean isRequestMade() {
+        return jsonResponseTask != null ||
+            getWithoutWaiting(JSON_RESPONSE_KEY) != null;
+    }
+
 
     /**
      * Create a new instance.

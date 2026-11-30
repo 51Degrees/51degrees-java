@@ -110,11 +110,10 @@ public enum HumanConfidence {
      * The reason given where an answer that verified or redeemed a 51Did
      * holds neither {@code humanConfidence} nor
      * {@code humanConfidenceNullReason}, as from a cloud from before the
-     * Value was added.
+     * Value was added. Worded exactly as the 51Did specification gives it.
      */
     static final String NOT_RETURNED =
-        "The cloud did not return a Human Confidence Value. A cloud from "
-        + "before the Value was added returns none.";
+        "No value: the remote server returned no Human Confidence Value. Check that the cloud endpoint supports Human Confidence.";
 
     /**
      * Reads the Human Confidence fields of an answer that verified or

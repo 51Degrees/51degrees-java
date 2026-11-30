@@ -126,10 +126,14 @@ public class CloudRequestEngineDefault
         new HumanConfidencePages();
 
     /**
-     * The Property the request names on a request that carries a sealed
-     * result, so the answer holds the redeemed value.
+     * The Properties a request that carries a sealed result names, so the
+     * answer holds the redeemed Value and its source. See the Human
+     * Confidence specification, "Redeeming through the JSON call".
      */
-    static final String HUMAN_CONFIDENCE_PROPERTY = "derived.humanconfidence";
+    static final List<String> HUMAN_CONFIDENCE_PROPERTIES =
+        Collections.unmodifiableList(Arrays.asList(
+            "derived.HumanConfidence",
+            "derived.HumanConfidenceSource"));
 
     /**
      * Names whose Evidence is left out of a request that carries a sealed
@@ -735,8 +739,7 @@ public class CloudRequestEngineDefault
         }
 
         byte[] content = getContent(data, transaction, hidden);
-        HttpURLConnection connection = httpClient.connect(toUrl(endPoint.trim()));
-        setTimeouts(connection);
+        HttpURLConnection connection = open(endPoint.trim());
 
         Map<String, String> headers = new HashMap<>();
         setCommonHeaders(headers);
@@ -967,21 +970,24 @@ public class CloudRequestEngineDefault
 
     /**
      * The Properties the request names. On a request that carries a sealed
-     * result, {@link #HUMAN_CONFIDENCE_PROPERTY} is added where the
-     * configured list does not hold it. The report of Properties the answer
-     * left out reads the configured list alone.
+     * result, each of {@link #HUMAN_CONFIDENCE_PROPERTIES} is added where
+     * the configured list does not hold it. The report of Properties the
+     * answer left out reads the configured list alone.
      */
     private List<String> valuesFor(FlowData data) {
         if (carriesSealedResult(data) == false) {
             return requestedProperties;
         }
-        for (String name : requestedProperties) {
-            if (HUMAN_CONFIDENCE_PROPERTY.equalsIgnoreCase(name)) {
-                return requestedProperties;
+        List<String> values = new ArrayList<>(requestedProperties);
+        for (String added : HUMAN_CONFIDENCE_PROPERTIES) {
+            boolean named = false;
+            for (String name : requestedProperties) {
+                named |= added.equalsIgnoreCase(name);
+            }
+            if (named == false) {
+                values.add(added);
             }
         }
-        List<String> values = new ArrayList<>(requestedProperties);
-        values.add(HUMAN_CONFIDENCE_PROPERTY);
         return values;
     }
 
@@ -994,6 +1000,17 @@ public class CloudRequestEngineDefault
      */
     boolean hasLicenseKey() {
         return licenseKey != null && licenseKey.isEmpty() == false;
+    }
+
+    /**
+     * Whether a transaction is kept, and not yet used, for the page the
+     * request came from. The transaction stays kept.
+     * @param data the Flow Data of the request
+     * @return true where a transaction is kept for the request's page id
+     */
+    boolean keepsTransactionFor(FlowData data) {
+        return humanConfidencePages.holds(
+            evidenceValue(data, HUMAN_CONFIDENCE_PAGE_EVIDENCE));
     }
 
     /** The resource and license keys that are set, as form items. */
@@ -1298,6 +1315,21 @@ public class CloudRequestEngineDefault
     }
 
     /**
+     * Open a connection to the cloud service with the configured timeout.
+     * The connection never follows a redirect, and
+     * {@link #validateResponse} treats a redirect as a failure. See the
+     * Cloud Request Engine specification, "HTTP requests".
+     * @param url the endpoint
+     * @return the connection
+     */
+    private HttpURLConnection open(String url) throws IOException {
+        HttpURLConnection connection = httpClient.connect(toUrl(url));
+        connection.setInstanceFollowRedirects(false);
+        setTimeouts(connection);
+        return connection;
+    }
+
+    /**
      * Apply the configured timeout to a request.
      */
     private void setTimeouts(HttpURLConnection connection) {
@@ -1305,6 +1337,13 @@ public class CloudRequestEngineDefault
             connection.setConnectTimeout(timeoutMillis);
             connection.setReadTimeout(timeoutMillis);
         }
+    }
+
+    /** The URL with no query and no fragment. */
+    private static String withoutQuery(URL url) {
+        String path = url.getPath();
+        return url.getProtocol() + "://" + url.getAuthority() +
+            (path == null ? "" : path);
     }
 
     /**
@@ -1336,14 +1375,12 @@ public class CloudRequestEngineDefault
                     "Content-Type", "application/x-www-form-urlencoded");
                 headers.put("Content-Length", Integer.toString(content.length));
                 HttpURLConnection connection =
-                    httpClient.connect(toUrl(propertiesEndpoint.trim()));
-                setTimeouts(connection);
+                    open(propertiesEndpoint.trim());
                 jsonResult = httpClient.postData(connection, headers, content);
                 validateResponse(jsonResult, connection);
             } else {
-                HttpURLConnection connection = httpClient.connect(toUrl(
-                    propertiesEndpoint.trim() + "?Resource=" + resourceKey));
-                setTimeouts(connection);
+                HttpURLConnection connection = open(
+                    propertiesEndpoint.trim() + "?Resource=" + resourceKey);
                 jsonResult = httpClient.getResponseString(connection, headers);
                 validateResponse(jsonResult, connection);
             }
@@ -1378,8 +1415,7 @@ public class CloudRequestEngineDefault
             Map<String, String> headers = new HashMap<>();
             setCommonHeaders(headers);
 
-            HttpURLConnection connection = httpClient.connect(toUrl(evidenceKeysEndpoint.trim()));
-            setTimeouts(connection);
+            HttpURLConnection connection = open(evidenceKeysEndpoint.trim());
             jsonResult = httpClient.getResponseString(connection, headers);
             validateResponse(jsonResult, connection, false);
 
@@ -1444,6 +1480,20 @@ public class CloudRequestEngineDefault
         List<String> secrets = new ArrayList<>(getLicenseKeys());
         if (hidden != null) {
             secrets.addAll(hidden);
+        }
+
+        // A redirect is a failure, whatever the answer holds. The message
+        // names the endpoint without its query, and no key.
+        if (code / 100 == 3) {
+            List<String> keys = new ArrayList<>(secrets);
+            if (hasResourceKey()) {
+                keys.add(resourceKey);
+            }
+            throw new CloudRequestException(
+                hide(String.format(MessageRedirectReturned,
+                    withoutQuery(connection.getURL()), code), keys),
+                code,
+                connection.getHeaderFields());
         }
 
         if (hasData && checkForErrorMessages) {

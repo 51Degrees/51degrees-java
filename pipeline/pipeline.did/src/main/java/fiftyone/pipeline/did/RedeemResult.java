@@ -96,7 +96,7 @@ public final class RedeemResult {
         REPLAYED("replayed"),
         /**
          * The sealed result could not be read: tampered, made for another
-         * identifier, sealed under another transaction or licence key, or an
+         * identifier, sealed under another transaction or License Key, or an
          * answer this client did not recognise.
          *
          * @deprecated Not a verdict. Read {@link RedeemResult#getOutcome()},
