@@ -1570,6 +1570,13 @@ public interface DeviceData extends AspectData
 	 */
 	AspectPropertyValue<Boolean> getSelector();
 	/**
+	 * Indicates if the browser supports service workers, scripts that run in the background separately from any web page. A browser that supports them can still refuse one in a private window.
+	 *
+	 * @return the value of the ServiceWorkers property
+	 * @see <a href="https://www.w3.org/TR/service-workers/">More information</a>
+	 */
+	AspectPropertyValue<Boolean> getServiceWorkers();
+	/**
 	 * Contains the Accept-CH HTTP header values to add to the HTTP response for the browser component. UACH values Sec-CH-UA, and Sec-CH-UA-Full-Version are relevant. The default value is Unknown if the browser does not fully support UACH.
 	 *
 	 * @return the value of the SetHeaderBrowserAccept-CH property
