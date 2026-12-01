@@ -82,6 +82,17 @@ public class Constants {
     public static final int DEFAULT_RESULTS_CACHE_SIZE =
         CacheConfiguration.defaultSize;
 
+    /**
+     * Error when a results cache is set on a cloud engine, or on its
+     * builder. The argument is the class name of the engine or builder.
+     */
+    public static final String CLOUD_ENGINE_CACHE_MESSAGE =
+        "'%s' cannot have a results cache, because a cloud engine takes its "
+        + "results from the Cloud Request Engine. Put the cache on the Cloud "
+        + "Request Engine instead, with setCache or setCacheSize on "
+        + "CloudRequestEngineBuilder, or with useResultsCache on a cloud "
+        + "Pipeline builder.";
+
     /** How an on-premise engine trades memory for speed. */
     public enum PerformanceProfiles {
         /**

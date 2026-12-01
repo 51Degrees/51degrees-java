@@ -38,6 +38,8 @@ import fiftyone.pipeline.core.data.types.JavaScript;
 import fiftyone.pipeline.core.flowelements.FlowElement;
 import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.core.exceptions.PipelineConfigurationException;
+import fiftyone.pipeline.engines.Constants;
+import fiftyone.pipeline.engines.caching.FlowCache;
 import fiftyone.pipeline.engines.data.*;
 import fiftyone.pipeline.engines.flowelements.AspectEngineBase;
 import fiftyone.pipeline.engines.flowelements.CloudAspectEngine;
@@ -130,6 +132,22 @@ public abstract class CloudAspectEngineBase<TData extends AspectData>
         Logger logger,
         ElementDataFactory<TData> aspectDataFactory) {
         super(logger, aspectDataFactory);
+    }
+
+    /**
+     * Refused, because this engine uses no evidence, so a cache would have
+     * no key to tell one request from another. The cache goes on the
+     * {@link CloudRequestEngine} instead, which caches the cloud service's
+     * responses.
+     * @param cache the cache, which is not used
+     * @throws UnsupportedOperationException always
+     * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/cloud-aspect-engine.md#configuration-options">Specification</a>
+     */
+    @Override
+    public void setCache(FlowCache cache) {
+        throw new UnsupportedOperationException(String.format(
+            Constants.CLOUD_ENGINE_CACHE_MESSAGE,
+            getClass().getSimpleName()));
     }
 
     @Override
