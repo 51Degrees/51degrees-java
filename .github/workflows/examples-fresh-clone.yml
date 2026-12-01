@@ -145,10 +145,7 @@ jobs:
 
       - name: Put the data file where the example finds it
         shell: pwsh
-        env:
-          _51DEGREES_ASSET: ${{ matrix.asset }}
-          _51DEGREES_FILE: ${{ matrix.file }}
-        run: Copy-Item -LiteralPath "assets/$env:_51DEGREES_ASSET" -Destination $env:_51DEGREES_FILE
+        run: Copy-Item -LiteralPath 'assets/${{ matrix.asset }}' -Destination '${{ matrix.file }}'
 
       - uses: actions/setup-java@v4
         with:
