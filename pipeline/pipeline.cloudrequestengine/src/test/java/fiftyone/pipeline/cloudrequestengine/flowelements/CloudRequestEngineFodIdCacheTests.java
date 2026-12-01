@@ -144,8 +144,9 @@ public class CloudRequestEngineFodIdCacheTests
      * A response holding the browser tests' script, or a sealed Human
      * Confidence result, is made for one visitor, as a 51Did is, so it is
      * not stored either. A sealed result is HumanConfidence text other than
-     * High, Medium, Low or Unknown, whatever HumanConfidenceSource says,
-     * because a sealed result can be Passive or Active.
+     * High, Medium or Low, whatever HumanConfidenceSource says, because a
+     * sealed result can be Passive or Active. Unknown is not a
+     * HumanConfidence value, so it counts as sealed.
      */
     @ParameterizedTest
     @ValueSource(strings = {
@@ -154,6 +155,8 @@ public class CloudRequestEngineFodIdCacheTests
         "'derived':{'humanconfidence':'sealed %s','humanconfidencesource':'Passive'}",
         "'derived':{'humanconfidence':'sealed %s','humanconfidencesource':'Active'}",
         "'Derived':{'HumanConfidence':'sealed %s'}",
+        "'derived':{'humanconfidence':'Unknown','humanconfidencesource':'Passive'},'marker':'%s'",
+        "'derived':{'humanconfidence':'UNKNOWN'},'marker':'%s'",
     })
     public void process_ResponseMadeForOneVisitorIsNotStored(String part)
         throws Exception {
@@ -170,9 +173,9 @@ public class CloudRequestEngineFodIdCacheTests
 
     /**
      * A response that carries nothing made for one visitor is cached. That
-     * covers an unsealed HumanConfidence value, being High, Medium, Low or
-     * Unknown, whether HumanConfidenceSource is Active or Passive, a null or
-     * blank HumanConfidence, and an empty browser tests' script.
+     * covers an unsealed HumanConfidence value, being High, Medium or Low,
+     * whether HumanConfidenceSource is Active or Passive, a null or blank
+     * HumanConfidence, and an empty browser tests' script.
      */
     @ParameterizedTest
     @ValueSource(strings = {
@@ -181,8 +184,6 @@ public class CloudRequestEngineFodIdCacheTests
         "'derived':{'humanconfidence':'High','humanconfidencesource':'Active'}",
         "'derived':{'humanconfidence':'low','humanconfidencesource':'Passive'}",
         "'derived':{'humanconfidence':'Medium'}",
-        "'derived':{'humanconfidence':'Unknown','humanconfidencesource':'Passive'}",
-        "'derived':{'humanconfidence':'UNKNOWN'}",
         "'derived':{'humanconfidence':null,'humanconfidencesource':null}",
         "'derived':{'humanconfidence':'','humanconfidencesource':'Active'}",
         "'derived':{'humanconfidence':'   '}",

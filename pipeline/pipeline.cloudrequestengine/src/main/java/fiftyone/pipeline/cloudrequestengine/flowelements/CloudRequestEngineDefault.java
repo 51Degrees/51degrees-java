@@ -624,21 +624,19 @@ public class CloudRequestEngineDefault
     private static final String HUMAN_CONFIDENCE = "humanconfidence";
 
     /**
-     * The published HumanConfidence values, which are not sealed. Any other
-     * text in the HumanConfidence member is a sealed result.
+     * The HumanConfidence values that are not sealed. Any other text in the
+     * HumanConfidence member is a sealed result.
      */
     private static final List<String> UNSEALED_HUMAN_CONFIDENCE =
-        Collections.unmodifiableList(
-            Arrays.asList("High", "Medium", "Low", "Unknown"));
+        Collections.unmodifiableList(Arrays.asList("High", "Medium", "Low"));
 
     /**
      * Whether a response carries something made for one visitor, being a
      * top-level fodid member, which holds a 51Did, the browser tests'
      * script, or a sealed Human Confidence result. A sealed result is
-     * HumanConfidence text other than High, Medium, Low or Unknown,
-     * whatever HumanConfidenceSource says, because a sealed result can be
-     * Passive or Active. Names and values are compared without regard to
-     * case.
+     * HumanConfidence text other than High, Medium or Low, whatever
+     * HumanConfidenceSource says, because a sealed result can be Passive or
+     * Active. Names are compared without regard to case.
      * @param json the response
      * @return true if the response may not be shared through the cache
      */
@@ -671,8 +669,8 @@ public class CloudRequestEngineDefault
     }
 
     /**
-     * Whether the value is HumanConfidence text other than High, Medium,
-     * Low or Unknown.
+     * Whether the value is HumanConfidence text other than High, Medium or
+     * Low.
      */
     private static boolean isSealed(Object value) {
         if (isText(value) == false) {
