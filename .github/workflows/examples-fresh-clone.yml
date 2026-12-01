@@ -183,11 +183,47 @@ jobs:
           -Example '${{ matrix.example }}' -ExpectDownload:$false
           -Expect '${{ matrix.expect }}'
 
+  # The examples on rc can use code that is not released yet, so a pull
+  # request runs the published job only when it changes that job. Every other
+  # event that reaches the job runs it.
+  published-needed:
+    name: Whether the published job runs
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.changes.outputs.run }}
+    steps:
+      # The merge commit of the pull request and its first parent, the base.
+      - name: Check out the pull request's merge commit
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Look for a change to the published job
+        id: changes
+        shell: bash
+        run: |
+          run=true
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            changed=$(git diff --name-only HEAD^1 HEAD)
+            echo "Files the pull request changes:"
+            echo "$changed"
+            run=false
+            for file in .github/workflows/examples-fresh-clone.yml ci/test-examples-against-published.ps1; do
+              if grep -qxF "$file" <<< "$changed"; then run=true; fi
+            done
+          fi
+          echo "The published job runs: $run"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
   published:
     name: examples vs Maven Central
+    needs: published-needed
     # A push can come before its packages are published, so pushes leave it
     # out. After Publish, only a release that was published is checked.
     if: >-
+      needs.published-needed.outputs.run == 'true' &&
       github.event_name != 'push' &&
       (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
