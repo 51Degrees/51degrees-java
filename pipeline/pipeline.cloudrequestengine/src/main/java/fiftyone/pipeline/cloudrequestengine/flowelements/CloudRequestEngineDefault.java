@@ -574,8 +574,9 @@ public class CloudRequestEngineDefault
      * finished, without failing, with a response that has no top-level fodid
      * member and holds nothing else made for the one visitor, as
      * {@link #madeForOneVisitor(JSONObject)} describes. Otherwise the
-     * request goes to the cloud service, so a request still running for another Flow Data, and one that failed, are never
-     * shared through the cache.
+     * request goes to the cloud service, so a request still running for
+     * another Flow Data, and one that failed, are never shared through the
+     * cache.
      * @param data the result found in the cache
      * @return true if the result may be served
      */

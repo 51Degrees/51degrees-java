@@ -145,9 +145,8 @@ public class CloudRequestEngineFodIdCacheTests
     }
 
     /**
-     * A response whose browser tests part is empty, or whose Human
-     * Confidence was worked out from the request alone, is cached as
-     * before.
+     * A response whose browser tests part is empty, or whose
+     * HumanConfidenceSource is Passive, is cached.
      */
     @ParameterizedTest
     @ValueSource(strings = {
@@ -164,7 +163,7 @@ public class CloudRequestEngineFodIdCacheTests
     }
 
     /**
-     * Every other response is cached as before, including one whose fodid
+     * Every other response is cached, including one whose fodid
      * member is not at the top level.
      */
     @Test
