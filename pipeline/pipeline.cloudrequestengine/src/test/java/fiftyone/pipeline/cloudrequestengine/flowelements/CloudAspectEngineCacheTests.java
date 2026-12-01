@@ -22,12 +22,13 @@
 
 package fiftyone.pipeline.cloudrequestengine.flowelements;
 
+import fiftyone.common.testhelpers.TestLogger;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.data.factories.ElementDataFactory;
 import fiftyone.pipeline.core.flowelements.FlowElement;
 import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.core.flowelements.PipelineBuilder;
-import fiftyone.pipeline.engines.caching.FlowCacheDefault;
+import fiftyone.pipeline.engines.caching.FlowCache;
 import fiftyone.pipeline.engines.configuration.CacheConfiguration;
 import fiftyone.pipeline.engines.data.AspectData;
 import fiftyone.pipeline.engines.data.AspectDataBase;
@@ -52,17 +53,19 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
  * A cloud aspect engine takes its results from the Cloud Request Engine,
- * so the cache goes on the Cloud Request Engine. A cache on the cloud
- * aspect engine, or on its builder, is refused, and each request gets the
- * result made for its own evidence. See the configuration options of
+ * so the cache goes on the Cloud Request Engine. A cache given to the
+ * cloud aspect engine, or to its builder, is ignored with a warning, and
+ * each request gets the result made for its own evidence. See the configuration options of
  * <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/cloud-aspect-engine.md#configuration-options">cloud-aspect-engine.md</a>.
  */
 public class CloudAspectEngineCacheTests extends CloudRequestEngineTestsBase {
@@ -81,7 +84,7 @@ public class CloudAspectEngineCacheTests extends CloudRequestEngineTestsBase {
 
     private static final String SECOND_USER_AGENT = "second";
 
-    /** The text every refusal holds, naming where the cache goes. */
+    /** The text every warning holds, naming where the cache goes. */
     private static final String CACHE_GOES_ON = "CloudRequestEngineBuilder";
 
     private final AtomicInteger dataRequests = new AtomicInteger();
@@ -225,55 +228,52 @@ public class CloudAspectEngineCacheTests extends CloudRequestEngineTestsBase {
         }).when(httpClient).postData(any(), anyMap(), (byte[]) any());
     }
 
-    @Test
-    public void setCache_OnCloudEngineBuilder_IsRefused() {
-        EchoEngineBuilder builder = new EchoEngineBuilder(loggerFactory);
-
-        UnsupportedOperationException exception = assertThrows(
-            UnsupportedOperationException.class,
-            () -> builder.setCache(new CacheConfiguration(CACHE_SIZE)));
-
-        assertTrue(exception.getMessage().contains(CACHE_GOES_ON),
-            "The error says where the cache goes.");
-    }
-
-    @Test
-    public void setCache_OnCloudEngine_IsRefused() throws Exception {
-        EchoEngine engine = new EchoEngineBuilder(loggerFactory).build();
-        FlowCacheDefault cache =
-            new FlowCacheDefault(new CacheConfiguration(CACHE_SIZE));
-
-        UnsupportedOperationException exception = assertThrows(
-            UnsupportedOperationException.class,
-            () -> engine.setCache(cache));
-
-        assertTrue(exception.getMessage().contains(CACHE_GOES_ON),
-            "The error says where the cache goes.");
-    }
-
     /**
-     * A builder asked for a cache, whatever it does with the request, gives
-     * an engine with which two requests with different evidence each get
-     * their own result.
+     * A cache given to a cloud engine builder is ignored with a warning, and
+     * the engine built gives each request its own result.
      */
     @Test
-    public void differentRequests_CacheAskedOfCloudEngine_EachGetTheirOwnResult()
+    public void setCache_OnCloudEngineBuilder_IsIgnoredWithAWarning()
         throws Exception {
         EchoEngineBuilder builder = new EchoEngineBuilder(loggerFactory);
-        try {
-            builder.setCache(new CacheConfiguration(CACHE_SIZE));
-        } catch (UnsupportedOperationException refused) {
-            // The refusal is tested above. Either way, the engine built
-            // next must give each request its own result.
-        }
 
-        try (Pipeline pipeline = buildPipeline(builder)) {
+        assertSame(
+            builder,
+            builder.setCache(new CacheConfiguration(CACHE_SIZE)));
+
+        assertOneCacheWarning(EchoEngineBuilder.class);
+        try (Pipeline pipeline = buildPipeline(builder.build())) {
             assertEquals(FIRST_USER_AGENT, process(pipeline, FIRST_USER_AGENT));
             assertEquals(
                 SECOND_USER_AGENT,
                 process(pipeline, SECOND_USER_AGENT),
                 "The second request gets the result for its own evidence.");
         }
+    }
+
+    /**
+     * A cache given to a cloud engine is ignored with one warning however
+     * often it is given, the engine never reads from or stores in it, and
+     * each request gets its own result.
+     */
+    @Test
+    public void setCache_OnCloudEngine_IsIgnoredWithOneWarning()
+        throws Exception {
+        EchoEngine engine = new EchoEngineBuilder(loggerFactory).build();
+        FlowCache cache = mock(FlowCache.class);
+
+        engine.setCache(cache);
+        engine.setCache(cache);
+
+        assertOneCacheWarning(EchoEngine.class);
+        try (Pipeline pipeline = buildPipeline(engine)) {
+            assertEquals(FIRST_USER_AGENT, process(pipeline, FIRST_USER_AGENT));
+            assertEquals(
+                SECOND_USER_AGENT,
+                process(pipeline, SECOND_USER_AGENT),
+                "The second request gets the result for its own evidence.");
+        }
+        verifyNoInteractions(cache);
     }
 
     /**
@@ -285,7 +285,7 @@ public class CloudAspectEngineCacheTests extends CloudRequestEngineTestsBase {
     public void repeatedRequest_CacheOnCloudRequestEngine_IsServedFromIt()
         throws Exception {
         try (Pipeline pipeline = buildPipeline(
-                new EchoEngineBuilder(loggerFactory))) {
+                new EchoEngineBuilder(loggerFactory).build())) {
             assertEquals(FIRST_USER_AGENT, process(pipeline, FIRST_USER_AGENT));
             assertEquals(SECOND_USER_AGENT, process(pipeline, SECOND_USER_AGENT));
             assertEquals(FIRST_USER_AGENT, process(pipeline, FIRST_USER_AGENT));
@@ -294,8 +294,7 @@ public class CloudAspectEngineCacheTests extends CloudRequestEngineTestsBase {
             "The repeated request is served from the cache.");
     }
 
-    private Pipeline buildPipeline(EchoEngineBuilder engineBuilder)
-        throws Exception {
+    private Pipeline buildPipeline(EchoEngine engine) throws Exception {
         CloudRequestEngine requestEngine =
             new CloudRequestEngineBuilder(loggerFactory, httpClient)
                 .setResourceKey("resourcekey")
@@ -303,8 +302,26 @@ public class CloudAspectEngineCacheTests extends CloudRequestEngineTestsBase {
                 .build();
         return new PipelineBuilder(loggerFactory)
             .addFlowElement(requestEngine)
-            .addFlowElement(engineBuilder.build())
+            .addFlowElement(engine)
             .build();
+    }
+
+    /**
+     * Exactly one warning says where the cache goes, and it names the class
+     * the cache was given to.
+     */
+    private void assertOneCacheWarning(Class<?> given) {
+        List<String> warnings = new ArrayList<>();
+        for (TestLogger logger : loggerFactory.loggers) {
+            for (String warning : logger.warningsLogged) {
+                if (warning.contains(CACHE_GOES_ON)) {
+                    warnings.add(warning);
+                }
+            }
+        }
+        assertEquals(1, warnings.size(), String.join(" | ", warnings));
+        assertTrue(warnings.get(0).contains(given.getSimpleName()),
+            "The warning names the class the cache was given to.");
     }
 
     private static String process(Pipeline pipeline, String userAgent)

@@ -23,39 +23,52 @@
 package fiftyone.geolocation.flowelements;
 
 import fiftyone.pipeline.engines.configuration.CacheConfiguration;
+import org.junit.Before;
 import org.junit.Test;
 import org.slf4j.ILoggerFactory;
-import org.slf4j.LoggerFactory;
+import org.slf4j.Logger;
 
-import static org.junit.Assert.assertThrows;
-import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertSame;
+import static org.mockito.AdditionalMatchers.and;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * The location cloud engine takes its results from the Cloud Request
- * Engine, so its builder refuses a cache, and the error says to put it on
- * the Cloud Request Engine.
+ * Engine, so its builder ignores a cache with a warning that says to put it
+ * on the Cloud Request Engine.
  */
 public class CloudEngineCacheTests {
 
     private static final int CACHE_SIZE = 1000;
 
-    /** The text every refusal holds, naming where the cache goes. */
+    /** The text the warning holds, naming where the cache goes. */
     private static final String CACHE_GOES_ON = "CloudRequestEngineBuilder";
 
-    private final ILoggerFactory loggerFactory =
-        LoggerFactory.getILoggerFactory();
+    private Logger logger;
+    private ILoggerFactory loggerFactory;
+
+    @Before
+    public void init() {
+        logger = mock(Logger.class);
+        loggerFactory = mock(ILoggerFactory.class);
+        when(loggerFactory.getLogger(anyString())).thenReturn(logger);
+    }
 
     @Test
-    public void setCache_GeoLocationCloudEngineBuilder_IsRefused() {
+    public void setCache_GeoLocationCloudEngineBuilder_IsIgnoredWithAWarning() {
         GeoLocationCloudEngineBuilder builder =
             new GeoLocationCloudEngineBuilder(loggerFactory);
 
-        UnsupportedOperationException exception = assertThrows(
-            UnsupportedOperationException.class,
-            () -> builder.setCache(new CacheConfiguration(CACHE_SIZE)));
+        assertSame(
+            builder,
+            builder.setCache(new CacheConfiguration(CACHE_SIZE)));
 
-        assertTrue(
-            "The error says where the cache goes.",
-            exception.getMessage().contains(CACHE_GOES_ON));
+        verify(logger).warn(and(
+            contains("GeoLocationCloudEngineBuilder"),
+            contains(CACHE_GOES_ON)));
     }
 }

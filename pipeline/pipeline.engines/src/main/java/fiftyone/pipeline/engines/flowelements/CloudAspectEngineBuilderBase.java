@@ -59,18 +59,21 @@ public abstract class CloudAspectEngineBuilderBase<
     }
 
     /**
-     * Refused, because a cloud engine takes its results from the Cloud
-     * Request Engine. Use setCache or setCacheSize on the Cloud Request
-     * Engine's builder instead.
+     * Ignored with a warning, because a cloud engine takes its results from
+     * the Cloud Request Engine, so the engine built has no cache. Use
+     * setCache or setCacheSize on the Cloud Request Engine's builder
+     * instead.
      * @param cacheConfiguration the cache configuration, which is not used
-     * @return never returns
-     * @throws UnsupportedOperationException always
+     * @return this builder
      */
-    @DefaultValue("No results cache, and none can be set for a cloud engine")
+    @DefaultValue("No results cache, as a cloud engine ignores one")
     @Override
     public TBuilder setCache(CacheConfiguration cacheConfiguration) {
-        throw new UnsupportedOperationException(String.format(
-            Constants.CLOUD_ENGINE_CACHE_MESSAGE,
-            getClass().getSimpleName()));
+        if (loggerFactory != null) {
+            loggerFactory.getLogger(getClass().getName()).warn(String.format(
+                Constants.CLOUD_ENGINE_CACHE_MESSAGE,
+                getClass().getSimpleName()));
+        }
+        return self();
     }
 }

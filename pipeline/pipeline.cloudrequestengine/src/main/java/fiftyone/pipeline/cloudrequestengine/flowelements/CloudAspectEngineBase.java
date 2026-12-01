@@ -121,6 +121,8 @@ public abstract class CloudAspectEngineBase<TData extends AspectData>
     private String dataSourceTier;
     private volatile RequestEngineAccessor requestEngine;
     private final AtomicBoolean productMissingLogged = new AtomicBoolean(false);
+    /** True once the warning that a given cache is ignored is logged. */
+    private final AtomicBoolean cacheIgnoredLogged = new AtomicBoolean(false);
 
     /**
      * Construct a new instance of the {@link CloudAspectEngineBase}.
@@ -135,19 +137,21 @@ public abstract class CloudAspectEngineBase<TData extends AspectData>
     }
 
     /**
-     * Refused, because this engine uses no evidence, so a cache would have
-     * no key to tell one request from another. The cache goes on the
-     * {@link CloudRequestEngine} instead, which caches the cloud service's
-     * responses.
+     * Ignored with a warning, logged once for the engine, because this
+     * engine uses no evidence, so a cache would have no key to tell one
+     * request from another. The engine never reads from or stores in the
+     * cache. The cache goes on the {@link CloudRequestEngine} instead, which
+     * caches the cloud service's responses.
      * @param cache the cache, which is not used
-     * @throws UnsupportedOperationException always
      * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/cloud-aspect-engine.md#configuration-options">Specification</a>
      */
     @Override
     public void setCache(FlowCache cache) {
-        throw new UnsupportedOperationException(String.format(
-            Constants.CLOUD_ENGINE_CACHE_MESSAGE,
-            getClass().getSimpleName()));
+        if (cacheIgnoredLogged.compareAndSet(false, true)) {
+            logger.warn(String.format(
+                Constants.CLOUD_ENGINE_CACHE_MESSAGE,
+                getClass().getSimpleName()));
+        }
     }
 
     @Override
