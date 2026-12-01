@@ -3,8 +3,7 @@ param(
     [Parameter(Mandatory)][string]$Name,
     # Set by the publish workflow to the version it built and installed. Not
     # set when a pull request is tested, which builds the reactor itself.
-    [string]$Version,
-    [string]$IpIntelligenceUrl
+    [string]$Version
 )
 $ErrorActionPreference = "Stop"
 # Each product's exit code is checked below, so one failing product does not
@@ -103,25 +102,19 @@ $benchmarks = @(
         Output = 'console/target/surefire-reports/fiftyone.devicedetection.examples.console.PerformanceBenchmarkTest-output.txt'
         ProfileHeader = "MaxPerformance AllProperties: (true|false), performanceGraph: (true|false), predictiveGraph (true|false)"
         ProfileName = 'MaxPerformance-false-true-false'
-        Run = $true
     }
+    # Measured with the Enterprise data file, which fetch-assets.ps1 fetched
+    # with the data license.
     @{
         Product = 'IpIntelligence'
         Path = 'examples/ip-intelligence'
         Output = 'console/target/surefire-reports/fiftyone.ipintelligence.examples.console.PerformanceBenchmarkTest-output.txt'
         ProfileHeader = "MaxPerformance AllProperties: (true|false)"
         ProfileName = 'MaxPerformance-false'
-        # Measured with the Enterprise data file, which is only fetched when
-        # its URL is given.
-        Run = [bool]$IpIntelligenceUrl
     }
 )
 
 foreach ($benchmark in $benchmarks) {
-    if (-not $benchmark.Run) {
-        Write-Host "::warning title=Performance skipped::Skipping the $($benchmark.Product) benchmark, as IpIntelligenceUrl was not provided."
-        continue
-    }
     Write-Host "::group::$($benchmark.Product)"
     Push-Location "$RepoName/$($benchmark.Path)"
     try {

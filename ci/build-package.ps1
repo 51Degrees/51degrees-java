@@ -1,7 +1,6 @@
 param(
     [Parameter(Mandatory)][string]$RepoName,
     [Parameter(Mandatory)][string]$Version,
-    [Parameter(Mandatory)][Hashtable]$Keys,
     [string]$Name
 )
 $ErrorActionPreference = "Stop"
@@ -39,20 +38,12 @@ $examples = foreach ($package in $Packages | Where-Object { -not $_.Publish }) {
 # tree, the examples included, so the whole repository carries the version
 # being released. The publishing plugin writes the one bundle for the whole
 # reactor under the first tree that publishes, and common-ci finds it there.
+# It reads the signing keys from the environment of the job that signs.
 ./java/build-package.ps1 `
     -RepoName $RepoName `
     -Name $Name `
     -Version $Version `
     -VersionPaths $Packages.Path `
-    -ExtraArgs "-DskipNativeBuild=true", "-pl", ($examples -join ',') `
-    -JavaGpgKeyPassphrase $Keys['JavaGpgKeyPassphrase'] `
-    -JavaPGP $Keys['JavaPGP'] `
-    -CodeSigningKeyVaultName: $Keys['CodeSigningKeyVaultName'] `
-    -CodeSigningKeyVaultUrl $Keys['CodeSigningKeyVaultUrl'] `
-    -CodeSigningKeyVaultClientId $Keys['CodeSigningKeyVaultClientId'] `
-    -CodeSigningKeyVaultTenantId $Keys['CodeSigningKeyVaultTenantId'] `
-    -CodeSigningKeyVaultClientSecret $Keys['CodeSigningKeyVaultClientSecret'] `
-    -CodeSigningKeyVaultCertificateName $Keys['CodeSigningKeyVaultCertificateName'] `
-    -CodeSigningKeyVaultCertificateData $Keys['CodeSigningKeyVaultCertificateData']
+    -ExtraArgs "-DskipNativeBuild=true", "-pl", ($examples -join ',')
 
 exit $LASTEXITCODE

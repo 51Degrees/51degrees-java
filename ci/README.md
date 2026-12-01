@@ -38,21 +38,23 @@ repositories used to do for one package tree each.
 
 ## Secrets
 
+The workflows pass the secrets to the shared workflows with
+`secrets: inherit`, and each job exports the secrets it uses under their own
+names. The signing secrets reach only the job that builds the packages, and
+`MAVEN_SETTINGS` only the job that publishes.
+
 Required:
 
-- `ACCESS_TOKEN`: GitHub
+- `CI_ACCESS_TOKEN`: GitHub
   [access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#about-personal-access-tokens)
   for cloning repositories and creating pull requests.
 
 To run the on-premise tests:
 
-- `DEVICE_DETECTION_KEY`: [license key](https://51degrees.com/pricing?utm_source=github&utm_medium=readme&utm_campaign=51degrees-java&utm_content=ci-readme.md&utm_term=secrets)
-  for the Device Detection TAC data file and the data file update example.
-- `IP_INTELLIGENCE_KEY`: license key for the IP Intelligence Enterprise data
-  file.
-- `IPI_DATA_FILE_URL`: URL of the IP Intelligence Enterprise data file. The
-  IP Intelligence examples and benchmark are skipped without it.
-- `DEVICE_DETECTION_URL` (optional): URL of the Device Detection TAC data file.
+- `LICENSE_KEY_V4TAC_IPIV4ENTERPRISE`: [license key](https://51degrees.com/pricing?utm_source=github&utm_medium=readme&utm_campaign=51degrees-java&utm_content=ci-readme.md&utm_term=secrets)
+  for the Device Detection TAC and IP Intelligence Enterprise data files and
+  the data file update example, which common-ci gives the steps that need it
+  as `_51DEGREES_LICENSE_KEY`.
 
 To run the cloud tests:
 

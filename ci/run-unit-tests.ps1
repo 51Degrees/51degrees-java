@@ -1,10 +1,14 @@
 param(
     [Parameter(Mandatory)][string]$RepoName,
-    [string]$Name,
-    [string]$TestResourceKey,
-    [string]$DeviceDetection
+    [string]$Name
 )
 $ErrorActionPreference = "Stop"
+
+# The shared workflow exports each secret under its own name before this runs.
+# The tests take the resource key that carries every property, and the data
+# license.
+$TestResourceKey = $env:_51DEGREES_RESOURCE_KEY_BESPOKE
+$LicenseKey = $env:_51DEGREES_LICENSE_KEY
 
 # One run of every test in the reactor that build-project.ps1 built, the
 # examples included. common-ci runs Surefire from the root, copies the reports
@@ -18,7 +22,7 @@ $ErrorActionPreference = "Stop"
     '-Pdev'
     "-DTestResourceKey=$TestResourceKey"
     "-DSuperResourceKey=$TestResourceKey"
-    "-DLicenseKey=$DeviceDetection"
+    "-DLicenseKey=$LicenseKey"
 )
 
 exit $LASTEXITCODE

@@ -3,13 +3,15 @@ param(
     [string]$Name,
     # Set by the publish workflow to the version it built and installed. Not
     # set when a pull request is tested, which builds the reactor itself.
-    [string]$Version,
-    [string]$TestResourceKey,
-    [string]$DeviceDetection,
-    [string]$IpIntelligence,
-    [string]$IpIntelligenceUrl
+    [string]$Version
 )
 $ErrorActionPreference = "Stop"
+
+# The shared workflow exports each secret under its own name before this runs.
+# The tests take the resource key that carries every property, and the data
+# license, which the Enterprise data files were fetched with.
+$TestResourceKey = $env:_51DEGREES_RESOURCE_KEY_BESPOKE
+$LicenseKey = $env:_51DEGREES_LICENSE_KEY
 # Each part's exit code is checked below, so one failing part does not stop
 # the others from running.
 $PSNativeCommandUseErrorActionPreference = $false
@@ -48,16 +50,10 @@ Write-Host "::endgroup::"
 # against the reactor, so they are run here only against a published version.
 if ($Version) {
     $examples = @(
-        @{ Path = 'examples/device-detection'; LicenseKey = $DeviceDetection; Run = $true }
-        # The IP Intelligence examples need the Enterprise data file, which is
-        # only fetched when its URL is given.
-        @{ Path = 'examples/ip-intelligence'; LicenseKey = $IpIntelligence; Run = [bool]$IpIntelligenceUrl }
+        @{ Path = 'examples/device-detection'; LicenseKey = $LicenseKey }
+        @{ Path = 'examples/ip-intelligence'; LicenseKey = $LicenseKey }
     )
     foreach ($example in $examples) {
-        if (-not $example.Run) {
-            Write-Host "::warning title=Examples skipped::Skipping '$($example.Path)', as IpIntelligenceUrl was not provided."
-            continue
-        }
         Write-Host "::group::$($example.Path) against $Version"
         Push-Location "$RepoName/$($example.Path)"
         try {
