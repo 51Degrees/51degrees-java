@@ -26,7 +26,11 @@ import fiftyone.pipeline.core.flowelements.FlowElement;
 import fiftyone.pipeline.core.flowelements.Pipeline;
 import org.slf4j.Logger;
 
+import java.util.AbstractMap;
+import java.util.AbstractSet;
+import java.util.Iterator;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 /**
@@ -49,10 +53,11 @@ import java.util.TreeMap;
  * {@link #keepValues(Map)}, are not writes. Like the Flow Data that holds
  * it, Element Data is not safe to use from several threads at once.
  * <p>
- * Element Data that can be pooled goes back to its Flow Element's pool when
- * the Flow Data that holds it is closed, and may then be given to another
- * request. Keeping a reference to Element Data after its Flow Data is closed
- * is not supported, and reads do not check for it.
+ * Element Data that can be pooled is closed when the Flow Data that holds it
+ * is closed. Every read after that, through a getter, {@link #get(String)},
+ * {@link #asKeyMap()} or a map it returned, fails with an
+ * {@link IllegalStateException}. A closed instance is never given to another
+ * request, so a kept reference never shows another request's values.
  * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/thread-safety.md#element-data">Specification</a>
  * @see <a href="https://github.com/51Degrees/specifications/blob/d79bbe3b2aef86273570742f6b660f29bfe72816/pipeline-specification/features/resource-cleanup.md#reusing-element-data">Reusing Element Data</a>
  */
@@ -65,6 +70,18 @@ public abstract class ElementDataBase extends DataBase implements ElementData {
      * which a write fails. A write tests it, and nothing waits on it.
      */
     private volatile boolean finished = false;
+
+    /**
+     * Set when the Flow Data that holds a pooled instance is closed, after
+     * which a read fails. Values are not cleared, so a read that started
+     * before the close returns this request's value and nothing else.
+     */
+    private volatile boolean closed = false;
+
+    /**
+     * Set when a cache holds this instance, which keeps it open.
+     */
+    private volatile boolean keptOpen = false;
 
     private static final String FINISHED_MESSAGE =
         "This Element Data's Flow Element has finished processing, so it " +
@@ -127,6 +144,9 @@ public abstract class ElementDataBase extends DataBase implements ElementData {
     }
 
     /**
+     * Returns true once a Flow Element that writes this instance has finished,
+     * until one that shares it starts to process or its pool gives it to
+     * another Flow Data.
      * @return true once a Flow Element that writes this instance has
      * finished, until one that shares it starts to process or its pool gives
      * it to another Flow Data
@@ -142,12 +162,10 @@ public abstract class ElementDataBase extends DataBase implements ElementData {
     private volatile Runnable onRelease = null;
 
     /**
-     * Whether this instance can be given out again once the Flow Data that
-     * held it is closed. An implementation whose only state is its values
-     * returns true. One that keeps other state of the request, or puts
-     * values in its constructor, also puts that back in {@link #onReuse()}.
-     * One that a caller may keep after the Flow Data is closed keeps the
-     * default.
+     * Whether this instance is closed for reading when the Flow Data that
+     * holds it is closed. An implementation whose only state is its values
+     * returns true. A caller that keeps it after the Flow Data is closed
+     * then gets an {@link IllegalStateException} on each read.
      * @return false unless an implementation opts in
      */
     protected boolean isPoolable() {
@@ -155,6 +173,7 @@ public abstract class ElementDataBase extends DataBase implements ElementData {
     }
 
     /**
+     * Returns true if this instance can be returned to its Flow Element's pool.
      * @return true if this instance can be returned to its Flow Element's
      * pool
      */
@@ -172,10 +191,12 @@ public abstract class ElementDataBase extends DataBase implements ElementData {
     }
 
     /**
-     * Keep this instance out of its pool, as a cache that holds it does.
+     * Keep this instance out of its pool, and open after its Flow Data is
+     * closed, as a cache that holds it does.
      */
     public void keepFromPool() {
         onRelease = null;
+        keptOpen = true;
     }
 
     /**
@@ -190,12 +211,16 @@ public abstract class ElementDataBase extends DataBase implements ElementData {
     }
 
     /**
-     * Called when the Flow Data that holds this instance is closed. A pooled
-     * instance goes back to its Flow Element's pool, once only. One whose
-     * lazy property's task is still running is left for the garbage
-     * collector instead, because the task may still write it.
+     * Called when the Flow Data that holds this instance is closed. An
+     * instance that can be pooled is closed, so each later read fails, unless
+     * a cache holds it. Then the action set with
+     * {@link #setOnRelease(Runnable)} runs, once only, unless a lazy
+     * property's task is still running, because the task may still write it.
      */
     public void release() {
+        if (isPoolable() && keptOpen == false) {
+            closed = true;
+        }
         Runnable release = onRelease;
         onRelease = null;
         if (release != null && hasLazyTaskRunning() == false) {
@@ -204,15 +229,141 @@ public abstract class ElementDataBase extends DataBase implements ElementData {
     }
 
     /**
-     * Make a pooled instance ready for the next Flow Data, with no values
-     * and open for writing.
+     * Returns true once the Flow Data that holds this pooled instance is
+     * closed, after which every read fails.
+     * @return true if closed
+     */
+    public boolean isClosed() {
+        return closed;
+    }
+
+    /**
+     * Make an instance ready for the next Flow Data, with no values and open
+     * for reading and writing. Only for an instance that no caller still
+     * holds, because a kept reference would then read the next request's
+     * values.
      * @param flowData the Flow Data it is given to
      */
     public void reuse(FlowData flowData) {
         clearValues();
         finished = false;
+        closed = false;
         pipeline = flowData.getPipeline();
         onReuse();
+    }
+
+    /**
+     * Fail a read once the Flow Data that holds this pooled instance is
+     * closed.
+     * @throws IllegalStateException if it is closed
+     */
+    protected void checkOpen() {
+        if (closed) {
+            throw new IllegalStateException("The " +
+                getClass().getSimpleName() + " instance has been closed, " +
+                "and cannot be used. Any result processing should be " +
+                "carried out within a 'try-with-resource' block which " +
+                "closes the FlowData.");
+        }
+    }
+
+    /**
+     * Get the value stored for the key, cast to the type. Fails once the
+     * Flow Data that holds this pooled instance is closed.
+     * @param key to get the value of
+     * @param type the class which the value must be cast to
+     * @param parameterisedTypes any parameterised types
+     * @param <T> type which is returned
+     * @return value for the key, or null if the key does not exist
+     * @throws ClassCastException if the value could not be cast to the type
+     * @throws IllegalStateException if the Flow Data that holds this pooled
+     * instance is closed
+     */
+    @Override
+    protected <T> T getAs(
+        String key,
+        Class<T> type,
+        Class<?>... parameterisedTypes) throws ClassCastException {
+        checkOpen();
+        return super.getAs(key, type, parameterisedTypes);
+    }
+
+    /**
+     * Get the values as a read only map. For an instance that can be pooled,
+     * the map fails each read, and each step of an iteration, once the Flow
+     * Data that holds it is closed.
+     * @return the values
+     * @throws IllegalStateException if the Flow Data that holds this pooled
+     * instance is closed
+     */
+    @Override
+    public Map<String, Object> asKeyMap() {
+        checkOpen();
+        Map<String, Object> values = super.asKeyMap();
+        return isPoolable() ? new OpenOnlyMap(values) : values;
+    }
+
+    /**
+     * A read only view of the values that fails once this instance is
+     * closed.
+     */
+    private final class OpenOnlyMap extends AbstractMap<String, Object> {
+        private final Map<String, Object> values;
+
+        OpenOnlyMap(Map<String, Object> values) {
+            this.values = values;
+        }
+
+        @Override
+        public Object get(Object key) {
+            checkOpen();
+            return values.get(key);
+        }
+
+        @Override
+        public boolean containsKey(Object key) {
+            checkOpen();
+            return values.containsKey(key);
+        }
+
+        @Override
+        public int size() {
+            checkOpen();
+            return values.size();
+        }
+
+        @Override
+        public Set<Entry<String, Object>> entrySet() {
+            checkOpen();
+            final Set<Entry<String, Object>> entries = values.entrySet();
+            return new AbstractSet<Entry<String, Object>>() {
+                @Override
+                public Iterator<Entry<String, Object>> iterator() {
+                    checkOpen();
+                    final Iterator<Entry<String, Object>> each =
+                        entries.iterator();
+                    return new Iterator<Entry<String, Object>>() {
+                        @Override
+                        public boolean hasNext() {
+                            checkOpen();
+                            return each.hasNext();
+                        }
+
+                        @Override
+                        public Entry<String, Object> next() {
+                            checkOpen();
+                            return each.next();
+                        }
+                    };
+                }
+
+                @Override
+                public int size() {
+                    checkOpen();
+                    return entries.size();
+                }
+            };
+        }
     }
 
     /**

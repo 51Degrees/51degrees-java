@@ -60,6 +60,11 @@ public class CloudPassThroughEngineBuilder
     }
 
     @Override
+    protected CloudPassThroughEngineBuilder self() {
+        return this;
+    }
+
+    @Override
     protected CloudPassThroughEngine newEngine(List<String> properties) {
         return new CloudPassThroughEngine(
             loggerFactory.getLogger(CloudPassThroughEngine.class.getName()),

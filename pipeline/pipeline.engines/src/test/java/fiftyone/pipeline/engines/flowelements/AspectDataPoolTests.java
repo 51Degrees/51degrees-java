@@ -46,7 +46,7 @@ import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
-import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.fail;
 
 /**
@@ -88,6 +88,11 @@ public class AspectDataPoolTests {
      */
     private static class PoolEngine
         extends AspectEngineBase<PooledAspectData, AspectPropertyMetaData> {
+
+        @Override
+        protected Class<PooledAspectData> getDataType() {
+            return PooledAspectData.class;
+        }
         private final List<AspectPropertyMetaData> properties;
         private final PoolEngine partner;
 
@@ -178,8 +183,8 @@ public class AspectDataPoolTests {
             try (FlowData data = pipeline.createFlowData()) {
                 data.process();
                 PooledAspectData reused = data.getFromElement(engine);
-                assertSame(
-                    "The instance was not reused, so this proves nothing",
+                assertNotSame(
+                    "A closed instance was given out again",
                     failed,
                     reused);
                 assertEquals(

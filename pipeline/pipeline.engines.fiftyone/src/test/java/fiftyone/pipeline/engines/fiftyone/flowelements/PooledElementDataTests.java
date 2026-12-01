@@ -22,53 +22,178 @@
 
 package fiftyone.pipeline.engines.fiftyone.flowelements;
 
+import fiftyone.pipeline.core.data.ElementData;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.core.flowelements.PipelineBuilder;
+import fiftyone.pipeline.engines.fiftyone.data.SequenceData;
+import fiftyone.pipeline.engines.fiftyone.data.SetHeadersData;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.ILoggerFactory;
 import org.slf4j.LoggerFactory;
 
-import java.util.Collections;
-import java.util.IdentityHashMap;
-import java.util.Set;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
- * The Sequence and Set Headers Element Data hold only their values, so they
- * are pooled. Requests made one after another reuse one instance of each.
+ * The Sequence and Set Headers Element Data are pooled. A reference kept
+ * after its Flow Data is closed must raise when read, and must never show
+ * the values of a later request.
  * @see <a href="https://github.com/51Degrees/specifications/blob/52e9b047/pipeline-specification/features/resource-cleanup.md#reusing-element-data">Specification</a>
  */
 public class PooledElementDataTests {
 
-    private static final int REQUESTS = 100;
+    private static final int ROUNDS = 200;
 
     private final ILoggerFactory loggerFactory =
         LoggerFactory.getILoggerFactory();
 
+    private Pipeline pipeline;
+
+    @BeforeEach
+    public void setUp() throws Exception {
+        pipeline = new PipelineBuilder(loggerFactory)
+            .addFlowElement(new SequenceElementBuilder(loggerFactory).build())
+            .addFlowElement(
+                new SetHeadersElementBuilder(loggerFactory).build())
+            .setAutoCloseElements(true)
+            .build();
+    }
+
+    @AfterEach
+    public void tearDown() throws Exception {
+        pipeline.close();
+    }
+
     @Test
-    public void oneThread_OneInstanceOfEach() throws Exception {
-        Set<Object> sequence =
-            Collections.newSetFromMap(new IdentityHashMap<>());
-        Set<Object> headers =
-            Collections.newSetFromMap(new IdentityHashMap<>());
-        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
-                .addFlowElement(
-                    new SequenceElementBuilder(loggerFactory).build())
-                .addFlowElement(
-                    new SetHeadersElementBuilder(loggerFactory).build())
-                .setAutoCloseElements(true)
-                .build()) {
-            for (int i = 0; i < REQUESTS; i++) {
-                try (FlowData data = pipeline.createFlowData()) {
-                    data.process();
-                    sequence.add(data.get("sequence"));
-                    headers.add(data.get("set-headers"));
+    public void sequence_KeptAfterClose_Raises() throws Exception {
+        keptAfterClose_Raises("sequence",
+            SequenceData.SESSION_ID_PROPERTY_NAME,
+            d -> ((SequenceData) d).getSessionId());
+    }
+
+    @Test
+    public void setHeaders_KeptAfterClose_Raises() throws Exception {
+        keptAfterClose_Raises("set-headers",
+            SetHeadersData.RESPONSE_HEADER_PROPERTY_NAME,
+            d -> ((SetHeadersData) d).getResponseHeaderDictionary());
+    }
+
+    @Test
+    public void sequence_ReadRacingClose_NeverSeesAnotherRequest()
+        throws Exception {
+        readRacingClose("sequence", d -> ((SequenceData) d).getSessionId());
+    }
+
+    @Test
+    public void setHeaders_ReadRacingClose_NeverSeesAnotherRequest()
+        throws Exception {
+        readRacingClose("set-headers",
+            d -> ((SetHeadersData) d).getResponseHeaderDictionary());
+    }
+
+    /**
+     * Keep the Element Data and its Flow Data, close it, then process
+     * another request. Every read through the kept references raises, and
+     * the new request reads its own values.
+     */
+    private void keptAfterClose_Raises(
+        String key,
+        String property,
+        Function<Object, Object> read) throws Exception {
+        FlowData first = pipeline.createFlowData();
+        try {
+            first.process();
+            Object kept = first.get(key);
+            assertNotNull(read.apply(kept));
+            Map<String, Object> view = ((ElementData) kept).asKeyMap();
+            first.close();
+
+            try (FlowData second = pipeline.createFlowData()) {
+                second.process();
+                Object own = second.get(key);
+                assertThrows(IllegalStateException.class,
+                    () -> read.apply(kept));
+                assertThrows(IllegalStateException.class,
+                    () -> ((ElementData) kept)
+                        .asKeyMap().size());
+                assertThrows(IllegalStateException.class,
+                    () -> ((ElementData) kept).get(property));
+                assertThrows(IllegalStateException.class,
+                    () -> read.apply(first.get(key)));
+                assertThrows(IllegalStateException.class,
+                    () -> view.get(property));
+                assertThrows(IllegalStateException.class,
+                    () -> view.entrySet().iterator().hasNext());
+                assertThrows(IllegalStateException.class, view::toString);
+                assertNotNull(read.apply(own));
+            }
+        } finally {
+            // A second close does nothing.
+            first.close();
+        }
+    }
+
+    /**
+     * A thread reads a kept reference while this one closes its Flow Data
+     * and processes more requests. Each read gives the kept request's value
+     * or raises, never anything else.
+     */
+    private void readRacingClose(
+        String key,
+        Function<Object, Object> read) throws Exception {
+        AtomicInteger foreign = new AtomicInteger();
+        AtomicInteger raised = new AtomicInteger();
+        for (int round = 0; round < ROUNDS; round++) {
+            FlowData first = pipeline.createFlowData();
+            try {
+                first.process();
+                Object kept = first.get(key);
+                Object value = read.apply(kept);
+                AtomicBoolean stop = new AtomicBoolean(false);
+                Thread reader = new Thread(() -> {
+                    // The read after stop is set comes after the close, so it
+                    // must raise.
+                    boolean last = false;
+                    while (last == false) {
+                        last = stop.get();
+                        try {
+                            Object now = read.apply(kept);
+                            if (Objects.equals(value, now) == false) {
+                                foreign.incrementAndGet();
+                            }
+                        } catch (IllegalStateException e) {
+                            raised.incrementAndGet();
+                            return;
+                        }
+                    }
+                });
+                reader.start();
+                first.close();
+                for (int i = 0; i < 3; i++) {
+                    try (FlowData next = pipeline.createFlowData()) {
+                        next.process();
+                    }
                 }
+                stop.set(true);
+                reader.join();
+            } finally {
+                // A second close does nothing.
+                first.close();
             }
         }
-        assertEquals(1, sequence.size(), "Sequence Element Data allocated");
-        assertEquals(1, headers.size(), "Set Headers Element Data allocated");
+        assertEquals(0, foreign.get(),
+            "Reads that gave a value of another request");
+        assertEquals(ROUNDS, raised.get(),
+            "Readers that saw the close");
     }
 }

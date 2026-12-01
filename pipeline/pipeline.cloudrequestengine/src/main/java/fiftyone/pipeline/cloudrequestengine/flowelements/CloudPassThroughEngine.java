@@ -85,6 +85,11 @@ public class CloudPassThroughEngine
     }
 
     @Override
+    protected Class<CloudPassThroughData> getDataType() {
+        return CloudPassThroughData.class;
+    }
+
+    @Override
     public String getElementDataKey() {
         return elementDataKey;
     }

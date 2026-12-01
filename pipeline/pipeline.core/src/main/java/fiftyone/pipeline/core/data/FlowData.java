@@ -40,13 +40,24 @@ import java.util.Map;
  * several threads at once, even once processing has finished, and a caller
  * that shares one across threads is responsible for any locking.
  * <p>
- * Closing a Flow Data may return its Element Data to an object pool, from
- * which another request can take it. Keeping a reference to Element Data
- * after its Flow Data is closed is not supported.
+ * Closing a Flow Data closes the Element Data that can be pooled. A read of
+ * it after that, through a kept Element Data or a kept Flow Data, fails with
+ * an {@link IllegalStateException}. It never returns another request's
+ * values.
  * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/conceptual-overview.md#flow-data">Specification</a>
  * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/thread-safety.md#flow-data">Thread safety</a>
  */
 public interface FlowData extends AutoCloseable {
+
+    /**
+     * Close the Element Data that needs it and give pooled Element Data back
+     * to its pool. It throws no checked exception, so a try-with-resources
+     * block needs no catch for it.
+     * @throws fiftyone.pipeline.core.exceptions.CloseException if closing
+     * Element Data threw a checked exception, which is the cause
+     */
+    @Override
+    void close();
 
     /**
      * Process this FlowData via the owning Pipeline. Once this method returns
@@ -98,8 +109,7 @@ public interface FlowData extends AutoCloseable {
      * @param e error which was thrown
      * @param element the {@link FlowElement} which threw the error
      */
-    @SuppressWarnings("rawtypes")
-    void addError(Throwable e, FlowElement element);
+    void addError(Throwable e, FlowElement<?, ?> element);
 
     /**
      * Get an {@link Evidence} collection. Evidence should only be added via the
@@ -283,16 +293,19 @@ public interface FlowData extends AutoCloseable {
 
     /**
      * Get or add the specified element data to the internal map.
-     * @param <T> the type of the data being stored
+     * <p>
+     * As the key has no type, the data is returned as {@link ElementData}.
+     * Use {@link #getOrAdd(TypedKey, FlowElement.DataFactory)} to get the
+     * data as its own type.
      * @param elementDataKey the name of the element to store the data under
      * @param dataFactory the {@link fiftyone.pipeline.core.flowelements.FlowElement.DataFactory}
      *                    to use to create a new data to store if one does not
      *                    already exist
      * @return existing data matching the key, or newly added data
      */
-    <T extends ElementData> T getOrAdd(
+    ElementData getOrAdd(
         String elementDataKey,
-        FlowElement.DataFactory<T> dataFactory);
+        FlowElement.DataFactory<? extends ElementData> dataFactory);
 
     /**
      * Get or add the specified element data to the internal map.
