@@ -63,8 +63,25 @@ public class CloudRequestEngineFodIdCacheTests
      * @return the JSON each request's Flow Data holds, in order
      */
     private List<String> processTwice(String... responses) throws Exception {
-        evidenceKeysResponse =
-            new JSONArray(Arrays.asList("query.User-Agent")).toString();
+        return processTwiceWith(null, null, responses);
+    }
+
+    /**
+     * Process the same Evidence twice with an engine that has a cache, as
+     * {@link #processTwice(String...)} does, adding one more Evidence value
+     * to each request.
+     * @param key the key of the Evidence to add, or null for none
+     * @param value the value of the Evidence to add
+     * @param responses the responses, one a request
+     * @return the JSON each request's Flow Data holds, in order
+     */
+    private List<String> processTwiceWith(
+        String key,
+        String value,
+        String... responses) throws Exception {
+        evidenceKeysResponse = new JSONArray(Arrays.asList(
+            "query.User-Agent", "query.ja4", "header.ja4", "server.ja4",
+            "query.h2", "header.h2", "server.h2")).toString();
         configureMockedClient();
         final List<String> remaining = new ArrayList<>(Arrays.asList(responses));
         doAnswer(invocation -> {
@@ -90,6 +107,9 @@ public class CloudRequestEngineFodIdCacheTests
             for (int i = 0; i < 2; i++) {
                 try (FlowData data = pipeline.createFlowData()) {
                     data.addEvidence("query.User-Agent", "iPhone");
+                    if (key != null) {
+                        data.addEvidence(key, value);
+                    }
                     data.process();
                     answers.add(data.get(CloudRequestData.class)
                         .getJsonResponse());
@@ -121,15 +141,19 @@ public class CloudRequestEngineFodIdCacheTests
     }
 
     /**
-     * A response holding the browser tests, which carry a run of their own,
-     * or a sealed Human Confidence result is made for one visitor, as a
-     * 51Did is, so it is not stored either.
+     * A response holding the browser tests' script, or a sealed Human
+     * Confidence result, is made for one visitor, as a 51Did is, so it is
+     * not stored either. A sealed result is HumanConfidence text other than
+     * High, Medium or Low, whatever HumanConfidenceSource says, because a
+     * sealed result can be Passive or Active.
      */
     @ParameterizedTest
     @ValueSource(strings = {
         "'browserderived':{'browsertestsjavascript':'run %s'}",
         "'BrowserDerived':{'BrowserTestsJavaScript':'run %s'}",
+        "'derived':{'humanconfidence':'sealed %s','humanconfidencesource':'Passive'}",
         "'derived':{'humanconfidence':'sealed %s','humanconfidencesource':'Active'}",
+        "'Derived':{'HumanConfidence':'sealed %s'}",
     })
     public void process_ResponseMadeForOneVisitorIsNotStored(String part)
         throws Exception {
@@ -145,13 +169,21 @@ public class CloudRequestEngineFodIdCacheTests
     }
 
     /**
-     * A response whose browser tests part is empty, or whose
-     * HumanConfidenceSource is Passive, is cached.
+     * A response that carries nothing made for one visitor is cached. That
+     * covers an unsealed HumanConfidence value, being High, Medium or Low,
+     * whether HumanConfidenceSource is Active or Passive, a null or blank
+     * HumanConfidence, and an empty browser tests' script.
      */
     @ParameterizedTest
     @ValueSource(strings = {
         "'browserderived':{'browsertestsjavascript':null}",
-        "'derived':{'humanconfidence':'Low','humanconfidencesource':'Passive'}",
+        "'browserderived':{'browsertestsjavascript':''}",
+        "'derived':{'humanconfidence':'High','humanconfidencesource':'Active'}",
+        "'derived':{'humanconfidence':'low','humanconfidencesource':'Passive'}",
+        "'derived':{'humanconfidence':'Medium'}",
+        "'derived':{'humanconfidence':null,'humanconfidencesource':null}",
+        "'derived':{'humanconfidence':'','humanconfidencesource':'Active'}",
+        "'derived':{'humanconfidence':'   '}",
     })
     public void process_ResponseForAnyVisitorIsCached(String part)
         throws Exception {
@@ -160,6 +192,31 @@ public class CloudRequestEngineFodIdCacheTests
         List<String> answers = processTwice(first);
 
         assertEquals(Arrays.asList(first, first), answers);
+    }
+
+    /**
+     * A request carrying a session id, a sequence, a JA4 or HTTP/2 settings
+     * is made for one visitor, under any prefix and whether or not the
+     * cloud lists the key, so it is neither served from the cache nor
+     * stored, and two such requests each go to the cloud service.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "query.session-id", "query.sequence", "query.ja4", "header.ja4",
+        "server.ja4", "query.h2", "SERVER.H2",
+    })
+    public void process_RequestMadeForOneVisitorIsNotCached(String key)
+        throws Exception {
+        String response = "{'device':{'value':'1'}}";
+
+        List<String> answers = processTwiceWith(key, "1", response, response);
+
+        assertEquals(Arrays.asList(response, response), answers);
+        verify(httpClient, times(2)).postData(
+            argThat(c -> c.getURL().getPath().endsWith("properties") == false &&
+                c.getURL().getPath().endsWith("evidencekeys") == false),
+            any(),
+            any());
     }
 
     /**
