@@ -12,6 +12,7 @@ $ErrorActionPreference = "Stop"
 # license, which the Enterprise data files were fetched with.
 $TestResourceKey = $env:_51DEGREES_RESOURCE_KEY_BESPOKE
 $LicenseKey = $env:_51DEGREES_LICENSE_KEY
+
 # Each part's exit code is checked below, so one failing part does not stop
 # the others from running.
 $PSNativeCommandUseErrorActionPreference = $false
