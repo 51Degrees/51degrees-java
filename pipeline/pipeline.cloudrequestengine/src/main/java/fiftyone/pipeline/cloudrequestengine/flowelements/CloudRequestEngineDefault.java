@@ -670,13 +670,13 @@ public class CloudRequestEngineDefault
 
     /**
      * Whether the value is HumanConfidence text other than High, Medium or
-     * Low.
+     * Low, compared as it is, so text with spaces around a level is sealed.
      */
     private static boolean isSealed(Object value) {
         if (isText(value) == false) {
             return false;
         }
-        String text = ((String) value).trim();
+        String text = (String) value;
         for (String unsealed : UNSEALED_HUMAN_CONFIDENCE) {
             if (unsealed.equalsIgnoreCase(text)) {
                 return false;

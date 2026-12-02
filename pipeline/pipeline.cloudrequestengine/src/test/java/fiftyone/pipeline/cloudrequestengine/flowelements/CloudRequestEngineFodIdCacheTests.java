@@ -79,6 +79,22 @@ public class CloudRequestEngineFodIdCacheTests
         String key,
         String value,
         String... responses) throws Exception {
+        return processEachWith(key, Arrays.asList(value, value), responses);
+    }
+
+    /**
+     * Process two requests with an engine that has a cache, as
+     * {@link #processTwice(String...)} does, adding the Evidence value at
+     * the same position in the list to each request.
+     * @param key the key of the Evidence to add, or null for none
+     * @param values the value of the Evidence for each request
+     * @param responses the responses, one a request
+     * @return the JSON each request's Flow Data holds, in order
+     */
+    private List<String> processEachWith(
+        String key,
+        List<String> values,
+        String... responses) throws Exception {
         evidenceKeysResponse = new JSONArray(Arrays.asList(
             "query.User-Agent", "query.ja4", "header.ja4", "server.ja4",
             "query.h2", "header.h2", "server.h2")).toString();
@@ -108,7 +124,7 @@ public class CloudRequestEngineFodIdCacheTests
                 try (FlowData data = pipeline.createFlowData()) {
                     data.addEvidence("query.User-Agent", "iPhone");
                     if (key != null) {
-                        data.addEvidence(key, value);
+                        data.addEvidence(key, values.get(i));
                     }
                     data.process();
                     answers.add(data.get(CloudRequestData.class)
@@ -157,6 +173,8 @@ public class CloudRequestEngineFodIdCacheTests
         "'Derived':{'HumanConfidence':'sealed %s'}",
         "'derived':{'humanconfidence':'Unknown','humanconfidencesource':'Passive'},'marker':'%s'",
         "'derived':{'humanconfidence':'UNKNOWN'},'marker':'%s'",
+        "'derived':{'humanconfidence':' High '},'marker':'%s'",
+        "'location':{'humanconfidence':'sealed %s'}",
     })
     public void process_ResponseMadeForOneVisitorIsNotStored(String part)
         throws Exception {
@@ -220,6 +238,43 @@ public class CloudRequestEngineFodIdCacheTests
                 c.getURL().getPath().endsWith("evidencekeys") == false),
             any(),
             any());
+    }
+
+    /**
+     * Every query and cookie value whose name starts 51D_, in any case and
+     * the name 51D_ alone included, is part of the cache key, so two
+     * requests that differ only in such a value each get their own
+     * response.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "cookie.51D_BrowserTestsAnswer", "query.51D_BrowserTestsAnswer",
+        "query.51D_", "cookie.51d_", "COOKIE.51d_Anything",
+    })
+    public void process_RequestsDifferingIn51DValueAreNotShared(String key)
+        throws Exception {
+        String first = "{'device':{'value':'1'}}";
+        String second = "{'device':{'value':'2'}}";
+
+        List<String> answers = processEachWith(
+            key, Arrays.asList("a", "b"), first, second);
+
+        assertEquals(Arrays.asList(first, second), answers,
+            "A request was given the response made for another 51D_ value.");
+    }
+
+    /**
+     * A request with the same 51D_ value as one before it is served from
+     * the cache.
+     */
+    @Test
+    public void process_RequestWithSame51DValueIsCached() throws Exception {
+        String first = "{'device':{'value':'1'}}";
+
+        List<String> answers = processEachWith(
+            "cookie.51D_BrowserTestsAnswer", Arrays.asList("a", "a"), first);
+
+        assertEquals(Arrays.asList(first, first), answers);
     }
 
     /**

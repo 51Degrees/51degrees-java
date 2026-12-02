@@ -102,7 +102,8 @@ public class CloudPassThroughEngineTests extends CloudRequestEngineTestsBase {
         assertTrue(filter.include("cookie.51D_ProfileIds"));
         // The prefix alone, another source and other names are not
         // answers.
-        assertFalse(filter.include("query.51D_"));
+        assertTrue(filter.include("query.51D_"));
+        assertTrue(filter.include("COOKIE.51d_"));
         assertFalse(filter.include("header.51D_x7Qa"));
         assertFalse(filter.include("query.x51D_a"));
         assertFalse(filter.include("query.other"));

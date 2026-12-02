@@ -114,7 +114,7 @@ class CloudEvidenceKeyFilter extends EvidenceKeyFilterWhitelist {
 
     /**
      * Whether the key is a query or cookie key whose name starts with
-     * {@link #BROWSER_ANSWER_PREFIX} and has more after it, compared
+     * {@link #BROWSER_ANSWER_PREFIX}, the prefix alone included, compared
      * without regard to case.
      * @param key the Evidence key
      * @return true if the key can hold the answer of a cloud script
@@ -127,7 +127,7 @@ class CloudEvidenceKeyFilter extends EvidenceKeyFilterWhitelist {
         String prefix = BROWSER_ANSWER_PREFIX.toLowerCase(Locale.ROOT);
         for (String source : BROWSER_ANSWER_SOURCES) {
             if (lower.startsWith(source) &&
-                lower.length() > source.length() + prefix.length() &&
+                lower.length() >= source.length() + prefix.length() &&
                 lower.startsWith(prefix, source.length())) {
                 return true;
             }
