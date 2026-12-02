@@ -31,6 +31,7 @@ import org.slf4j.ILoggerFactory;
 import org.slf4j.LoggerFactory;
 
 import java.io.File;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -134,31 +135,50 @@ public class DataFileProductTests {
 
     /**
      * Once an engine has loaded the data file, the product comes from the
-     * engine and not from the file, so a file that has changed since it was
-     * loaded does not change the product.
+     * engine and not from the file at the configured location, so a file
+     * there with no readable header does not change the product.
      */
     @Test
     public void DataFile_LoadedEngine_GivesTheProduct() throws Exception {
         Path folder = Files.createTempDirectory("51Degrees-Product-");
         Path copy = folder.resolve("data.ipi");
+        // A separate file with no header, so the test never writes to the
+        // file the engine loaded, which Windows refuses while that file is
+        // still open elsewhere.
+        Path headerless = folder.resolve("headerless.ipi");
+        // Registered before any file in it, so that on exit it is deleted
+        // after them, where they could not be deleted at the end.
+        folder.toFile().deleteOnExit();
         try {
             Files.copy(lite().toPath(), copy,
                 StandardCopyOption.REPLACE_EXISTING);
-            // The whole file is loaded into memory, so the engine has no need
-            // of the file once it is built.
+            Files.write(headerless, new byte[] {0});
+            assertNull("The header of the file should not be readable",
+                dataFileWithoutEngine(headerless.toString())
+                    .getDataUpdateProduct());
             try (IPIntelligenceOnPremiseEngine engine = build(copy.toString(),
                 Constants.PerformanceProfiles.MaxPerformance)) {
-                // A file with no header in place of the one loaded.
-                Files.write(copy, new byte[] {0});
-                assertNull("The header of the file should not be readable",
-                    dataFileWithoutEngine(copy.toString())
-                        .getDataUpdateProduct());
+                engine.getDataFileMetaData().getConfiguration()
+                    .setDataFilePath(headerless.toString());
                 assertEquals("IPIV4Lite",
                     engine.getDataFileMetaData().getDataUpdateProduct());
             }
         } finally {
-            Files.deleteIfExists(copy);
-            Files.deleteIfExists(folder);
+            deleteIfPossible(headerless);
+            deleteIfPossible(copy);
+            deleteIfPossible(folder);
+        }
+    }
+
+    /**
+     * Deletes the file or empty folder, or leaves it to be deleted when the
+     * JVM exits where Windows refuses because it is still open elsewhere.
+     */
+    private static void deleteIfPossible(Path path) {
+        try {
+            Files.deleteIfExists(path);
+        } catch (IOException e) {
+            path.toFile().deleteOnExit();
         }
     }
 
