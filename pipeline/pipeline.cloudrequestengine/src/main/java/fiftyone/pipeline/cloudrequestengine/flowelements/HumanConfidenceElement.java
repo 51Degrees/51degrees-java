@@ -280,6 +280,19 @@ public class HumanConfidenceElement
             putRedemption(data, result);
             return;
         }
+        if (writtenAsSealed(result)) {
+            // An element before this one, such as a pass-through engine for
+            // derived, wrote the cloud's sealed result. HumanConfidence is
+            // only ever High, Medium or Low, so both Properties are given as
+            // for any sealed result that is not redeemed.
+            result.put(HUMAN_CONFIDENCE,
+                new AspectPropertyValueDefault<>(NOT_REDEEMED_VALUE));
+            AspectPropertyValue<String> source =
+                new AspectPropertyValueDefault<>();
+            source.setNoValueMessage(sealedAnswerReason());
+            result.put(HUMAN_CONFIDENCE_SOURCE, source);
+            return;
+        }
         JSONObject derived = derived(data);
         if (hasRequestEngine(data) == false) {
             putUnlessWritten(result, HUMAN_CONFIDENCE, noRequestEngine());
@@ -298,6 +311,22 @@ public class HumanConfidenceElement
             putUnlessWritten(result, HUMAN_CONFIDENCE_SOURCE,
                 fromResponse(derived, HUMAN_CONFIDENCE_SOURCE));
         }
+    }
+
+    /**
+     * Whether an element before this one wrote HumanConfidence as a sealed
+     * result: text that is not blank and is none of High, Medium or Low in
+     * any letter case.
+     */
+    private static boolean writtenAsSealed(ElementData result) {
+        Object written = result.asKeyMap().get(HUMAN_CONFIDENCE);
+        if (written instanceof AspectPropertyValue) {
+            AspectPropertyValue<?> value = (AspectPropertyValue<?>) written;
+            written = value.hasValue() ? value.getValue() : null;
+        }
+        return written instanceof String &&
+            ((String) written).trim().isEmpty() == false &&
+            canonicalLevel((String) written) == null;
     }
 
     /**

@@ -946,6 +946,47 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
     }
 
     /**
+     * A pass-through engine for derived placed before the element writes
+     * the cloud's sealed result as HumanConfidence. The element replaces it,
+     * so the Pipeline still gives Medium and no source.
+     */
+    @Test
+    public void passThroughBeforeTheElementGivenASealedResultGivesMedium()
+        throws Exception {
+        accessiblePropertiesResponse = "{'Products': {'derived': {"
+            + "'DataTier': 'tier', 'Properties': ["
+            + "{'Name': 'HumanConfidence', 'Type': 'String', "
+            + "'Category': 'Test'}, "
+            + "{'Name': 'HumanConfidenceSource', 'Type': 'String', "
+            + "'Category': 'Test'}]}}}";
+        answer = "{'derived':{'humanconfidence':'SEALED-RESULT-FROM-THE-"
+            + "CLOUD','humanconfidencesource':'Passive'}}";
+        answerJsonCalls();
+        CloudRequestEngine engine = builder().build();
+        Read read = new Read();
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+                .setSuppressProcessException(true)
+                .addFlowElement(engine)
+                .addFlowElement(new CloudPassThroughEngineBuilder(
+                    loggerFactory, "derived").build())
+                .addFlowElement(new HumanConfidenceElementBuilder(loggerFactory)
+                    .setRequestEngine(engine).build())
+                .build();
+             FlowData data = pipeline.createFlowData()) {
+            data.addEvidence(plain());
+            data.process();
+            read(data, read);
+            data.getErrors().forEach(read.errors::add);
+        }
+
+        assertEquals("Medium", read.humanConfidence);
+        assertNull(read.source);
+        assertEquals(HumanConfidenceElement.SEALED_NO_LICENSE_KEY,
+            read.sourceReason);
+        assertTrue(read.errors.isEmpty(), read.errors.toString());
+    }
+
+    /**
      * On a request without a sealed result, a HumanConfidence given as null
      * with no reason has no value, and a read of it says so plainly.
      */
