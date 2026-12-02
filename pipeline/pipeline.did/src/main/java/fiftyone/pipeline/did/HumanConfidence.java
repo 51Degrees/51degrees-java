@@ -35,8 +35,9 @@ import java.util.Locale;
  * The cloud returns the Value only to a call that presents a License Key
  * valid for Human Confidence. Any other call gets
  * {@code humanConfidenceNullReason} in its place, saying why. A cloud from
- * before the Value was added sends neither, and every 51Did made before then
- * reads as {@link #ABSENT}.
+ * before the Value was added sends neither, and then there is no Value and
+ * the reason {@link #NOT_RETURNED}. A 51Did made before the cloud added the
+ * Value reads as {@link #ABSENT}, as does a word this package does not know.
  */
 public enum HumanConfidence {
 

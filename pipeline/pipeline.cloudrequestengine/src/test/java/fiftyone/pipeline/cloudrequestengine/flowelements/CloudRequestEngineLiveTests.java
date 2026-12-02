@@ -46,6 +46,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -324,10 +325,15 @@ public class CloudRequestEngineLiveTests {
         String licenseKey = humanConfidenceLicenseKey();
         HumanConfidenceAnswer answer = humanConfidence(licenseKey, false);
 
-        assertFalse(answer.humanConfidence.hasValue(),
-            "A server's call without the visitor's ja4, h2 and client-ip "
-            + "got HumanConfidence " + answer.humanConfidence.getValue()
-            + ". The cloud answered " + answer.derived);
+        // The Human Confidence specification gives this call no value. A
+        // cloud that answers a level leaves nothing of the element's to
+        // check, so the test is skipped and says why.
+        assumeFalse(answer.humanConfidence.hasValue(),
+            "The cloud gave a server's call without the visitor's ja4, h2 "
+            + "and client-ip HumanConfidence "
+            + answer.humanConfidence.getValue() + ", where the Human "
+            + "Confidence specification gives it no value, so the "
+            + "element's message for the missing value cannot be checked.");
         assertTrue(answer.derived.has("humanconfidence")
                 && answer.derived.isNull("humanconfidence"),
             "The cloud left HumanConfidence out rather than answering it "

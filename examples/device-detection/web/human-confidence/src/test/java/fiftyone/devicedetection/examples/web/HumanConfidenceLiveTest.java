@@ -148,17 +148,17 @@ public class HumanConfidenceLiveTest {
 
         assertFalse("The example's passive call failed: " + text,
                 answer.has("error"));
-        // The sealed result is for the server to redeem, so the passive
-        // step never shows it as the level.
-        assertFalse("The example showed a level for a sealed result: "
+        // This request carries no sealed result to redeem, so the
+        // sealed result the cloud answered is not redeemed. HumanConfidence
+        // is Medium and the source has no value, with a reason.
+        assertEquals("The example's passive step gave a level other than "
+                        + "Medium for a sealed result: " + text,
+                "Medium", answer.opt("humanConfidence"));
+        assertFalse("The example showed a source for a sealed result: "
                         + text,
-                answer.has("humanConfidence"));
-        assertTrue("The example says why it shows no level: " + text,
-                answer.opt("humanConfidenceReason") instanceof String);
-        assertTrue("The example showed a source other than Passive or "
-                        + "Active: " + text,
-                answer.has("source") == false
-                        || SOURCES.contains(answer.opt("source")));
+                answer.has("source"));
+        assertTrue("The example says why it shows no source: " + text,
+                answer.opt("sourceReason") instanceof String);
     }
 
     @Test

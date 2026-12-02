@@ -1066,17 +1066,21 @@ public class CloudRequestEngineDefault
     /**
      * The Properties the request names. On a request that carries a sealed
      * result, each of {@link #HUMAN_CONFIDENCE_PROPERTIES} is added where
-     * the configured list does not hold it. The report of Properties the
-     * answer left out reads the configured list alone.
+     * the configured list does not hold it. With no configured Requested
+     * Properties, every Property the keys give is named as well, so the
+     * answer holds what it holds on any other request. The report of
+     * Properties the answer left out reads the configured list alone.
      */
     private List<String> valuesFor(FlowData data) {
         if (carriesSealedResult(data) == false) {
             return requestedProperties;
         }
-        List<String> values = new ArrayList<>(requestedProperties);
+        List<String> values = new ArrayList<>(
+            requestedProperties.isEmpty() ?
+                everyPublicProperty() : requestedProperties);
         for (String added : HUMAN_CONFIDENCE_PROPERTIES) {
             boolean named = false;
-            for (String name : requestedProperties) {
+            for (String name : values) {
                 named |= added.equalsIgnoreCase(name);
             }
             if (named == false) {
@@ -1084,6 +1088,31 @@ public class CloudRequestEngineDefault
             }
         }
         return values;
+    }
+
+    /**
+     * Every Property the keys give, each as its product's name, a dot and
+     * the Property's name, or none where the Properties are not known.
+     */
+    private List<String> everyPublicProperty() {
+        List<String> names = new ArrayList<>();
+        Map<String, AccessiblePropertyMetaData.ProductMetaData> products =
+            publicProperties;
+        if (products == null) {
+            return names;
+        }
+        for (Map.Entry<String, AccessiblePropertyMetaData.ProductMetaData>
+            product : products.entrySet()) {
+            if (product.getValue() == null ||
+                product.getValue().properties == null) {
+                continue;
+            }
+            for (AccessiblePropertyMetaData.PropertyMetaData property :
+                product.getValue().properties) {
+                names.add(product.getKey() + "." + property.name);
+            }
+        }
+        return names;
     }
 
     private boolean hasResourceKey() {

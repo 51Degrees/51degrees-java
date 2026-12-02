@@ -329,7 +329,8 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
             assertTrue(data.getErrors() == null ||
                 data.getErrors().isEmpty(), String.valueOf(data.getErrors()));
         }
-        assertEquals("derived.HumanConfidence,derived.HumanConfidenceSource",
+        assertEquals(
+            "device.value,derived.HumanConfidence,derived.HumanConfidenceSource",
             calls.get(0).get("values"));
     }
 
@@ -741,10 +742,11 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
 
     /**
      * With no configured Requested Properties, a call that carries a sealed
-     * result still names derived.HumanConfidence and
-     * derived.HumanConfidenceSource, and the report of
-     * Properties the answer left out does not name it. A call without a
-     * sealed result names no values.
+     * result names every Property the keys give, here device.value, and
+     * derived.HumanConfidence and derived.HumanConfidenceSource, so the
+     * answer loses none of the others. The report of Properties the answer
+     * left out does not name HumanConfidence. A call without a sealed
+     * result names no values.
      */
     @Test
     public void sealedCallNamesHumanConfidenceWithNoRequestedProperties()
@@ -755,7 +757,8 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
 
         process(engine, sealed());
 
-        assertEquals("derived.HumanConfidence,derived.HumanConfidenceSource",
+        assertEquals(
+            "device.value,derived.HumanConfidence,derived.HumanConfidenceSource",
             calls.get(0).get("values"));
         for (String warning : warnings()) {
             assertFalse(warning.toLowerCase().contains("humanconfidence"),
@@ -867,11 +870,10 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
 
     /**
      * On a request without a sealed result, each of the HumanConfidence
-     * Property's values in the response is given as it is. Unknown is one
-     * of them.
+     * Property's values in the response is given as it is.
      */
     @ParameterizedTest
-    @ValueSource(strings = { "High", "Medium", "Low", "Unknown" })
+    @ValueSource(strings = { "High", "Medium", "Low" })
     public void unsealedPropertyValueIsGiven(String value) throws Exception {
         answer = "{'derived':{'humanconfidence':'" + value
             + "','humanconfidencesource':'Passive'}}";
@@ -881,6 +883,83 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
 
         assertEquals(value, read.humanConfidence);
         assertEquals("Passive", read.source);
+    }
+
+    /**
+     * On a request without a sealed result, a value in the response that is
+     * High, Medium or Low in another letter case is given as High, Medium
+     * or Low.
+     */
+    @ParameterizedTest
+    @CsvSource({ "high,High", "MEDIUM,Medium", "lOw,Low" })
+    public void unsealedPropertyValueInAnotherCaseIsGivenAsTheValue(
+        String sent,
+        String given) throws Exception {
+        answer = "{'derived':{'humanconfidence':'" + sent
+            + "','humanconfidencesource':'Passive'}}";
+        answerJsonCalls();
+
+        Read read = process(builder().setLicenseKey(LICENSE).build(), plain());
+
+        assertEquals(given, read.humanConfidence);
+        assertEquals("Passive", read.source);
+    }
+
+    /**
+     * On a request without a sealed result, an answer whose HumanConfidence
+     * is text other than High, Medium or Low holds a sealed result, which
+     * this request cannot redeem. HumanConfidence is Medium and
+     * HumanConfidenceSource has no value, with the message for the
+     * credential the engine has, and the sealed result is in neither
+     * Property.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "SEALED-RESULT-FROM-THE-CLOUD",
+        "Unknown",
+        "UNKNOWN",
+    })
+    public void unsealedRequestGivenASealedResultGivesMediumAndNoSource(
+        String value) throws Exception {
+        answer = "{'derived':{'humanconfidence':'" + value
+            + "','humanconfidencesource':'Active'}}";
+        answerJsonCalls();
+
+        Read licensed =
+            process(builder().setLicenseKey(LICENSE).build(), plain());
+        Read resourceKeyOnly = process(builder().build(), plain());
+
+        assertEquals("Medium", licensed.humanConfidence);
+        assertNull(licensed.source);
+        assertEquals(HumanConfidenceElement.SEALED_NOT_COVERED,
+            licensed.sourceReason);
+        assertEquals("Medium", resourceKeyOnly.humanConfidence);
+        assertNull(resourceKeyOnly.source);
+        assertEquals(HumanConfidenceElement.SEALED_NO_LICENSE_KEY,
+            resourceKeyOnly.sourceReason);
+        for (Read read : Arrays.asList(licensed, resourceKeyOnly)) {
+            for (FlowError error : read.errors) {
+                assertFalse(error.getFlowElement()
+                    instanceof HumanConfidenceElement, error.toString());
+            }
+        }
+    }
+
+    /**
+     * On a request without a sealed result, a HumanConfidence given as null
+     * with no reason has no value, and a read of it says so plainly.
+     */
+    @Test
+    public void unsealedNullWithoutAReasonHasAPlainReason() throws Exception {
+        answer = "{'derived':{'humanconfidence':null,"
+            + "'humanconfidencesource':'Passive'}}";
+        answerJsonCalls();
+
+        Read read = process(builder().setLicenseKey(LICENSE).build(), plain());
+
+        assertNull(read.humanConfidence);
+        assertEquals(HumanConfidenceElement.NULL_NO_REASON,
+            read.humanConfidenceReason);
     }
 
     /**
@@ -916,16 +995,13 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
 
     /**
      * On a request without a sealed result, a HumanConfidence in the
-     * response that is not one of the Property's values has no value and
-     * the Missing Properties reason, as for a Property the response leaves
-     * out. The resource key here gives no derived Properties.
-     * HumanConfidenceSource is still the one in the response.
+     * response that is not text, or is empty, has no value and the Missing
+     * Properties reason, as for a Property the response leaves out. The
+     * resource key here gives no derived Properties. HumanConfidenceSource
+     * is still the one in the response.
      */
     @ParameterizedTest
     @ValueSource(strings = {
-        "'SEALED-RESULT-FROM-THE-CLOUD'",
-        "'high'",
-        "'UNKNOWN'",
         "''",
         "1",
         "true",

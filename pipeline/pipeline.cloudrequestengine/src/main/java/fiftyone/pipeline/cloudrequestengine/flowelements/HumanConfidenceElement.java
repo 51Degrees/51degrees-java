@@ -82,10 +82,15 @@ import static fiftyone.pipeline.util.StringManipulation.stringJoin;
  * where the answer holds HumanConfidenceSource as null, and otherwise one
  * of this element's own. Reading either Property never throws, and there
  * is no status Property. On any other request the two Properties are the
- * ones in the answer's {@code derived} member. There, a Property the
- * answer leaves out, and a HumanConfidence other than exactly
- * {@code High}, {@code Medium}, {@code Low} or {@code Unknown}, has no
- * value, with the Missing Properties reason any cloud engine gives.
+ * ones in the answer's {@code derived} member, with HumanConfidence
+ * {@code High}, {@code Medium} or {@code Low} in any letter case. There, a
+ * HumanConfidence that is any other text that is not blank is a sealed
+ * result this request did not send and so cannot redeem, as the cloud
+ * gives a call with a Resource Key alone. It gives HumanConfidence
+ * {@code Medium} and HumanConfidenceSource no value, with a message that
+ * says why. A Property the answer leaves out has no value, with the
+ * Missing Properties reason any cloud engine gives. HumanConfidence is
+ * never {@code Unknown}.
  * <p>
  * A consumer reads only the two Properties. It never reads a Value from a
  * sealed result and never redeems one itself. See the Human Confidence
@@ -115,12 +120,19 @@ public class HumanConfidenceElement
     /** The key of the Element Data this element adds. */
     public static final String ELEMENT_DATA_KEY = "derived";
 
-    /** The Property that holds High, Medium, Low or Unknown. */
+    /** The Property that holds High, Medium or Low. */
     public static final String HUMAN_CONFIDENCE = "HumanConfidence";
 
     /** The Property that holds Active or Passive. */
     public static final String HUMAN_CONFIDENCE_SOURCE =
         "HumanConfidenceSource";
+
+    /**
+     * Why a Property has no value where the answer gives it as null with
+     * no reason.
+     */
+    static final String NULL_NO_REASON =
+        "No value: the remote server returned no value and no reason.";
 
     /** The Value on a request whose sealed result was not redeemed. */
     public static final String NOT_REDEEMED_VALUE = "Medium";
@@ -222,7 +234,7 @@ public class HumanConfidenceElement
 
     /** The values of HumanConfidence on a request without a sealed result. */
     private static final List<String> HUMAN_CONFIDENCE_VALUES =
-        Arrays.asList("High", "Medium", "Low", "Unknown");
+        Arrays.asList("High", "Medium", "Low");
 
     private final CloudRequestEngine requestEngine;
 
@@ -273,12 +285,64 @@ public class HumanConfidenceElement
             putUnlessWritten(result, HUMAN_CONFIDENCE, noRequestEngine());
             putUnlessWritten(result, HUMAN_CONFIDENCE_SOURCE,
                 noRequestEngine());
+        } else if (isSealed(derived)) {
+            putUnlessWritten(result, HUMAN_CONFIDENCE,
+                new AspectPropertyValueDefault<>(NOT_REDEEMED_VALUE));
+            AspectPropertyValue<String> source =
+                new AspectPropertyValueDefault<>();
+            source.setNoValueMessage(sealedAnswerReason());
+            putUnlessWritten(result, HUMAN_CONFIDENCE_SOURCE, source);
         } else {
             putUnlessWritten(result, HUMAN_CONFIDENCE,
                 humanConfidenceFromResponse(derived));
             putUnlessWritten(result, HUMAN_CONFIDENCE_SOURCE,
                 fromResponse(derived, HUMAN_CONFIDENCE_SOURCE));
         }
+    }
+
+    /**
+     * Whether the answer's HumanConfidence is a sealed result: text that is
+     * not blank and is none of High, Medium or Low in any letter case,
+     * Unknown included. HumanConfidenceSource never decides it.
+     */
+    private static boolean isSealed(JSONObject derived) {
+        if (derived == null) {
+            return false;
+        }
+        String key = keyIgnoringCase(derived, HUMAN_CONFIDENCE);
+        if (key == null || derived.isNull(key)) {
+            return false;
+        }
+        Object raw = derived.get(key);
+        return raw instanceof String &&
+            ((String) raw).trim().isEmpty() == false &&
+            canonicalLevel((String) raw) == null;
+    }
+
+    /**
+     * High, Medium or Low as this element writes it, for the same word in
+     * any letter case, or null for any other text.
+     */
+    private static String canonicalLevel(String word) {
+        for (String level : HUMAN_CONFIDENCE_VALUES) {
+            if (level.equalsIgnoreCase(word)) {
+                return level;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Why a sealed result in the answer to a request that sent none was not
+     * redeemed. Such a request can't redeem it, and the cloud seals the
+     * answer where the call has no License Key valid for Human Confidence.
+     */
+    private String sealedAnswerReason() {
+        if (requestEngine instanceof CloudRequestEngineDefault == false) {
+            return SEALED_NOTHING_REDEEMS;
+        }
+        return ((CloudRequestEngineDefault) requestEngine).hasLicenseKey() ?
+            SEALED_NOT_COVERED : SEALED_NO_LICENSE_KEY;
     }
 
     /**
@@ -518,9 +582,9 @@ public class HumanConfidenceElement
 
     /**
      * HumanConfidence as the answer's {@code derived} member gives it,
-     * where that is a string being exactly one of the Property's values.
-     * Any other value has no value and the reason for a Property the
-     * response leaves out.
+     * where that is High, Medium or Low in any letter case, written in the
+     * Property's own case. Any other value that is not a sealed result has
+     * no value and the reason for a Property the response leaves out.
      */
     private AspectPropertyValue<String> humanConfidenceFromResponse(
         JSONObject derived) {
@@ -529,10 +593,13 @@ public class HumanConfidenceElement
         if (value.hasValue()) {
             Object raw =
                 derived.get(keyIgnoringCase(derived, HUMAN_CONFIDENCE));
-            if ((raw instanceof String &&
-                HUMAN_CONFIDENCE_VALUES.contains(raw)) == false) {
+            String level = raw instanceof String ?
+                canonicalLevel((String) raw) : null;
+            if (level == null) {
                 value = new AspectPropertyValueDefault<>();
                 value.setNoValueMessage(missingReason(HUMAN_CONFIDENCE));
+            } else {
+                value = new AspectPropertyValueDefault<>(level);
             }
         }
         return value;
@@ -557,7 +624,7 @@ public class HumanConfidenceElement
             value.setNoValueMessage(missingReason(name));
         } else if (derived.isNull(key)) {
             String reason = member(derived, name + "nullreason");
-            value.setNoValueMessage(reason == null ? "Unknown" : reason);
+            value.setNoValueMessage(reason == null ? NULL_NO_REASON : reason);
         } else {
             value.setValue(derived.get(key).toString());
         }
