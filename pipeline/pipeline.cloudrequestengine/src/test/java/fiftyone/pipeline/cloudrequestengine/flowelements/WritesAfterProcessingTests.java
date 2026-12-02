@@ -22,12 +22,14 @@
 
 package fiftyone.pipeline.cloudrequestengine.flowelements;
 
+import fiftyone.pipeline.cloudrequestengine.data.CloudPassThroughData;
 import fiftyone.pipeline.cloudrequestengine.data.CloudRequestData;
 import fiftyone.pipeline.core.data.ElementData;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.core.flowelements.PipelineBuilder;
 import fiftyone.pipeline.engines.data.AspectDataBase;
+import fiftyone.pipeline.engines.data.AspectPropertyValue;
 import org.junit.jupiter.api.Test;
 
 import java.net.MalformedURLException;
@@ -37,10 +39,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
- * The check, for the Flow Element in this module, the
- * {@link CloudRequestEngineDefault}, that processes it, then writes to its
- * Element Data and expects the error. The cloud service is a stand-in that
- * gives a fixed response.
+ * The check, for each Flow Element in this module, the
+ * {@link CloudRequestEngineDefault} and the {@link CloudPassThroughEngine},
+ * that processes it, then writes to its Element Data and expects the error.
+ * The cloud service is a stand-in that gives a fixed response.
  * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/thread-safety.md#element-data">Specification</a>
  */
 public class WritesAfterProcessingTests extends CloudRequestEngineTestsBase {
@@ -109,6 +111,36 @@ public class WritesAfterProcessingTests extends CloudRequestEngineTestsBase {
                 IllegalStateException.class,
                 () -> own.setProcessStarted(true),
                 "setProcessStarted");
+        }
+    }
+
+    @Test
+    public void cloudPassThroughEngine_ElementDataRefusesWrites()
+        throws Exception {
+        configureMockedClient();
+        CloudRequestEngine engine =
+            new CloudRequestEngineBuilder(loggerFactory, httpClient)
+                .setResourceKey("resource_key")
+                .build();
+        CloudPassThroughEngine device =
+            new CloudPassThroughEngineBuilder(loggerFactory, "device")
+                .build();
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+                .addFlowElement(engine)
+                .addFlowElement(device)
+                .setAutoCloseElements(true)
+                .build();
+             FlowData data = pipeline.createFlowData()) {
+            data.addEvidence("query.User-Agent", "iPhone");
+            data.process();
+            assertEquals(0, data.getErrors().size(),
+                String.valueOf(data.getErrors()));
+
+            CloudPassThroughData own = data.get(device.getTypedDataKey());
+            assertEquals("1", ((AspectPropertyValue<?>) own.get("value"))
+                .getValue());
+            assertWritesFail(own);
+            assertAspectWritesFail(own);
         }
     }
 }
