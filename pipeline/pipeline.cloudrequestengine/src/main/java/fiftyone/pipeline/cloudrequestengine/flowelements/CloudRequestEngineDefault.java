@@ -37,6 +37,7 @@ import fiftyone.pipeline.engines.data.AspectPropertyMetaData;
 import fiftyone.pipeline.engines.data.AspectPropertyMetaDataDefault;
 import fiftyone.pipeline.engines.flowelements.AspectEngineBase;
 import fiftyone.pipeline.engines.services.HttpClient;
+import fiftyone.pipeline.engines.services.HttpClientDefault;
 import fiftyone.pipeline.exceptions.AggregateException;
 import fiftyone.pipeline.util.LicenseKeyMask;
 import org.json.JSONArray;
@@ -209,28 +210,40 @@ public class CloudRequestEngineDefault
     }
 
     /**
-     * Read a discovery answer. {@code HttpClientDefault} throws a
-     * NullPointerException for a failure status with no body, which is
-     * reported as a {@link NoContentException} carrying the status, so that
-     * it counts towards the recovery period as that status does.
+     * Read a discovery answer. {@link HttpClientDefault} throws a
+     * NullPointerException when it reads the body of a status of 300 or
+     * more that has none, which is reported as a {@link NoContentException}
+     * carrying the status, so that it counts towards the recovery period as
+     * that status does. That client has sent the request and read the
+     * status by then. Any other client's NullPointerException, and one with
+     * no status of 300 or more, is thrown as it is.
      * @param connection the connection the answer is read from
      * @param answer reads the answer
      * @return the answer
      * @throws IOException if the request could not be made
      */
-    private static String readAnswer(
+    private String readAnswer(
         HttpURLConnection connection,
         Answer answer) throws IOException {
         try {
             return answer.read();
         } catch (NullPointerException e) {
-            int status = connection.getResponseCode();
-            if (status >= HTTP_SUCCESS_MIN && status < HTTP_REDIRECT_MIN) {
+            if (httpClient instanceof HttpClientDefault == false) {
+                throw e;
+            }
+            int status;
+            try {
+                status = connection.getResponseCode();
+            } catch (IOException | RuntimeException other) {
+                e.addSuppressed(other);
+                throw e;
+            }
+            if (status < HTTP_REDIRECT_MIN) {
                 throw e;
             }
             NoContentException failure = new NoContentException(
                 String.format(MessageErrorCodeReturned,
-                    connection.getURL(), status, ""),
+                    connection.getURL(), status, "none that could be read"),
                 status,
                 connection.getHeaderFields());
             failure.initCause(e);
@@ -894,6 +907,11 @@ public class CloudRequestEngineDefault
      * @return true if the failure counts towards the recovery period
      */
     private static boolean signalsTrouble(Throwable failure) {
+        if (failure instanceof Error) {
+            // An Error, such as running out of memory, says nothing about
+            // the cloud service.
+            return false;
+        }
         if (statusSignalsTrouble(failure) == false) {
             return false;
         }

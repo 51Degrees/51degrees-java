@@ -30,6 +30,7 @@ import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.core.flowelements.PipelineBuilder;
 import fiftyone.pipeline.engines.services.HttpClient;
+import fiftyone.pipeline.engines.services.HttpClientDefault;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -145,7 +146,9 @@ public class CloudRequestEngineDiscoveryTests {
         answers.put(EVIDENCE_KEYS, 200);
         answers.put(DATA, 200);
 
-        httpClient = mock(HttpClient.class);
+        // The default client, whose reading of a failure status with no
+        // body the engine handles.
+        httpClient = mock(HttpClientDefault.class);
         when(httpClient.connect(any(URL.class))).thenAnswer(invocation -> {
             URL url = invocation.getArgument(0);
             String name = endpoint(url);
