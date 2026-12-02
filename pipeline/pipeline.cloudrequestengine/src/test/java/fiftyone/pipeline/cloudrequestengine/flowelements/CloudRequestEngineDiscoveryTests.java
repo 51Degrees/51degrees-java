@@ -149,8 +149,7 @@ public class CloudRequestEngineDiscoveryTests {
         answers.put(EVIDENCE_KEYS, 200);
         answers.put(DATA, 200);
 
-        // The default client, whose reading of a failure status with no
-        // body the engine handles.
+        // The default client, which reads an answer with no body as empty.
         httpClient = mock(HttpClientDefault.class);
         when(httpClient.connect(any(URL.class))).thenAnswer(invocation -> {
             URL url = invocation.getArgument(0);
@@ -613,8 +612,8 @@ public class CloudRequestEngineDiscoveryTests {
     }
 
     /**
-     * The messages of a failure, its causes and the failures suppressed in
-     * it, as a log would show them.
+     * Whether a failure, its causes or the failures suppressed in it hold a
+     * cloud request failure with the status given.
      */
     private static boolean carriesStatus(Throwable failure, int status) {
         Set<Throwable> seen = new HashSet<>();
@@ -635,6 +634,10 @@ public class CloudRequestEngineDiscoveryTests {
         return false;
     }
 
+    /**
+     * The messages of a failure, its causes and the failures suppressed in
+     * it, as a log would show them.
+     */
     private static String describe(Throwable failure) {
         StringBuilder text = new StringBuilder();
         Set<Throwable> seen = new HashSet<>();

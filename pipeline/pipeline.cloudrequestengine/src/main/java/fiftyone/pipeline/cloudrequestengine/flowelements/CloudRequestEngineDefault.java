@@ -38,7 +38,6 @@ import fiftyone.pipeline.engines.data.AspectPropertyMetaData;
 import fiftyone.pipeline.engines.data.AspectPropertyMetaDataDefault;
 import fiftyone.pipeline.engines.flowelements.AspectEngineBase;
 import fiftyone.pipeline.engines.services.HttpClient;
-import fiftyone.pipeline.engines.services.HttpClientDefault;
 import fiftyone.pipeline.exceptions.AggregateException;
 import org.json.JSONArray;
 import org.json.JSONException;
