@@ -621,8 +621,7 @@ public class JsonBuilderTests {
 
     /**
      * A weighted value is written as an object with the lower-case keys
-     * rawweighting and value, and also rawWeighting and weighting, which
-     * page code written for earlier versions reads, and no others.
+     * rawweighting, value and weighting, and no others.
      * See the Serializing section of the weighted values page of the
      * specification.
      */
