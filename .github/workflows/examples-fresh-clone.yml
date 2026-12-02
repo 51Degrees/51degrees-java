@@ -242,8 +242,8 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # The free data files, from common-ci's fetch or its cache for the
-      # day, so no test downloads one.
+      # The free data files, from the one shared copy common-ci's fetch-assets
+      # step restores, so no test downloads one.
       - name: Fetch the free data files
         uses: 51Degrees/common-ci/actions/fetch-assets@main
         with:
@@ -253,7 +253,6 @@ jobs:
             51Degrees-LiteIpiV41.ipi
             51Degrees-IPIV4AsnIpiV41.ipi
             ip-intelligence-evidence.yml
-          cache: 'true'
 
       # The script takes the latest release of each package from Maven
       # Central's metadata and builds into an empty Maven repository. It fails
