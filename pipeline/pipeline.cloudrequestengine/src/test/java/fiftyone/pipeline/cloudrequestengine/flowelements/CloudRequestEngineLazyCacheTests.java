@@ -27,13 +27,13 @@ import fiftyone.caching.CacheBuilder;
 import fiftyone.caching.LruPutCache;
 import fiftyone.caching.PutCache;
 import fiftyone.pipeline.cloudrequestengine.data.CloudRequestData;
+import fiftyone.pipeline.core.data.ElementData;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.core.flowelements.PipelineBuilder;
 import fiftyone.pipeline.engines.configuration.CacheConfiguration;
 import fiftyone.pipeline.engines.configuration.LazyLoadingConfiguration;
 import org.json.JSONArray;
-import fiftyone.pipeline.core.data.ElementData;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -452,12 +452,14 @@ public class CloudRequestEngineLazyCacheTests
     }
 
     /**
-     * A cache builder whose caches block in put until the test releases
-     * them, as a slow or stuck remote cache does.
+     * A cache builder whose caches block in their first put until the test
+     * releases them, as a slow or stuck remote cache does. Later puts store
+     * at once.
      */
     private static final class BlockingCacheBuilder implements CacheBuilder {
         final CountDownLatch putEntered = new CountDownLatch(1);
         final CountDownLatch release = new CountDownLatch(1);
+        private final AtomicBoolean blocked = new AtomicBoolean(false);
 
         @Override
         public <K, V> Cache<K, V> build(Cache<K, V> c, int cacheSize) {
@@ -466,11 +468,13 @@ public class CloudRequestEngineLazyCacheTests
             return new PutCache<K, V>() {
                 @Override
                 public void put(K key, V value) {
-                    putEntered.countDown();
-                    try {
-                        release.await();
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
+                    if (blocked.compareAndSet(false, true)) {
+                        putEntered.countDown();
+                        try {
+                            release.await();
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                        }
                     }
                     inner.put(key, value);
                 }
@@ -504,16 +508,19 @@ public class CloudRequestEngineLazyCacheTests
      * A store blocked in the cache's put delays no lookup for another key,
      * delays a lookup for the same key by at most the store wait, after
      * which that request goes to the cloud service, and does not stop the
-     * engine closing. The other key's lookup takes a few milliseconds, and
-     * waiting for the blocked store would take the whole store wait, so
-     * half of it separates the two.
+     * engine closing. The first request is held open until its process has
+     * returned, so its result is stored later on the cache's own thread,
+     * which is the put that blocks. The other key's lookup takes a few
+     * milliseconds, and waiting for the blocked store would take the whole
+     * store wait, so half of it separates the two.
      */
     @Test
     public void process_BlockedStoreDelaysNoLookupForAnotherKey() {
         assertTimeoutPreemptively(Duration.ofSeconds(HANG_LIMIT_SECONDS), () -> {
             String other = "{'device':{'value':'2'}}";
-            mockService(new CountDownLatch(3), new CountDownLatch(0),
-                jsonResponse, other, jsonResponse);
+            CountDownLatch called = new CountDownLatch(1);
+            CountDownLatch gate = new CountDownLatch(1);
+            mockService(called, gate, jsonResponse, other, jsonResponse);
             BlockingCacheBuilder blocking = new BlockingCacheBuilder();
             CloudRequestEngine engine =
                 new CloudRequestEngineBuilder(loggerFactory, httpClient)
@@ -526,7 +533,17 @@ public class CloudRequestEngineLazyCacheTests
                     .setAutoCloseElements(true)
                     .build();
                 try {
-                    assertEquals(jsonResponse, processOne(pipeline, "iPhone"));
+                    try (FlowData data = pipeline.createFlowData()) {
+                        data.addEvidence("query.User-Agent", "iPhone");
+                        try {
+                            data.process();
+                            called.await();
+                        } finally {
+                            gate.countDown();
+                        }
+                        assertEquals(jsonResponse,
+                            data.get(CloudRequestData.class).getJsonResponse());
+                    }
                     assertTrue(blocking.putEntered.await(
                         HANG_LIMIT_SECONDS, TimeUnit.SECONDS),
                         "The finished result's store did not start.");
