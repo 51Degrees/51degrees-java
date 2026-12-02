@@ -67,9 +67,11 @@ final class SourceValues {
     /**
      * Stored text holding one or more value:weight pairs separated by |,
      * as the on-premise IP Intelligence engine stores a value with weights.
+     * A small weight can be written with an exponent, such as 4.6e-05.
      */
     private static final Pattern WEIGHTED_LIST = Pattern.compile(
-        "[^|]*:[0-9]*\\.?[0-9]+(\\|[^|]*:[0-9]*\\.?[0-9]+)*");
+        "[^|]*:[0-9]*\\.?[0-9]+([eE][-+]?[0-9]+)?" +
+        "(\\|[^|]*:[0-9]*\\.?[0-9]+([eE][-+]?[0-9]+)?)*");
 
     private SourceValues() {
     }
@@ -109,6 +111,9 @@ final class SourceValues {
      * stored string that is a list of weighted values, such as
      * {@code True:0.6|False:0.4}, is also read through the typed accessor,
      * which gives the list, so the value with the highest weight is read.
+     * Other text can look the same, such as the IPv6 address
+     * {@code 2001:db8::1}, so the stored string is kept where the typed
+     * accessor does not give weighted values.
      */
     private static Object readRaw(ElementData data, SourceProperty property) {
         if ((property.getType() == ValueType.STRING ||
@@ -122,8 +127,43 @@ final class SourceValues {
                 isWeightedList(stored.getValue()) == false) {
                 return stored;
             }
+            Object typed;
+            try {
+                typed = data.get(property.getPropertyName());
+            } catch (RuntimeException e) {
+                return stored;
+            }
+            return isWeighted(typed) ? typed : stored;
         }
         return data.get(property.getPropertyName());
+    }
+
+    /**
+     * Whether a typed value is a weighted value or a list of them, inside
+     * an {@link AspectPropertyValue} or not.
+     */
+    private static boolean isWeighted(Object typed) {
+        Object value = typed;
+        if (value instanceof AspectPropertyValue<?>) {
+            AspectPropertyValue<?> held = (AspectPropertyValue<?>) value;
+            if (held.hasValue() == false) {
+                return false;
+            }
+            value = held.getValue();
+        }
+        if (value instanceof IWeightedValue<?>) {
+            return true;
+        }
+        if (value instanceof List<?> == false ||
+            ((List<?>) value).isEmpty()) {
+            return false;
+        }
+        for (Object member : (List<?>) value) {
+            if (member instanceof IWeightedValue<?> == false) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

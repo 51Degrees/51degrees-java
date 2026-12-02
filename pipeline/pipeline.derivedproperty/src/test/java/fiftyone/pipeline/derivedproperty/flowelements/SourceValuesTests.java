@@ -33,6 +33,7 @@ import fiftyone.pipeline.engines.data.ProvidesValuesAsString;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigInteger;
+import java.net.InetAddress;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -331,6 +332,30 @@ public class SourceValuesTests {
             new SourceProperty("ip.CountryCode", ValueType.STRING))
             .getString());
         data.stored.put("CountryCode", "gb");
+        assertEquals("gb", SourceValues.read(data,
+            new SourceProperty("ip.CountryCode", ValueType.STRING))
+            .getString());
+    }
+
+    /**
+     * Text that looks like a weighted list, such as an IPv6 address, is
+     * read as the stored text where the typed accessor gives something
+     * other than weighted values. A weight written with an exponent is
+     * still read as a weight.
+     */
+    @Test
+    public void storedTextLikeAWeightedListIsReadAsText() throws Exception {
+        StoredStrings data = new StoredStrings();
+        data.put("IpRangeStart", new AspectPropertyValueDefault<>(
+            InetAddress.getByName("2001:db8::1")));
+        data.stored.put("IpRangeStart", "2001:db8::1");
+        assertEquals("2001:db8::1", SourceValues.read(data,
+            new SourceProperty("ip.IpRangeStart", ValueType.STRING))
+            .getString());
+        data.put("CountryCode", Arrays.<IWeightedValue<String>>asList(
+            new WeightedValue<>(65532, "gb"),
+            new WeightedValue<>(3, "ie")));
+        data.stored.put("CountryCode", "gb:0.99995|ie:4.6e-05");
         assertEquals("gb", SourceValues.read(data,
             new SourceProperty("ip.CountryCode", ValueType.STRING))
             .getString());
