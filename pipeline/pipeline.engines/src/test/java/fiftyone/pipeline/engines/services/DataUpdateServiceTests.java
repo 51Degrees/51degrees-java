@@ -464,7 +464,11 @@ public class DataUpdateServiceTests {
     @Test
     public void DataUpdateService_UpdateFromFile_FileNotUpdated() throws InterruptedException {
         // Arrange
-        configureTimerImmediateCallback();
+        // Only the first timer runs. A check that finds no update schedules
+        // the next one, and a timer that always ran would keep checking
+        // until Cleanup shuts the executor down, when the next schedule is
+        // refused and logged as an error.
+        configureTimerImmediateCallbackOnce();
         OnPremiseAspectEngine<?, ?> engine = mock(OnPremiseAspectEngine.class);
         DataFileConfigurationDefault config = new DataFileConfigurationDefault();
         config.setAutomaticUpdatesEnabled(true);
@@ -1789,23 +1793,6 @@ public class DataUpdateServiceTests {
                         TimeUnit.MILLISECONDS);
                 }
             });
-    }
-
-    private void configureTimerImmediateCallback() {
-        // Configure the timer factory to return a timer that will
-        // execute the callback immediately
-        when(futureFactory.schedule(
-                any(Runnable.class),
-                anyLong())).then(new Answer<ScheduledFuture<?>>() {
-            @Override
-            public ScheduledFuture<?> answer(InvocationOnMock invocationOnMock) throws Throwable {
-                lastDelay = invocationOnMock.getArgument(1);
-                return executorService.schedule(
-                        (Runnable) invocationOnMock.getArgument(0),
-                        0,
-                        TimeUnit.SECONDS);
-            }
-        });
     }
 
     private static final ScheduledFuture<?> terminalFuture = mock(ScheduledFuture.class);
