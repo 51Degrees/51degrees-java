@@ -63,6 +63,15 @@ import static fiftyone.pipeline.web.Constants.INIT_PARAM_SET_HEADERS_ELEMENT_ENA
  * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/web-integration.md">Specification</a>
  */
 public class PipelineFilter implements Filter {
+
+    /**
+     * The request attribute that holds the FlowData of a request that went
+     * on asynchronously, until the request completes and the FlowData is
+     * closed.
+     */
+    static final String ATTRIBUTE_CLOSE_WHEN_COMPLETE =
+        PipelineFilter.class.getName() + ".closeWhenComplete";
+
     /** Create a new instance. */
     public PipelineFilter() {
     }
@@ -211,6 +220,15 @@ public class PipelineFilter implements Filter {
         HttpServletResponse httpResponse = (HttpServletResponse) response;
         boolean suppress = isSuppressProcessExceptions();
 
+        if (httpRequest.getAttribute(ATTRIBUTE_CLOSE_WHEN_COMPLETE) != null) {
+            // The request went on asynchronously and is dispatched again,
+            // for example by AsyncContext.dispatch(). Its FlowData was
+            // processed on the first pass and is closed when the request
+            // completes, so this pass neither replaces nor closes it.
+            chain.doFilter(request, response);
+            return;
+        }
+
         boolean served;
         try {
             served = processRequest(httpRequest, httpResponse);
@@ -267,12 +285,24 @@ public class PipelineFilter implements Filter {
         if (request.isAsyncStarted() == false) {
             return false;
         }
+        FlowData flowData;
+        try {
+            flowData = flowDataProviderCore.getFlowData(request);
+        } catch (RuntimeException e) {
+            flowData = null;
+        }
+        if (flowData == null) {
+            return false;
+        }
+        FlowData pending = flowData;
+        request.setAttribute(ATTRIBUTE_CLOSE_WHEN_COMPLETE, pending);
         request.getAsyncContext().addListener(new AsyncListener() {
             @Override
             public void onComplete(AsyncEvent event) {
+                request.removeAttribute(ATTRIBUTE_CLOSE_WHEN_COMPLETE);
                 try {
-                    closeFlowData(request, true, null);
-                } catch (ServletException e) {
+                    pending.close();
+                } catch (Exception e) {
                     logger.error("FlowData could not be disposed of.", e);
                 }
             }

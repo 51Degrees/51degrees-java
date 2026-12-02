@@ -47,11 +47,14 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.lang.reflect.Field;
+import java.util.HashMap;
+import java.util.Map;
 
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -72,6 +75,7 @@ public class PipelineFilterAsyncTests {
     private FilterChain chain;
     private FlowData flowData;
     private AsyncContext asyncContext;
+    private PipelineResultServiceCore resultService;
 
     @Before
     public void init() throws Exception {
@@ -96,7 +100,8 @@ public class PipelineFilterAsyncTests {
 
         filter = new PipelineFilter();
         filter.init(config);
-        set("resultService", mock(PipelineResultServiceCore.class));
+        resultService = mock(PipelineResultServiceCore.class);
+        set("resultService", resultService);
         set("uachServiceCore", mock(UACHServiceCore.class));
         set("jsService", mock(FiftyOneJSServiceCore.class));
         FlowDataProviderCore provider = mock(FlowDataProviderCore.class);
@@ -165,6 +170,38 @@ public class PipelineFilterAsyncTests {
         listener.onStartAsync(event());
         verify(asyncContext, times(2)).addListener(listener);
         verify(flowData, never()).close();
+    }
+
+    /**
+     * AsyncContext.dispatch() runs the filter again for the same request.
+     * That pass keeps the FlowData of the first, which is processed once
+     * and closed once, when the request completes.
+     */
+    @Test
+    public void async_DispatchedAgain_FirstFlowDataKeptAndClosedOnComplete()
+        throws Exception {
+        Map<String, Object> attributes = new HashMap<>();
+        doAnswer(invocation -> attributes.put(
+            invocation.getArgument(0), invocation.getArgument(1)))
+            .when(request).setAttribute(anyString(), any());
+        doAnswer(invocation -> attributes.remove(invocation.getArgument(0)))
+            .when(request).removeAttribute(anyString());
+        when(request.getAttribute(anyString())).thenAnswer(
+            invocation -> attributes.get(invocation.getArgument(0)));
+        when(request.isAsyncStarted()).thenReturn(true);
+
+        filter.doFilter(request, response, chain);
+        AsyncListener listener = addedListener();
+
+        // The dispatched pass does not go on asynchronously.
+        when(request.isAsyncStarted()).thenReturn(false);
+        filter.doFilter(request, response, chain);
+
+        verify(resultService, times(1)).process(request);
+        verify(chain, times(2)).doFilter(request, response);
+        verify(flowData, never()).close();
+        listener.onComplete(event());
+        verify(flowData, times(1)).close();
     }
 
     @Test
