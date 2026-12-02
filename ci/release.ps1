@@ -28,6 +28,7 @@ Remove-Variable releasePlan
 $ExampleVersionProperties = @{
     'device-detection.version' = 'device-detection'
     'ip-intelligence.version' = 'ip-intelligence'
+    'pipeline.cloudrequestengine.version' = 'pipeline.cloudrequestengine'
     'pipeline.jsonbuilder.version' = 'pipeline.jsonbuilder'
 }
 

@@ -22,6 +22,7 @@
 
 package fiftyone.devicedetection.examples.web;
 
+import fiftyone.pipeline.core.data.SealedHumanConfidence;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -53,25 +54,25 @@ import static org.junit.Assume.assumeTrue;
  * Runs the example against the staging cloud service that
  * CLOUD_STAGING_ENDPOINT names, and asks its /passive path as the page does.
  * <p>
- * Each test reads its own key. The Bespoke key in
- * RESOURCE_KEY_BESPOKE_STAGING, which the staging cloud resolves, has
- * products that offer HumanConfidenceSource, so its answer carries the source
- * Passive. The example presents the Resource Key alone, which is the browser
- * route, so the cloud seals HumanConfidence and the answer carries a sealed
- * result rather than a level. Only a call with a License Key valid for Human
- * Confidence gets a plain level. The key in _51DEGREES_RESOURCE_KEY_BASIC has
- * products that don't, so the cloud answers the source as null, with the
- * reason, and the example's answer carries no source. The example is given
- * the key the test checks, as a person running it would set it in
+ * Each test reads its own key. A call that presents a Resource Key alone,
+ * a server's call included, is the browser route, so the cloud answers
+ * HumanConfidence as a sealed result. The route decides the sealing and
+ * never the source, so a source given beside it is Passive or Active. The
+ * Bespoke key in RESOURCE_KEY_BESPOKE_STAGING, which the staging cloud
+ * resolves, has products that offer HumanConfidence, so its answer carries
+ * a sealed result. The example's passive step reads the two Properties, so
+ * it shows no level, says why, and shows the source as the cloud gives it. The key in
+ * _51DEGREES_RESOURCE_KEY_BASIC has products that don't offer
+ * HumanConfidenceSource, so the cloud answers the source as null, with the
+ * reason, and the example's answer carries no source. The example is given the key the
+ * test checks, as a person running it would set it in
  * _51DEGREES_RESOURCE_KEY. A test is skipped when its key or
  * CLOUD_STAGING_ENDPOINT isn't set, naming the variable, and fails when the
  * answer lacks what it checks. The Bespoke test first fails, naming the
  * variable and the property, when the service's list of the key's
  * properties doesn't include HumanConfidence, then when the service, asked
- * for HumanConfidenceSource with the key, doesn't answer it as Passive. The
- * list isn't asked about the source, as a key can be served the source when
- * a request names it without the list holding it. Keys and sealed results
- * are never printed.
+ * for HumanConfidence with the key, doesn't answer it as a sealed result.
+ * Keys and sealed results are never printed.
  */
 public class HumanConfidenceLiveTest {
 
@@ -89,14 +90,18 @@ public class HumanConfidenceLiveTest {
 
     private static final String SOURCE = "humanconfidencesource";
 
+    private static final String HUMAN_CONFIDENCE = "humanconfidence";
+
     private static final String SOURCE_REASON =
             "humanconfidencesourcenullreason";
-
-    private static final String PASSIVE = "Passive";
 
     private static final String USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
             + "(KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36";
+
+    /** The values HumanConfidenceSource takes. */
+    private static final List<String> SOURCES =
+            Arrays.asList("Passive", "Active");
 
     /** The levels HumanConfidence takes. Any other text is sealed. */
     private static final List<String> LEVELS =
@@ -118,45 +123,48 @@ public class HumanConfidenceLiveTest {
     }
 
     @Test
-    public void bespokeKeysPassiveAnswerCarriesTheSourcePassive()
+    public void bespokeKeysResourceKeyCallGetsASealedValueNotALevel()
             throws IOException {
         String key = key(BESPOKE_KEY);
         requireProperties(BESPOKE_KEY, key, "HumanConfidence");
-        JSONObject served = servedSource(key);
-        assertEquals("The staging cloud didn't answer HumanConfidenceSource "
-                        + "as " + PASSIVE + " for the key in " + BESPOKE_KEY
-                        + ": " + redact(served.toString(), key)
-                        + ". Set the variable to a key whose products "
-                        + "include it.",
-                PASSIVE, served.optString(SOURCE, null));
+        JSONObject served = served(key);
+        String said = shown(served, key);
+        Object value = served.opt(HUMAN_CONFIDENCE);
+        assertTrue("The staging cloud didn't answer HumanConfidence as a "
+                        + "sealed result for the key in " + BESPOKE_KEY
+                        + ", which a call with a Resource Key alone gets: "
+                        + said,
+                SealedHumanConfidence.isSealedResult(value)
+                        && isLevel(String.valueOf(value)) == false
+                        && UNKNOWN.equalsIgnoreCase(
+                                String.valueOf(value)) == false);
+        assertTrue("The staging cloud gave a source other than Passive or "
+                        + "Active with the sealed result for the key in "
+                        + BESPOKE_KEY + ": " + said,
+                served.has(SOURCE) == false || served.isNull(SOURCE)
+                        || SOURCES.contains(served.opt(SOURCE)));
         JSONObject answer = passive(key);
         String text = shown(answer, key);
 
         assertFalse("The example's passive call failed: " + text,
                 answer.has("error"));
-        assertEquals("The answer for the key in " + BESPOKE_KEY
-                        + " carries the source " + PASSIVE + ": " + text
-                        + ". The service says: "
-                        + redact(served.toString(), key),
-                PASSIVE, answer.optString("source", null));
-        String sealed = answer.optString("humanConfidence", "");
-        assertFalse("The passive answer for the key in " + BESPOKE_KEY
-                        + " carries a sealed result, which is not blank: "
+        // The sealed result is for the server to redeem, so the passive
+        // step never shows it as the level.
+        assertFalse("The example showed a level for a sealed result: "
                         + text,
-                sealed.trim().isEmpty());
-        assertFalse("The passive answer for the key in " + BESPOKE_KEY
-                        + " carries a sealed result, not a level: " + text,
-                isLevel(sealed));
-        assertFalse("The passive answer for the key in " + BESPOKE_KEY
-                        + " carries a sealed result, not Unknown, which is "
-                        + "not a HumanConfidence value: " + text,
-                UNKNOWN.equalsIgnoreCase(sealed));
+                answer.has("humanConfidence"));
+        assertTrue("The example says why it shows no level: " + text,
+                answer.opt("humanConfidenceReason") instanceof String);
+        assertTrue("The example showed a source other than Passive or "
+                        + "Active: " + text,
+                answer.has("source") == false
+                        || SOURCES.contains(answer.opt("source")));
     }
 
     @Test
     public void basicKeysPassiveAnswerCarriesNoSource() throws IOException {
         String key = key(BASIC_KEY);
-        JSONObject served = servedSource(key);
+        JSONObject served = served(key);
         JSONObject answer = passive(key);
         String text = redact(answer.toString(), key);
 
@@ -164,7 +172,7 @@ public class HumanConfidenceLiveTest {
                 answer.has("error"));
         // A cloud that serves the source answers it for this key as null,
         // with the reason. A cloud that does not serve it leaves it out.
-        String said = redact(served.toString(), key);
+        String said = shown(served, key);
         assertTrue("The service answers this key's source as null: " + said,
                 served.has(SOURCE) && served.isNull(SOURCE));
         assertTrue("The service says why the source is null: " + said,
@@ -323,13 +331,13 @@ public class HumanConfidenceLiveTest {
     }
 
     /**
-     * Asks the service for HumanConfidenceSource with the key, and returns
-     * the source's value and null reason from the answer, as the service
-     * gave them.
+     * Asks the service for HumanConfidence and HumanConfidenceSource with
+     * the key, and returns their values and null reasons from the answer,
+     * as the service gave them.
      */
-    private static JSONObject servedSource(String key) throws IOException {
+    private static JSONObject served(String key) throws IOException {
         String form = "user-agent=" + encode(USER_AGENT)
-                + "&values=" + encode("derived.humanconfidencesource");
+                + "&values=" + encode(HumanConfidence.PASSIVE_VALUES);
         HttpURLConnection connection = (HttpURLConnection)
                 new URL(api() + key + ".json").openConnection();
         connection.setConnectTimeout(TIMEOUT_MS);
@@ -350,6 +358,7 @@ public class HumanConfidenceLiveTest {
         JSONObject served = new JSONObject();
         if (derived != null) {
             for (String name : new String[] {
+                    HUMAN_CONFIDENCE, HUMAN_CONFIDENCE + "nullreason",
                     SOURCE, SOURCE_REASON }) {
                 if (derived.has(name)) {
                     served.put(name, derived.get(name));
@@ -413,9 +422,12 @@ public class HumanConfidenceLiveTest {
      */
     private static String shown(JSONObject answer, String key) {
         JSONObject copy = new JSONObject(answer.toString());
-        Object value = copy.opt("humanConfidence");
-        if (value instanceof String && !isLevel((String) value)) {
-            copy.put("humanConfidence", SEALED);
+        for (String name : answer.keySet()) {
+            Object value = copy.opt(name);
+            if (HUMAN_CONFIDENCE.equalsIgnoreCase(name)
+                    && value instanceof String && !isLevel((String) value)) {
+                copy.put(name, SEALED);
+            }
         }
         return redact(copy.toString(), key);
     }

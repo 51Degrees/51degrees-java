@@ -87,6 +87,7 @@ public class CloudRequestEngineTestsBase {
                 });
                 doNothing().when(connection).setConnectTimeout(anyInt());
                 doNothing().when(connection).setReadTimeout(anyInt());
+                doNothing().when(connection).setInstanceFollowRedirects(anyBoolean());
                 Map<String, List<String>> responseHeaders = new HashMap<String, List<String>>();
                 doReturn(responseHeaders).when(connection).getHeaderFields();
                 doReturn(url).when(connection).getURL();

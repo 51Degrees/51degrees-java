@@ -61,10 +61,9 @@ public class DidHttpException extends IOException {
     }
 
     /**
-     * The body the service answered with, as it was sent. It is not masked,
-     * and the answer to a request that sent a license key can hold that
-     * key, so a caller that logs the body or puts it in a message must
-     * mask any license key in it first.
+     * The body the service answered with. Where {@link DidClient} made the
+     * request, the license key, sealed result and transaction it sent are
+     * each replaced in full by {@code [hidden]}.
      * @return the body, never null
      */
     public String getBody() {

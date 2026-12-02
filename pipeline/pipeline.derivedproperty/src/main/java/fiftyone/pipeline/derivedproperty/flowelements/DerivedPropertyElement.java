@@ -28,6 +28,7 @@ import fiftyone.pipeline.core.data.ElementPropertyMetaDataDefault;
 import fiftyone.pipeline.core.data.EvidenceKeyFilter;
 import fiftyone.pipeline.core.data.EvidenceKeyFilterWhitelist;
 import fiftyone.pipeline.core.data.FlowData;
+import fiftyone.pipeline.core.data.SealedHumanConfidence;
 import fiftyone.pipeline.core.data.TryGetResult;
 import fiftyone.pipeline.core.data.factories.ElementDataFactory;
 import fiftyone.pipeline.core.exceptions.PipelineConfigurationException;
@@ -58,9 +59,18 @@ import java.util.TreeSet;
  * the key {@code derived}, which every instance in a Pipeline shares.
  * <p>
  * The element holds no data file, makes no request over the network and
- * reads no evidence. Everything it holds is fixed when it is built, so
+ * accepts no evidence. Everything it holds is fixed when it is built, so
  * concurrent requests need nothing further, and per request it reads each
  * source property once, then runs each script.
+ * <p>
+ * The one evidence it reads is {@code query.humanconfidence}. On a request
+ * where that is neither empty nor only white space, which carries a sealed
+ * Human Confidence result
+ * this element cannot redeem, an element that writes HumanConfidence gives
+ * {@code Medium}, with HumanConfidenceSource no value and a message that
+ * says why, in place of the value its script works out. A Human Confidence
+ * element after this one redeems the sealed result through a Cloud Request
+ * Engine.
  * <p>
  * Every Derived Property Element in a Pipeline writes into the same Element
  * Data, so two of them must not be members of the same parallel group.
@@ -91,6 +101,21 @@ public final class DerivedPropertyElement
         "configuration, the property not being included in the resource " +
         "key, or JavaScript that populates the property not having run yet.";
 
+    private static final String HUMAN_CONFIDENCE = "HumanConfidence";
+
+    private static final String HUMAN_CONFIDENCE_SOURCE =
+        "HumanConfidenceSource";
+
+    /**
+     * Why HumanConfidenceSource has no value on a request that carries a
+     * sealed result, which this element can't redeem, whether or not the
+     * Pipeline has a Cloud Request Engine. Worded exactly as the Human
+     * Confidence specification's table gives it, the same in every
+     * language.
+     */
+    static final String SEALED_NOTHING_REDEEMS =
+        "No value: nothing in the Pipeline redeems the sealed result. Add a Cloud Request Engine with a License Key valid for Human Confidence, as the package documentation shows.";
+
     private static final TypedKey<IDerivedPropertyData> DATA_KEY =
         new TypedKeyDefault<>(ELEMENT_DATA_KEY, IDerivedPropertyData.class);
 
@@ -99,6 +124,7 @@ public final class DerivedPropertyElement
     private final List<TypedKey<ElementData>> dataKeys;
     private final List<ElementPropertyMetaData> properties;
     private final List<DerivedPropertyMetaData> metadata;
+    private final boolean writesHumanConfidence;
     private final EvidenceKeyFilter evidenceKeyFilter =
         new EvidenceKeyFilterWhitelist(Collections.<String>emptyList());
 
@@ -121,6 +147,7 @@ public final class DerivedPropertyElement
         List<CompiledScript> compiled = new ArrayList<>();
         List<ElementPropertyMetaData> outputs = new ArrayList<>();
         List<DerivedPropertyMetaData> scriptData = new ArrayList<>();
+        boolean humanConfidence = false;
         for (DerivedScript model : models) {
             int[] scriptReads = new int[model.getProperties().size()];
             for (int i = 0; i < scriptReads.length; i++) {
@@ -149,6 +176,8 @@ public final class DerivedPropertyElement
             compiled.add(new CompiledScript(model, scriptReads));
             scriptData.add(new DerivedPropertyMetaData(model));
             OutputModel output = model.getOutput();
+            humanConfidence |= HUMAN_CONFIDENCE.equalsIgnoreCase(
+                output.getName());
             outputs.add(new ElementPropertyMetaDataDefault(
                 output.getName(),
                 this,
@@ -161,6 +190,7 @@ public final class DerivedPropertyElement
         this.dataKeys = Collections.unmodifiableList(keys);
         this.properties = Collections.unmodifiableList(outputs);
         this.metadata = Collections.unmodifiableList(scriptData);
+        this.writesHumanConfidence = humanConfidence;
     }
 
     @Override
@@ -179,8 +209,9 @@ public final class DerivedPropertyElement
     }
 
     /**
-     * The element reads properties other elements produce and nothing from
-     * the request itself, so it accepts no evidence.
+     * The element reads properties other elements produce, and from the
+     * request itself only {@code query.humanconfidence}, which no element
+     * need accept, so it accepts no evidence.
      * @return a filter that includes no key
      */
     @Override
@@ -242,6 +273,28 @@ public final class DerivedPropertyElement
         for (CompiledScript script : scripts) {
             processScript(script, slots, sources, out);
         }
+        // This element cannot redeem a sealed result, so it gives Medium
+        // and HumanConfidenceSource no value. A Human Confidence element
+        // after this one replaces both where it redeems. See
+        // https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#where-the-sealed-result-is-not-redeemed
+        if (writesHumanConfidence && carriesSealedResult(data)) {
+            out.put(HUMAN_CONFIDENCE,
+                new AspectPropertyValueDefault<>("Medium"));
+            AspectPropertyValue<String> source =
+                new AspectPropertyValueDefault<>();
+            source.setNoValueMessage(SEALED_NOTHING_REDEEMS);
+            out.put(HUMAN_CONFIDENCE_SOURCE, source);
+        }
+    }
+
+    /**
+     * Whether the request's evidence holds a {@code query.humanconfidence}
+     * that is neither empty nor only white space, matched without regard
+     * to case. The test is
+     * {@link SealedHumanConfidence#carriesSealedResult(FlowData)}.
+     */
+    private static boolean carriesSealedResult(FlowData data) {
+        return SealedHumanConfidence.carriesSealedResult(data);
     }
 
     private void processScript(

@@ -24,6 +24,7 @@ package fiftyone.pipeline.engines.services;
 
 import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -76,10 +77,12 @@ public class HttpClientDefault implements HttpClient {
             connection.getOutputStream().write(data);
         }
 
-        BufferedReader reader = new BufferedReader(new InputStreamReader((
-            connection.getResponseCode() / 100 == 2 ? 
-                connection.getInputStream() : 
-                connection.getErrorStream())));
+        InputStream stream = responseStream(connection);
+        if (stream == null) {
+            return "";
+        }
+        BufferedReader reader = new BufferedReader(new InputStreamReader(
+            stream));
         StringBuilder builder = new StringBuilder();
         String current;
         while ((current = reader.readLine()) != null) {
@@ -108,10 +111,11 @@ public class HttpClientDefault implements HttpClient {
         }
         lookUpHost(connection);
 
-        BufferedReader in = new BufferedReader(
-            new InputStreamReader(connection.getResponseCode() / 100 == 2 ? 
-                connection.getInputStream() : 
-                connection.getErrorStream()));
+        InputStream stream = responseStream(connection);
+        if (stream == null) {
+            return "";
+        }
+        BufferedReader in = new BufferedReader(new InputStreamReader(stream));
         String inputLine;
         StringBuilder response = new StringBuilder();
 
@@ -120,6 +124,19 @@ public class HttpClientDefault implements HttpClient {
         }
         in.close();
         return response.toString();
+    }
+
+    /**
+     * The stream that holds the answer's body, being the input stream for
+     * a 2xx status and the error stream otherwise. It is null where the
+     * answer has no body to read, as for a redirect that the connection
+     * does not follow.
+     */
+    private static InputStream responseStream(HttpURLConnection connection)
+        throws IOException {
+        return connection.getResponseCode() / 100 == 2 ?
+            connection.getInputStream() :
+            connection.getErrorStream();
     }
 
     /**

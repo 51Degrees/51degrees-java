@@ -58,6 +58,28 @@ public class CloudRequestDataInternal extends AspectDataBase
     private final AtomicBoolean failureMet = new AtomicBoolean(false);
 
     /**
+     * Whether the cloud request redeems a sealed Human Confidence result,
+     * with the License Key and the transaction kept for the page.
+     */
+    private volatile boolean redeeming = false;
+
+    /**
+     * @return true if the cloud request redeems a sealed Human Confidence
+     * result
+     */
+    boolean isRedeeming() {
+        return redeeming;
+    }
+
+    /**
+     * Record that the cloud request redeems a sealed Human Confidence
+     * result.
+     */
+    void setRedeeming() {
+        redeeming = true;
+    }
+
+    /**
      * The JSON response from the cloud. Where the engine started a request,
      * this waits for it to finish, and every caller gets the same response
      * or the same failure.
@@ -130,6 +152,15 @@ public class CloudRequestDataInternal extends AspectDataBase
     }
 
     /**
+     * Clear the redeeming flag, so a reused instance starts as a new one.
+     */
+    @Override
+    protected void onReuse() {
+        super.onReuse();
+        redeeming = false;
+    }
+
+    /**
      * Wait for a cloud request still running, so closing the Flow Data does
      * not leave it behind. Readers get any failure, so this ignores it.
      */
@@ -172,6 +203,16 @@ public class CloudRequestDataInternal extends AspectDataBase
     }
 
     /**
+     * Whether the engine made a request for this Flow Data, or has a
+     * response for it.
+     * @return true if a request was started or a response is held
+     */
+    boolean isRequestMade() {
+        return jsonResponseTask != null ||
+            getWithoutWaiting(JSON_RESPONSE_KEY) != null;
+    }
+
+    /**
      * Gives the action the response once the cloud request has finished, or
      * null if it failed, on the thread that finishes the request, or on this
      * thread if the request has already finished. Readers of the response
@@ -191,7 +232,6 @@ public class CloudRequestDataInternal extends AspectDataBase
             });
         }
     }
-
 
     /**
      * Create a new instance.
