@@ -31,6 +31,7 @@ import fiftyone.pipeline.engines.data.ProvidesValuesAsString;
 import java.math.BigInteger;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
  * Reads a source property from the Element Data of the element that
@@ -62,6 +63,15 @@ final class SourceValues {
      * a whole number.
      */
     private static final int LONG_BITS = 63;
+
+    /**
+     * Stored text holding one or more value:weight pairs separated by |,
+     * as the on-premise IP Intelligence engine stores a value with weights.
+     * A small weight can be written with an exponent, such as 4.6e-05.
+     */
+    private static final Pattern WEIGHTED_LIST = Pattern.compile(
+        "[^|]*:[0-9]*\\.?[0-9]+([eE][-+]?[0-9]+)?" +
+        "(\\|[^|]*:[0-9]*\\.?[0-9]+([eE][-+]?[0-9]+)?)*");
 
     private SourceValues() {
     }
@@ -97,16 +107,86 @@ final class SourceValues {
      * JavaScript has not run, would otherwise read as False. Read as text,
      * a script comparing with text sees Unknown, and one comparing with a
      * boolean cannot read it, so its property has no value. Numbers are
-     * read through the typed accessor, which gives a stored N/A as 0.
+     * read through the typed accessor, which gives a stored N/A as 0. A
+     * stored string that is a list of weighted values, such as
+     * {@code True:0.6|False:0.4}, is also read through the typed accessor,
+     * which gives the list, so the value with the highest weight is read.
+     * Other text can look the same, such as the IPv6 address
+     * {@code 2001:db8::1}, so the stored string is kept where the typed
+     * accessor gives a value that is not weighted. Where it gives no value
+     * or fails, the property has no value, as a list cannot be read as one
+     * value.
      */
     private static Object readRaw(ElementData data, SourceProperty property) {
         if ((property.getType() == ValueType.STRING ||
             property.getType() == ValueType.BOOL) &&
             data instanceof ProvidesValuesAsString) {
-            return ((ProvidesValuesAsString) data)
-                .getStoredValueAsString(property.getPropertyName());
+            AspectPropertyValue<String> stored =
+                ((ProvidesValuesAsString) data)
+                    .getStoredValueAsString(property.getPropertyName());
+            if (stored == null ||
+                stored.hasValue() == false ||
+                isWeightedList(stored.getValue()) == false) {
+                return stored;
+            }
+            Object typed = data.get(property.getPropertyName());
+            return isWeighted(typed) || hasNoValue(typed) ? typed : stored;
         }
         return data.get(property.getPropertyName());
+    }
+
+    /**
+     * Whether a typed value gives nothing to read, being absent, null or an
+     * empty list, inside an {@link AspectPropertyValue} or not, or an
+     * {@link AspectPropertyValue} with no value.
+     */
+    private static boolean hasNoValue(Object typed) {
+        Object value = typed;
+        if (value instanceof AspectPropertyValue<?>) {
+            AspectPropertyValue<?> held = (AspectPropertyValue<?>) value;
+            if (held.hasValue() == false) {
+                return true;
+            }
+            value = held.getValue();
+        }
+        return value == null ||
+            (value instanceof List<?> && ((List<?>) value).isEmpty());
+    }
+
+    /**
+     * Whether a typed value is a weighted value or a list of them, inside
+     * an {@link AspectPropertyValue} or not.
+     */
+    private static boolean isWeighted(Object typed) {
+        Object value = typed;
+        if (value instanceof AspectPropertyValue<?>) {
+            AspectPropertyValue<?> held = (AspectPropertyValue<?>) value;
+            if (held.hasValue() == false) {
+                return false;
+            }
+            value = held.getValue();
+        }
+        if (value instanceof IWeightedValue<?>) {
+            return true;
+        }
+        if (value instanceof List<?> == false ||
+            ((List<?>) value).isEmpty()) {
+            return false;
+        }
+        for (Object member : (List<?>) value) {
+            if (member instanceof IWeightedValue<?> == false) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Whether stored text is a list of weighted values, being one or more
+     * value:weight pairs separated by |.
+     */
+    private static boolean isWeightedList(String text) {
+        return text != null && WEIGHTED_LIST.matcher(text).matches();
     }
 
     /**

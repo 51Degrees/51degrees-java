@@ -38,7 +38,8 @@ public enum BuiltInScript {
 
     /**
      * The confidence that the request came from a device being used by a
-     * human who is viewing the page, being High, Medium, Low or Unknown.
+     * human who is viewing the page, being High, Medium or Low, or no value
+     * with a message saying why where it cannot be worked out.
      */
     HumanConfidence,
 

@@ -33,6 +33,7 @@ import fiftyone.pipeline.engines.data.ProvidesValuesAsString;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigInteger;
+import java.net.InetAddress;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -237,6 +238,15 @@ public class SourceValuesTests {
     private static final class StoredStrings extends Typed
         implements ProvidesValuesAsString {
         private final Map<String, String> stored = new HashMap<>();
+        private boolean typedFails = false;
+
+        @Override
+        public Object get(String key) {
+            if (typedFails) {
+                throw new IllegalStateException("the typed accessor failed");
+            }
+            return super.get(key);
+        }
 
         @Override
         public AspectPropertyValue<String> getStoredValueAsString(
@@ -306,6 +316,97 @@ public class SourceValuesTests {
         assertEquals(0L, SourceValues.read(data,
             new SourceProperty("device.BrowserReleaseYear", ValueType.INT))
             .getInt());
+    }
+
+    /**
+     * The on-premise IP Intelligence engine stores a value with weights as
+     * value:weight pairs separated by |. That text is read through the
+     * typed accessor, which gives the weighted list, so the value with the
+     * highest weight is read, for a boolean and for text alike.
+     */
+    @Test
+    public void storedWeightedListIsReadAsTheHeaviestValue() {
+        StoredStrings data = new StoredStrings();
+        data.put("IsEu", Arrays.<IWeightedValue<Boolean>>asList(
+            new WeightedValue<>(4, false),
+            new WeightedValue<>(6, true)));
+        data.stored.put("IsEu", "True:0.6|False:0.4");
+        assertTrue(SourceValues.read(data,
+            new SourceProperty("ip.IsEu", ValueType.BOOL)).getBool());
+        data.put("CountryCode", Arrays.<IWeightedValue<String>>asList(
+            new WeightedValue<>(7, "gb"),
+            new WeightedValue<>(3, "ie")));
+        data.stored.put("CountryCode", "gb:0.7|ie:0.3");
+        assertEquals("gb", SourceValues.read(data,
+            new SourceProperty("ip.CountryCode", ValueType.STRING))
+            .getString());
+        data.stored.put("CountryCode", "gb");
+        assertEquals("gb", SourceValues.read(data,
+            new SourceProperty("ip.CountryCode", ValueType.STRING))
+            .getString());
+    }
+
+    /**
+     * Text that looks like a weighted list, such as an IPv6 address, is
+     * read as the stored text where the typed accessor gives something
+     * other than weighted values. A weight written with an exponent is
+     * still read as a weight.
+     */
+    @Test
+    public void storedTextLikeAWeightedListIsReadAsText() throws Exception {
+        StoredStrings data = new StoredStrings();
+        data.put("IpRangeStart", new AspectPropertyValueDefault<>(
+            InetAddress.getByName("2001:db8::1")));
+        data.stored.put("IpRangeStart", "2001:db8::1");
+        assertEquals("2001:db8::1", SourceValues.read(data,
+            new SourceProperty("ip.IpRangeStart", ValueType.STRING))
+            .getString());
+        data.put("CountryCode", Arrays.<IWeightedValue<String>>asList(
+            new WeightedValue<>(65532, "gb"),
+            new WeightedValue<>(3, "ie")));
+        data.stored.put("CountryCode", "gb:0.99995|ie:4.6e-05");
+        assertEquals("gb", SourceValues.read(data,
+            new SourceProperty("ip.CountryCode", ValueType.STRING))
+            .getString());
+    }
+
+    /**
+     * Stored weighted text whose typed accessor gives no value, nothing, null
+     * or an empty list, or fails, has no value rather than giving the whole
+     * list as text.
+     */
+    @Test
+    public void storedWeightedTextWithNoTypedValueHasNoValue() {
+        StoredStrings data = new StoredStrings();
+        AspectPropertyValue<List<IWeightedValue<String>>> none =
+            new AspectPropertyValueDefault<>();
+        none.setNoValueMessage("no weights");
+        data.put("CountryCode", none);
+        data.stored.put("CountryCode", "gb:0.99995|ie:4.6e-05");
+        data.stored.put("CountryName", "United Kingdom:1");
+        Slot noValue = SourceValues.read(data,
+            new SourceProperty("ip.CountryCode", ValueType.STRING));
+        assertFalse(noValue.isAvailable());
+        assertTrue(noValue.getReason().endsWith("no weights"),
+            noValue.getReason());
+        assertFalse(SourceValues.read(data,
+            new SourceProperty("ip.CountryName", ValueType.STRING))
+            .isAvailable());
+        data.put("Region", new AspectPropertyValueDefault<>(
+            Collections.<IWeightedValue<String>>emptyList()));
+        data.stored.put("Region", "Reading:1");
+        assertFalse(SourceValues.read(data,
+            new SourceProperty("ip.Region", ValueType.STRING))
+            .isAvailable());
+        data.put("Town", new AspectPropertyValueDefault<>(null));
+        data.stored.put("Town", "Reading:1");
+        assertFalse(SourceValues.read(data,
+            new SourceProperty("ip.Town", ValueType.STRING))
+            .isAvailable());
+        data.typedFails = true;
+        assertFalse(SourceValues.read(data,
+            new SourceProperty("ip.CountryCode", ValueType.STRING))
+            .isAvailable());
     }
 
     @Test
