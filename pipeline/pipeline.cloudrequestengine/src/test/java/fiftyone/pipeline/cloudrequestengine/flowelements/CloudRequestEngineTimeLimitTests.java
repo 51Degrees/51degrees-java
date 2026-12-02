@@ -57,9 +57,10 @@ import static org.mockito.Mockito.when;
  * Requests that arrive while a discovery attempt runs wait for that attempt
  * and take its outcome, rather than each making an attempt of its own, so
  * none waits for longer than one attempt, which the time limit bounds. Once
- * an attempt made since the build has failed, discovery waits for the
- * recovery period, and requests in that time fail at once. The server here
- * accepts each connection and never answers.
+ * FailuresToEnterRecovery requests (10) have failed discovery within
+ * FailuresWindowSeconds (100), discovery waits for the recovery period,
+ * RecoverySeconds (60), and requests in that time fail at once. The server
+ * here accepts each connection and never answers.
  */
 public class CloudRequestEngineTimeLimitTests {
 
@@ -74,12 +75,6 @@ public class CloudRequestEngineTimeLimitTests {
      */
     private static final long MARGIN_MILLIS = 1000;
 
-    /**
-     * How long a request held back by the recovery period may take, which
-     * sends nothing.
-     */
-    private static final long HELD_BACK_MILLIS = 250;
-
     /** How long a test waits for every request before it fails. */
     private static final long STUCK_SECONDS = 15;
 
@@ -88,6 +83,13 @@ public class CloudRequestEngineTimeLimitTests {
 
     /** The time limit the shorter tests set. */
     private static final int SHORT_LIMIT_SECONDS = 1;
+
+    /**
+     * How long a request held back by the recovery period may take, which
+     * sends nothing, and half the shorter time limit, so a request that
+     * waited for the limit fails the test.
+     */
+    private static final long HELD_BACK_MILLIS = SHORT_LIMIT_SECONDS * 500;
 
     /** The recovery period the shorter tests set. */
     private static final double SHORT_RECOVERY_SECONDS = 1.5;
@@ -135,12 +137,12 @@ public class CloudRequestEngineTimeLimitTests {
     }
 
     /**
-     * Once an attempt since the build has failed, requests fail at once and
+     * Once enough requests have failed discovery, requests fail at once and
      * send nothing until the recovery period has passed, when one attempt
      * is made.
      */
     @Test
-    public void Process_AfterFailedRetry_HeldBackForTheRecoveryPeriod()
+    public void Process_AfterFailedRequests_HeldBackForTheRecoveryPeriod()
         throws Exception {
         CloudRequestEngine engine = builder()
             .setTimeOutSeconds(SHORT_LIMIT_SECONDS)
@@ -148,7 +150,9 @@ public class CloudRequestEngineTimeLimitTests {
             .build();
 
         try (Pipeline pipeline = pipeline(engine)) {
-            processMany(pipeline, 1);
+            // 50 requests fail one attempt, more than the 10 that start the
+            // recovery period.
+            processMany(pipeline, CONCURRENT_REQUESTS);
             long failedAt = System.nanoTime();
             assertEquals(4, server.accepted(), "connections");
 
@@ -179,6 +183,30 @@ public class CloudRequestEngineTimeLimitTests {
     }
 
     /**
+     * A quiet engine tries discovery again after a failure, until the
+     * number of requests set by setFailuresToEnterRecovery have failed.
+     */
+    @Test
+    public void Process_QuietEngine_TriesAgainUntilEnoughFailures()
+        throws Exception {
+        CloudRequestEngine engine = builder()
+            .setTimeOutSeconds(SHORT_LIMIT_SECONDS)
+            .setFailuresToEnterRecovery(2)
+            .build();
+
+        try (Pipeline pipeline = pipeline(engine)) {
+            processMany(pipeline, 1);
+            assertEquals(4, server.accepted(), "connections");
+            processMany(pipeline, 1);
+            assertEquals(6, server.accepted(), "connections");
+            List<Run> heldBack = processMany(pipeline, 1);
+            assertTrue(heldBack.get(0).message.contains("tries them again in"),
+                heldBack.get(0).message);
+            assertEquals(6, server.accepted(), "connections");
+        }
+    }
+
+    /**
      * With a recovery period of zero, each request after a failure tries
      * discovery again.
      */
@@ -191,21 +219,24 @@ public class CloudRequestEngineTimeLimitTests {
             .build();
 
         try (Pipeline pipeline = pipeline(engine)) {
-            processMany(pipeline, 1);
-            processMany(pipeline, 1);
-            assertEquals(6, server.accepted(), "connections");
+            for (int i = 0; i < 3; i++) {
+                processMany(pipeline, 1);
+            }
+            assertEquals(8, server.accepted(), "connections");
         }
     }
 
     /**
-     * The builder gives the engine the recovery period of the specification
-     * when none is set.
+     * The builder gives the engine the recovery period, failures and window
+     * of the specification when none are set.
      */
     @Test
     public void Build_DefaultRecoveryPeriodIsSixtySeconds() throws Exception {
         CloudRequestEngineDefault engine = (CloudRequestEngineDefault)
             builder().setTimeOutSeconds(SHORT_LIMIT_SECONDS).build();
         assertEquals(60.0, engine.getRecoverySeconds());
+        assertEquals(10, engine.getFailuresToEnterRecovery());
+        assertEquals(100, engine.getFailuresWindowSeconds());
     }
 
     private CloudRequestEngineBuilder builder() {

@@ -143,14 +143,35 @@ public class CloudRequestEngineDefault
         100d * 365 * 24 * 60 * 60;
 
     /**
-     * How long discovery waits after an attempt made since the build has
-     * failed, in seconds. Zero or less means the next request tries again.
+     * The recovery period, being how long discovery is held back once
+     * {@link #failuresToEnterRecovery} requests have failed discovery within
+     * {@link #failuresWindowSeconds}, in seconds. Zero or less means there
+     * is no recovery period.
      */
     private final double recoverySeconds;
 
     /**
-     * When discovery is held back after a failed attempt, the end of the
-     * wait and the failure, or null.
+     * How many requests must fail discovery within
+     * {@link #failuresWindowSeconds} to start the recovery period.
+     */
+    private final int failuresToEnterRecovery;
+
+    /**
+     * The time within which {@link #failuresToEnterRecovery} requests must
+     * fail discovery to start the recovery period, in seconds.
+     */
+    private final int failuresWindowSeconds;
+
+    /**
+     * The {@link System#nanoTime()} times of the requests whose discovery
+     * failed, within the failures window. Read and written holding
+     * {@link #discoveryLock}.
+     */
+    private final Deque<Long> failureTimes = new ArrayDeque<>();
+
+    /**
+     * While discovery is held back for the recovery period, the end of the
+     * period and the failure that started it, or null.
      */
     private volatile HeldBack heldBack = null;
 
@@ -166,6 +187,13 @@ public class CloudRequestEngineDefault
      * succeeded. Read and written holding {@link #discoveryLock}.
      */
     private RuntimeException lastFailure = null;
+
+    /**
+     * Whether {@link #lastFailure} counts towards the recovery period, being
+     * a failure that would not fail the build. Read and written holding
+     * {@link #discoveryLock}.
+     */
+    private boolean lastFailureCounts = false;
 
     /** The end of a wait after a failed discovery attempt, and the failure. */
     private static final class HeldBack {
@@ -375,7 +403,11 @@ public class CloudRequestEngineDefault
             cloudRequestOrigin,
             requestedProperties,
             fiftyone.pipeline.cloudrequestengine.flowelements.Constants
-                .DEFAULT_RECOVERY_SECONDS);
+                .DEFAULT_RECOVERY_SECONDS,
+            fiftyone.pipeline.cloudrequestengine.flowelements.Constants
+                .DEFAULT_FAILURES_TO_ENTER_RECOVERY,
+            fiftyone.pipeline.cloudrequestengine.flowelements.Constants
+                .DEFAULT_FAILURES_WINDOW_SECONDS);
     }
 
     /**
@@ -394,10 +426,17 @@ public class CloudRequestEngineDefault
      * @param requestedProperties the fully qualified names of the
      *                            properties to ask for, sent as {@code values}
      *                            when the list is not empty
-     * @param recoverySeconds how long discovery waits after an attempt made
-     *                        while processing has failed in a way that
-     *                        would not fail the build, in seconds. Zero or
-     *                        less means the next request tries again
+     * @param recoverySeconds the recovery period, being how long discovery
+     *                        is held back once failuresToEnterRecovery
+     *                        requests have failed discovery within
+     *                        failuresWindowSeconds, in seconds. Zero or less
+     *                        means there is no recovery period
+     * @param failuresToEnterRecovery how many requests must fail discovery
+     *                                within failuresWindowSeconds to start
+     *                                the recovery period
+     * @param failuresWindowSeconds the time within which
+     *                              failuresToEnterRecovery requests must fail
+     *                              discovery, in seconds
      */
     public CloudRequestEngineDefault(
         Logger logger,
@@ -411,11 +450,15 @@ public class CloudRequestEngineDefault
         int timeoutMillis,
         String cloudRequestOrigin,
         List<String> requestedProperties,
-        double recoverySeconds) {
+        double recoverySeconds,
+        int failuresToEnterRecovery,
+        int failuresWindowSeconds) {
         super(logger, aspectDataFactory);
         this.requestedProperties = Collections.unmodifiableList(
             new ArrayList<>(requestedProperties));
         this.recoverySeconds = recoverySeconds;
+        this.failuresToEnterRecovery = failuresToEnterRecovery;
+        this.failuresWindowSeconds = failuresWindowSeconds;
 
         this.endPoint = endPoint;
         this.resourceKey = resourceKey;
@@ -472,12 +515,32 @@ public class CloudRequestEngineDefault
     }
 
     /**
-     * How long discovery waits after an attempt made while processing has
-     * failed, in seconds. Zero or less means the next request tries again.
+     * The recovery period, being how long discovery is held back once
+     * {@link #getFailuresToEnterRecovery()} requests have failed discovery
+     * within {@link #getFailuresWindowSeconds()}. Zero or less means there
+     * is no recovery period.
      * @return the recovery period in seconds
      */
     public double getRecoverySeconds() {
         return recoverySeconds;
+    }
+
+    /**
+     * How many requests must fail discovery within
+     * {@link #getFailuresWindowSeconds()} to start the recovery period.
+     * @return the number of failed requests
+     */
+    public int getFailuresToEnterRecovery() {
+        return failuresToEnterRecovery;
+    }
+
+    /**
+     * The time within which {@link #getFailuresToEnterRecovery()} requests
+     * must fail discovery to start the recovery period.
+     * @return the time in seconds
+     */
+    public int getFailuresWindowSeconds() {
+        return failuresWindowSeconds;
     }
 
     @Override
@@ -651,9 +714,9 @@ public class CloudRequestEngineDefault
      * One attempt is made at a time. A request that waited for
      * {@link #discoveryLock} while another request's attempt ran takes that
      * attempt's outcome rather than making its own, so no request waits for
-     * longer than one attempt, which the timeout bounds. Once an attempt has
-     * failed in a way that would not fail the build, no attempt is made for
-     * the recovery period, and requests fail at once (see
+     * longer than one attempt, which the timeout bounds. Each request that
+     * fails counts towards the recovery period (see
+     * {@link #countFailure()}), during which requests fail at once (see
      * {@link #throwIfHeldBack()}). The first request after the build tries
      * again, as the specification's start-up activity requires.
      * @throws IOException if a discovery request could not be made
@@ -671,6 +734,9 @@ public class CloudRequestEngineDefault
             if (attemptsEnded.get() != seen && lastFailure != null) {
                 // An attempt failed while this request waited for the lock.
                 throwIfHeldBack();
+                if (lastFailureCounts) {
+                    countFailure();
+                }
                 throwFailure(lastFailure);
             }
             List<RuntimeException> failures = fetchMissing();
@@ -684,36 +750,52 @@ public class CloudRequestEngineDefault
                 first.addSuppressed(failures.get(i));
             }
             lastFailure = first;
-            holdBack(failures);
+            lastFailureCounts = true;
+            for (RuntimeException failure : failures) {
+                if (definitiveError(failure) != null) {
+                    lastFailureCounts = false;
+                }
+            }
+            if (lastFailureCounts) {
+                countFailure();
+            }
             throwFailure(first);
         }
     }
 
     /**
-     * Hold discovery back for the recovery period after an attempt made
-     * while processing has failed in a way that would not fail the build.
-     * The attempt is shared by every request waiting for it, so its failure
-     * is the failure of all of them, and trying again at once would make the
-     * next requests wait for the timeout too.
-     * @param failures the attempt's failures, the first being reported
+     * Count a request whose discovery failed in a way that would not fail
+     * the build, being {@link #lastFailure}. Once
+     * {@link #failuresToEnterRecovery} requests have failed within
+     * {@link #failuresWindowSeconds}, discovery is held back for the
+     * recovery period, as Recovery Mode in the specification describes.
+     * Each request waiting for a failed attempt counts, so a busy engine
+     * starts the recovery period after one failed attempt, and a quiet one
+     * after a few. Called holding {@link #discoveryLock}.
      */
-    private void holdBack(List<RuntimeException> failures) {
+    private void countFailure() {
         if (recoverySeconds <= 0) {
             return;
         }
-        for (RuntimeException failure : failures) {
-            if (definitiveError(failure) != null) {
-                return;
-            }
+        long now = System.nanoTime();
+        long window = (long) (failuresWindowSeconds * NANOS_PER_SECOND);
+        while (failureTimes.isEmpty() == false &&
+            now - failureTimes.peekFirst() >= window) {
+            failureTimes.removeFirst();
         }
-        long nanos = (long) (Math.min(recoverySeconds,
-            LONGEST_RECOVERY_SECONDS) * NANOS_PER_SECOND);
-        heldBack = new HeldBack(System.nanoTime() + nanos, failures.get(0));
+        failureTimes.addLast(now);
+        if (failureTimes.size() >= failuresToEnterRecovery) {
+            failureTimes.clear();
+            long nanos = (long) (Math.min(recoverySeconds,
+                LONGEST_RECOVERY_SECONDS) * NANOS_PER_SECOND);
+            heldBack = new HeldBack(now + nanos, lastFailure);
+        }
     }
 
     /**
-     * Fail at once while discovery is held back, saying when it is tried
-     * again and why it failed, without making a request.
+     * Fail at once while discovery is held back for the recovery period,
+     * saying when it is tried again and why it failed, without making a
+     * request.
      * @throws CloudRequestException while discovery is held back
      */
     private void throwIfHeldBack() {

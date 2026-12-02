@@ -23,7 +23,9 @@
 package fiftyone.pipeline.engines.services;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -76,10 +78,8 @@ public class HttpClientDefault implements HttpClient {
             connection.getOutputStream().write(data);
         }
 
-        BufferedReader reader = new BufferedReader(new InputStreamReader((
-            connection.getResponseCode() / 100 == 2 ? 
-                connection.getInputStream() : 
-                connection.getErrorStream())));
+        BufferedReader reader = new BufferedReader(new InputStreamReader(
+            responseStream(connection)));
         StringBuilder builder = new StringBuilder();
         String current;
         while ((current = reader.readLine()) != null) {
@@ -109,9 +109,7 @@ public class HttpClientDefault implements HttpClient {
         lookUpHost(connection);
 
         BufferedReader in = new BufferedReader(
-            new InputStreamReader(connection.getResponseCode() / 100 == 2 ? 
-                connection.getInputStream() : 
-                connection.getErrorStream()));
+            new InputStreamReader(responseStream(connection)));
         String inputLine;
         StringBuilder response = new StringBuilder();
 
@@ -120,6 +118,20 @@ public class HttpClientDefault implements HttpClient {
         }
         in.close();
         return response.toString();
+    }
+
+    /**
+     * The body of the response, from the input stream for a 2xx status and
+     * the error stream otherwise. A failure status with no body has no
+     * error stream, so its body is empty.
+     */
+    private static InputStream responseStream(HttpURLConnection connection)
+        throws IOException {
+        if (connection.getResponseCode() / 100 == 2) {
+            return connection.getInputStream();
+        }
+        InputStream error = connection.getErrorStream();
+        return error != null ? error : new ByteArrayInputStream(new byte[0]);
     }
 
     /**
