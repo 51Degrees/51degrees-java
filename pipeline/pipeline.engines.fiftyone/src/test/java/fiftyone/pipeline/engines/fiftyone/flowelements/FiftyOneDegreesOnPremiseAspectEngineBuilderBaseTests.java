@@ -22,7 +22,6 @@
 
 package fiftyone.pipeline.engines.fiftyone.flowelements;
 
-import fiftyone.pipeline.core.exceptions.PipelineConfigurationException;
 import fiftyone.pipeline.engines.Constants;
 import fiftyone.pipeline.engines.data.AspectData;
 import fiftyone.pipeline.engines.data.AspectEngineDataFile;
@@ -36,6 +35,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.invocation.InvocationOnMock;
 import org.mockito.stubbing.Answer;
 import org.slf4j.ILoggerFactory;
+import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.List;
@@ -43,7 +43,6 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
@@ -213,34 +212,92 @@ public class FiftyOneDegreesOnPremiseAspectEngineBuilderBaseTests {
     }
 
     /**
+     * A builder whose logger factory gives a mock logger, so a test can
+     * read the warnings the builder logs.
+     */
+    private ImplementedBuilder newBuilder(Logger logger) {
+        ILoggerFactory factory = mock(ILoggerFactory.class);
+        when(factory.getLogger(anyString())).thenReturn(logger);
+        return new ImplementedBuilder(factory, updateService);
+    }
+
+    /**
+     * The one warning that names the missing license key.
+     */
+    private static String licenseKeyWarning(Logger logger) {
+        ArgumentCaptor<String> warnings = ArgumentCaptor.forClass(String.class);
+        verify(logger, atLeastOnce()).warn(warnings.capture());
+        List<String> found = warnings.getAllValues().stream()
+            .filter(w -> w.contains("No license key is set"))
+            .collect(java.util.stream.Collectors.toList());
+        assertEquals(1, found.size());
+        return found.get(0);
+    }
+
+    /**
      * The default update URL is the Distributor's, which serves nothing
-     * without a license key.
+     * without a license key, so auto update is turned off with one warning
+     * naming the setting, and the engine builds from the file on disk.
      */
     @Test
-    public void AutoUpdate_DefaultUrlNoLicenseKey_BuildRefused() {
-        ImplementedBuilder builder = newBuilder().setAutoUpdate(true);
+    public void AutoUpdate_DefaultUrlNoLicenseKey_TurnedOffWithAWarning()
+        throws Exception {
+        Logger logger = mock(Logger.class);
+        ImplementedBuilder builder = newBuilder(logger).setAutoUpdate(true);
 
-        PipelineConfigurationException e = assertThrows(
-            PipelineConfigurationException.class,
-            () -> builder.build("", false));
+        builder.build("", false);
 
-        assertTrue(e.getMessage().contains("setAutoUpdate(false)"));
-        assertFalse(e.getMessage().contains("setDataUpdateOnStartup(false)"));
+        String warning = licenseKeyWarning(logger);
+        assertTrue(warning.contains("setAutoUpdate(false)"));
+        assertTrue(warning.contains("turned off"));
+        assertFalse(warning.contains("setDataUpdateOnStartup(false)"));
         verify(updateService, never()).registerDataFile(any());
+        assertFalse(engine.getDataFileMetaData().getConfiguration()
+            .getAutomaticUpdatesEnabled());
     }
 
     @Test
-    public void UpdateOnStartup_DefaultUrlNoLicenseKey_BuildRefused() {
-        ImplementedBuilder builder = newBuilder()
+    public void UpdateOnStartup_DefaultUrlNoLicenseKey_TurnedOffWithAWarning()
+        throws Exception {
+        Logger logger = mock(Logger.class);
+        ImplementedBuilder builder = newBuilder(logger)
             .setAutoUpdate(false)
             .setDataUpdateOnStartup(true);
 
-        PipelineConfigurationException e = assertThrows(
-            PipelineConfigurationException.class,
-            () -> builder.build("", false));
+        builder.build("", false);
 
-        assertTrue(e.getMessage().contains("setDataUpdateOnStartup(false)"));
-        assertFalse(e.getMessage().contains("setAutoUpdate(false)"));
+        String warning = licenseKeyWarning(logger);
+        assertTrue(warning.contains("setDataUpdateOnStartup(false)"));
+        assertFalse(warning.contains("setAutoUpdate(false)"));
+        verify(updateService, never()).registerDataFile(any());
+        assertFalse(engine.getDataFileMetaData().getConfiguration()
+            .getUpdateOnStartup());
+    }
+
+    /**
+     * Update on startup with no data update service is turned off with a
+     * warning, so the engine builds from the file on disk.
+     */
+    @Test
+    public void UpdateOnStartup_NoUpdateService_TurnedOffWithAWarning()
+        throws Exception {
+        Logger logger = mock(Logger.class);
+        ILoggerFactory factory = mock(ILoggerFactory.class);
+        when(factory.getLogger(anyString())).thenReturn(logger);
+        ImplementedBuilder builder = new ImplementedBuilder(factory, null)
+            .setAutoUpdate(false)
+            .setDataUpdateOnStartup(true)
+            .setDataUpdateLicenseKey(licenseKey);
+
+        builder.build("", false);
+
+        ArgumentCaptor<String> warnings = ArgumentCaptor.forClass(String.class);
+        verify(logger, atLeastOnce()).warn(warnings.capture());
+        assertEquals(1, warnings.getAllValues().stream()
+            .filter(w -> w.contains("data update service does not exist"))
+            .count());
+        assertFalse(engine.getDataFileMetaData().getConfiguration()
+            .getUpdateOnStartup());
     }
 
     @Test
