@@ -551,7 +551,9 @@ public class CloudRequestEngineDefault
      */
     @Override
     public void setCache(FlowCache cache) {
-        super.setCache(new PageIterationAwareCache(cache));
+        super.setCache(new PageIterationAwareCache(
+            cache,
+            CloudRequestEngineDefault::isServableResponse));
     }
 
     /**
@@ -566,11 +568,10 @@ public class CloudRequestEngineDefault
      * <p>
      * The response is a lazy task that is usually still running when the
      * result is offered to the cache, and this check never waits for it. A
-     * result whose request is still running is stored, because what its
-     * response holds is not known yet, and {@link #isServable} keeps it from
-     * being served unless its request finished with a response that may be
-     * served. A result whose request has finished is stored only if that
-     * response may be served.
+     * result whose request is still running is offered, and the cache
+     * stores it once the request finishes, only if the finished response
+     * may be served. A result whose request has finished is offered only if
+     * that response may be served.
      * @param data the result to check
      * @return false if the request has finished and its response may not be
      * cached
@@ -595,8 +596,19 @@ public class CloudRequestEngineDefault
      */
     @Override
     protected boolean isServable(CloudRequestData data) {
-        String response =
-            ((CloudRequestDataInternal)data).getJsonResponseWithoutWaiting();
+        return isServableResponse(
+            ((CloudRequestDataInternal)data).getJsonResponseWithoutWaiting());
+    }
+
+    /**
+     * Whether a finished request's JSON response may be served from the
+     * cache, and so stored in it.
+     * @param response the JSON response, or null if there is none or the
+     *                 request failed
+     * @return true if the response is a JSON object that holds nothing made
+     * for one visitor
+     */
+    static boolean isServableResponse(String response) {
         if (response == null) {
             return false;
         }

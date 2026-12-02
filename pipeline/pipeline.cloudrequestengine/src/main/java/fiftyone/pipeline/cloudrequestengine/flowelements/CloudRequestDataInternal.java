@@ -33,6 +33,7 @@ import org.slf4j.Logger;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 /**
  * Holds the response from the cloud service and whether the request has
@@ -168,6 +169,20 @@ public class CloudRequestDataInternal extends AspectDataBase
     boolean isRequestRunning() {
         CompletableFuture<String> task = jsonResponseTask;
         return task != null && task.isDone() == false;
+    }
+
+    /**
+     * Gives the action the response once the cloud request has finished, or
+     * null if it failed. A reader waiting for the response is given it only
+     * after the action has run. Call this before the result is shared.
+     * @param action the action
+     */
+    void whenRequestFinished(Consumer<String> action) {
+        CompletableFuture<String> task = jsonResponseTask;
+        if (task != null) {
+            jsonResponseTask = task.whenComplete((response, failure) ->
+                action.accept(failure == null ? response : null));
+        }
     }
 
 

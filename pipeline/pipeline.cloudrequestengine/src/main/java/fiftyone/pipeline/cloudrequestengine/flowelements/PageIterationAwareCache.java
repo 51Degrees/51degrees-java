@@ -32,6 +32,7 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.Predicate;
 
 /**
  * The Cloud Request Engine's results cache, which neither serves nor stores
@@ -44,7 +45,12 @@ import java.util.List;
  * waits for them before it makes a 51Did. A server supplies the visitor's
  * JA4 and HTTP/2 settings. Such a request always goes to the cloud, whether
  * or not the cloud lists the key, and every other request may be cached.
- * The engine leaves out a response made for one visitor itself.
+ * <p>
+ * An answer whose cloud request is still running is stored only once the
+ * request has finished, and only if the engine says the finished answer
+ * may be served, so an answer made for one visitor is never stored. The
+ * request's Evidence is copied when the answer is offered, so the key is
+ * the one the request was looked up with.
  */
 class PageIterationAwareCache implements FlowCache {
 
@@ -58,15 +64,25 @@ class PageIterationAwareCache implements FlowCache {
 
     private final FlowCache inner;
 
+    private final Predicate<String> servable;
+
     /**
      * Wraps the cache the engine was given.
      * @param inner the cache
+     * @param servable whether a finished request's JSON response, null if
+     *                 the request failed, may be served, and so stored
      */
-    PageIterationAwareCache(FlowCache inner) {
+    PageIterationAwareCache(
+        FlowCache inner,
+        Predicate<String> servable) {
         if (inner == null) {
             throw new IllegalArgumentException("inner");
         }
+        if (servable == null) {
+            throw new IllegalArgumentException("servable");
+        }
         this.inner = inner;
+        this.servable = servable;
     }
 
     @Override
@@ -90,14 +106,64 @@ class PageIterationAwareCache implements FlowCache {
     }
 
     /**
-     * Stores the answer, unless the request must go to the cloud.
+     * Stores the answer, unless the request must go to the cloud. An
+     * answer whose cloud request is still running is stored once the
+     * request finishes, if the finished answer may be served.
      * @param key the request
      * @param value the answer
      */
     @Override
     public void put(FlowData key, ElementData value) {
-        if (isUncached(key) == false) {
+        if (isUncached(key)) {
+            return;
+        }
+        if (value instanceof CloudRequestDataInternal &&
+            ((CloudRequestDataInternal) value).isRequestRunning()) {
+            FlowData copy = copyEvidence(key);
+            if (copy != null) {
+                ((CloudRequestDataInternal) value).whenRequestFinished(
+                    response -> putIfServable(copy, value, response));
+            }
+        } else {
             inner.put(key, value);
+        }
+    }
+
+    /**
+     * A new Flow Data holding the request's Evidence, which makes the same
+     * key, or null if one cannot be made, in which case the answer is not
+     * stored.
+     */
+    private static FlowData copyEvidence(FlowData key) {
+        FlowData copy = null;
+        try {
+            copy = key.getPipeline().createFlowData();
+            copy.addEvidence(key.getEvidence().asKeyMap());
+            return copy;
+        } catch (RuntimeException e) {
+            if (copy != null) {
+                copy.close();
+            }
+            return null;
+        }
+    }
+
+    /**
+     * Stores a finished answer under the copied Evidence if it may be
+     * served. A cache closed in the meantime leaves the answer out.
+     */
+    private void putIfServable(
+        FlowData copy,
+        ElementData value,
+        String response) {
+        try {
+            if (servable.test(response)) {
+                inner.put(copy, value);
+            }
+        } catch (RuntimeException e) {
+            // The answer is not cached, and the request still has it.
+        } finally {
+            copy.close();
         }
     }
 

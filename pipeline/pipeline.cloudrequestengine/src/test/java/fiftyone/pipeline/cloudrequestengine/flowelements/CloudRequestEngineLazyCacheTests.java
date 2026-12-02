@@ -34,6 +34,8 @@ import fiftyone.pipeline.engines.configuration.CacheConfiguration;
 import fiftyone.pipeline.engines.configuration.LazyLoadingConfiguration;
 import org.json.JSONArray;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.net.HttpURLConnection;
@@ -298,61 +300,150 @@ public class CloudRequestEngineLazyCacheTests
     }
 
     /**
-     * With lazy loading, the result is offered to the cache once, on the
-     * thread that called process.
+     * A cache builder whose caches record each value stored in them, and the
+     * thread that stored it.
+     */
+    private static final class RecordingCacheBuilder implements CacheBuilder {
+        final List<Object> stored =
+            Collections.synchronizedList(new ArrayList<>());
+
+        @Override
+        public <K, V> Cache<K, V> build(Cache<K, V> c, int cacheSize) {
+            final PutCache<K, V> inner =
+                new LruPutCache.Builder().build(c, cacheSize);
+            return new PutCache<K, V>() {
+                @Override
+                public void put(K key, V value) {
+                    stored.add(value);
+                    inner.put(key, value);
+                }
+
+                @Override
+                public V get(K key) {
+                    return inner.get(key);
+                }
+
+                @Override
+                public void close() throws java.io.IOException {
+                    inner.close();
+                }
+            };
+        }
+    }
+
+    private CloudRequestEngine buildRecordingEngine(
+        RecordingCacheBuilder recording) throws Exception {
+        return new CloudRequestEngineBuilder(loggerFactory, httpClient)
+            .setResourceKey("resourcekey")
+            .setCache(new CacheConfiguration(recording, 10))
+            .setLazyLoading(new LazyLoadingConfiguration(LAZY_TIMEOUT_MILLIS))
+            .build();
+    }
+
+    /**
+     * A result is not stored while its request is running. It is stored once
+     * the request has finished with a response that may be served, before
+     * the response is given to its reader, so the next identical request is
+     * served from the cache.
      */
     @Test
-    public void process_LazyResultIsStoredOnTheProcessingThread()
+    public void process_ResultIsStoredOnlyOnceItsRequestFinishes()
         throws Exception {
-        mockService(new CountDownLatch(1), new CountDownLatch(0),
-            jsonResponse);
-        final List<Thread> putThreads =
-            Collections.synchronizedList(new ArrayList<>());
-        CacheBuilder recording = new CacheBuilder() {
-            @Override
-            public <K, V> Cache<K, V> build(Cache<K, V> c, int cacheSize) {
-                final PutCache<K, V> inner =
-                    new LruPutCache.Builder().build(c, cacheSize);
-                return new PutCache<K, V>() {
-                    @Override
-                    public void put(K key, V value) {
-                        putThreads.add(Thread.currentThread());
-                        inner.put(key, value);
-                    }
+        CountDownLatch called = new CountDownLatch(1);
+        CountDownLatch gate = new CountDownLatch(1);
+        mockService(called, gate, jsonResponse);
+        RecordingCacheBuilder recording = new RecordingCacheBuilder();
+        CloudRequestEngine engine = buildRecordingEngine(recording);
 
-                    @Override
-                    public V get(K key) {
-                        return inner.get(key);
-                    }
-
-                    @Override
-                    public void close() throws java.io.IOException {
-                        inner.close();
-                    }
-                };
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+                .addFlowElement(engine).build()) {
+            try (FlowData data = pipeline.createFlowData()) {
+                data.addEvidence("query.User-Agent", "iPhone");
+                // The gate opens before the Flow Data closes, which waits
+                // for the request, even when an assertion fails.
+                try {
+                    data.process();
+                    called.await();
+                    assertEquals(0, recording.stored.size(),
+                        "A result was stored while its request was running.");
+                } finally {
+                    gate.countDown();
+                }
+                assertEquals(jsonResponse,
+                    data.get(CloudRequestData.class).getJsonResponse());
+                assertEquals(1, recording.stored.size(),
+                    "The finished result was not stored.");
             }
-        };
-        CloudRequestEngine engine =
-            new CloudRequestEngineBuilder(loggerFactory, httpClient)
-                .setResourceKey("resourcekey")
-                .setCache(new CacheConfiguration(recording, 10))
-                .setLazyLoading(
-                    new LazyLoadingConfiguration(LAZY_TIMEOUT_MILLIS))
-                .build();
+            try (FlowData data = pipeline.createFlowData()) {
+                data.addEvidence("query.User-Agent", "iPhone");
+                data.process();
+                assertEquals(jsonResponse,
+                    data.get(CloudRequestData.class).getJsonResponse());
+            }
+        }
+        verifyDataRequests(1);
+    }
+
+    /**
+     * A response made for one visitor, being one with a 51Did, the browser
+     * tests' script or a sealed Human Confidence result, is never stored,
+     * even while its request is still running.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "{'device':{'value':'1'},'fodid':'one'}",
+        "{'browserderived':{'browsertestsjavascript':'script'}}",
+        "{'derived':{'humanconfidence':'sealed'}}"
+    })
+    public void process_ResultMadeForOneVisitorIsNeverStored(String response)
+        throws Exception {
+        assertNeverStored(response);
+    }
+
+    /**
+     * The result of a failed request is never stored, even while the
+     * request is still running.
+     */
+    @Test
+    public void process_FailedResultIsNeverStored() throws Exception {
+        assertNeverStored(null);
+    }
+
+    /**
+     * Process one Flow Data whose request is held back until process has
+     * returned, then read its response, and check nothing was stored.
+     * @param response the response, or null for a failed request
+     */
+    private void assertNeverStored(String response) throws Exception {
+        CountDownLatch called = new CountDownLatch(1);
+        CountDownLatch gate = new CountDownLatch(1);
+        mockService(called, gate, response);
+        RecordingCacheBuilder recording = new RecordingCacheBuilder();
+        CloudRequestEngine engine = buildRecordingEngine(recording);
 
         try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
                 .addFlowElement(engine).build();
              FlowData data = pipeline.createFlowData()) {
             data.addEvidence("query.User-Agent", "iPhone");
-            data.process();
-            assertEquals(jsonResponse,
-                data.get(CloudRequestData.class).getJsonResponse());
+            // The gate opens before the Flow Data closes, which waits for
+            // the request, even when an assertion fails.
+            try {
+                data.process();
+                called.await();
+                assertEquals(0, recording.stored.size(),
+                    "A result was stored while its request was running.");
+            } finally {
+                gate.countDown();
+            }
+            CloudRequestData result = data.get(CloudRequestData.class);
+            if (response == null) {
+                assertThrows(RuntimeException.class, result::getJsonResponse);
+            } else {
+                assertEquals(response, result.getJsonResponse());
+            }
+            assertEquals(0, recording.stored.size(),
+                "A result made for one visitor, or a failed one, was stored.");
         }
-
-        assertEquals(1, putThreads.size(),
-            "The result was not offered to the cache once.");
-        assertSame(Thread.currentThread(), putThreads.get(0),
-            "The processing task read the Flow Data to cache the result.");
     }
 
     /**
