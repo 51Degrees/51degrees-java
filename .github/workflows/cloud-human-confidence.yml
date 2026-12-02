@@ -4,8 +4,10 @@ name: Cloud Human Confidence Tests
 # (examples/device-detection/web/human-confidence, HumanConfidenceLiveTest)
 # once, against the staging cloud, because the production cloud does not
 # serve HumanConfidenceSource yet. Each test reads its own resource key under
-# the key's own name. The Bespoke key's products offer HumanConfidenceSource,
-# so its answer carries Passive and a level. The Basic key's products don't,
+# the key's own name. A call with a Resource Key alone gets HumanConfidence
+# as a sealed result, with any source Passive or Active. The Bespoke key's products offer
+# HumanConfidence, so its answer carries a sealed result, which the example
+# never shows as a level. The Basic key's products don't offer the source,
 # so the cloud answers its source as null, with the reason.
 #
 # CLOUD_STAGING_ENDPOINT, the staging cloud's API base, is an organization
@@ -44,6 +46,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The Pipeline packages build from source, and pipeline.core
+          # reads a submodule.
+          submodules: recursive
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -51,7 +57,6 @@ jobs:
           cache: maven
       - name: Human Confidence tests
         shell: pwsh
-        working-directory: examples/device-detection
         env:
           RESOURCE_KEY_BESPOKE_STAGING: ${{ secrets.RESOURCE_KEY_BESPOKE_STAGING }}
           _51DEGREES_RESOURCE_KEY_BASIC: ${{ secrets._51DEGREES_RESOURCE_KEY_BASIC }}
@@ -69,10 +74,15 @@ jobs:
               "$($missing -join ', ') is empty or missing, so the live " +
               'tests cannot run.')
           }
-          $report = 'web/human-confidence/target/surefire-reports/' +
+          $report = 'examples/device-detection/web/human-confidence/target/' +
+            'surefire-reports/' +
             'TEST-fiftyone.devicedetection.examples.web.HumanConfidenceLiveTest.xml'
           Remove-Item $report -ErrorAction SilentlyContinue
-          mvn -B --no-transfer-progress -pl web/human-confidence -am test `
+          # The example uses the Cloud Request Engine's Human Confidence
+          # element, so it is built with -Pdev against this repository's
+          # Pipeline packages, which -am builds first.
+          mvn -B --no-transfer-progress -Pdev `
+            -pl examples/device-detection/web/human-confidence -am test `
             '-Dtest=HumanConfidenceLiveTest' `
             '-Dsurefire.failIfNoSpecifiedTests=false'
           if ($LASTEXITCODE -ne 0) {

@@ -201,7 +201,8 @@ Describe 'the workflows' {
                 if ($line.Length -gt $indent + 2) { $line.Substring($indent + 2) } else { '' }
             }
             $script:Step = [scriptblock]::Create($body -join "`n")
-            $script:Report = 'web/human-confidence/target/surefire-reports/' +
+            $script:Report = 'examples/device-detection/web/human-confidence/' +
+                'target/surefire-reports/' +
                 'TEST-fiftyone.devicedetection.examples.web.HumanConfidenceLiveTest.xml'
             # The names the step and the tests read.
             $script:Read = '^(_51DEGREES_.*|CLOUD_STAGING_ENDPOINT|RESOURCE_KEY_BESPOKE_STAGING)$'
@@ -234,7 +235,7 @@ Describe 'the workflows' {
 
         AfterEach {
             Pop-Location
-            Remove-Item TestDrive:/web -Recurse -Force -ErrorAction SilentlyContinue
+            Remove-Item TestDrive:/examples -Recurse -Force -ErrorAction SilentlyContinue
             Get-ChildItem env: | Where-Object { $_.Name -match $script:Read } |
                 ForEach-Object { Remove-Item "Env:$($_.Name)" }
             $script:Saved | ForEach-Object { Set-Item "Env:$($_.Name)" $_.Value }

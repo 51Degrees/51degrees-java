@@ -30,6 +30,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 import java.io.IOException;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -71,8 +72,9 @@ public class DidClientTests {
 
     private static final String ENDPOINT = "https://example.test/api/v4/";
     private static final String TEST_LICENCE = "TESTKEYNOTREALABCDEFGHIJ1234";
-    private static final String TEST_LICENCE_MASKED =
-        "************************1234";
+    private static final String TEST_LICENCE_LAST_FOUR = "1234";
+    /** What replaces a licence key, sealed result or transaction. */
+    private static final String HIDDEN = "[hidden]";
     private static final Instant WEEK1 = Instant.parse("2026-08-03T00:00:00Z");
     private static final Instant WEEK2 = WEEK1.plus(Duration.ofDays(7));
     private static final Instant WEEK3 = WEEK2.plus(Duration.ofDays(7));
@@ -102,7 +104,7 @@ public class DidClientTests {
         validDid = key2.fodIdAt(canonicalPayload(), WEEK2).asBase64Url();
         clock = new MutableClock(WEEK2.plus(Duration.ofDays(1)));
         client = DidClient.builder("resource")
-            .licenceKey("licence")
+            .licenseKey("licence")
             .endpoint(ENDPOINT)
             .transport(transport)
             .clock(clock)
@@ -165,9 +167,57 @@ public class DidClientTests {
     }
 
     @Test
-    public void licenceKey_BlankCountsAsNone() {
-        assertFalse(new DidClient("resource", " ", ENDPOINT).hasLicenceKey());
-        assertTrue(client.hasLicenceKey());
+    public void licenseKey_BlankCountsAsNone() {
+        assertFalse(new DidClient("resource", " ", ENDPOINT).hasLicenseKey());
+        assertTrue(client.hasLicenseKey());
+    }
+
+    /**
+     * The builder's licenseKey sets the License Key a redeem sends, and
+     * hasLicenseKey reports it.
+     */
+    @Test
+    public void licenseKey_IsSentAndReported() throws Exception {
+        DidClient named = DidClient.builder("resource")
+            .licenseKey("newname")
+            .endpoint(ENDPOINT).transport(transport).build();
+        transport.queue(200, "{\"context\":\"unreadable\"}");
+
+        named.redeem(validDid, "sealed", null).join();
+
+        String form = new String(
+            transport.last().getBody(), StandardCharsets.UTF_8);
+        assertTrue(form, form.contains("&license=newname"));
+        assertTrue(named.hasLicenseKey());
+        assertFalse(DidClient.builder("resource").endpoint(ENDPOINT)
+            .transport(transport).build().hasLicenseKey());
+    }
+
+    /**
+     * The builder's licenceKey and the client's hasLicenceKey, deprecated
+     * aliases of licenseKey and hasLicenseKey, act as those do.
+     *
+     * @deprecated Calls the deprecated aliases, so it is removed with them.
+     */
+    @Test
+    @Deprecated
+    public void licenceKey_DeprecatedAliasesStillWork() throws Exception {
+        DidClient old = DidClient.builder("resource")
+            .licenceKey("oldname")
+            .endpoint(ENDPOINT).transport(transport).build();
+        transport.queue(200, "{\"context\":\"unreadable\"}");
+
+        old.redeem(validDid, "sealed", null).join();
+
+        String form = new String(
+            transport.last().getBody(), StandardCharsets.UTF_8);
+        assertTrue(form, form.contains("&license=oldname"));
+        assertTrue(old.hasLicenceKey());
+        assertTrue(old.hasLicenseKey());
+        DidClient none = DidClient.builder("resource")
+            .licenceKey(" ")
+            .endpoint(ENDPOINT).transport(transport).build();
+        assertFalse(none.hasLicenceKey());
     }
 
     // ----- Public keys -----
@@ -1209,7 +1259,7 @@ public class DidClientTests {
         RedeemResult result =
             client.redeem(validDid, "sealed", "abc").join();
 
-        assertEquals(RedeemResult.Context.EXPIRED, result.getContext());
+        assertEquals("expired", result.getContext().getValue());
         assertEquals(RedeemResult.Signature.UNKNOWN, result.getSignature());
         assertEquals(Integer.valueOf(14), result.getSecondsSinceVerified());
         assertEquals(Instant.parse("2026-08-07T09:15:32Z"),
@@ -1224,7 +1274,7 @@ public class DidClientTests {
         RedeemResult result =
             client.redeem(validDid, "sealed", "abc").join();
 
-        assertEquals(RedeemResult.Context.REPLAYED, result.getContext());
+        assertEquals("replayed", result.getContext().getValue());
         assertNull(result.getVerifiedAt());
         assertNull(result.getSecondsSinceVerified());
     }
@@ -1236,7 +1286,7 @@ public class DidClientTests {
         RedeemResult result =
             client.redeem(validDid, "sealed", "abc").join();
 
-        assertEquals(RedeemResult.Context.UNREADABLE, result.getContext());
+        assertEquals("unreadable", result.getContext().getValue());
         assertEquals(RedeemResult.Signature.UNKNOWN, result.getSignature());
     }
 
@@ -1247,8 +1297,56 @@ public class DidClientTests {
         RedeemResult result =
             client.redeem(validDid, "sealed", "abc").join();
 
-        assertEquals(RedeemResult.Context.UNCONFIRMED, result.getContext());
+        assertEquals("unconfirmed", result.getContext().getValue());
         assertEquals(503, result.getStatusCode());
+    }
+
+    /**
+     * HTTP 503 means first use could not be confirmed, whatever the body
+     * says: an empty body, a body that is not JSON, and a body that names
+     * success all read as unconfirmed, with no unsealed result.
+     */
+    @Test
+    public void redeem_503IsUnconfirmedWhateverTheBodySays()
+            throws Exception {
+        String[] bodies = {
+            "",
+            "Service Unavailable",
+            "{\"signature\":\"verified\",\"context\":\"verified\","
+                + "\"humanConfidence\":\"High\",\"status\":\"success\","
+                + "\"verifiedAt\":\"2026-08-07T09:15:32Z\","
+                + "\"secondsSinceVerified\":3}",
+            "{\"signature\":\"verified\",\"context\":\"mismatch\","
+                + "\"status\":\"success\",\"factors\":{\"transport\":"
+                + "\"verified\",\"device\":\"mismatch\"},"
+                + "\"humanConfidence\":\"Medium\","
+                + "\"humanConfidenceNullReason\":\"" + NULL_REASON + "\","
+                + "\"verifiedAt\":\"2026-08-07T09:15:32Z\","
+                + "\"secondsSinceVerified\":3}",
+        };
+        for (String body : bodies) {
+            transport.queue(503, body);
+
+            RedeemResult result =
+                client.redeem(validDid, "sealed", "abc").join();
+
+            assertEquals(body, Outcome.UNCONFIRMED, result.getOutcome());
+            assertEquals(body, "unconfirmed", result.getStatusValue());
+            assertEquals(body, "unconfirmed",
+                result.getContext().getValue());
+            assertEquals(body, "unconfirmed", result.getContextValue());
+            assertEquals(body, RedeemResult.Signature.UNKNOWN,
+                result.getSignature());
+            assertNull(body, result.getHumanConfidence());
+            assertNull(body, result.getHumanConfidenceValue());
+            assertNull(body, result.getHumanConfidenceNullReason());
+            assertNull(body, result.getVerifiedAt());
+            assertNull(body, result.getSecondsSinceVerified());
+            assertFalse(body, result.hasFactors());
+            assertTrue(body, result.getFactors().isEmpty());
+            assertEquals(body, 503, result.getStatusCode());
+            assertEquals(body, body, result.getRaw());
+        }
     }
 
     @Test
@@ -1259,7 +1357,7 @@ public class DidClientTests {
         RedeemResult result =
             client.redeem(validDid, "sealed", "abc").join();
 
-        assertEquals(RedeemResult.Context.UNREADABLE, result.getContext());
+        assertEquals("unreadable", result.getContext().getValue());
         assertEquals("something-new", result.getContextValue());
     }
 
@@ -1270,7 +1368,7 @@ public class DidClientTests {
         RedeemResult result =
             client.redeem(validDid, "sealed", "abc").join();
 
-        assertEquals(RedeemResult.Context.UNREADABLE, result.getContext());
+        assertEquals("unreadable", result.getContext().getValue());
         assertEquals("unreadable", result.getContextValue());
     }
 
@@ -1324,14 +1422,39 @@ public class DidClientTests {
         assertEquals("boom", error.getBody());
     }
 
+    /**
+     * A 200 whose body is not a JSON object, or holds neither
+     * {@code status} nor {@code context}, completes with the Redemption and
+     * Context outcomes Unreadable and the Signature outcome Unknown. No
+     * other member of such a body is read.
+     */
     @Test
-    public void redeem_NonJson200FailsWithHttpError() {
-        transport.queue(200, "<html>proxy</html>");
+    public void redeem_200WithoutStatusOrContextIsUnreadable()
+            throws Exception {
+        String[] bodies = {
+            "<html>proxy</html>",
+            "",
+            "[\"verified\"]",
+            "{\"signature\":\"verified\",\"humanConfidence\":\"High\"}",
+            "{\"signature\":\"invalid\"}",
+        };
+        for (String body : bodies) {
+            transport.queue(200, body);
 
-        DidHttpException error = failure(DidHttpException.class,
-            client.redeem(validDid, "sealed", "abc"));
+            RedeemResult result =
+                client.redeem(validDid, "sealed", "abc").join();
 
-        assertEquals(200, error.getStatusCode());
+            assertEquals(body, Outcome.UNREADABLE, result.getOutcome());
+            assertEquals(body, "unreadable",
+                result.getContext().getValue());
+            assertEquals(body, RedeemResult.Signature.UNKNOWN,
+                result.getSignature());
+            assertNull(body, result.getStatusValue());
+            assertNull(body, result.getHumanConfidence());
+            assertTrue(body, result.getFactors().isEmpty());
+            assertEquals(body, 200, result.getStatusCode());
+            assertEquals(body, body, result.getRaw());
+        }
     }
 
     @Test
@@ -1342,12 +1465,11 @@ public class DidClientTests {
 
     /**
      * The service answers a refused licence key with a body that names it.
-     * The error message shows the key only by its last 4 characters, with
-     * every character before them replaced, as every 51Degrees package
-     * writes a licence key in a message.
+     * The error message replaces the whole key, its last 4 characters
+     * included.
      */
     @Test
-    public void redeem_RefusedLicenceIsMaskedInTheMessage() {
+    public void redeem_RefusedLicenceIsHiddenInTheMessage() {
         transport.queue(401,
             "Invalid license key(s) supplied: " + TEST_LICENCE);
 
@@ -1356,13 +1478,13 @@ public class DidClientTests {
 
         assertEquals(401, error.getStatusCode());
         assertFalse(error.getMessage(),
-            error.getMessage().contains(TEST_LICENCE));
+            error.getMessage().contains(TEST_LICENCE_LAST_FOUR));
         assertTrue(error.getMessage(),
-            error.getMessage().contains(TEST_LICENCE_MASKED));
+            error.getMessage().contains(HIDDEN));
     }
 
     @Test
-    public void redeem_LicenceInErrorsIsMaskedInTheMessage() {
+    public void redeem_LicenceInErrorsIsHiddenInTheMessage() {
         transport.queue(400, "{\"errors\":[\"The license key "
             + TEST_LICENCE + " does not include this product.\"]}");
 
@@ -1371,19 +1493,16 @@ public class DidClientTests {
             licensedClient().redeem(validDid, "sealed", "abc"));
 
         assertFalse(error.getMessage(),
-            error.getMessage().contains(TEST_LICENCE));
+            error.getMessage().contains(TEST_LICENCE_LAST_FOUR));
         assertTrue(error.getMessage(),
-            error.getMessage().contains(TEST_LICENCE_MASKED));
+            error.getMessage().contains(HIDDEN));
     }
 
-    /**
-     * A key of 4 characters or fewer is replaced in full, because its last
-     * 4 characters would be all of it.
-     */
+    /** A key of 4 characters or fewer is replaced in full too. */
     @Test
-    public void redeem_ShortLicenceIsMaskedInFull() {
+    public void redeem_ShortLicenceIsHiddenInFull() {
         DidClient shortLicence = DidClient.builder("resource")
-            .licenceKey("1234")
+            .licenseKey("1234")
             .endpoint(ENDPOINT)
             .transport(transport)
             .build();
@@ -1393,12 +1512,178 @@ public class DidClientTests {
             shortLicence.redeem(validDid, "sealed", "abc"));
 
         assertFalse(error.getMessage(), error.getMessage().contains("1234"));
-        assertTrue(error.getMessage(), error.getMessage().endsWith("****"));
+        assertTrue(error.getMessage(), error.getMessage().endsWith(HIDDEN));
+    }
+
+    // ----- No licence key, sealed result or transaction in an error -----
+
+    /** A licence key, long and unlike any word in a message. */
+    private static final String LONG_LICENCE =
+        "LkQ7zX2wP9vR4jT6mN8bY3cH5gF1dS0aEu";
+    /**
+     * A sealed result, long, distinct from the other two, and with
+     * characters a form and JSON escape.
+     */
+    private static final String LONG_SEALED =
+        "Sv+Kq3/Wz8Jx1=Rn5Hb7Mc0Tf4Gy6Pd2Lk9Ue+Qa/";
+    /** A transaction, long and distinct from the other two. */
+    private static final String LONG_TRANSACTION =
+        "Tx8Gm3Vb6Nq1Zr4Wk7Yp2Hs5Jc0Fd9Xe";
+
+    /**
+     * A stand-in cloud's answer, a JSON object, that repeats the licence
+     * key, the sealed result and the transaction in its errors list and in
+     * members of its own. In the errors list each is written as it is, URL
+     * encoded, URL encoded with lower case escapes, and with {@code +}
+     * escaped as System.Text.Json writes it.
+     */
+    private static String echoingBody() throws Exception {
+        String[] names = { "license", "sealedResult", "transaction" };
+        String[] values = { LONG_LICENCE, LONG_SEALED, LONG_TRANSACTION };
+        StringBuilder errors = new StringBuilder();
+        StringBuilder members = new StringBuilder();
+        for (int i = 0; i < values.length; i++) {
+            String encoded = URLEncoder.encode(values[i], "UTF-8");
+            for (String form : new String[] {
+                    values[i],
+                    encoded,
+                    lowerCaseEscapes(encoded),
+                    values[i].replace("+", "\\u002B") }) {
+                errors.append(errors.length() == 0 ? "" : ",")
+                    .append("\"Not valid: ").append(form).append(".\"");
+            }
+            members.append(",\"").append(names[i]).append("\":\"")
+                .append(values[i]).append('"');
+        }
+        return "{\"errors\":[" + errors + "]" + members + "}";
+    }
+
+    /** The URL encoded text with each escape in lower case. */
+    private static String lowerCaseEscapes(String encoded) {
+        StringBuilder result = new StringBuilder(encoded.length());
+        for (int i = 0; i < encoded.length(); i++) {
+            char c = encoded.charAt(i);
+            result.append(c);
+            if (c == '%' && i + 2 < encoded.length()) {
+                result.append(encoded.substring(i + 1, i + 3)
+                    .toLowerCase(Locale.ROOT));
+                i += 2;
+            }
+        }
+        return result.toString();
+    }
+
+    private DidClient longLicenceClient() {
+        return DidClient.builder("resource")
+            .licenseKey(LONG_LICENCE)
+            .endpoint(ENDPOINT)
+            .transport(transport)
+            .clock(clock)
+            .build();
+    }
+
+    /**
+     * Redeem answered 400, 401, 404 and 500 by a cloud that repeats all
+     * three values gives an error with no 4 characters in a row of any of
+     * them, in its message, its body or anything it carries.
+     */
+    @Test
+    public void redeem_ErrorsHoldNoPartOfTheKeySealedResultOrTransaction()
+            throws Exception {
+        for (int status : new int[] { 400, 401, 404, 500 }) {
+            transport.queue(status, echoingBody());
+
+            Throwable error = failure(Throwable.class,
+                longLicenceClient().redeem(
+                    validDid, LONG_SEALED, LONG_TRANSACTION));
+
+            assertHoldsNoPart(status, error);
+        }
+        // A 400 without an errors list, and a body that is not JSON, are
+        // reported with the body.
+        transport.queue(400, "{\"detail\":\"" + LONG_LICENCE + " "
+            + LONG_SEALED + " " + LONG_TRANSACTION + "\"}");
+        assertHoldsNoPart(400, failure(DidHttpException.class,
+            longLicenceClient().redeem(
+                validDid, LONG_SEALED, LONG_TRANSACTION)));
+        transport.queue(500, "Refused " + LONG_LICENCE + " "
+            + URLEncoder.encode(LONG_SEALED, "UTF-8") + " "
+            + LONG_TRANSACTION);
+        assertHoldsNoPart(500, failure(DidHttpException.class,
+            longLicenceClient().redeem(
+                validDid, LONG_SEALED, LONG_TRANSACTION)));
+    }
+
+    /**
+     * Verify and the detailed verify, answered 400, 401, 404 and 500 by a
+     * cloud that repeats all three values, give an error with no 4
+     * characters in a row of the licence key, the only one of the three a
+     * verify sends.
+     */
+    @Test
+    public void verify_ErrorsHoldNoPartOfTheKey() throws Exception {
+        DidClient licensed = longLicenceClient();
+        for (int status : new int[] { 400, 401, 404, 500 }) {
+            transport.queue(status, echoingBody());
+            assertHoldsNoPart(status, failure(Throwable.class,
+                licensed.verifyDetailed(validDid)), LONG_LICENCE);
+
+            transport.queue(status, echoingBody());
+            assertHoldsNoPart(status, failure(Throwable.class,
+                licensed.verify(validDid)), LONG_LICENCE);
+        }
+    }
+
+    /**
+     * The public key list answered 400, 401, 404 and 500, or with a body
+     * that cannot be read, by a cloud that repeats all three values gives
+     * an error with no 4 characters in a row of the licence key.
+     */
+    @Test
+    public void publicKeys_ErrorsHoldNoPartOfTheKey() throws Exception {
+        for (int status : new int[] { 400, 401, 404, 500, 200 }) {
+            transport.queue(status, echoingBody());
+            assertHoldsNoPart(status, failure(Throwable.class,
+                longLicenceClient().publicKeys()), LONG_LICENCE);
+        }
+    }
+
+    /**
+     * Fails where the error, its causes, the body it carries or the text
+     * of the error and its stack trace hold 4 characters in a row of any
+     * of the licence key, the sealed result and the transaction, in any
+     * of the forms {@link #echoingBody()} writes them.
+     */
+    private static void assertHoldsNoPart(int status, Throwable error) {
+        assertHoldsNoPart(status, error,
+            LONG_LICENCE, LONG_SEALED, LONG_TRANSACTION);
+    }
+
+    private static void assertHoldsNoPart(
+            int status, Throwable error, String... values) {
+        List<String> texts = new ArrayList<String>();
+        for (Throwable t = error; t != null; t = t.getCause()) {
+            texts.add(t.toString());
+            texts.add(String.valueOf(t.getMessage()));
+            texts.add(String.valueOf(t.getLocalizedMessage()));
+            if (t instanceof DidHttpException) {
+                texts.add(((DidHttpException) t).getBody());
+            }
+        }
+        for (String text : texts) {
+            for (String value : values) {
+                for (int i = 0; i + 4 <= value.length(); i++) {
+                    String part = value.substring(i, i + 4);
+                    assertFalse("HTTP " + status + ": " + text,
+                        text.contains(part));
+                }
+            }
+        }
     }
 
     private DidClient licensedClient() {
         return DidClient.builder("resource")
-            .licenceKey(TEST_LICENCE)
+            .licenseKey(TEST_LICENCE)
             .endpoint(ENDPOINT)
             .transport(transport)
             .clock(clock)
@@ -1433,9 +1718,544 @@ public class DidClientTests {
             transport.last().getBody(), StandardCharsets.UTF_8);
         assertTrue(form.startsWith(
             "resource=resource&51did=" + DidClient.encode(standard) + "&"));
-        assertTrue(form.contains("%3D&result="));
+        assertTrue(form.contains("%3D&sealedResult="));
+        assertTrue(form.contains("&sealedResult=a+b%26c&"));
+        assertTrue(form.contains("&transaction=x%3Dy&"));
         assertTrue(form.contains("&result=a+b%26c&"));
         assertTrue(form.contains("&challenge=x%3Dy&"));
+    }
+
+    // ----- Sealed result, transaction, status and Human Confidence -----
+
+    /**
+     * The words the cloud gives in {@code humanConfidenceNullReason} to a
+     * call that presents no License Key valid for Human Confidence.
+     */
+    private static final String NULL_REASON = "humanConfidence is a paid "
+        + "feature. You need a License Key valid for Human Confidence, "
+        + "presented on this call, to retrieve it. Visit "
+        + "https://51degrees.com/pricing for details";
+
+    /** The message the cloud adds for a call that sends {@code result}. */
+    private static final String OBSOLETE = "[\"result is obsolete. "
+        + "Use sealedResult.\",\"challenge is obsolete. Use transaction.\"]";
+
+    private static final String FACTORS = "{\"transport\":\"verified\","
+        + "\"device\":\"mismatch\",\"browserip\":\"verified\","
+        + "\"connectionip\":\"verified\",\"asn\":\"verified\","
+        + "\"platformname\":\"verified\",\"platformversion\":\"mismatch\","
+        + "\"browsername\":\"verified\",\"browserversion\":\"notrecorded\"}";
+
+    private static final String TIMES =
+        "\"verifiedAt\":\"2026-08-07T09:15:32Z\",\"secondsSinceVerified\":3";
+
+    /**
+     * Each redeem answer today's cloud gives, beside the same answer from a
+     * cloud that adds {@code status}, {@code humanConfidence} or
+     * {@code humanConfidenceNullReason}, and {@code obsolete}, with the
+     * HTTP status of both. The new fields are in the order the cloud writes
+     * them.
+     */
+    private static final Object[][] REDEEM_ANSWERS = {
+        {200,
+            "{\"signature\":\"verified\",\"context\":\"verified\","
+                + TIMES + "}",
+            "{\"signature\":\"verified\",\"context\":\"verified\","
+                + "\"humanConfidence\":\"High\",\"status\":\"success\","
+                + TIMES + ",\"obsolete\":" + OBSOLETE + "}"},
+        {200,
+            "{\"signature\":\"verified\",\"context\":\"mismatch\","
+                + "\"factors\":" + FACTORS + "," + TIMES + "}",
+            "{\"signature\":\"verified\",\"context\":\"mismatch\","
+                + "\"factors\":" + FACTORS + ","
+                + "\"humanConfidenceNullReason\":\"" + NULL_REASON + "\","
+                + "\"status\":\"success\"," + TIMES + "}"},
+        {200,
+            "{\"signature\":\"invalid\",\"context\":\"nocontext\","
+                + TIMES + "}",
+            "{\"signature\":\"invalid\",\"context\":\"nocontext\","
+                + "\"humanConfidence\":\"Absent\",\"status\":\"success\","
+                + TIMES + ",\"obsolete\":" + OBSOLETE + "}"},
+        {200,
+            "{\"context\":\"expired\"," + TIMES + "}",
+            "{\"context\":\"expired\",\"status\":\"expired\"," + TIMES
+                + ",\"obsolete\":" + OBSOLETE + "}"},
+        {200,
+            "{\"context\":\"replayed\"}",
+            "{\"context\":\"replayed\",\"status\":\"replayed\"}"},
+        {200,
+            "{\"context\":\"unreadable\"}",
+            "{\"context\":\"unreadable\",\"status\":\"unreadable\","
+                + "\"obsolete\":" + OBSOLETE + "}"},
+        {503,
+            "{\"context\":\"unconfirmed\"}",
+            "{\"context\":\"unconfirmed\",\"status\":\"unconfirmed\"}"},
+    };
+
+    /**
+     * Every answer from a cloud that adds the new fields reads, through
+     * every member that existed before them, exactly as today's answer
+     * does. A caller that has not changed its code sees no difference.
+     */
+    @Test
+    public void redeem_NewAnswersReadExactlyAsTodays() throws Exception {
+        for (Object[] answer : REDEEM_ANSWERS) {
+            int status = (Integer) answer[0];
+            transport.queue(status, (String) answer[1]);
+            RedeemResult today =
+                client.redeem(validDid, "sealed", "abc").join();
+            transport.queue(status, (String) answer[2]);
+            RedeemResult now =
+                client.redeem(validDid, "sealed", "abc").join();
+
+            String which = (String) answer[2];
+            assertEquals(which, today.getContext(), now.getContext());
+            assertEquals(which, today.getContextValue(),
+                now.getContextValue());
+            assertEquals(which, today.getSignature(), now.getSignature());
+            assertEquals(which, today.hasFactors(), now.hasFactors());
+            assertEquals(which, new ArrayList<String>(
+                today.getFactors().keySet()),
+                new ArrayList<String>(now.getFactors().keySet()));
+            assertEquals(which, today.getFactors(), now.getFactors());
+            assertEquals(which, today.getVerifiedAt(), now.getVerifiedAt());
+            assertEquals(which, today.getSecondsSinceVerified(),
+                now.getSecondsSinceVerified());
+            assertEquals(which, today.getStatusCode(), now.getStatusCode());
+            // And the outcome reads the same from either answer, from
+            // status where the cloud sent it and from context otherwise.
+            assertEquals(which, today.getOutcome(), now.getOutcome());
+        }
+    }
+
+    /**
+     * The sealed result and the transaction go under their current names,
+     * which a cloud that knows them reads, and again under the obsolete
+     * names, which a cloud from before them reads.
+     */
+    @Test
+    public void redeem_SendsSealedResultAndTransaction_AndTheObsoleteNames()
+            throws Exception {
+        transport.queue(200, "{\"signature\":\"verified\","
+            + "\"context\":\"verified\",\"status\":\"success\"}");
+
+        client.redeem(validDid, "sealed+value", "abc").join();
+
+        String form = new String(
+            transport.last().getBody(), StandardCharsets.UTF_8);
+        assertTrue(form, form.contains(
+            "&sealedResult=sealed%2Bvalue&transaction=abc"
+            + "&result=sealed%2Bvalue&challenge=abc"));
+        assertTrue(form, form.endsWith("&license=licence"));
+    }
+
+    @Test
+    public void redeem_NoTransactionSendsBothNamesEmpty() throws Exception {
+        transport.queue(200, "{\"context\":\"unreadable\","
+            + "\"status\":\"unreadable\"}");
+
+        client.redeem(validDid, "sealed", null).join();
+
+        String form = new String(
+            transport.last().getBody(), StandardCharsets.UTF_8);
+        assertTrue(form, form.contains("&transaction=&"));
+        assertTrue(form, form.contains("&challenge=&")
+            || form.endsWith("&challenge="));
+    }
+
+    @Test
+    public void redeem_SuccessReadsEveryHumanConfidenceValue()
+            throws Exception {
+        String[] words = {"High", "Medium", "Low", "Absent"};
+        HumanConfidence[] values = {
+            HumanConfidence.HIGH, HumanConfidence.MEDIUM,
+            HumanConfidence.LOW, HumanConfidence.ABSENT,
+        };
+        for (int i = 0; i < words.length; i++) {
+            transport.queue(200, "{\"signature\":\"verified\","
+                + "\"context\":\"verified\",\"humanConfidence\":\""
+                + words[i] + "\",\"status\":\"success\"," + TIMES + "}");
+
+            RedeemResult result =
+                client.redeem(validDid, "sealed", "abc").join();
+
+            assertEquals(Outcome.SUCCESS, result.getOutcome());
+            assertEquals("success", result.getStatusValue());
+            assertEquals(values[i], result.getHumanConfidence());
+            assertEquals(words[i], result.getHumanConfidenceValue());
+            assertNull(result.getHumanConfidenceNullReason());
+            assertEquals(RedeemResult.Context.VERIFIED, result.getContext());
+        }
+    }
+
+    @Test
+    public void redeem_SuccessWithoutAHumanConfidenceKeyReadsTheReason()
+            throws Exception {
+        transport.queue(200, (String) REDEEM_ANSWERS[1][2]);
+
+        RedeemResult result =
+            client.redeem(validDid, "sealed", "abc").join();
+
+        assertEquals(Outcome.SUCCESS, result.getOutcome());
+        assertNull(result.getHumanConfidence());
+        assertNull(result.getHumanConfidenceValue());
+        assertEquals(NULL_REASON, result.getHumanConfidenceNullReason());
+        assertEquals(RedeemResult.Context.MISMATCH, result.getContext());
+        assertEquals(RedeemResult.Factor.NOT_RECORDED,
+            result.getFactors().get("browserversion"));
+    }
+
+    /**
+     * A successful redeem in today's shape, with no {@code status} and
+     * neither Human Confidence field, reads as success with no Value and
+     * a reason saying the cloud did not return one.
+     */
+    @Test
+    public void redeem_TodaysSuccessSaysNoValueWasReturned()
+            throws Exception {
+        transport.queue(200, "{\"signature\":\"verified\","
+            + "\"context\":\"verified\"," + TIMES + "}");
+
+        RedeemResult result =
+            client.redeem(validDid, "sealed", "abc").join();
+
+        assertEquals(Outcome.SUCCESS, result.getOutcome());
+        assertNull(result.getStatusValue());
+        assertEquals(RedeemResult.Context.VERIFIED, result.getContext());
+        assertNull(result.getHumanConfidence());
+        assertNull(result.getHumanConfidenceValue());
+        assertEquals("No value: the remote server returned no Human Confidence Value. Check that the cloud endpoint supports Human Confidence.",
+            result.getHumanConfidenceNullReason());
+    }
+
+    @Test
+    public void redeem_FailuresReadTheirOutcomeAndNoHumanConfidence()
+            throws Exception {
+        Outcome[] outcomes = {
+            Outcome.EXPIRED, Outcome.REPLAYED, Outcome.UNREADABLE,
+            Outcome.UNCONFIRMED,
+        };
+        for (int i = 0; i < outcomes.length; i++) {
+            Object[] answer = REDEEM_ANSWERS[3 + i];
+            transport.queue((Integer) answer[0], (String) answer[2]);
+
+            RedeemResult result =
+                client.redeem(validDid, "sealed", "abc").join();
+
+            assertEquals(outcomes[i], result.getOutcome());
+            assertEquals(outcomes[i].getValue(), result.getStatusValue());
+            assertEquals(outcomes[i].getValue(), result.getContextValue());
+            assertEquals(RedeemResult.Signature.UNKNOWN,
+                result.getSignature());
+            assertNull(result.getHumanConfidence());
+            assertNull(result.getHumanConfidenceNullReason());
+        }
+    }
+
+    @Test
+    public void redeem_UnknownStatusFailsClosedAndKeepsTheRawValue()
+            throws Exception {
+        transport.queue(200, "{\"context\":\"something-new\","
+            + "\"status\":\"something-new\"}");
+
+        RedeemResult result =
+            client.redeem(validDid, "sealed", "abc").join();
+
+        assertEquals(Outcome.UNREADABLE, result.getOutcome());
+        assertEquals("something-new", result.getStatusValue());
+    }
+
+    @Test
+    public void redeem_StatusInOtherLettersReadsAsItsOutcome()
+            throws Exception {
+        transport.queue(200, "{\"signature\":\"verified\","
+            + "\"context\":\"verified\",\"status\":\"Success\"}");
+
+        RedeemResult result =
+            client.redeem(validDid, "sealed", "abc").join();
+
+        assertEquals(Outcome.SUCCESS, result.getOutcome());
+        assertEquals("Success", result.getStatusValue());
+    }
+
+    /**
+     * A cloud from before {@code status} gave the outcome in
+     * {@code context}, so the outcome is read from there. Each of the four
+     * failure words is that failure. Only a verdict the check reached is
+     * success, and {@code notcheckable} is not one of them. Anything else
+     * fails closed.
+     */
+    @Test
+    public void redeem_WithoutStatusReadsTheOutcomeFromContext()
+            throws Exception {
+        String[] contexts = {
+            "verified", "mismatch", "nocontext", "misconfigured",
+            "invaliddate", "notcheckable", "expired", "replayed",
+            "unreadable", "unconfirmed", "something-new",
+        };
+        Outcome[] outcomes = {
+            Outcome.SUCCESS, Outcome.SUCCESS, Outcome.SUCCESS,
+            Outcome.SUCCESS, Outcome.SUCCESS, Outcome.UNREADABLE,
+            Outcome.EXPIRED, Outcome.REPLAYED, Outcome.UNREADABLE,
+            Outcome.UNCONFIRMED, Outcome.UNREADABLE,
+        };
+        for (int i = 0; i < contexts.length; i++) {
+            transport.queue(200, "{\"context\":\"" + contexts[i] + "\"}");
+
+            RedeemResult result =
+                client.redeem(validDid, "sealed", "abc").join();
+
+            assertEquals(contexts[i], outcomes[i], result.getOutcome());
+            assertNull(result.getStatusValue());
+            assertNull(result.getHumanConfidence());
+        }
+
+        transport.queue(200, "{}");
+        assertEquals(Outcome.UNREADABLE,
+            client.redeem(validDid, "sealed", "abc").join().getOutcome());
+    }
+
+    @Test
+    public void humanConfidence_UnknownWordIsAbsentAndKeepsTheRawValue()
+            throws Exception {
+        transport.queue(200, "{\"signature\":\"verified\","
+            + "\"context\":\"verified\",\"humanConfidence\":\"Certain\","
+            + "\"status\":\"success\"}");
+
+        RedeemResult result =
+            client.redeem(validDid, "sealed", "abc").join();
+
+        assertEquals(HumanConfidence.ABSENT, result.getHumanConfidence());
+        assertEquals("Certain", result.getHumanConfidenceValue());
+        assertEquals(HumanConfidence.LOW, HumanConfidence.fromValue("low"));
+        assertNull(HumanConfidence.fromValue(null));
+    }
+
+    @Test
+    public void outcomeAndHumanConfidence_GetValue_AreTheCloudsWords() {
+        assertEquals("success", Outcome.SUCCESS.getValue());
+        assertEquals("expired", Outcome.EXPIRED.getValue());
+        assertEquals("replayed", Outcome.REPLAYED.getValue());
+        assertEquals("unconfirmed", Outcome.UNCONFIRMED.getValue());
+        assertEquals("unreadable", Outcome.UNREADABLE.getValue());
+        assertEquals(Outcome.UNREADABLE, Outcome.fromValue(null));
+        assertEquals("High", HumanConfidence.HIGH.getValue());
+        assertEquals("Medium", HumanConfidence.MEDIUM.getValue());
+        assertEquals("Low", HumanConfidence.LOW.getValue());
+        assertEquals("Absent", HumanConfidence.ABSENT.getValue());
+    }
+
+    /**
+     * The verify answers a cloud that adds {@code humanConfidence} or
+     * {@code humanConfidenceNullReason} gives read exactly as today's
+     * through {@link DidClient#verify(String)}.
+     */
+    @Test
+    public void verify_NewAnswersReadExactlyAsTodays() throws Exception {
+        String[] answers = {
+            "{\"valid\":true}",
+            "{\"valid\":true,\"humanConfidence\":\"High\"}",
+            "{\"valid\":true,\"humanConfidence\":\"Absent\"}",
+            "{\"valid\":true,\"humanConfidenceNullReason\":\""
+                + NULL_REASON + "\"}",
+        };
+        for (String answer : answers) {
+            transport.queue(200, answer);
+            assertTrue(answer, client.verify(validDid).join());
+        }
+        transport.queue(400, "{\"valid\":false}");
+        assertFalse(client.verify(validDid).join());
+    }
+
+    @Test
+    public void verifyDetailed_ReadsTheHumanConfidenceValue()
+            throws Exception {
+        transport.queue(200, "{\"valid\":true,\"humanConfidence\":\"Low\"}");
+        FodId fodId = key2.fodIdAt(canonicalPayload(), WEEK2);
+
+        Verification verification = client.verifyDetailed(fodId).join();
+
+        assertTrue(verification.isValid());
+        assertEquals(HumanConfidence.LOW, verification.getHumanConfidence());
+        assertEquals("Low", verification.getHumanConfidenceValue());
+        assertNull(verification.getHumanConfidenceNullReason());
+        assertEquals(200, verification.getStatusCode());
+    }
+
+    /**
+     * A client with a licence key sends it on the detailed call, in the
+     * form body of a POST so it never reaches a URL. The boolean verify
+     * call stays the open GET with no licence key.
+     */
+    @Test
+    public void verifyDetailed_SendsTheLicenceKeyInTheFormBody()
+            throws Exception {
+        DidClient licensed = licensedClient();
+        FodId fodId = key2.fodIdAt(canonicalPayload(), WEEK2);
+        String id = fodId.asBase64Url();
+
+        transport.queue(200, "{\"valid\":true,\"humanConfidence\":\"High\"}");
+        Verification verification = licensed.verifyDetailed(fodId).join();
+        assertEquals(HumanConfidence.HIGH, verification.getHumanConfidence());
+
+        HttpTransport.Request detailed = transport.last();
+        assertEquals("POST", detailed.getMethod());
+        assertEquals(ENDPOINT + "id/verify", detailed.getUrl());
+        assertTrue(detailed.getHeaders().get("Content-Type")
+            .startsWith("application/x-www-form-urlencoded"));
+        assertEquals("resource=resource&51did=" + id + "&owid=" + id
+            + "&license=" + TEST_LICENCE,
+            new String(detailed.getBody(), StandardCharsets.UTF_8));
+
+        transport.queue(200, "{\"valid\":true}");
+        assertTrue(licensed.verify(fodId).join());
+
+        HttpTransport.Request plain = transport.last();
+        assertEquals("GET", plain.getMethod());
+        assertEquals(ENDPOINT + "id/verify/resource?51did=" + id
+            + "&owid=" + id, plain.getUrl());
+        assertNull(plain.getBody());
+        assertFalse(plain.getUrl().contains(TEST_LICENCE));
+    }
+
+    /** A client without a licence key makes the same GET verify makes. */
+    @Test
+    public void verifyDetailed_WithoutLicenceKeySendsTheOpenGet()
+            throws Exception {
+        DidClient noLicence = DidClient.builder("resource")
+            .endpoint(ENDPOINT).transport(transport).build();
+        FodId fodId = key2.fodIdAt(canonicalPayload(), WEEK2);
+        transport.queue(200, "{\"valid\":true,\"humanConfidenceNullReason\":\""
+            + NULL_REASON + "\"}");
+
+        Verification verification = noLicence.verifyDetailed(fodId).join();
+
+        assertEquals(NULL_REASON,
+            verification.getHumanConfidenceNullReason());
+        HttpTransport.Request request = transport.last();
+        assertEquals("GET", request.getMethod());
+        assertEquals(ENDPOINT + "id/verify/resource?51did="
+            + fodId.asBase64Url() + "&owid=" + fodId.asBase64Url(),
+            request.getUrl());
+        assertNull(request.getBody());
+    }
+
+    /** The licence key the detailed call sent is hidden in its errors. */
+    @Test
+    public void verifyDetailed_HidesTheLicenceKeyInErrors() {
+        DidClient licensed = licensedClient();
+
+        transport.queue(401, "{\"errors\":[\"Key " + TEST_LICENCE
+            + " is not valid.\"]}");
+        DidHttpException error = failure(DidHttpException.class,
+            licensed.verifyDetailed(validDid));
+        assertFalse(error.getMessage().contains(TEST_LICENCE_LAST_FOUR));
+        assertTrue(error.getMessage().contains(HIDDEN));
+
+        transport.queue(400, "{\"errors\":[\"Key " + TEST_LICENCE
+            + " is not valid.\"]}");
+        IllegalArgumentException refused = failure(
+            IllegalArgumentException.class,
+            licensed.verifyDetailed(validDid));
+        assertFalse(refused.getMessage().contains(TEST_LICENCE_LAST_FOUR));
+        assertTrue(refused.getMessage().contains(HIDDEN));
+    }
+
+    @Test
+    public void verifyDetailed_ReadsTheReasonWhereThereIsNoValue()
+            throws Exception {
+        transport.queue(200, "{\"valid\":true,\"humanConfidenceNullReason\":\""
+            + NULL_REASON + "\"}");
+
+        Verification verification = client.verifyDetailed(validDid).join();
+
+        assertTrue(verification.isValid());
+        assertNull(verification.getHumanConfidence());
+        assertEquals(NULL_REASON,
+            verification.getHumanConfidenceNullReason());
+    }
+
+    @Test
+    public void verifyDetailed_TodaysAnswersCarryNoValue() throws Exception {
+        transport.queue(200, "{\"valid\":true}");
+        Verification valid = client.verifyDetailed(validDid).join();
+        assertTrue(valid.isValid());
+        assertNull(valid.getHumanConfidence());
+        assertEquals("No value: the remote server returned no Human Confidence Value. Check that the cloud endpoint supports Human Confidence.",
+            valid.getHumanConfidenceNullReason());
+
+        transport.queue(400, "{\"valid\":false}");
+        Verification invalid = client.verifyDetailed(validDid).join();
+        assertFalse(invalid.isValid());
+        assertNull(invalid.getHumanConfidence());
+        assertEquals(400, invalid.getStatusCode());
+    }
+
+    /**
+     * Only a 200 can say valid. A 400 holding valid true, with a Value and
+     * a reason, is still invalid, and nothing else is read from it.
+     */
+    @Test
+    public void verifyDetailed_400IsInvalidWhateverValidSays()
+            throws Exception {
+        String body = "{\"valid\":true,\"humanConfidence\":\"High\","
+            + "\"humanConfidenceNullReason\":\"" + NULL_REASON + "\"}";
+        transport.queue(400, body);
+
+        Verification verification = client.verifyDetailed(validDid).join();
+
+        assertFalse(verification.isValid());
+        assertNull(verification.getHumanConfidence());
+        assertNull(verification.getHumanConfidenceValue());
+        assertNull(verification.getHumanConfidenceNullReason());
+        assertEquals(400, verification.getStatusCode());
+        assertEquals(body, verification.getRaw());
+
+        transport.queue(400, body);
+        assertFalse(client.verify(validDid).join());
+    }
+
+    /**
+     * The verify and redeem answers read the Human Confidence fields the
+     * same way.
+     */
+    @Test
+    public void verifyAndRedeem_ReadTheHumanConfidenceFieldsAlike()
+            throws Exception {
+        String[] fields = {
+            "\"humanConfidence\":\"High\"",
+            "\"humanConfidence\":\"something-new\"",
+            "\"humanConfidenceNullReason\":\"" + NULL_REASON + "\"",
+            "\"humanConfidence\":null",
+        };
+        for (String field : fields) {
+            transport.queue(200, "{\"valid\":true," + field + "}");
+            Verification verification =
+                client.verifyDetailed(validDid).join();
+            transport.queue(200, "{\"signature\":\"verified\","
+                + "\"context\":\"verified\",\"status\":\"success\","
+                + field + "}");
+            RedeemResult redeemed =
+                client.redeem(validDid, "sealed", "abc").join();
+
+            assertEquals(field, verification.getHumanConfidence(),
+                redeemed.getHumanConfidence());
+            assertEquals(field, verification.getHumanConfidenceValue(),
+                redeemed.getHumanConfidenceValue());
+            assertEquals(field, verification.getHumanConfidenceNullReason(),
+                redeemed.getHumanConfidenceNullReason());
+        }
+    }
+
+    @Test
+    public void verifyDetailed_FailsAsVerifyDoes() {
+        transport.queue(401, "{\"errors\":[\"bad key\"]}");
+        DidHttpException error = failure(DidHttpException.class,
+            client.verifyDetailed(validDid));
+        assertEquals(401, error.getStatusCode());
+
+        failure(IllegalArgumentException.class,
+            client.verifyDetailed(repeat('A', 8192)));
     }
 
     // ----- Malformed input never reaches the network -----
