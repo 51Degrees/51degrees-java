@@ -308,6 +308,34 @@ public class SourceValuesTests {
             .getInt());
     }
 
+    /**
+     * The on-premise IP Intelligence engine stores a value with weights as
+     * value:weight pairs separated by |. That text is read through the
+     * typed accessor, which gives the weighted list, so the value with the
+     * highest weight is read, for a boolean and for text alike.
+     */
+    @Test
+    public void storedWeightedListIsReadAsTheHeaviestValue() {
+        StoredStrings data = new StoredStrings();
+        data.put("IsEu", Arrays.<IWeightedValue<Boolean>>asList(
+            new WeightedValue<>(4, false),
+            new WeightedValue<>(6, true)));
+        data.stored.put("IsEu", "True:0.6|False:0.4");
+        assertTrue(SourceValues.read(data,
+            new SourceProperty("ip.IsEu", ValueType.BOOL)).getBool());
+        data.put("CountryCode", Arrays.<IWeightedValue<String>>asList(
+            new WeightedValue<>(7, "gb"),
+            new WeightedValue<>(3, "ie")));
+        data.stored.put("CountryCode", "gb:0.7|ie:0.3");
+        assertEquals("gb", SourceValues.read(data,
+            new SourceProperty("ip.CountryCode", ValueType.STRING))
+            .getString());
+        data.stored.put("CountryCode", "gb");
+        assertEquals("gb", SourceValues.read(data,
+            new SourceProperty("ip.CountryCode", ValueType.STRING))
+            .getString());
+    }
+
     @Test
     public void storedStringWithNoValueGivesItsMessage() {
         StoredStrings data = new StoredStrings();

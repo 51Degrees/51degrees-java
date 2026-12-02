@@ -31,6 +31,7 @@ import fiftyone.pipeline.engines.data.ProvidesValuesAsString;
 import java.math.BigInteger;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
  * Reads a source property from the Element Data of the element that
@@ -62,6 +63,13 @@ final class SourceValues {
      * a whole number.
      */
     private static final int LONG_BITS = 63;
+
+    /**
+     * Stored text holding one or more value:weight pairs separated by |,
+     * as the on-premise IP Intelligence engine stores a value with weights.
+     */
+    private static final Pattern WEIGHTED_LIST = Pattern.compile(
+        "[^|]*:[0-9]*\\.?[0-9]+(\\|[^|]*:[0-9]*\\.?[0-9]+)*");
 
     private SourceValues() {
     }
@@ -97,16 +105,33 @@ final class SourceValues {
      * JavaScript has not run, would otherwise read as False. Read as text,
      * a script comparing with text sees Unknown, and one comparing with a
      * boolean cannot read it, so its property has no value. Numbers are
-     * read through the typed accessor, which gives a stored N/A as 0.
+     * read through the typed accessor, which gives a stored N/A as 0. A
+     * stored string that is a list of weighted values, such as
+     * {@code True:0.6|False:0.4}, is also read through the typed accessor,
+     * which gives the list, so the value with the highest weight is read.
      */
     private static Object readRaw(ElementData data, SourceProperty property) {
         if ((property.getType() == ValueType.STRING ||
             property.getType() == ValueType.BOOL) &&
             data instanceof ProvidesValuesAsString) {
-            return ((ProvidesValuesAsString) data)
-                .getStoredValueAsString(property.getPropertyName());
+            AspectPropertyValue<String> stored =
+                ((ProvidesValuesAsString) data)
+                    .getStoredValueAsString(property.getPropertyName());
+            if (stored == null ||
+                stored.hasValue() == false ||
+                isWeightedList(stored.getValue()) == false) {
+                return stored;
+            }
         }
         return data.get(property.getPropertyName());
+    }
+
+    /**
+     * Whether stored text is a list of weighted values, being one or more
+     * value:weight pairs separated by |.
+     */
+    private static boolean isWeightedList(String text) {
+        return text != null && WEIGHTED_LIST.matcher(text).matches();
     }
 
     /**
