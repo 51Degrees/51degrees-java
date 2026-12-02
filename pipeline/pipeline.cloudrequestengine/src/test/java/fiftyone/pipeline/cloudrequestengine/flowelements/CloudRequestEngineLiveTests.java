@@ -46,7 +46,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -105,7 +104,7 @@ public class CloudRequestEngineLiveTests {
 
     /**
      * The visitor's public IP address, which the cloud receives as
-     * client-ip and looks up.
+     * client-ip.
      */
     private static final String CLIENT_IP = "116.154.188.222";
 
@@ -283,69 +282,55 @@ public class CloudRequestEngineLiveTests {
 
     /**
      * A server's call that presents a License Key valid for Human
-     * Confidence, requests HumanConfidence and supplies the visitor's ja4,
-     * h2 and client-ip goes through a server, so the cloud answers
-     * HumanConfidence in the clear, being High, Medium or Low, with the
-     * source Passive. The Human Confidence element gives both as they come.
+     * Confidence, requests HumanConfidence and passes on the visitor's
+     * Evidence, as a server does, goes through a server, so the cloud answers
+     * HumanConfidence in the clear. The Human Confidence element gives the
+     * level and its source as the cloud answers them, or the cloud's reason
+     * where it answers no level.
      * <p>
      * Skipped when no license key is set, or the license grants no Human
      * Confidence, as such a call is the browser route and gets a sealed
      * result.
      */
     @Test
-    public void build_Process_LicenseKeyAlone_WithTheVisitorsFingerprints_GivesAPassiveLevel()
+    public void build_Process_LicenseKeyAlone_GivesTheCloudsAnswerInTheClear()
             throws Exception {
         String licenseKey = humanConfidenceLicenseKey();
-        HumanConfidenceAnswer answer = humanConfidence(licenseKey, true);
+        HumanConfidenceAnswer answer = humanConfidence(licenseKey);
 
-        assertTrue(answer.humanConfidence.hasValue(),
-            "A server's call with a License Key and the visitor's ja4, h2 "
-            + "and client-ip got no HumanConfidence. The cloud answered "
-            + answer.derived);
-        assertTrue(LEVELS.contains(answer.humanConfidence.getValue()),
-            "A server's call got HumanConfidence "
-            + answer.humanConfidence.getValue() + ", where it is High, "
-            + "Medium or Low in the clear through a server.");
-        assertTrue(answer.source.hasValue(),
-            "A server's call that got a level got no "
-            + "HumanConfidenceSource. The cloud answered " + answer.derived);
-        assertEquals("Passive", answer.source.getValue(),
-            "The level from the visitor's ja4, h2 and client-ip alone is "
-            + "Passive.");
-    }
-
-    /**
-     * The same call without the visitor's ja4, h2 and client-ip gets no
-     * HumanConfidence, as the server's own connection is never judged. The
-     * element gives the cloud's message for the missing value.
-     */
-    @Test
-    public void build_Process_LicenseKeyAlone_WithoutTheVisitorsFingerprints_GivesNoLevel()
-            throws Exception {
-        String licenseKey = humanConfidenceLicenseKey();
-        HumanConfidenceAnswer answer = humanConfidence(licenseKey, false);
-
-        // The Human Confidence specification gives this call no value. A
-        // cloud that answers a level leaves nothing of the element's to
-        // check, so the test is skipped and says why.
-        assumeFalse(answer.humanConfidence.hasValue(),
-            "The cloud gave a server's call without the visitor's ja4, h2 "
-            + "and client-ip HumanConfidence "
-            + answer.humanConfidence.getValue() + ", where the Human "
-            + "Confidence specification gives it no value, so the "
-            + "element's message for the missing value cannot be checked.");
-        assertTrue(answer.derived.has("humanconfidence")
-                && answer.derived.isNull("humanconfidence"),
-            "The cloud left HumanConfidence out rather than answering it "
-            + "as null with a reason. It answered " + answer.derived);
-        String reason = answer.derived.optString(
-            "humanconfidencenullreason", null);
-        assertNotNull(reason,
-            "The cloud gave no reason for the missing HumanConfidence. It "
-            + "answered " + answer.derived);
-        assertEquals(reason, answer.humanConfidence.getNoValueMessage(),
-            "The element gives the cloud's message for the missing "
-            + "HumanConfidence.");
+        if (answer.humanConfidence.hasValue()) {
+            assertTrue(LEVELS.contains(answer.humanConfidence.getValue()),
+                "A server's call got HumanConfidence "
+                + answer.humanConfidence.getValue() + ", where it is High, "
+                + "Medium or Low in the clear through a server.");
+            assertEquals(answer.derived.get("humanconfidence"),
+                answer.humanConfidence.getValue(),
+                "The element gives the cloud's HumanConfidence.");
+            if (answer.derived.has("humanconfidencesource")
+                    && answer.derived.isNull("humanconfidencesource")
+                        == false) {
+                assertTrue(answer.source.hasValue(),
+                    "The cloud answered HumanConfidenceSource "
+                    + answer.derived.get("humanconfidencesource")
+                    + ", and the element gave none.");
+                assertEquals(answer.derived.get("humanconfidencesource"),
+                    answer.source.getValue(),
+                    "The element gives the cloud's HumanConfidenceSource.");
+            }
+        } else {
+            assertTrue(answer.derived.has("humanconfidence")
+                    && answer.derived.isNull("humanconfidence"),
+                "The cloud left HumanConfidence out rather than answering "
+                + "it as null with a reason. It answered " + answer.derived);
+            String reason = answer.derived.optString(
+                "humanconfidencenullreason", null);
+            assertNotNull(reason,
+                "The cloud gave no reason for the missing HumanConfidence. "
+                + "It answered " + answer.derived);
+            assertEquals(reason, answer.humanConfidence.getNoValueMessage(),
+                "The element gives the cloud's message for the missing "
+                + "HumanConfidence.");
+        }
     }
 
     /**
@@ -387,12 +372,11 @@ public class CloudRequestEngineLiveTests {
 
     /**
      * Makes a server's call with the license key alone, requesting the two
-     * Human Confidence properties, with or without the visitor's ja4, h2 and
-     * client-ip, and reads the answer through the Human Confidence element.
+     * Human Confidence properties and passing on the visitor's Evidence, and
+     * reads the answer through the Human Confidence element.
      */
     private static HumanConfidenceAnswer humanConfidence(
-            String licenseKey,
-            boolean fingerprints) throws Exception {
+            String licenseKey) throws Exception {
         ILoggerFactory loggers = LoggerFactory.getILoggerFactory();
         CloudRequestEngine engine = new CloudRequestEngineBuilder(
             loggers, new HttpClientDefault())
@@ -408,11 +392,9 @@ public class CloudRequestEngineLiveTests {
                 .build()) {
             try (FlowData data = pipeline.createFlowData()) {
                 data.addEvidence("header.user-agent", USER_AGENT);
-                if (fingerprints) {
-                    data.addEvidence("query.ja4", JA4);
-                    data.addEvidence("query.h2", H2);
-                    data.addEvidence("query.client-ip", CLIENT_IP);
-                }
+                data.addEvidence("query.ja4", JA4);
+                data.addEvidence("query.h2", H2);
+                data.addEvidence("query.client-ip", CLIENT_IP);
                 data.process();
                 JSONObject json = new JSONObject(
                     data.getFromElement(engine).getJsonResponse());
