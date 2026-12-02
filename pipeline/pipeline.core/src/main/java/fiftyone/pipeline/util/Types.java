@@ -27,6 +27,7 @@ import fiftyone.pipeline.core.flowelements.FlowElementBase;
 
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
+import java.lang.reflect.TypeVariable;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -50,6 +51,56 @@ public class Types {
         map.put(double.class, Double.class);
         map.put(long.class, Long.class);
         return map;
+    }
+
+    /**
+     * The class a type's hierarchy gives for one type parameter of a
+     * generic base class. Each class between the type and the base may give
+     * the parameter as a class or pass on one of its own type parameters,
+     * which the classes below it give.
+     * @param type the class to start from
+     * @param base a generic class above type in its hierarchy
+     * @param parameterIndex index of the parameter in base's type parameters
+     * @return the class given for the parameter, or null if base is not
+     * above type or the hierarchy leaves the parameter open
+     */
+    public static Class<?> resolveTypeArgument(
+        Class<?> type,
+        Class<?> base,
+        int parameterIndex) {
+        Map<TypeVariable<?>, Type> given = new HashMap<>();
+        Class<?> current = type;
+        while (current != null && current != base) {
+            Class<?> superClass = current.getSuperclass();
+            Type superType = current.getGenericSuperclass();
+            if (superClass != null &&
+                superType instanceof ParameterizedType) {
+                Type[] arguments =
+                    ((ParameterizedType) superType).getActualTypeArguments();
+                TypeVariable<?>[] parameters = superClass.getTypeParameters();
+                for (int i = 0; i < parameters.length; i++) {
+                    Type argument = arguments[i];
+                    if (argument instanceof TypeVariable &&
+                        given.containsKey(argument)) {
+                        argument = given.get(argument);
+                    }
+                    given.put(parameters[i], argument);
+                }
+            }
+            current = superClass;
+        }
+        if (current == null) {
+            return null;
+        }
+        Type found = given.get(base.getTypeParameters()[parameterIndex]);
+        if (found instanceof Class) {
+            return (Class<?>) found;
+        }
+        if (found instanceof ParameterizedType) {
+            Type raw = ((ParameterizedType) found).getRawType();
+            return raw instanceof Class ? (Class<?>) raw : null;
+        }
+        return null;
     }
 
     /**

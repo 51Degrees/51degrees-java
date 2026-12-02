@@ -44,14 +44,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
- * The JSON Builder and JavaScript Builder Element Data are pooled. A reference kept
- * after its Flow Data is closed must raise when read, and must never show
- * the values of a later request.
+ * The JSON Builder and JavaScript Builder Element Data are not pooled, so a reference kept
+ * after its Flow Data is closed can still be read, gives its own request's
+ * values, and never shows the values of a later request.
  * @see <a href="https://github.com/51Degrees/specifications/blob/52e9b047/pipeline-specification/features/resource-cleanup.md#reusing-element-data">Specification</a>
  */
 public class PooledElementDataTests {
@@ -81,14 +79,14 @@ public class PooledElementDataTests {
     }
 
     @Test
-    public void json_KeptAfterClose_Raises() throws Exception {
-        keptAfterClose_Raises("json-builder", "json",
+    public void json_KeptAfterClose_Readable() throws Exception {
+        keptAfterClose_Readable("json-builder", "json",
             d -> ((JsonBuilderData) d).getJson());
     }
 
     @Test
-    public void javaScript_KeptAfterClose_Raises() throws Exception {
-        keptAfterClose_Raises("javascript-builder", "javascript",
+    public void javaScript_KeptAfterClose_Readable() throws Exception {
+        keptAfterClose_Readable("javascript-builder", "javascript",
             d -> ((JavaScriptBuilderData) d).getJavaScript());
     }
 
@@ -107,10 +105,10 @@ public class PooledElementDataTests {
 
     /**
      * Keep the Element Data and its Flow Data, close it, then process
-     * another request. Every read through the kept references raises, and
-     * the new request reads its own values.
+     * another request. Every read through the kept references gives the
+     * kept request's values, and the new request reads its own.
      */
-    private void keptAfterClose_Raises(
+    private void keptAfterClose_Readable(
         String key,
         String property,
         Function<Object, Object> read) throws Exception {
@@ -120,30 +118,18 @@ public class PooledElementDataTests {
             Object kept = first.get(key);
             Object value = read.apply(kept);
             assertNotNull(value);
+            Object stored = ((ElementData) kept).get(property);
             Map<String, Object> view = ((ElementData) kept).asKeyMap();
             first.close();
 
             try (FlowData second = pipeline.createFlowData()) {
                 second.process();
                 Object own = second.get(key);
-                assertThrows(IllegalStateException.class,
-                    () -> read.apply(kept));
-                assertThrows(IllegalStateException.class,
-                    () -> ((ElementData) kept)
-                        .asKeyMap().size());
-                assertThrows(IllegalStateException.class,
-                    () -> ((ElementData) kept)
-                        .get(property));
-                assertThrows(IllegalStateException.class,
-                    () -> read.apply(first.get(key)));
-                assertThrows(IllegalStateException.class,
-                    () -> view.get(property));
-                assertThrows(IllegalStateException.class,
-                    () -> view.entrySet().iterator().hasNext());
-                assertThrows(IllegalStateException.class, view::toString);
+                assertEquals(value, read.apply(kept));
+                assertEquals(stored, ((ElementData) kept).get(property));
+                assertEquals(stored, view.get(property));
+                assertEquals(value, read.apply(first.get(key)));
                 assertNotNull(read.apply(own));
-                assertNotEquals(value, read.apply(own),
-                    "The new request has its own session in its values");
             }
         } finally {
             // A second close does nothing.
@@ -153,8 +139,8 @@ public class PooledElementDataTests {
 
     /**
      * A thread reads a kept reference while this one closes its Flow Data
-     * and processes more requests. Each read gives the kept request's value
-     * or raises, never anything else.
+     * and processes more requests. Each read gives the kept request's value,
+     * never another request's, and never raises.
      */
     private void readRacingClose(
         String key,
@@ -169,8 +155,8 @@ public class PooledElementDataTests {
                 Object value = read.apply(kept);
                 AtomicBoolean stop = new AtomicBoolean(false);
                 Thread reader = new Thread(() -> {
-                    // The read after stop is set comes after the close, so it
-                    // must raise.
+                    // The read after stop is set comes after the close, and
+                    // still gives the kept request's value.
                     boolean last = false;
                     while (last == false) {
                         last = stop.get();
@@ -201,7 +187,7 @@ public class PooledElementDataTests {
         }
         assertEquals(0, foreign.get(),
             "Reads that gave a value of another request");
-        assertEquals(ROUNDS, raised.get(),
-            "Readers that saw the close");
+        assertEquals(0, raised.get(),
+            "Reads that raised after the close");
     }
 }

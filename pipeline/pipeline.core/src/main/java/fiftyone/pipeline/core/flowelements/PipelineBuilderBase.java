@@ -102,10 +102,14 @@ public abstract class PipelineBuilderBase<T extends PipelineBuilderBase<T>> {
 
     /**
      * This builder as its own type, returned by the fluent setters so that a
-     * chain of calls keeps the type of the builder in use.
+     * chain of calls keeps the type of the builder in use. A subclass may
+     * override it to return this without a cast.
      * @return this builder
      */
-    protected abstract T self();
+    @SuppressWarnings("unchecked")
+    protected T self() {
+        return (T) this;
+    }
 
     /**
      * The elements added so far.

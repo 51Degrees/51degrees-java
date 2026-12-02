@@ -53,15 +53,6 @@ public class SequenceData extends ElementDataBase {
     }
 
     /**
-     * Holds only its values, so it is closed when the Flow Data that holds
-     * it is closed, and a read after that throws.
-     */
-    @Override
-    protected boolean isPoolable() {
-        return true;
-    }
-
-    /**
      * Get the identifier of the session.
      * @return the session id
      */

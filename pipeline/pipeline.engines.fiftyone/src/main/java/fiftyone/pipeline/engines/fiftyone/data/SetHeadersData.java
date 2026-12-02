@@ -67,15 +67,6 @@ public class SetHeadersData extends ElementDataBase {
 //! [constructor]
 
 	/**
-	 * Holds only its values, so it is closed when the Flow Data that holds
-	 * it is closed, and a read after that throws.
-	 */
-	@Override
-	protected boolean isPoolable() {
-		return true;
-	}
-
-	/**
 	 * Get the response headers to be set. The map returned is a copy, so
 	 * changing it does not change the headers held by this instance.
 	 * @return table of response headers
