@@ -49,11 +49,19 @@ public class DataKeyBuilderDefault implements DataKeyBuilder {
         List<Entry<Integer, Entry<String, Object>>> sorted =
             new ArrayList<>(keys);
         sorted.sort(new KeyComparator());
-        List<Object> keyList = new ArrayList<>(sorted.size());
+        // Each name, in lower case as Evidence keys are compared without
+        // regard to case, then its value, so the key holds both.
+        List<Object> keyList = new ArrayList<>(sorted.size() * 2);
         for (Entry<Integer, Entry<String, Object>> key : sorted) {
+            keyList.add(lowerName(key));
             keyList.add(key.getValue().getValue());
         }
         return new DataKey(keyList);
+    }
+
+    private static String lowerName(Entry<Integer, Entry<String, Object>> key) {
+        String name = key.getValue().getKey();
+        return name == null ? null : name.toLowerCase(Locale.ROOT);
     }
 
     private static class KeyComparator
@@ -69,8 +77,12 @@ public class DataKeyBuilderDefault implements DataKeyBuilder {
                 return result;
             }
 
-            result = o1.getValue().getKey().compareTo(o2.getValue().getKey());
-            return result;
+            String name1 = lowerName(o1);
+            String name2 = lowerName(o2);
+            if (name1 == null || name2 == null) {
+                return name1 == null ? (name2 == null ? 0 : -1) : 1;
+            }
+            return name1.compareTo(name2);
         }
     }
 }
