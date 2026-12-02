@@ -46,15 +46,6 @@ public class JavaScriptBuilderDataInternal
         super(logger, flowData);
     }
 
-    /**
-     * Holds only its values, so it is closed when the Flow Data that holds
-     * it is closed, and a read after that throws.
-     */
-    @Override
-    protected boolean isPoolable() {
-        return true;
-    }
-
     @Override
     public String getJavaScript() {
         return getAs("javascript", String.class);

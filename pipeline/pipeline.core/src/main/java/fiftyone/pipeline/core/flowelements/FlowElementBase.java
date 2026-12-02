@@ -26,6 +26,7 @@ import fiftyone.pipeline.core.data.*;
 import fiftyone.pipeline.core.data.factories.ElementDataFactory;
 import fiftyone.pipeline.core.typed.TypedKey;
 import fiftyone.pipeline.core.typed.TypedKeyDefault;
+import fiftyone.pipeline.util.Types;
 import org.slf4j.Logger;
 
 import java.util.ArrayList;
@@ -121,11 +122,20 @@ public abstract class FlowElementBase<
     /**
      * The type of the element data this element adds to the Flow Data,
      * which reads through {@link #getTypedDataKey()} are checked against.
-     * Usually the interface the element's data implements, for example
-     * {@code return MyData.class;}.
+     * Override it to give the interface the element's data implements, for
+     * example {@code return MyData.class;}. Otherwise it is the class this
+     * element's class hierarchy gives for TData, or {@link ElementData} when
+     * the hierarchy leaves TData open.
      * @return the type of the element data
      */
-    protected abstract Class<TData> getDataType();
+    @SuppressWarnings("unchecked")
+    protected Class<TData> getDataType() {
+        Class<?> type = Types.resolveTypeArgument(
+            getClass(),
+            FlowElementBase.class,
+            0);
+        return (Class<TData>) (type == null ? ElementData.class : type);
+    }
 
     @Override
     public TypedKey<TData> getTypedDataKey() {

@@ -47,10 +47,14 @@ public abstract class AspectEngineBuilderBase<
 
     /**
      * This builder as its own type, returned by the fluent setters so that a
-     * chain of calls keeps the type of the builder in use.
+     * chain of calls keeps the type of the builder in use. A subclass may
+     * override it to return this without a cast.
      * @return this builder
      */
-    protected abstract TBuilder self();
+    @SuppressWarnings("unchecked")
+    protected TBuilder self() {
+        return (TBuilder) this;
+    }
 
     /** Creates the loggers the engine uses. */
     protected final ILoggerFactory loggerFactory;

@@ -36,6 +36,19 @@ public class TypedKeyDefault<T> implements TypedKey<T> {
     private final Class<T> type;
 
     /**
+     * Construct a new instance with the name provided, whose reads are not
+     * checked against a type.
+     * @param name the name of the key
+     * @deprecated give the type with {@link #TypedKeyDefault(String, Class)},
+     * so that reads through the key are checked against it
+     */
+    @Deprecated
+    @SuppressWarnings("unchecked")
+    public TypedKeyDefault(String name) {
+        this(name, (Class<T>) Object.class);
+    }
+
+    /**
      * Construct a new instance with the name and type provided.
      * @param name the name of the key
      * @param type the type of the value the key gives, which reads through
