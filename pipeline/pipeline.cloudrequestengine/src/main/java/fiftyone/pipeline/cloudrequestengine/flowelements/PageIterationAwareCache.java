@@ -31,12 +31,18 @@ import fiftyone.pipeline.engines.caching.FlowCache;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Predicate;
 
 /**
@@ -54,11 +60,13 @@ import java.util.function.Predicate;
  * An answer is stored only if the engine says its finished response may
  * be served, so an answer made for one visitor, or a failed one, is never
  * stored. An answer whose cloud request is still running is stored once
- * the request finishes, on the thread that finishes it, under a copy of
+ * the request finishes, on a thread of this cache's own, under a copy of
  * the request's Evidence, so the key is the one the request was looked up
- * with. Readers of the response never wait for that, and a later lookup
- * waits only for the stores of requests that have already finished, so
- * it finds what they stored.
+ * with. Readers of the response never wait for that store, and neither
+ * does a cloud request thread. A lookup waits, for at most
+ * {@link #STORE_WAIT_MILLIS}, only for a store with the same key whose
+ * request has finished, so it finds what that store stored, and a slow
+ * store delays no lookup for another key.
  */
 class PageIterationAwareCache implements FlowCache {
 
@@ -70,12 +78,29 @@ class PageIterationAwareCache implements FlowCache {
         Collections.unmodifiableList(
             Arrays.asList("session-id", "sequence", "ja4", "h2"));
 
+    /**
+     * The longest a lookup waits for a store with the same key whose
+     * request has finished. Such a store is already running and normally
+     * takes far less, and a lookup that stops waiting goes to the cloud.
+     */
+    static final long STORE_WAIT_MILLIS = 5000;
+
     private final FlowCache inner;
 
     private final Predicate<String> servable;
 
     /**
-     * Stores waiting for their cloud request to finish.
+     * Runs the stores of answers whose request has finished.
+     */
+    private final ExecutorService stores = Executors.newCachedThreadPool(
+        runnable -> {
+            Thread thread = new Thread(runnable, "Cloud results cache store");
+            thread.setDaemon(true);
+            return thread;
+        });
+
+    /**
+     * Stores waiting for their cloud request to finish, or running.
      */
     private final Set<PendingStore> pending =
         ConcurrentHashMap.newKeySet();
@@ -84,14 +109,14 @@ class PageIterationAwareCache implements FlowCache {
      * A store waiting for the answer's cloud request to finish.
      */
     private static final class PendingStore {
+        private final Object key;
         private final CloudRequestDataInternal answer;
-        private final CompletableFuture<Void> stored;
+        private final CompletableFuture<Void> stored =
+            new CompletableFuture<>();
 
-        private PendingStore(
-            CloudRequestDataInternal answer,
-            CompletableFuture<Void> stored) {
+        private PendingStore(Object key, CloudRequestDataInternal answer) {
+            this.key = key;
             this.answer = answer;
-            this.stored = stored;
         }
     }
 
@@ -126,8 +151,8 @@ class PageIterationAwareCache implements FlowCache {
 
     /**
      * The cached answer, or null where the request must go to the cloud.
-     * Stores whose cloud request has finished are waited for first, as
-     * they are already running.
+     * A store with the same key whose request has finished is waited for
+     * first, for at most {@link #STORE_WAIT_MILLIS}.
      * @param key the request
      * @return the cached answer, or null
      */
@@ -136,16 +161,27 @@ class PageIterationAwareCache implements FlowCache {
         if (isUncached(key)) {
             return null;
         }
-        for (PendingStore store : pending) {
-            if (store.answer.isRequestRunning() == false) {
-                try {
-                    store.stored.join();
-                } catch (CompletionException | CancellationException e) {
-                    // That answer was not stored.
+        if (pending.isEmpty() == false) {
+            Object storeKey = storeKey(key);
+            for (PendingStore store : pending) {
+                if (store.answer.isRequestRunning() == false &&
+                    store.key.equals(storeKey)) {
+                    waitFor(store);
                 }
             }
         }
         return inner.get(key);
+    }
+
+    private static void waitFor(PendingStore store) {
+        try {
+            store.stored.get(STORE_WAIT_MILLIS, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException | CancellationException |
+            TimeoutException e) {
+            // The lookup goes ahead without that store.
+        }
     }
 
     /**
@@ -169,15 +205,50 @@ class PageIterationAwareCache implements FlowCache {
         if (answer.isRequestRunning()) {
             FlowData copy = copyEvidence(key);
             if (copy != null) {
-                PendingStore store = new PendingStore(answer,
-                    answer.whenRequestFinished(
-                        response -> putIfServable(copy, answer, response)));
+                PendingStore store = new PendingStore(storeKey(key), answer);
                 pending.add(store);
                 store.stored.whenComplete(
                     (done, failure) -> pending.remove(store));
+                answer.whenRequestFinished(
+                    response -> storeLater(store, copy, response));
             }
         } else if (servable.test(answer.getJsonResponseWithoutWaiting())) {
             inner.put(key, value);
+        }
+    }
+
+    /**
+     * The key a request is stored under, made with the Flow Element's
+     * Evidence filter as the cache makes it, or from all the Evidence if
+     * the cache has no Flow Element.
+     */
+    private Object storeKey(FlowData data) {
+        FlowElement<?, ?> element = inner.getFlowElement();
+        return element == null ?
+            new HashMap<>(data.getEvidence().asKeyMap()) :
+            data.generateKey(element.getEvidenceKeyFilter());
+    }
+
+    /**
+     * Hands a finished answer's store to this cache's own threads, so the
+     * cloud request thread does not wait for it. Once this cache is closed
+     * the answer is not stored.
+     */
+    private void storeLater(
+        PendingStore store,
+        FlowData copy,
+        String response) {
+        try {
+            stores.execute(() -> {
+                try {
+                    putIfServable(copy, store.answer, response);
+                } finally {
+                    store.stored.complete(null);
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            copy.close();
+            store.stored.complete(null);
         }
     }
 
@@ -220,8 +291,13 @@ class PageIterationAwareCache implements FlowCache {
         }
     }
 
+    /**
+     * Stops taking stores, without waiting for one that is running, and
+     * closes the cache it wraps.
+     */
     @Override
     public void close() throws IOException {
+        stores.shutdown();
         inner.close();
     }
 

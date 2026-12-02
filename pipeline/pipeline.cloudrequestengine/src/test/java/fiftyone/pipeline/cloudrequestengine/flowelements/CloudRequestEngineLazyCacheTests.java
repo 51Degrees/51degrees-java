@@ -47,6 +47,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -447,6 +448,106 @@ public class CloudRequestEngineLazyCacheTests
             assertEquals(Collections.singletonList(jsonResponse),
                 recording.read);
             verifyDataRequests(1);
+        });
+    }
+
+    /**
+     * A cache builder whose caches block in put until the test releases
+     * them, as a slow or stuck remote cache does.
+     */
+    private static final class BlockingCacheBuilder implements CacheBuilder {
+        final CountDownLatch putEntered = new CountDownLatch(1);
+        final CountDownLatch release = new CountDownLatch(1);
+
+        @Override
+        public <K, V> Cache<K, V> build(Cache<K, V> c, int cacheSize) {
+            final PutCache<K, V> inner =
+                new LruPutCache.Builder().build(c, cacheSize);
+            return new PutCache<K, V>() {
+                @Override
+                public void put(K key, V value) {
+                    putEntered.countDown();
+                    try {
+                        release.await();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                    inner.put(key, value);
+                }
+
+                @Override
+                public V get(K key) {
+                    return inner.get(key);
+                }
+
+                @Override
+                public void close() throws java.io.IOException {
+                    inner.close();
+                }
+            };
+        }
+    }
+
+    /**
+     * Process one Flow Data with the User-Agent and read its response.
+     */
+    private static String processOne(Pipeline pipeline, String userAgent)
+        throws Exception {
+        try (FlowData data = pipeline.createFlowData()) {
+            data.addEvidence("query.User-Agent", userAgent);
+            data.process();
+            return data.get(CloudRequestData.class).getJsonResponse();
+        }
+    }
+
+    /**
+     * A store blocked in the cache's put delays no lookup for another key,
+     * delays a lookup for the same key by at most the store wait, after
+     * which that request goes to the cloud service, and does not stop the
+     * engine closing. The other key's lookup takes a few milliseconds, and
+     * waiting for the blocked store would take the whole store wait, so
+     * half of it separates the two.
+     */
+    @Test
+    public void process_BlockedStoreDelaysNoLookupForAnotherKey() {
+        assertTimeoutPreemptively(Duration.ofSeconds(HANG_LIMIT_SECONDS), () -> {
+            String other = "{'device':{'value':'2'}}";
+            mockService(new CountDownLatch(3), new CountDownLatch(0),
+                jsonResponse, other, jsonResponse);
+            BlockingCacheBuilder blocking = new BlockingCacheBuilder();
+            CloudRequestEngine engine =
+                new CloudRequestEngineBuilder(loggerFactory, httpClient)
+                    .setResourceKey("resourcekey")
+                    .setCache(new CacheConfiguration(blocking, 10))
+                    .build();
+            try {
+                Pipeline pipeline = new PipelineBuilder(loggerFactory)
+                    .addFlowElement(engine)
+                    .setAutoCloseElements(true)
+                    .build();
+                try {
+                    assertEquals(jsonResponse, processOne(pipeline, "iPhone"));
+                    assertTrue(blocking.putEntered.await(
+                        HANG_LIMIT_SECONDS, TimeUnit.SECONDS),
+                        "The finished result's store did not start.");
+
+                    long start = System.nanoTime();
+                    assertEquals(other, processOne(pipeline, "desktop"));
+                    long tookMillis = TimeUnit.NANOSECONDS.toMillis(
+                        System.nanoTime() - start);
+                    assertTrue(
+                        tookMillis < PageIterationAwareCache.STORE_WAIT_MILLIS / 2,
+                        "A lookup for another key waited " + tookMillis +
+                            " ms for a blocked store.");
+
+                    assertEquals(jsonResponse, processOne(pipeline, "iPhone"));
+                    verifyDataRequests(3);
+                } finally {
+                    pipeline.close();
+                }
+            } finally {
+                blocking.release.countDown();
+            }
         });
     }
 
