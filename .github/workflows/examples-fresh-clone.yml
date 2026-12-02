@@ -7,11 +7,13 @@ name: Examples from a fresh clone
 # from the repository root with no settings. A fresh clone holds only a link
 # for each free data file. On Ubuntu the example downloads its file, which
 # tests the download, from a stand-in on the runner that serves the free file
-# common-ci's fetch-assets step fetched, so no run of an example downloads
-# from the Distributor. The job keeps the file in the cache, and the other
-# systems take it from there. The Ubuntu job also builds every example
-# module, with its tests compiled, against the published packages. The
-# published job runs every example's tests against the latest release on
+# common-ci's fetch-assets step restored from the one shared copy that
+# common-ci's Nightly Shared Assets workflow downloads each day, so no run of
+# an example downloads from the Distributor. The other systems restore the
+# file from the shared copy too, and nothing is kept in this repository's
+# Actions cache. The Ubuntu job also builds every example module, with its
+# tests compiled, against the published packages.
+# The published job runs every example's tests against the latest release on
 # Maven Central, from a checkout that holds the examples and not the
 # packages' source.
 
@@ -76,12 +78,11 @@ jobs:
           java-version: '17'
 
       # common-ci's fetch-assets step, which the builds use, puts the free
-      # file in the assets folder and keeps it in the cache for the day.
-      - name: Fetch the free data file the stand-in serves
+      # file from the shared copy in the assets folder.
+      - name: Restore the free data file the stand-in serves
         uses: 51Degrees/common-ci/actions/fetch-assets@main
         with:
           assets: ${{ matrix.asset }}
-          cache: 'true'
 
       - name: The runner's Java and Maven
         shell: pwsh
@@ -104,21 +105,11 @@ jobs:
           -Expect '${{ matrix.expect }}'
           -LinkFile '${{ matrix.file }}.link' -ServeFile 'assets/${{ matrix.asset }}'
 
-      # The key follows the link, so a new free file gets a new entry, and
-      # the same file is kept once rather than once a run.
-      - name: Keep the data file for the other systems
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ matrix.file }}
-          key: fresh-clone-${{ matrix.product }}-${{ hashFiles(format('{0}.link', matrix.file)) }}
-          enableCrossOsArchive: true
-
       # The console build above compiles the console examples and their
       # tests. This builds every example module, the web examples too, with
       # its tests compiled, against the published packages, so a test that
-      # uses a class the published packages lack fails here. It comes after
-      # the cache is saved, so the other systems still get the data file. The
-      # tests are not run here, as the pull request build runs them.
+      # uses a class the published packages lack fails here. The tests are
+      # not run here, as the pull request build runs them.
       - name: Build every example and its tests against the published packages
         working-directory: examples/${{ matrix.product }}
         shell: pwsh
@@ -126,7 +117,6 @@ jobs:
 
   other-systems:
     name: ${{ matrix.product }} on ${{ matrix.os }}
-    needs: download
     strategy:
       fail-fast: false
       matrix:
@@ -138,10 +128,12 @@ jobs:
           - product: device-detection
             example: fiftyone.devicedetection.examples.console.GettingStartedOnPrem
             file: cxx/data/device-detection/51Degrees-LiteV4.1.hash
+            asset: 51Degrees-LiteV4.1.hash
             expect: ''
           - product: ip-intelligence
             example: fiftyone.ipintelligence.examples.console.GettingStartedOnPrem
             file: cxx/data/ip-intelligence/51Degrees-LiteV41.ipi
+            asset: 51Degrees-LiteIpiV41.ipi
             # Each IP Intelligence value is printed with its weighting.
             expect: '(weighting '
     runs-on: ${{ matrix.os }}
@@ -152,13 +144,16 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
-      - name: Take the data file the Ubuntu job downloaded
-        uses: actions/cache/restore@v4
+      # The file the example would download, from the shared copy, put where
+      # the example finds it.
+      - name: Restore the free data file
+        uses: 51Degrees/common-ci/actions/fetch-assets@main
         with:
-          path: ${{ matrix.file }}
-          key: fresh-clone-${{ matrix.product }}-${{ hashFiles(format('{0}.link', matrix.file)) }}
-          enableCrossOsArchive: true
-          fail-on-cache-miss: true
+          assets: ${{ matrix.asset }}
+
+      - name: Put the data file where the example finds it
+        shell: pwsh
+        run: Copy-Item -LiteralPath 'assets/${{ matrix.asset }}' -Destination '${{ matrix.file }}'
 
       - uses: actions/setup-java@v4
         with:
