@@ -113,7 +113,9 @@ final class SourceValues {
      * which gives the list, so the value with the highest weight is read.
      * Other text can look the same, such as the IPv6 address
      * {@code 2001:db8::1}, so the stored string is kept where the typed
-     * accessor does not give weighted values.
+     * accessor gives a value that is not weighted. Where it gives no value
+     * or fails, the property has no value, as a list cannot be read as one
+     * value.
      */
     private static Object readRaw(ElementData data, SourceProperty property) {
         if ((property.getType() == ValueType.STRING ||
@@ -127,15 +129,20 @@ final class SourceValues {
                 isWeightedList(stored.getValue()) == false) {
                 return stored;
             }
-            Object typed;
-            try {
-                typed = data.get(property.getPropertyName());
-            } catch (RuntimeException e) {
-                return stored;
-            }
-            return isWeighted(typed) ? typed : stored;
+            Object typed = data.get(property.getPropertyName());
+            return isWeighted(typed) || hasNoValue(typed) ? typed : stored;
         }
         return data.get(property.getPropertyName());
+    }
+
+    /**
+     * Whether a typed value is absent, or an {@link AspectPropertyValue}
+     * with no value.
+     */
+    private static boolean hasNoValue(Object typed) {
+        return typed == null ||
+            (typed instanceof AspectPropertyValue<?> &&
+                ((AspectPropertyValue<?>) typed).hasValue() == false);
     }
 
     /**

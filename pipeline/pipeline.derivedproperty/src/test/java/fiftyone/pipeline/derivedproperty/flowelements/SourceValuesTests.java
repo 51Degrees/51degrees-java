@@ -361,6 +361,29 @@ public class SourceValuesTests {
             .getString());
     }
 
+    /**
+     * Stored weighted text whose typed accessor gives no value, or nothing,
+     * has no value rather than giving the whole list as text.
+     */
+    @Test
+    public void storedWeightedTextWithNoTypedValueHasNoValue() {
+        StoredStrings data = new StoredStrings();
+        AspectPropertyValue<List<IWeightedValue<String>>> none =
+            new AspectPropertyValueDefault<>();
+        none.setNoValueMessage("no weights");
+        data.put("CountryCode", none);
+        data.stored.put("CountryCode", "gb:0.99995|ie:4.6e-05");
+        data.stored.put("CountryName", "United Kingdom:1");
+        Slot noValue = SourceValues.read(data,
+            new SourceProperty("ip.CountryCode", ValueType.STRING));
+        assertFalse(noValue.isAvailable());
+        assertTrue(noValue.getReason().endsWith("no weights"),
+            noValue.getReason());
+        assertFalse(SourceValues.read(data,
+            new SourceProperty("ip.CountryName", ValueType.STRING))
+            .isAvailable());
+    }
+
     @Test
     public void storedStringWithNoValueGivesItsMessage() {
         StoredStrings data = new StoredStrings();
