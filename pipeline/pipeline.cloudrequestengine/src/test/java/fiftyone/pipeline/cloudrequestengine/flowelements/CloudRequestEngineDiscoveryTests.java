@@ -197,7 +197,7 @@ public class CloudRequestEngineDiscoveryTests {
 
     private static Stream<Arguments> definitiveFailures() {
         List<Arguments> arguments = new ArrayList<>();
-        for (int status : new int[] { 400, 401, 403, 404, 408, 429 }) {
+        for (int status : new int[] { 400, 401, 403, 404, 408 }) {
             arguments.add(Arguments.of(PROPERTIES, status));
             arguments.add(Arguments.of(EVIDENCE_KEYS, status));
         }
@@ -205,8 +205,9 @@ public class CloudRequestEngineDiscoveryTests {
     }
 
     /**
-     * A 4xx answer to either request is a definitive configuration error,
-     * which fails the build once both requests have been made.
+     * A 4xx answer to either request, other than a 429, is a definitive
+     * configuration error, which fails the build once both requests have
+     * been made.
      */
     @ParameterizedTest(name = "{1} from {0}")
     @MethodSource("definitiveFailures")
@@ -263,13 +264,16 @@ public class CloudRequestEngineDiscoveryTests {
             Arguments.of("unreadable accessibleproperties", UNREADABLE, 200),
             Arguments.of("unreadable evidencekeys", 200, UNREADABLE),
             Arguments.of("connection refused to both", UNREACHABLE, UNREACHABLE),
-            Arguments.of("timeout on evidencekeys", 200, TIMES_OUT));
+            Arguments.of("timeout on evidencekeys", 200, TIMES_OUT),
+            Arguments.of("429 from accessibleproperties", 429, 200),
+            Arguments.of("429 from evidencekeys", 200, 429));
     }
 
     /**
-     * Any other failure, the service unreachable, a timeout, a 5xx answer or
-     * a body that cannot be read, is logged as one warning and the build
-     * completes.
+     * Any other failure, the service unreachable, a timeout, a 5xx answer, a
+     * 429, which says the service is limiting the rate of requests for now
+     * (RFC 6585 section 4), or a body that cannot be read, is logged as one
+     * warning and the build completes.
      */
     @ParameterizedTest(name = "{0}")
     @MethodSource("transientFailures")

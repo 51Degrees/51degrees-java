@@ -121,6 +121,15 @@ public class Constants {
                 + "https://51degrees.com/documentation/_services__cloud__resource_keys.html?utm_source=code&utm_medium=comment&utm_campaign=51degrees-java&utm_content=pipeline.cloudrequestengine-src-main-java-fiftyone-pipeline-cloudrequestengine-constants.java&utm_term=exceptionfailedtoloadproperties";
         
         /**
+         * Error for a request made while discovery waits for its recovery
+         * period, given the seconds left and the failure.
+         */
+        public static final String MessageDiscoveryHeldBack =
+                "The cloud request engine's discovery requests failed, so it "
+                + "tries them again in %.1f seconds and sends no request to "
+                + "the cloud service until then. %s";
+
+        /**
          * Warning that the properties and evidence keys will be fetched when
          * the engine is first used.
          */

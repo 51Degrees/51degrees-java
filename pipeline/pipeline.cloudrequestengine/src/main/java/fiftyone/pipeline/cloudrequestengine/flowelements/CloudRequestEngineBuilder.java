@@ -69,6 +69,7 @@ public class CloudRequestEngineBuilder extends
     private final List<String> requestedProperties = new ArrayList<>();
     private String cloudRequestOrigin = null;
     private int timeoutMillis = Constants.DEFAULT_TIMEOUT_MILLIS;
+    private double recoverySeconds = Constants.DEFAULT_RECOVERY_SECONDS;
     private CloudDiscoveryState discoveryState = null;
     private CloudRequestEngineDefault built = null;
     
@@ -132,7 +133,8 @@ public class CloudRequestEngineBuilder extends
             evidenceKeysEndpoint,
             timeoutMillis,
             cloudRequestOrigin,
-            requested);
+            requested,
+            recoverySeconds);
         if (discoveryState != null) {
             engine.useDiscoveryState(discoveryState);
         }
@@ -382,6 +384,23 @@ public class CloudRequestEngineBuilder extends
     @DefaultValue(intValue = Constants.DEFAULT_TIMEOUT_MILLIS / 1000)
     public CloudRequestEngineBuilder setTimeOutSeconds(int timeout) {
         this.timeoutMillis = timeout * 1000;
+        return this;
+    }
+
+    /**
+     * How long the engine waits before it tries discovery again, once an
+     * attempt made while processing has failed in a way that would not fail
+     * the build, such as no answer, a 5xx or a 429. Requests in that time
+     * fail at once rather than wait for the timeout. Zero or less means the
+     * next request tries again.
+     * <p>
+     * Default value is 60 seconds
+     * @param seconds the recovery period in seconds
+     * @return this builder
+     */
+    @DefaultValue(doubleValue = Constants.DEFAULT_RECOVERY_SECONDS)
+    public CloudRequestEngineBuilder setRecoverySeconds(double seconds) {
+        this.recoverySeconds = seconds;
         return this;
     }
 

@@ -38,5 +38,11 @@ public class Constants {
 	 * the Configuration options table of the specification gives.
 	 */
 	public static final int DEFAULT_TIMEOUT_MILLIS = 2000;
+	/**
+	 * Default time discovery waits after an attempt made while processing
+	 * has failed, in seconds, as RecoverySeconds in the Configuration
+	 * options table of the specification gives.
+	 */
+	public static final double DEFAULT_RECOVERY_SECONDS = 60.0;
 	
 }
