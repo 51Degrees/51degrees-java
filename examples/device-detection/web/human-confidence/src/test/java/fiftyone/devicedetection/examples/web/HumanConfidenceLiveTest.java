@@ -52,16 +52,17 @@ import static org.junit.Assume.assumeTrue;
 /**
  * Runs the example against the staging cloud service that
  * CLOUD_STAGING_ENDPOINT names, and asks its /passive path as the page does.
- * The production cloud does not serve HumanConfidenceSource yet, so the
- * tests ask the staging cloud.
  * <p>
  * Each test reads its own key. The Bespoke key in
  * RESOURCE_KEY_BESPOKE_STAGING, which the staging cloud resolves, has
  * products that offer HumanConfidenceSource, so its answer carries the source
- * Passive and a level. The key in _51DEGREES_RESOURCE_KEY_BASIC has products
- * that don't, so the cloud answers the source as null, with the reason, and
- * the example's answer carries no source. The example is given the key the
- * test checks, as a person running it would set it in
+ * Passive. The example presents the Resource Key alone, which is the browser
+ * route, so the cloud seals HumanConfidence and the answer carries a sealed
+ * result rather than a level. Only a call with a License Key valid for Human
+ * Confidence gets a plain level. The key in _51DEGREES_RESOURCE_KEY_BASIC has
+ * products that don't, so the cloud answers the source as null, with the
+ * reason, and the example's answer carries no source. The example is given
+ * the key the test checks, as a person running it would set it in
  * _51DEGREES_RESOURCE_KEY. A test is skipped when its key or
  * CLOUD_STAGING_ENDPOINT isn't set, naming the variable, and fails when the
  * answer lacks what it checks. The Bespoke test first fails, naming the
@@ -69,7 +70,8 @@ import static org.junit.Assume.assumeTrue;
  * properties doesn't include HumanConfidence, then when the service, asked
  * for HumanConfidenceSource with the key, doesn't answer it as Passive. The
  * list isn't asked about the source, as a key can be served the source when
- * a request names it without the list holding it. Keys are never printed.
+ * a request names it without the list holding it. Keys and sealed results
+ * are never printed.
  */
 public class HumanConfidenceLiveTest {
 
@@ -96,8 +98,13 @@ public class HumanConfidenceLiveTest {
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
             + "(KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36";
 
+    /** The levels HumanConfidence takes. Any other text is sealed. */
     private static final List<String> LEVELS =
             Arrays.asList("High", "Medium", "Low");
+
+    private static final String UNKNOWN = "Unknown";
+
+    private static final String SEALED = "(sealed result)";
 
     private static final int TIMEOUT_MS = 20000;
 
@@ -123,7 +130,7 @@ public class HumanConfidenceLiveTest {
                         + "include it.",
                 PASSIVE, served.optString(SOURCE, null));
         JSONObject answer = passive(key);
-        String text = redact(answer.toString(), key);
+        String text = shown(answer, key);
 
         assertFalse("The example's passive call failed: " + text,
                 answer.has("error"));
@@ -132,9 +139,18 @@ public class HumanConfidenceLiveTest {
                         + ". The service says: "
                         + redact(served.toString(), key),
                 PASSIVE, answer.optString("source", null));
-        assertTrue("The passive level for the key in " + BESPOKE_KEY
-                        + " is one of the plain levels: " + text,
-                LEVELS.contains(answer.optString("humanConfidence", null)));
+        String sealed = answer.optString("humanConfidence", "");
+        assertFalse("The passive answer for the key in " + BESPOKE_KEY
+                        + " carries a sealed result, which is not blank: "
+                        + text,
+                sealed.trim().isEmpty());
+        assertFalse("The passive answer for the key in " + BESPOKE_KEY
+                        + " carries a sealed result, not a level: " + text,
+                isLevel(sealed));
+        assertFalse("The passive answer for the key in " + BESPOKE_KEY
+                        + " carries a sealed result, not Unknown, which is "
+                        + "not a HumanConfidence value: " + text,
+                UNKNOWN.equalsIgnoreCase(sealed));
     }
 
     @Test
@@ -375,6 +391,33 @@ public class HumanConfidenceLiveTest {
         }
         in.close();
         return new String(bytes.toByteArray(), StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Whether a HumanConfidence value is one of the levels, in any letter
+     * case.
+     */
+    private static boolean isLevel(String value) {
+        for (String level : LEVELS) {
+            if (level.equalsIgnoreCase(value)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The answer as text to show in a failure, with the key redacted and a
+     * HumanConfidence value that is not a level replaced, so a sealed result
+     * is never printed.
+     */
+    private static String shown(JSONObject answer, String key) {
+        JSONObject copy = new JSONObject(answer.toString());
+        Object value = copy.opt("humanConfidence");
+        if (value instanceof String && !isLevel((String) value)) {
+            copy.put("humanConfidence", SEALED);
+        }
+        return redact(copy.toString(), key);
     }
 
     /** The text with the key taken out, as an error can quote the URL. */
