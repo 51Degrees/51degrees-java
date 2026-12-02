@@ -24,7 +24,6 @@ package fiftyone.pipeline.core.flowelements;
 
 import fiftyone.pipeline.annotations.AlternateName;
 import fiftyone.pipeline.annotations.DefaultValue;
-import fiftyone.pipeline.core.exceptions.PipelineConfigurationException;
 import fiftyone.pipeline.core.Constants;
 import fiftyone.pipeline.core.configuration.PipelineOptions;
 import fiftyone.pipeline.core.data.FlowData;
@@ -124,10 +123,9 @@ public abstract class PipelineBuilderBase<T extends PipelineBuilderBase<T>> {
      */
     public Pipeline build() throws Exception {
         onPreBuild();
-        checkRunsLast(flowElements);
         Pipeline pipeline = new PipelineDefault(
             loggerFactory.getLogger(Pipeline.class.getName()),
-            flowElements,
+            withRunsLastAtEnd(flowElements),
             getFlowDataFactory(),
             autoCloseElements,
             suppressProcessExceptions);
@@ -156,34 +154,69 @@ public abstract class PipelineBuilderBase<T extends PipelineBuilderBase<T>> {
     }
 
     /**
-     * Refuse a Pipeline that puts a Flow Element that must run last, such as
-     * the usage sharing element, anywhere but last, or in a parallel group.
-     * @param elements the Flow Elements of the Pipeline, in order
-     * @throws PipelineConfigurationException if one is out of place
+     * The Flow Elements in the order the Pipeline runs them. A Flow Element
+     * that must run last, such as the usage sharing element, is moved after
+     * every other Flow Element and out of any parallel group, with a
+     * warning, so that a Pipeline that puts it elsewhere still builds.
+     * Several keep their order among themselves.
+     * @param elements the Flow Elements as added, in order
+     * @return the Flow Elements to run, in order
      */
-    private static void checkRunsLast(List<FlowElement<?, ?>> elements) {
-        for (int i = 0; i < elements.size(); i++) {
-            FlowElement<?, ?> element = elements.get(i);
+    private List<FlowElement<?, ?>> withRunsLastAtEnd(
+        List<FlowElement<?, ?>> elements) {
+        List<FlowElement<?, ?>> ordered = new ArrayList<>();
+        List<FlowElement<?, ?>> last = new ArrayList<>();
+        // Run last elements met in series that nothing has followed yet.
+        // They are only moved, and warned about, if something follows.
+        List<RunsLast> unfollowed = new ArrayList<>();
+        for (FlowElement<?, ?> element : elements) {
+            FlowElement<?, ?> runs = element;
             if (element instanceof ParallelElements) {
-                for (FlowElement<?, ?> member :
-                    ((ParallelElements) element).getFlowElements()) {
+                List<FlowElement<?, ?>> all =
+                    ((ParallelElements) element).getFlowElements();
+                List<FlowElement<?, ?>> members = new ArrayList<>();
+                for (FlowElement<?, ?> member : all) {
                     if (member instanceof RunsLast) {
-                        throw runsLastRefused((RunsLast) member);
+                        warnMoved((RunsLast) member);
+                        last.add(member);
+                    } else {
+                        members.add(member);
                     }
                 }
-            } else if (element instanceof RunsLast &&
-                i != elements.size() - 1) {
-                throw runsLastRefused((RunsLast) element);
+                // A group that lost members runs what is left of it.
+                if (members.size() < all.size()) {
+                    if (members.isEmpty()) {
+                        runs = null;
+                    } else if (members.size() == 1) {
+                        runs = members.get(0);
+                    } else {
+                        runs = new ParallelElements(
+                            loggerFactory.getLogger(
+                                ParallelElements.class.getName()),
+                            members);
+                    }
+                }
+            } else if (element instanceof RunsLast) {
+                last.add(element);
+                unfollowed.add((RunsLast) element);
+                runs = null;
+            }
+            if (runs != null) {
+                for (RunsLast moved : unfollowed) {
+                    warnMoved(moved);
+                }
+                unfollowed.clear();
+                ordered.add(runs);
             }
         }
+        ordered.addAll(last);
+        return ordered;
     }
 
-    private static PipelineConfigurationException runsLastRefused(
-        RunsLast element) {
-        return new PipelineConfigurationException(
-            element.getRunsLastName() + " must be the last Flow Element " +
-                "and outside any parallel group. Add it after every other " +
-                "Flow Element, and not as a member of a parallel group.");
+    private void warnMoved(RunsLast element) {
+        logger.warn(element.getRunsLastName() + " must be the last Flow " +
+            "Element and outside any parallel group, so it has been moved " +
+            "to run after every other Flow Element.");
     }
 
     /**

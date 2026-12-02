@@ -1837,6 +1837,14 @@ public abstract class DeviceDataBase extends AspectDataBase implements DeviceDat
 	@Override
 	public AspectPropertyValue<Boolean> getSelector() { return getValue("selector", Boolean.class); }
 	/**
+	 * Indicates if the browser supports service workers, scripts that run in the background separately from any web page. A browser that supports them can still refuse one in a private window.
+	 *
+	 * @return the value of the ServiceWorkers property
+	 * @see <a href="https://www.w3.org/TR/service-workers/">More information</a>
+	 */
+	@Override
+	public AspectPropertyValue<Boolean> getServiceWorkers() { return getValue("serviceworkers", Boolean.class); }
+	/**
 	 * Contains the Accept-CH HTTP header values to add to the HTTP response for the browser component. UACH values Sec-CH-UA, and Sec-CH-UA-Full-Version are relevant. The default value is Unknown if the browser does not fully support UACH.
 	 *
 	 * @return the value of the SetHeaderBrowserAccept-CH property

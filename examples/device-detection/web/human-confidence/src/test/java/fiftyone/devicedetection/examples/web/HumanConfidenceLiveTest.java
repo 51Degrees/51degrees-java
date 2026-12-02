@@ -53,8 +53,6 @@ import static org.junit.Assume.assumeTrue;
 /**
  * Runs the example against the staging cloud service that
  * CLOUD_STAGING_ENDPOINT names, and asks its /passive path as the page does.
- * The production cloud does not serve HumanConfidenceSource yet, so the
- * tests ask the staging cloud.
  * <p>
  * Each test reads its own key. A call that presents a Resource Key alone,
  * a server's call included, is the browser route, so the cloud answers
@@ -74,7 +72,7 @@ import static org.junit.Assume.assumeTrue;
  * variable and the property, when the service's list of the key's
  * properties doesn't include HumanConfidence, then when the service, asked
  * for HumanConfidence with the key, doesn't answer it as a sealed result.
- * Keys are never printed.
+ * Keys and sealed results are never printed.
  */
 public class HumanConfidenceLiveTest {
 
@@ -105,9 +103,13 @@ public class HumanConfidenceLiveTest {
     private static final List<String> SOURCES =
             Arrays.asList("Passive", "Active");
 
-    /** Every value HumanConfidence takes when it is not sealed. */
-    private static final List<String> UNSEALED =
-            Arrays.asList("High", "Medium", "Low", "Unknown");
+    /** The levels HumanConfidence takes. Any other text is sealed. */
+    private static final List<String> LEVELS =
+            Arrays.asList("High", "Medium", "Low");
+
+    private static final String UNKNOWN = "Unknown";
+
+    private static final String SEALED = "(sealed result)";
 
     private static final int TIMEOUT_MS = 20000;
 
@@ -126,21 +128,23 @@ public class HumanConfidenceLiveTest {
         String key = key(BESPOKE_KEY);
         requireProperties(BESPOKE_KEY, key, "HumanConfidence");
         JSONObject served = served(key);
-        String said = redact(served.toString(), key);
+        String said = shown(served, key);
         Object value = served.opt(HUMAN_CONFIDENCE);
         assertTrue("The staging cloud didn't answer HumanConfidence as a "
                         + "sealed result for the key in " + BESPOKE_KEY
                         + ", which a call with a Resource Key alone gets: "
                         + said,
                 SealedHumanConfidence.isSealedResult(value)
-                        && UNSEALED.contains(value) == false);
+                        && isLevel(String.valueOf(value)) == false
+                        && UNKNOWN.equalsIgnoreCase(
+                                String.valueOf(value)) == false);
         assertTrue("The staging cloud gave a source other than Passive or "
                         + "Active with the sealed result for the key in "
                         + BESPOKE_KEY + ": " + said,
                 served.has(SOURCE) == false || served.isNull(SOURCE)
                         || SOURCES.contains(served.opt(SOURCE)));
         JSONObject answer = passive(key);
-        String text = redact(answer.toString(), key);
+        String text = shown(answer, key);
 
         assertFalse("The example's passive call failed: " + text,
                 answer.has("error"));
@@ -168,7 +172,7 @@ public class HumanConfidenceLiveTest {
                 answer.has("error"));
         // A cloud that serves the source answers it for this key as null,
         // with the reason. A cloud that does not serve it leaves it out.
-        String said = redact(served.toString(), key);
+        String said = shown(served, key);
         assertTrue("The service answers this key's source as null: " + said,
                 served.has(SOURCE) && served.isNull(SOURCE));
         assertTrue("The service says why the source is null: " + said,
@@ -396,6 +400,36 @@ public class HumanConfidenceLiveTest {
         }
         in.close();
         return new String(bytes.toByteArray(), StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Whether a HumanConfidence value is one of the levels, in any letter
+     * case.
+     */
+    private static boolean isLevel(String value) {
+        for (String level : LEVELS) {
+            if (level.equalsIgnoreCase(value)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The answer as text to show in a failure, with the key redacted and a
+     * HumanConfidence value that is not a level replaced, so a sealed result
+     * is never printed.
+     */
+    private static String shown(JSONObject answer, String key) {
+        JSONObject copy = new JSONObject(answer.toString());
+        for (String name : answer.keySet()) {
+            Object value = copy.opt(name);
+            if (HUMAN_CONFIDENCE.equalsIgnoreCase(name)
+                    && value instanceof String && !isLevel((String) value)) {
+                copy.put(name, SEALED);
+            }
+        }
+        return redact(copy.toString(), key);
     }
 
     /** The text with the key taken out, as an error can quote the URL. */

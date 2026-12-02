@@ -132,8 +132,10 @@ read two names that common-ci does not export.
 To run the on-premise tests:
 
 - `_51DEGREES_LICENSE_KEY`: [license key](https://51degrees.com/pricing?utm_source=github&utm_medium=readme&utm_campaign=51degrees-java&utm_content=ci-readme.md&utm_term=secrets)
-  for the data files. common-ci downloads the Device Detection TAC and the IP
-  Intelligence Enterprise data files from the Distributor with it. The data
+  for the data files, on a developer's machine. There common-ci downloads the
+  Device Detection TAC and the IP Intelligence Enterprise data files with it.
+  In GitHub Actions every data file comes from the one shared copy that
+  common-ci's Nightly Shared Assets workflow downloads each day. The data
   file update example tests do not use it: they give the example a made-up
   key and a stand-in for the Distributor on the runner.
 

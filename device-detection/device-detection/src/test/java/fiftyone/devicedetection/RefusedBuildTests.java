@@ -39,6 +39,7 @@ import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -51,6 +52,8 @@ import static org.junit.Assume.assumeTrue;
  * @see <a href="https://github.com/51Degrees/specifications/blob/52e9b047743db365592f9bd1c737fc7ddb6a2de4/pipeline-specification/features/resource-cleanup.md">Specification</a>
  */
 public class RefusedBuildTests {
+
+    private static final String REFUSED = "Refused by the test.";
 
     private final ILoggerFactory loggerFactory =
         LoggerFactory.getILoggerFactory();
@@ -75,6 +78,13 @@ public class RefusedBuildTests {
 
         List<FlowElement<?, ?>> elements() {
             return super.getFlowElements();
+        }
+
+        // Refuses the Pipeline after the builder has made its Flow
+        // Elements.
+        @Override
+        protected void onPreBuild() {
+            throw new PipelineConfigurationException(REFUSED);
         }
 
         @Override
@@ -117,8 +127,9 @@ public class RefusedBuildTests {
     }
 
     /**
-     * Usage sharing the caller adds goes before the engine and the usage
-     * sharing element the builder adds, so the Pipeline is refused.
+     * The Pipeline is refused after the builder has made the engine and
+     * the usage sharing element, while the caller holds a Flow Element of
+     * its own.
      */
     @Test
     public void Refused_ElementsTheBuilderMadeAreClosed() throws Exception {
@@ -133,10 +144,9 @@ public class RefusedBuildTests {
             builder.addFlowElement(callers);
             try {
                 builder.build().close();
-                fail("A Pipeline with usage sharing first was built");
+                fail("A refused Pipeline was built");
             } catch (PipelineConfigurationException e) {
-                assertTrue(e.getMessage(),
-                    e.getMessage().contains("must be the last Flow Element"));
+                assertEquals(REFUSED, e.getMessage());
             }
 
             assertFalse("The builder made no Flow Elements",

@@ -536,9 +536,9 @@ class FlowDataDefault implements FlowData {
     }
 
     /**
-     * Close the Element Data that needs it and give pooled Element Data back
-     * to its pool. Only the first call does anything, because by a second
-     * call the pool may have given an instance to another request.
+     * Close the Element Data that needs it, and close pooled Element Data so
+     * that a reference kept after this point fails on each read. Only the
+     * first call does anything.
      */
     @Override
     public void close() {
@@ -555,8 +555,8 @@ class FlowDataDefault implements FlowData {
                 }
             }
         }
-        // Pooled Element Data goes back to its Flow Element's pool. A
-        // reference kept after this point is not supported.
+        // Pooled Element Data is closed for reading here. A Flow Data kept
+        // after this point still returns it, and each read of it fails.
         for (Object elementData : data.asStringKeyMap().values()) {
             if (elementData instanceof ElementDataBase) {
                 ((ElementDataBase) elementData).release();

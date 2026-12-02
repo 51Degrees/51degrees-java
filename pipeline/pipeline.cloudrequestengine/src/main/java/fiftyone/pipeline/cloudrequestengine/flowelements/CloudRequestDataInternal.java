@@ -33,6 +33,7 @@ import org.slf4j.Logger;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 /**
  * Holds the response from the cloud service and whether the request has
@@ -211,6 +212,26 @@ public class CloudRequestDataInternal extends AspectDataBase
             getWithoutWaiting(JSON_RESPONSE_KEY) != null;
     }
 
+    /**
+     * Gives the action the response once the cloud request has finished, or
+     * null if it failed, on the thread that finishes the request, or on this
+     * thread if the request has already finished. Readers of the response
+     * never wait for the action, and the action can read the response
+     * without waiting. The action should be quick, as it runs on the thread
+     * that finishes the request.
+     * @param action the action
+     */
+    void whenRequestFinished(Consumer<String> action) {
+        CompletableFuture<String> task = jsonResponseTask;
+        if (task == null) {
+            action.accept(getJsonResponseWithoutWaiting());
+        } else {
+            task.handle((response, failure) -> {
+                action.accept(failure == null ? response : null);
+                return null;
+            });
+        }
+    }
 
     /**
      * Create a new instance.

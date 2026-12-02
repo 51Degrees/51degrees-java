@@ -23,6 +23,7 @@ package fiftyone.devicedetection.shared;
 import fiftyone.pipeline.core.data.types.JavaScript;
 import fiftyone.pipeline.engines.data.AspectData;
 import fiftyone.pipeline.engines.data.AspectPropertyValue;
+import fiftyone.pipeline.engines.data.AspectPropertyValues;
 import java.util.List;
 // This interface sits at the top of the name space in order to make
 // life easier for consumers.
@@ -1569,6 +1570,20 @@ public interface DeviceData extends AspectData
 	 * @see <a href="http://www.w3.org/TR/selectors-api2/">More information</a>
 	 */
 	AspectPropertyValue<Boolean> getSelector();
+	/**
+	 * Indicates if the browser supports service workers, scripts that run in the background separately from any web page. A browser that supports them can still refuse one in a private window.
+	 *
+	 * @return the value of the ServiceWorkers property
+	 * @see <a href="https://www.w3.org/TR/service-workers/">More information</a>
+	 */
+	default AspectPropertyValue<Boolean> getServiceWorkers() {
+		// A default, so a class that implements this interface directly
+		// still compiles without the getter.
+		return AspectPropertyValues.checkedValue(
+			"serviceworkers",
+			get("serviceworkers"),
+			Boolean.class);
+	}
 	/**
 	 * Contains the Accept-CH HTTP header values to add to the HTTP response for the browser component. UACH values Sec-CH-UA, and Sec-CH-UA-Full-Version are relevant. The default value is Unknown if the browser does not fully support UACH.
 	 *
