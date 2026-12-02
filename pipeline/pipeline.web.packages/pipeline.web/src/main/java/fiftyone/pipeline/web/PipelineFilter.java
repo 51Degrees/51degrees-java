@@ -63,6 +63,15 @@ import static fiftyone.pipeline.web.Constants.INIT_PARAM_SET_HEADERS_ELEMENT_ENA
  * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/web-integration.md">Specification</a>
  */
 public class PipelineFilter implements Filter {
+
+    /**
+     * The request attribute that holds the FlowData of a request that went
+     * on asynchronously, until the request completes and the FlowData is
+     * closed.
+     */
+    static final String ATTRIBUTE_CLOSE_WHEN_COMPLETE =
+        PipelineFilter.class.getName() + ".closeWhenComplete";
+
     /** Create a new instance. */
     public PipelineFilter() {
     }
@@ -211,6 +220,15 @@ public class PipelineFilter implements Filter {
         HttpServletResponse httpResponse = (HttpServletResponse) response;
         boolean suppress = isSuppressProcessExceptions();
 
+        if (httpRequest.getAttribute(ATTRIBUTE_CLOSE_WHEN_COMPLETE) != null) {
+            // The request went on asynchronously and is dispatched again,
+            // for example by AsyncContext.dispatch(). Its FlowData was
+            // processed on the first pass and is closed when the request
+            // completes, so this pass neither replaces nor closes it.
+            chain.doFilter(request, response);
+            return;
+        }
+
         boolean served;
         try {
             served = processRequest(httpRequest, httpResponse);
@@ -239,14 +257,84 @@ public class PipelineFilter implements Filter {
             return;
         }
 
+        boolean closeLater = false;
         try {
             chain.doFilter(request, response);//sends request to next resource
+            closeLater = closeWhenAsyncCompletes(httpRequest);
         } finally {
             // The rest of the filters in the chain have now been called, or
-            // one of them failed. Either way it is time to dispose of the
-            // FlowData instance.
-            closeFlowData(httpRequest, suppress, null);
+            // one of them failed. Unless the request goes on asynchronously,
+            // it is time to dispose of the FlowData instance.
+            if (closeLater == false) {
+                closeFlowData(httpRequest, suppress, null);
+            }
         }
+    }
+
+    /**
+     * When the request goes on asynchronously after the filter chain has
+     * returned, closes its FlowData once the asynchronous processing
+     * completes, as that processing may still read it. The container calls
+     * onComplete after a timeout or an error too, so the FlowData is closed
+     * once whichever way the request ends.
+     * @param request the request
+     * @return true if the FlowData is closed when the request completes,
+     * false if it is to be closed now
+     */
+    private boolean closeWhenAsyncCompletes(HttpServletRequest request) {
+        if (request.isAsyncStarted() == false) {
+            return false;
+        }
+        FlowData flowData;
+        try {
+            flowData = flowDataProviderCore.getFlowData(request);
+        } catch (RuntimeException e) {
+            flowData = null;
+        }
+        if (flowData == null) {
+            return false;
+        }
+        FlowData pending = flowData;
+        AsyncListener closer = new AsyncListener() {
+            @Override
+            public void onComplete(AsyncEvent event) {
+                request.removeAttribute(ATTRIBUTE_CLOSE_WHEN_COMPLETE);
+                try {
+                    pending.close();
+                } catch (Exception e) {
+                    logger.error("FlowData could not be disposed of.", e);
+                }
+            }
+
+            @Override
+            public void onTimeout(AsyncEvent event) {
+                // onComplete follows.
+            }
+
+            @Override
+            public void onError(AsyncEvent event) {
+                // onComplete follows.
+            }
+
+            @Override
+            public void onStartAsync(AsyncEvent event) {
+                // A new asynchronous cycle drops the listeners of the last
+                // one, so this one is added again to close at the end.
+                event.getAsyncContext().addListener(this);
+            }
+        };
+        // Marked before the listener is added, so a dispatch on another
+        // thread finds the mark. If the listener cannot be added, the
+        // FlowData is closed now, so the mark is taken off and a later
+        // dispatch processes the request afresh.
+        request.setAttribute(ATTRIBUTE_CLOSE_WHEN_COMPLETE, pending);
+        try {
+            request.getAsyncContext().addListener(closer);
+        } catch (RuntimeException e) {
+            request.removeAttribute(ATTRIBUTE_CLOSE_WHEN_COMPLETE);
+            throw e;
+        }
+        return true;
     }
 
     /**
