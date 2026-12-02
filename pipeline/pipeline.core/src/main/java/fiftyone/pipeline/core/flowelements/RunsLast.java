@@ -26,14 +26,14 @@ package fiftyone.pipeline.core.flowelements;
  * Implemented by a {@link FlowElement} that must be the last Flow Element of
  * a {@link Pipeline} and outside any parallel group, such as the usage
  * sharing element, which reads what every other Flow Element has added to
- * the Evidence. Building a Pipeline that puts one anywhere else fails with a
- * {@link fiftyone.pipeline.core.exceptions.PipelineConfigurationException}.
+ * the Evidence. Building a Pipeline that puts one anywhere else moves it
+ * after every other Flow Element, with a warning.
  * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/usage-sharing-element.md#position-in-the-pipeline">Specification</a>
  */
 public interface RunsLast {
 
     /**
-     * The name the error gives the element when a Pipeline puts it anywhere
+     * The name the warning gives the element when a Pipeline puts it anywhere
      * but last, such as "The usage sharing element".
      * @return the name of the element
      */

@@ -1293,7 +1293,7 @@ public abstract class ShareUsageBase
      * Usage sharing reads what every other Flow Element has added to the
      * Evidence, so it is the last Flow Element of a Pipeline and outside any
      * parallel group.
-     * @return the name a misplaced usage sharing element is refused with
+     * @return the name the warning gives a misplaced usage sharing element
      */
     @Override
     public String getRunsLastName() {
