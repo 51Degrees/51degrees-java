@@ -52,13 +52,16 @@ public class TypedKeyDefault<T> implements TypedKey<T> {
      * Construct a new instance with the name and type provided.
      * @param name the name of the key
      * @param type the type of the value the key gives, which reads through
-     *             the key are checked against
+     *             the key are checked against. Any class is accepted, so
+     *             that a raw class, the class of a generic type and the
+     *             class of an implementation of {@code T} can be given.
      */
-    public TypedKeyDefault(String name, Class<T> type) {
+    @SuppressWarnings("unchecked")
+    public TypedKeyDefault(String name, Class<?> type) {
         //noinspection ConstantConditions
         this.name = getNotNull(name, "Name must not be null").trim();
         guard(name.isEmpty(), "Name must not be empty");
-        this.type = getNotNull(type, "Type must not be null");
+        this.type = (Class<T>) getNotNull(type, "Type must not be null");
     }
 
     @Override
