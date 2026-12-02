@@ -41,8 +41,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
@@ -139,6 +141,27 @@ public class DidClientTests {
             : DidClient.resolveEndpoint(fromEnvironment);
         assertEquals(expected, DidClient.resolveEndpoint(null));
         assertEquals(expected, DidClient.resolveEndpoint(""));
+    }
+
+    /**
+     * The deprecated name of the endpoint variable is read when the new
+     * name is unset or blank, and the new name wins when both are set.
+     */
+    @Test
+    public void endpoint_ReadsTheDeprecatedVariableWhenTheNewOneIsUnset() {
+        Map<String, String> environment = new HashMap<>();
+        environment.put("FOD_CLOUD_API_URL", "https://old.example/api/v4");
+        assertEquals("https://old.example/api/v4/",
+            DidClient.resolveEndpoint(null, environment::get));
+        environment.put(DidClient.CLOUD_ENDPOINT_VARIABLE, " ");
+        assertEquals("https://old.example/api/v4/",
+            DidClient.resolveEndpoint(null, environment::get));
+        environment.put(DidClient.CLOUD_ENDPOINT_VARIABLE,
+            "https://new.example/api/v4/");
+        assertEquals("https://new.example/api/v4/",
+            DidClient.resolveEndpoint(null, environment::get));
+        assertEquals(DidClient.DEFAULT_ENDPOINT,
+            DidClient.resolveEndpoint(null, name -> null));
     }
 
     @Test

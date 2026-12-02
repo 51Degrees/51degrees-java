@@ -59,7 +59,10 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
+import java.util.logging.Logger;
 
 /**
  * The client for everything a server does with a 51Did against the
@@ -116,6 +119,21 @@ public final class DidClient {
      */
     public static final String CLOUD_ENDPOINT_VARIABLE =
         "_51DEGREES_CLOUD_ENDPOINT";
+
+    /**
+     * The deprecated name of {@link #CLOUD_ENDPOINT_VARIABLE}, read when that
+     * variable is unset or blank, with one warning a process.
+     * @deprecated set {@value #CLOUD_ENDPOINT_VARIABLE} instead
+     */
+    @Deprecated
+    public static final String ENDPOINT_VARIABLE = "FOD_CLOUD_API_URL";
+
+    /**
+     * Whether this process has warned that the endpoint came from
+     * {@link #ENDPOINT_VARIABLE}.
+     */
+    private static final AtomicBoolean OLD_ENDPOINT_VARIABLE_REPORTED =
+        new AtomicBoolean(false);
 
     /**
      * How old the whole held key list may be before a request for a key
@@ -1173,13 +1191,38 @@ public final class DidClient {
 
     /**
      * The API base to use: the argument, else
-     * {@value #CLOUD_ENDPOINT_VARIABLE}, else {@link #DEFAULT_ENDPOINT},
-     * ending in exactly one slash so every route can be appended directly.
+     * {@value #CLOUD_ENDPOINT_VARIABLE}, else its deprecated name
+     * {@value #ENDPOINT_VARIABLE} with one warning a process, else
+     * {@link #DEFAULT_ENDPOINT}, ending in exactly one slash so every route
+     * can be appended directly.
      */
     static String resolveEndpoint(String endpoint) {
+        return resolveEndpoint(endpoint, System::getenv);
+    }
+
+    /**
+     * As {@link #resolveEndpoint(String)}, reading the environment from the
+     * function given.
+     */
+    static String resolveEndpoint(
+        String endpoint,
+        Function<String, String> environment) {
         String value = blankToNull(endpoint);
         if (value == null) {
-            value = blankToNull(System.getenv(CLOUD_ENDPOINT_VARIABLE));
+            value = blankToNull(environment.apply(CLOUD_ENDPOINT_VARIABLE));
+        }
+        if (value == null) {
+            value = blankToNull(environment.apply(ENDPOINT_VARIABLE));
+            if (value != null &&
+                OLD_ENDPOINT_VARIABLE_REPORTED.compareAndSet(false, true)) {
+                Logger.getLogger(DidClient.class.getName()).warning(
+                    "The " + ENDPOINT_VARIABLE + " environment variable is " +
+                    "deprecated and " + CLOUD_ENDPOINT_VARIABLE + " replaces " +
+                    "it. The cloud endpoint was read from " +
+                    ENDPOINT_VARIABLE + " because " + CLOUD_ENDPOINT_VARIABLE +
+                    " is not set. Set " + CLOUD_ENDPOINT_VARIABLE + " to the " +
+                    "same value.");
+            }
         }
         if (value == null) {
             value = DEFAULT_ENDPOINT;

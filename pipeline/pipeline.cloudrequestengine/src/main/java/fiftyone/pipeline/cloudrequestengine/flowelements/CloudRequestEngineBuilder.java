@@ -108,7 +108,8 @@ public class CloudRequestEngineBuilder extends
 
         /*
          *  Check if endPoint has been explicitly set via setEndpoint.
-         *  If not check for environment variable _51DEGREES_CLOUD_ENDPOINT.
+         *  If not check for environment variable _51DEGREES_CLOUD_ENDPOINT,
+         *  then its deprecated name FOD_CLOUD_API_URL.
          *  If nothing else is set, use default value.
          */
         if (endPoint == null || endPoint.isEmpty()) {
@@ -175,10 +176,27 @@ public class CloudRequestEngineBuilder extends
 
     /**
      * The end point that {@link Constants#CLOUD_ENDPOINT_VARIABLE} gives,
-     * or null or empty when it gives none.
+     * or, when that is unset or empty, the one its deprecated name gives,
+     * with a warning. Null or empty when neither gives one.
      */
+    @SuppressWarnings("deprecation")
     private String endPointFromEnvironment() {
-        return getEnvVar.apply(Constants.CLOUD_ENDPOINT_VARIABLE);
+        String value = getEnvVar.apply(Constants.CLOUD_ENDPOINT_VARIABLE);
+        if (value != null && value.isEmpty() == false) {
+            return value;
+        }
+        String old = getEnvVar.apply(Constants.FOD_CLOUD_API_URL);
+        if (old != null && old.isEmpty() == false) {
+            loggerFactory.getLogger(CloudRequestEngine.class.getName()).warn(
+                "The " + Constants.FOD_CLOUD_API_URL + " environment " +
+                "variable is deprecated and " +
+                Constants.CLOUD_ENDPOINT_VARIABLE + " replaces it. The " +
+                "cloud endpoint was read from " + Constants.FOD_CLOUD_API_URL +
+                " because " + Constants.CLOUD_ENDPOINT_VARIABLE + " is not " +
+                "set. Set " + Constants.CLOUD_ENDPOINT_VARIABLE + " to the " +
+                "same value.");
+        }
+        return old;
     }
 
     private static String trimmed(String value) {

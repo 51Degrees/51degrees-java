@@ -22,7 +22,6 @@
 
 package fiftyone.pipeline.engines.flowelements;
 
-import fiftyone.pipeline.core.exceptions.PipelineConfigurationException;
 import fiftyone.pipeline.engines.Constants;
 import fiftyone.pipeline.engines.configuration.DataFileConfiguration;
 import fiftyone.pipeline.engines.configuration.DataFileConfigurationDefault;
@@ -50,12 +49,12 @@ import java.util.concurrent.ScheduledFuture;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -140,21 +139,27 @@ public class OnPremiseAspectEngineBuilderBaseTest {
     }
 
     /**
-     * Every data file's license key is checked before any data file is
-     * registered, so a build refused for a later data file leaves nothing
-     * registered with the data update service.
+     * Each data file's license key is checked on its own. A later data file
+     * with no key has its automatic updates turned off and is not
+     * registered, and the engine still builds with the first registered.
      */
     @Test
-    public void LaterDataFileHasNoLicenseKey_NothingRegistered() {
+    public void LaterDataFileHasNoLicenseKey_OnlyItsUpdatesTurnedOff()
+        throws Exception {
         DataUpdateService updateService = mock(DataUpdateService.class);
         TestBuilder builder =
             new TestBuilder(updateService, true);
-        builder.addDataFile(autoUpdateConfiguration("First", "SOMELICENSEKEY"));
-        builder.addDataFile(autoUpdateConfiguration("Second", null));
+        DataFileConfiguration first =
+            autoUpdateConfiguration("First", "SOMELICENSEKEY");
+        DataFileConfiguration second = autoUpdateConfiguration("Second", null);
+        builder.addDataFile(first);
+        builder.addDataFile(second);
 
-        assertThrows(PipelineConfigurationException.class, builder::buildEngine);
+        builder.buildEngine();
 
-        verify(updateService, never()).registerDataFile(any());
+        verify(updateService, times(1)).registerDataFile(any());
+        assertTrue(first.getAutomaticUpdatesEnabled());
+        assertFalse(second.getAutomaticUpdatesEnabled());
     }
 
     /**

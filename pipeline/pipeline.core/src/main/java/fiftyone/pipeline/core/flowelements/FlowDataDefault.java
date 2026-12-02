@@ -341,10 +341,13 @@ class FlowDataDefault implements FlowData {
         return getAs(propertyName, Double.class);
     }
 
+    // The key has no type, so the data held under it is taken to be of the
+    // factory's type, as the interface says.
+    @SuppressWarnings("unchecked")
     @Override
-    public ElementData getOrAdd(
+    public <T extends ElementData> T getOrAdd(
         String elementDataKey,
-        FlowElement.DataFactory<? extends ElementData> dataFactory) {
+        FlowElement.DataFactory<T> dataFactory) {
 
         TypedKey<ElementData> typedKey = new TypedKeyDefault<>(
             elementDataKey,
@@ -356,7 +359,7 @@ class FlowDataDefault implements FlowData {
             checkNotFinished();
             data.putIfAbsent(typedKey, dataFactory.create(this));
         }
-        return data.get(typedKey);
+        return (T) data.get(typedKey);
     }
 
     @Override
