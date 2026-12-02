@@ -82,6 +82,18 @@ public class Constants {
     public static final int DEFAULT_RESULTS_CACHE_SIZE =
         CacheConfiguration.defaultSize;
 
+    /**
+     * Warning when a results cache is given to a cloud engine, or to its
+     * builder, which ignores it. The argument is the class name of the
+     * engine or builder.
+     */
+    public static final String CLOUD_ENGINE_CACHE_MESSAGE =
+        "'%s' ignores the cache it was given, because a cloud engine takes "
+        + "its results from the Cloud Request Engine and has no cache of its "
+        + "own. Add the cache to the Cloud Request Engine instead, with "
+        + "setCache or setCacheSize on CloudRequestEngineBuilder, or with "
+        + "useResultsCache on a cloud Pipeline builder.";
+
     /** How an on-premise engine trades memory for speed. */
     public enum PerformanceProfiles {
         /**
