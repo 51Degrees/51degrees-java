@@ -146,6 +146,9 @@ public class DataFileProductTests {
         // file the engine loaded, which Windows refuses while that file is
         // still open elsewhere.
         Path headerless = folder.resolve("headerless.ipi");
+        // Registered before any file in it, so that on exit it is deleted
+        // after them, where they could not be deleted at the end.
+        folder.toFile().deleteOnExit();
         try {
             Files.copy(lite().toPath(), copy,
                 StandardCopyOption.REPLACE_EXISTING);
