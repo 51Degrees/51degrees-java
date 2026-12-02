@@ -37,9 +37,9 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * A getter added to {@link DeviceData} for a new property is a default
- * method, so a class that implements the interface directly, rather than
- * through {@link DeviceDataBase}, still compiles and can read the value.
+ * {@link DeviceData#getServiceWorkers()} is a default method, so a class
+ * that implements the interface directly, rather than through
+ * {@link DeviceDataBase}, still compiles and can read the value.
  */
 public class DeviceDataDefaultGetterTests {
 
