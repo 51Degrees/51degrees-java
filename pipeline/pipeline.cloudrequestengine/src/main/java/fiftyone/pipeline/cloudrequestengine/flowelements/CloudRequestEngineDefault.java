@@ -32,6 +32,7 @@ import fiftyone.pipeline.core.data.EvidenceKeyFilterWhitelist;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.data.factories.ElementDataFactory;
 import fiftyone.pipeline.core.exceptions.PropertyNotLoadedException;
+import fiftyone.pipeline.engines.caching.FlowCache;
 import fiftyone.pipeline.engines.data.AspectPropertyMetaData;
 import fiftyone.pipeline.engines.data.AspectPropertyMetaDataDefault;
 import fiftyone.pipeline.engines.flowelements.AspectEngineBase;
@@ -542,9 +543,24 @@ public class CloudRequestEngineDefault
     }
 
     /**
-     * A response whose JSON has a top-level member named fodid, in any case,
-     * holds a 51Did created for the one request, so it is never served from
-     * the cache, and the request goes to the cloud service instead. See the
+     * Sets the results cache, which never serves or stores the answer to a
+     * request carrying a session id, a sequence, a JA4 or HTTP/2 settings,
+     * because that answer is made for one visitor. See
+     * {@link PageIterationAwareCache}.
+     * @param cache the cache
+     */
+    @Override
+    public void setCache(FlowCache cache) {
+        super.setCache(new PageIterationAwareCache(
+            cache,
+            CloudRequestEngineDefault::isServableResponse));
+    }
+
+    /**
+     * A response made for one visitor, as
+     * {@link #madeForOneVisitor(JSONObject)} describes, is never stored in
+     * the cache or served from it, and the request goes to the cloud service
+     * instead. See the
      * <a href="https://github.com/51Degrees/specifications/blob/706de1f0cb3edd560eb7fd7ef3bb19b93a4883dc/pipeline-specification/features/caching.md#L144">caching specification</a>:
      * "A cache MUST NOT store a result that holds such a value, and MUST NOT
      * serve one that it finds." A response that cannot be read as a JSON
@@ -552,11 +568,10 @@ public class CloudRequestEngineDefault
      * <p>
      * The response is a lazy task that is usually still running when the
      * result is offered to the cache, and this check never waits for it. A
-     * result whose request is still running is stored, because what its
-     * response holds is not known yet, and {@link #isServable} keeps it from
-     * being served unless its request finished with a response that may be
-     * served. A result whose request has finished is stored only if that
-     * response may be served.
+     * result whose request is still running is offered, and the cache
+     * stores it once the request finishes, only if the finished response
+     * may be served. A result whose request has finished is offered only if
+     * that response may be served.
      * @param data the result to check
      * @return false if the request has finished and its response may not be
      * cached
@@ -571,27 +586,34 @@ public class CloudRequestEngineDefault
 
     /**
      * A result found in the cache is served only once its cloud request has
-     * finished, without failing, with a response that has no top-level fodid
-     * member. Otherwise the request goes to the cloud service, so a request
-     * still running for another Flow Data, and one that failed, are never
-     * shared through the cache.
+     * finished, without failing, with a response that holds nothing made for
+     * one visitor, as {@link #madeForOneVisitor(JSONObject)} describes.
+     * Otherwise the request goes to the cloud service, so a request still
+     * running for another Flow Data, and one that failed, are never shared
+     * through the cache.
      * @param data the result found in the cache
      * @return true if the result may be served
      */
     @Override
     protected boolean isServable(CloudRequestData data) {
-        String response =
-            ((CloudRequestDataInternal)data).getJsonResponseWithoutWaiting();
+        return isServableResponse(
+            ((CloudRequestDataInternal)data).getJsonResponseWithoutWaiting());
+    }
+
+    /**
+     * Whether a finished request's JSON response may be served from the
+     * cache, and so stored in it.
+     * @param response the JSON response, or null if there is none or the
+     *                 request failed
+     * @return true if the response is a JSON object that holds nothing made
+     * for one visitor
+     */
+    static boolean isServableResponse(String response) {
         if (response == null) {
             return false;
         }
         try {
-            for (String key : new JSONObject(response).keySet()) {
-                if (FODID.equalsIgnoreCase(key)) {
-                    return false;
-                }
-            }
-            return true;
+            return madeForOneVisitor(new JSONObject(response)) == false;
         } catch (JSONException e) {
             return false;
         }
@@ -601,6 +623,79 @@ public class CloudRequestEngineDefault
      * The top-level member of a cloud response that holds a 51Did.
      */
     private static final String FODID = "fodid";
+
+    /**
+     * The member, in any element, that holds the browser tests' script.
+     */
+    private static final String BROWSER_TESTS_SCRIPT =
+        "browsertestsjavascript";
+
+    /**
+     * The member, in any element, that holds the HumanConfidence value.
+     */
+    private static final String HUMAN_CONFIDENCE = "humanconfidence";
+
+    /**
+     * The HumanConfidence values that are not sealed. Any other text in the
+     * HumanConfidence member is a sealed result.
+     */
+    private static final List<String> UNSEALED_HUMAN_CONFIDENCE =
+        Collections.unmodifiableList(Arrays.asList("High", "Medium", "Low"));
+
+    /**
+     * Whether a response carries something made for one visitor, being a
+     * top-level fodid member, which holds a 51Did, the browser tests'
+     * script, or a sealed Human Confidence result. A sealed result is
+     * HumanConfidence text other than High, Medium or Low, whatever
+     * HumanConfidenceSource says, because a sealed result can be Passive or
+     * Active. Names are compared without regard to case.
+     * @param json the response
+     * @return true if the response may not be shared through the cache
+     */
+    private static boolean madeForOneVisitor(JSONObject json) {
+        for (String key : json.keySet()) {
+            if (FODID.equalsIgnoreCase(key)) {
+                return true;
+            }
+            Object element = json.opt(key);
+            if (element instanceof JSONObject) {
+                JSONObject properties = (JSONObject) element;
+                for (String name : properties.keySet()) {
+                    Object value = properties.opt(name);
+                    if ((BROWSER_TESTS_SCRIPT.equalsIgnoreCase(name) &&
+                            isText(value)) ||
+                        (HUMAN_CONFIDENCE.equalsIgnoreCase(name) &&
+                            isSealed(value))) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Whether the value is a string that is not blank. */
+    private static boolean isText(Object value) {
+        return value instanceof String &&
+            ((String) value).trim().isEmpty() == false;
+    }
+
+    /**
+     * Whether the value is HumanConfidence text other than High, Medium or
+     * Low, compared as it is, so text with spaces around a level is sealed.
+     */
+    private static boolean isSealed(Object value) {
+        if (isText(value) == false) {
+            return false;
+        }
+        String text = (String) value;
+        for (String unsealed : UNSEALED_HUMAN_CONFIDENCE) {
+            if (unsealed.equalsIgnoreCase(text)) {
+                return false;
+            }
+        }
+        return true;
+    }
 
     @Override
     protected void processEngine(FlowData data, CloudRequestData aspectData) throws IOException {
