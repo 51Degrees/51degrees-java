@@ -123,7 +123,7 @@ public class CloudRequestEngineDiscoveryTests {
 
     /**
      * The endpoints whose answer has no body, which HttpClientDefault reads
-     * as a NullPointerException for a failure status.
+     * as an empty answer.
      */
     private final Set<String> noBody = new HashSet<>();
 
@@ -308,11 +308,11 @@ public class CloudRequestEngineDiscoveryTests {
     }
 
     /**
-     * A failure status with no body completes the build with one warning,
-     * whatever the status.
+     * A 429 or 5xx with no body completes the build with one warning, as
+     * one with a body does.
      */
     @ParameterizedTest(name = "{0}")
-    @ValueSource(ints = { 403, 503 })
+    @ValueSource(ints = { 429, 503 })
     public void Build_FailureWithNoBody_CompletesWithOneWarning(int status)
         throws Exception {
         answers.put(EVIDENCE_KEYS, status);
@@ -325,8 +325,27 @@ public class CloudRequestEngineDiscoveryTests {
     }
 
     /**
+     * A 4xx other than a 429 with no body fails the build, as one with a
+     * body does, because the status alone makes it definitive.
+     */
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(ints = { 401, 403, 404 })
+    public void Build_4xxWithNoBody_FailsTheBuild(int status) {
+        answers.put(EVIDENCE_KEYS, status);
+        noBody.add(EVIDENCE_KEYS);
+
+        CloudRequestException error =
+            assertThrows(CloudRequestException.class, this::build);
+
+        assertEquals(status, error.getHttpStatusCode());
+        assertFalse(describe(error).contains("resource_key"),
+            describe(error));
+    }
+
+    /**
      * The failure logged for a status with no body names the endpoint and
-     * not the request's URL, which carries the Resource Key in its query.
+     * not the request's URL, which carries the Resource Key in its query,
+     * and carries the status.
      */
     @ParameterizedTest(name = "{0}")
     @ValueSource(ints = { 429, 503 })
@@ -346,18 +365,17 @@ public class CloudRequestEngineDiscoveryTests {
             ArgumentCaptor.forClass(Throwable.class);
         verify(logger).warn(eq(MessageDiscoveryDeferred), logged.capture());
         String text = describe(logged.getValue());
-        assertTrue(text.contains(String.valueOf(status)), text);
+        assertTrue(carriesStatus(logged.getValue(), status), text);
         assertFalse(text.contains("resource_key"), text);
     }
 
     /**
-     * While processing, a failure status with no body counts towards the
-     * recovery period as its status does, so a 403 does not and a 503
-     * does. With one failure starting the recovery period, the second
-     * request after a 503 sends nothing, and after a 403 it tries again.
+     * While processing, a 429 or 5xx with no body counts towards the
+     * recovery period as its status does. With one failure starting the
+     * recovery period, the second request after it sends nothing.
      */
     @ParameterizedTest(name = "{0}")
-    @CsvSource({ "403, 3", "503, 2" })
+    @CsvSource({ "429, 2", "503, 2" })
     public void Process_FailureWithNoBody_CountsAsItsStatus(
         int status,
         int evidenceKeysRequests) throws Exception {
@@ -598,6 +616,25 @@ public class CloudRequestEngineDiscoveryTests {
      * The messages of a failure, its causes and the failures suppressed in
      * it, as a log would show them.
      */
+    private static boolean carriesStatus(Throwable failure, int status) {
+        Set<Throwable> seen = new HashSet<>();
+        List<Throwable> pending = new ArrayList<>();
+        pending.add(failure);
+        while (pending.isEmpty() == false) {
+            Throwable next = pending.remove(0);
+            if (next == null || seen.add(next) == false) {
+                continue;
+            }
+            if (next instanceof CloudRequestException &&
+                ((CloudRequestException) next).getHttpStatusCode() == status) {
+                return true;
+            }
+            pending.add(next.getCause());
+            Collections.addAll(pending, next.getSuppressed());
+        }
+        return false;
+    }
+
     private static String describe(Throwable failure) {
         StringBuilder text = new StringBuilder();
         Set<Throwable> seen = new HashSet<>();
@@ -642,7 +679,7 @@ public class CloudRequestEngineDiscoveryTests {
         String name = endpoint(connection.getURL());
         int answer = answers.get(name);
         if (noBody.contains(name)) {
-            throw new NullPointerException();
+            return "";
         }
         if (answer == TIMES_OUT) {
             throw new SocketTimeoutException("Read timed out");

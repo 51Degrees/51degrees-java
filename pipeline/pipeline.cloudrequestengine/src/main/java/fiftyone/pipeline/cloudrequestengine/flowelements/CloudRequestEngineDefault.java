@@ -243,75 +243,6 @@ public class CloudRequestEngineDefault
      */
     private CompletableFuture<Void> attempt = null;
 
-    /**
-     * A failure status with no body, as a {@link CloudRequestException}
-     * carrying the status.
-     */
-    private static final class NoContentException
-        extends CloudRequestException {
-        private static final long serialVersionUID = 1L;
-
-        private NoContentException(
-            String message,
-            int status,
-            Map<String, List<String>> headers) {
-            super(message, status, headers);
-        }
-    }
-
-    /** Reads a discovery answer through the HTTP client. */
-    private interface Answer {
-        String read() throws IOException;
-    }
-
-    /**
-     * Read a discovery answer. {@link HttpClientDefault} throws a
-     * NullPointerException when it reads the body of a status of 300 or
-     * more that has none, which is reported as a {@link NoContentException}
-     * carrying the status, so that it counts towards the recovery period as
-     * that status does. That client has sent the request and read the
-     * status by then. Any other client's NullPointerException, and one with
-     * no status of 300 or more, is thrown as it is.
-     * @param connection the connection the answer is read from
-     * @param answer reads the answer
-     * @return the answer
-     * @throws IOException if the request could not be made
-     */
-    private String readAnswer(
-        HttpURLConnection connection,
-        Answer answer) throws IOException {
-        try {
-            return answer.read();
-        } catch (NullPointerException e) {
-            if (httpClient instanceof HttpClientDefault == false) {
-                throw e;
-            }
-            int status;
-            try {
-                status = connection.getResponseCode();
-            } catch (IOException | RuntimeException other) {
-                e.addSuppressed(other);
-                throw e;
-            }
-            if (status < HTTP_REDIRECT_MIN) {
-                throw e;
-            }
-            // The request's URL without its query, which can carry the
-            // Resource Key.
-            String url = connection.getURL().toString();
-            int query = url.indexOf('?');
-            NoContentException failure = new NoContentException(
-                String.format(MessageErrorCodeReturned,
-                    query < 0 ? url : url.substring(0, query),
-                    status,
-                    "none that could be read"),
-                status,
-                connection.getHeaderFields());
-            failure.initCause(e);
-            throw failure;
-        }
-    }
-
     /** The end of a recovery period, and the failure that started it. */
     private static final class HeldBack {
         private final long untilNanos;
@@ -805,11 +736,6 @@ public class CloudRequestEngineDefault
      * @return the exception with the 4xx status, or null if there is none
      */
     private static CloudRequestException definitiveError(Throwable failure) {
-        if (failure instanceof NoContentException) {
-            // A failure status with no body completes the build, as it did
-            // when it reached the engine as a NullPointerException.
-            return null;
-        }
         if (failure instanceof CloudRequestException) {
             int status = ((CloudRequestException) failure).getHttpStatusCode();
             return status >= HTTP_CLIENT_ERROR_MIN &&
@@ -1951,14 +1877,12 @@ public class CloudRequestEngineDefault
                 headers.put("Content-Length", Integer.toString(content.length));
                 HttpURLConnection connection =
                     open(propertiesEndpoint.trim());
-                jsonResult = readAnswer(connection, () ->
-                    httpClient.postData(connection, headers, content));
+                jsonResult = httpClient.postData(connection, headers, content);
                 validateResponse(jsonResult, connection);
             } else {
                 HttpURLConnection connection = open(
                     propertiesEndpoint.trim() + "?Resource=" + resourceKey);
-                jsonResult = readAnswer(connection, () ->
-                    httpClient.getResponseString(connection, headers));
+                jsonResult = httpClient.getResponseString(connection, headers);
                 validateResponse(jsonResult, connection);
             }
 
@@ -1993,8 +1917,7 @@ public class CloudRequestEngineDefault
             setCommonHeaders(headers);
 
             HttpURLConnection connection = open(evidenceKeysEndpoint.trim());
-            jsonResult = readAnswer(connection, () ->
-                httpClient.getResponseString(connection, headers));
+            jsonResult = httpClient.getResponseString(connection, headers);
             validateResponse(jsonResult, connection, false);
 
             if (jsonResult != null && jsonResult.isEmpty() == false) {
@@ -2115,10 +2038,12 @@ public class CloudRequestEngineDefault
         // If there were no errors but there was also no other data
         // in the response then add an explanation to the list of
         // messages.
+        // Messages name the endpoint requested, without its query, which
+        // can carry the Resource Key.
         if (messages.size() == 0 && hasData == false) {
             String message = String.format(
                 MessageNoDataInResponse,
-                this.endPoint);
+                withoutQuery(connection.getURL()));
             messages.add(message);
         }
         // If there is no detailed error message, but we got a
@@ -2127,7 +2052,7 @@ public class CloudRequestEngineDefault
         {
             String message = String.format(
                 MessageErrorCodeReturned,
-                this.endPoint,
+                withoutQuery(connection.getURL()),
                 code,
                 jsonResult);
             messages.add(message);
