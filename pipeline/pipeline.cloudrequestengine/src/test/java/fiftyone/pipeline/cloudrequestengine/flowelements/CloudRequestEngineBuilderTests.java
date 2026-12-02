@@ -39,6 +39,8 @@ import java.lang.reflect.Field;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.util.function.Function;
+import java.util.Map;
+import java.util.HashMap;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.atLeastOnce;
@@ -81,6 +83,49 @@ public class CloudRequestEngineBuilderTests extends CloudRequestEngineTestsBase 
     	});
     }
     
+    private void setEnvironment(
+        CloudRequestEngineBuilder builder,
+        Map<String, String> values) throws Exception {
+        Field getEnvVarField = builder.getClass().getDeclaredField("getEnvVar");
+        getEnvVarField.setAccessible(true);
+        getEnvVarField.set(builder, (Function<String, String>) values::get);
+    }
+
+    /**
+     * The deprecated name of the endpoint variable is read when the new
+     * name is not set.
+     */
+    @Test
+    public void CloudEndPoint_DeprecatedEnvironment_Setting() throws Exception {
+        CloudRequestEngineBuilder builder =
+            new CloudRequestEngineBuilder(loggerFactory, httpClient);
+        Map<String, String> environment = new HashMap<>();
+        environment.put("FOD_CLOUD_API_URL", testEnvVarEndpoint);
+        setEnvironment(builder, environment);
+
+        builder.setResourceKey(testResourceKey).build();
+
+        assertEquals(testEnvVarEndpoint, getEndpointValue(builder));
+    }
+
+    /**
+     * The new name of the endpoint variable wins over the deprecated one.
+     */
+    @Test
+    public void CloudEndPoint_NewEnvironmentWinsOverDeprecated()
+        throws Exception {
+        CloudRequestEngineBuilder builder =
+            new CloudRequestEngineBuilder(loggerFactory, httpClient);
+        Map<String, String> environment = new HashMap<>();
+        environment.put("_51DEGREES_CLOUD_ENDPOINT", testEnvVarEndpoint);
+        environment.put("FOD_CLOUD_API_URL", "https://old.example/api/v4/");
+        setEnvironment(builder, environment);
+
+        builder.setResourceKey(testResourceKey).build();
+
+        assertEquals(testEnvVarEndpoint, getEndpointValue(builder));
+    }
+
     private String getEndpointValue(
     		CloudRequestEngineBuilder builder) throws Exception {
     	Field endPointField = builder.getClass().getDeclaredField("endPoint");

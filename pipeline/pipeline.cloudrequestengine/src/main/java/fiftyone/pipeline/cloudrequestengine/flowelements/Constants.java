@@ -34,6 +34,13 @@ public class Constants {
 	/** Environment variable that sets the cloud service endpoint. */
 	public static final String CLOUD_ENDPOINT_VARIABLE = "_51DEGREES_CLOUD_ENDPOINT";
 	/**
+	 * The deprecated name of {@link #CLOUD_ENDPOINT_VARIABLE}, read when that
+	 * variable is unset or empty, with a warning.
+	 * @deprecated set {@link #CLOUD_ENDPOINT_VARIABLE} instead
+	 */
+	@Deprecated
+	public static final String FOD_CLOUD_API_URL = "FOD_CLOUD_API_URL";
+	/**
 	 * Default timeout of each request to the cloud service, in milliseconds, as
 	 * the Configuration options table of the specification gives.
 	 */
