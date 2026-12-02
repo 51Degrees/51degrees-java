@@ -54,7 +54,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * Requests that arrive while a discovery attempt runs wait for that attempt
+ * Requests that need discovery while an attempt runs wait for that attempt
  * and take its outcome, rather than each making an attempt of its own, so
  * none waits for longer than one attempt, which the time limit bounds. Once
  * FailuresToEnterRecovery requests (10) have failed discovery within
@@ -66,6 +66,15 @@ public class CloudRequestEngineTimeLimitTests {
 
     /** How many requests are processed at once. */
     private static final int CONCURRENT_REQUESTS = 50;
+
+    /** How many requests arrive one after another in the steady test. */
+    private static final int STEADY_REQUESTS = 120;
+
+    /**
+     * The gap between requests in the steady test, so that they arrive
+     * over about two and a half attempts of the default time limit.
+     */
+    private static final long STEADY_GAP_MILLIS = 40;
 
     /**
      * How long after its time limit a request may finish, to cover the
@@ -133,6 +142,26 @@ public class CloudRequestEngineTimeLimitTests {
             }
             // One attempt, shared by every request, making both requests.
             assertEquals(4, server.accepted(), "connections");
+        }
+    }
+
+    /**
+     * Requests that keep arriving while attempts start and end each wait
+     * for one attempt at most.
+     */
+    @Test
+    public void Process_SteadyArrivals_EachWaitsForOneAttemptAtMost()
+        throws Exception {
+        CloudRequestEngine engine = builder().setRecoverySeconds(0).build();
+
+        try (Pipeline pipeline = pipeline(engine)) {
+            List<Run> runs = processSteadily(pipeline);
+            long slowest = slowest(runs);
+            System.out.println(STEADY_REQUESTS + " requests arriving every " +
+                STEADY_GAP_MILLIS + " ms: slowest " + slowest +
+                " ms, limit " + DEFAULT_LIMIT_MILLIS + " ms");
+            assertTrue(slowest < DEFAULT_LIMIT_MILLIS + MARGIN_MILLIS,
+                "slowest " + slowest + " ms");
         }
     }
 
@@ -271,23 +300,7 @@ public class CloudRequestEngineTimeLimitTests {
         for (int i = 0; i < count; i++) {
             futures.add(threads.submit(() -> {
                 start.await();
-                Run run = new Run();
-                long started = System.nanoTime();
-                try (FlowData data = pipeline.createFlowData()) {
-                    data.addEvidence("header.user-agent", "iPhone");
-                    data.process();
-                    run.millis = TimeUnit.NANOSECONDS.toMillis(
-                        System.nanoTime() - started);
-                    run.failed = data.getErrors() != null &&
-                        data.getErrors().isEmpty() == false;
-                    if (run.failed) {
-                        for (FlowError error : data.getErrors()) {
-                            run.message += String.valueOf(
-                                error.getThrowable().getMessage());
-                        }
-                    }
-                }
-                return run;
+                return process(pipeline);
             }));
         }
         start.countDown();
@@ -302,6 +315,54 @@ public class CloudRequestEngineTimeLimitTests {
             runs.add(future.get());
         }
         return runs;
+    }
+
+    /**
+     * Processes {@link #STEADY_REQUESTS} requests, starting one every
+     * {@link #STEADY_GAP_MILLIS}, each on a thread of its own, and fails if
+     * they have not all finished in {@link #STUCK_SECONDS} after the last
+     * one started.
+     */
+    private static List<Run> processSteadily(Pipeline pipeline)
+        throws Exception {
+        ExecutorService threads = Executors.newFixedThreadPool(STEADY_REQUESTS);
+        List<Future<Run>> futures = new ArrayList<>();
+        for (int i = 0; i < STEADY_REQUESTS; i++) {
+            futures.add(threads.submit(() -> process(pipeline)));
+            Thread.sleep(STEADY_GAP_MILLIS);
+        }
+        threads.shutdown();
+        boolean finished = threads.awaitTermination(
+            STUCK_SECONDS, TimeUnit.SECONDS);
+        threads.shutdownNow();
+        assertTrue(finished, STEADY_REQUESTS + " requests still running " +
+            "after " + STUCK_SECONDS + " seconds");
+        List<Run> runs = new ArrayList<>();
+        for (Future<Run> future : futures) {
+            runs.add(future.get());
+        }
+        return runs;
+    }
+
+    /** Processes one request, timing it and keeping its errors' text. */
+    private static Run process(Pipeline pipeline) throws Exception {
+        Run run = new Run();
+        long started = System.nanoTime();
+        try (FlowData data = pipeline.createFlowData()) {
+            data.addEvidence("header.user-agent", "iPhone");
+            data.process();
+            run.millis = TimeUnit.NANOSECONDS.toMillis(
+                System.nanoTime() - started);
+            run.failed = data.getErrors() != null &&
+                data.getErrors().isEmpty() == false;
+            if (run.failed) {
+                for (FlowError error : data.getErrors()) {
+                    run.message += String.valueOf(
+                        error.getThrowable().getMessage());
+                }
+            }
+        }
+        return run;
     }
 
     private static long slowest(List<Run> runs) {

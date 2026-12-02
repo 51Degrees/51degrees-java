@@ -55,7 +55,6 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
@@ -133,6 +132,12 @@ public class CloudRequestEngineDefault
      */
     private static final int HTTP_TOO_MANY_REQUESTS = 429;
 
+    /** The lowest HTTP status of a success. */
+    private static final int HTTP_SUCCESS_MIN = 200;
+
+    /** The lowest HTTP status of a redirect. */
+    private static final int HTTP_REDIRECT_MIN = 300;
+
     private static final double NANOS_PER_SECOND = 1_000_000_000d;
 
     /**
@@ -176,31 +181,18 @@ public class CloudRequestEngineDefault
     private volatile HeldBack heldBack = null;
 
     /**
-     * The number of discovery attempts made while processing that have
-     * ended, so that a request that waited for {@link #discoveryLock} knows
-     * an attempt ended while it waited.
+     * The discovery attempt in progress while processing, which every
+     * request that needs discovery while it runs waits for, or null. Read
+     * and written holding {@link #discoveryLock}.
      */
-    private final AtomicLong attemptsEnded = new AtomicLong();
+    private CompletableFuture<Void> attempt = null;
 
-    /**
-     * The failure of the last attempt made while processing, or null if it
-     * succeeded. Read and written holding {@link #discoveryLock}.
-     */
-    private RuntimeException lastFailure = null;
-
-    /**
-     * Whether {@link #lastFailure} counts towards the recovery period, being
-     * a failure that would not fail the build. Read and written holding
-     * {@link #discoveryLock}.
-     */
-    private boolean lastFailureCounts = false;
-
-    /** The end of a wait after a failed discovery attempt, and the failure. */
+    /** The end of a recovery period, and the failure that started it. */
     private static final class HeldBack {
         private final long untilNanos;
-        private final RuntimeException failure;
+        private final Throwable failure;
 
-        private HeldBack(long untilNanos, RuntimeException failure) {
+        private HeldBack(long untilNanos, Throwable failure) {
             this.untilNanos = untilNanos;
             this.failure = failure;
         }
@@ -658,7 +650,7 @@ public class CloudRequestEngineDefault
         CompletableFuture<Void> evidenceKeys =
             evidenceKeyFilter.isKnown() ?
                 CompletableFuture.<Void>completedFuture(null) :
-                CompletableFuture.runAsync(this::fetchEvidenceKeys);
+                CompletableFuture.runAsync(this::fetchEvidenceKeys, requests);
         RuntimeException properties = null;
         if (publicProperties == null) {
             try {
@@ -711,14 +703,14 @@ public class CloudRequestEngineDefault
      * Fetch what discovery could not when the engine was built, as a
      * process-time failure. No data request is sent until both are known.
      * <p>
-     * One attempt is made at a time. A request that waited for
-     * {@link #discoveryLock} while another request's attempt ran takes that
-     * attempt's outcome rather than making its own, so no request waits for
-     * longer than one attempt, which the timeout bounds. Each request that
+     * One attempt is made at a time, and every request that needs discovery
+     * while it runs waits for it and takes its outcome, so no request waits
+     * for longer than one attempt. {@link #discoveryLock} is held only to
+     * find or start the attempt, never while it runs. Each request that
      * fails counts towards the recovery period (see
-     * {@link #countFailure()}), during which requests fail at once (see
-     * {@link #throwIfHeldBack()}). The first request after the build tries
-     * again, as the specification's start-up activity requires.
+     * {@link #countFailure(Throwable)}), during which requests fail at once
+     * (see {@link #throwIfHeldBack()}). The first request after the build
+     * tries again, as the specification's start-up activity requires.
      * @throws IOException if a discovery request could not be made
      */
     private void completeDiscovery() throws IOException {
@@ -726,70 +718,146 @@ public class CloudRequestEngineDefault
             return;
         }
         throwIfHeldBack();
-        long seen = attemptsEnded.get();
+        CompletableFuture<Void> current;
+        boolean making = false;
         synchronized (discoveryLock) {
             if (hasLoadedProperties()) {
                 return;
             }
-            if (attemptsEnded.get() != seen && lastFailure != null) {
-                // An attempt failed while this request waited for the lock.
-                throwIfHeldBack();
-                if (lastFailureCounts) {
-                    countFailure();
-                }
-                throwFailure(lastFailure);
+            throwIfHeldBack();
+            if (attempt == null) {
+                attempt = new CompletableFuture<>();
+                making = true;
             }
-            List<RuntimeException> failures = fetchMissing();
-            attemptsEnded.incrementAndGet();
-            if (failures.isEmpty()) {
-                lastFailure = null;
-                return;
+            current = attempt;
+        }
+        if (making) {
+            makeAttempt(current);
+        }
+        try {
+            current.join();
+        } catch (CompletionException e) {
+            Throwable failure = e.getCause();
+            if (making == false) {
+                countFailure(failure);
             }
-            RuntimeException first = failures.get(0);
-            for (int i = 1; i < failures.size(); i++) {
-                first.addSuppressed(failures.get(i));
+            if (failure instanceof Error) {
+                throw (Error) failure;
             }
-            lastFailure = first;
-            lastFailureCounts = true;
-            for (RuntimeException failure : failures) {
-                if (definitiveError(failure) != null) {
-                    lastFailureCounts = false;
-                }
-            }
-            if (lastFailureCounts) {
-                countFailure();
-            }
-            throwFailure(first);
+            throwFailure((RuntimeException) failure);
         }
     }
 
     /**
-     * Count a request whose discovery failed in a way that would not fail
-     * the build, being {@link #lastFailure}. Once
-     * {@link #failuresToEnterRecovery} requests have failed within
-     * {@link #failuresWindowSeconds}, discovery is held back for the
-     * recovery period, as Recovery Mode in the specification describes.
-     * Each request waiting for a failed attempt counts, so a busy engine
-     * starts the recovery period after one failed attempt, and a quiet one
-     * after a few. Called holding {@link #discoveryLock}.
+     * Make the discovery attempt that {@code current} stands for, count its
+     * failure for the request making it, and complete {@code current} with
+     * the outcome so that the requests waiting for it go on.
+     * @param current the attempt
      */
-    private void countFailure() {
-        if (recoverySeconds <= 0) {
+    private void makeAttempt(CompletableFuture<Void> current) {
+        Throwable first = null;
+        try {
+            List<RuntimeException> failures = fetchMissing();
+            if (failures.isEmpty() == false) {
+                first = failures.get(0);
+                for (int i = 1; i < failures.size(); i++) {
+                    first.addSuppressed(failures.get(i));
+                }
+                countFailure(first);
+            }
+        } catch (RuntimeException | Error e) {
+            first = e;
+        } finally {
+            synchronized (discoveryLock) {
+                attempt = null;
+            }
+            if (first == null) {
+                current.complete(null);
+            } else {
+                current.completeExceptionally(first);
+            }
+        }
+    }
+
+    /**
+     * Count a request whose discovery failed. Only a failure that says the
+     * cloud service is in trouble counts, as "Failures that count" in the
+     * specification lists them. Once {@link #failuresToEnterRecovery}
+     * requests have failed within {@link #failuresWindowSeconds}, discovery
+     * is held back for the recovery period. Each request waiting for a
+     * failed attempt counts, so a busy engine starts the recovery period
+     * after one failed attempt, and a quiet one once
+     * {@link #failuresToEnterRecovery} requests have failed.
+     * @param failure the failure, with the attempt's other failures
+     *                suppressed in it
+     */
+    private void countFailure(Throwable failure) {
+        if (recoverySeconds <= 0 || signalsTrouble(failure) == false) {
             return;
         }
-        long now = System.nanoTime();
-        long window = (long) (failuresWindowSeconds * NANOS_PER_SECOND);
-        while (failureTimes.isEmpty() == false &&
-            now - failureTimes.peekFirst() >= window) {
-            failureTimes.removeFirst();
+        synchronized (discoveryLock) {
+            long now = System.nanoTime();
+            HeldBack held = heldBack;
+            if (held != null && held.untilNanos - now > 0) {
+                return;
+            }
+            long window = (long) (failuresWindowSeconds * NANOS_PER_SECOND);
+            while (failureTimes.isEmpty() == false &&
+                now - failureTimes.peekFirst() >= window) {
+                failureTimes.removeFirst();
+            }
+            failureTimes.addLast(now);
+            if (failureTimes.size() >= failuresToEnterRecovery) {
+                failureTimes.clear();
+                long nanos = (long) (Math.min(recoverySeconds,
+                    LONGEST_RECOVERY_SECONDS) * NANOS_PER_SECOND);
+                heldBack = new HeldBack(now + nanos, failure);
+            }
         }
-        failureTimes.addLast(now);
-        if (failureTimes.size() >= failuresToEnterRecovery) {
-            failureTimes.clear();
-            long nanos = (long) (Math.min(recoverySeconds,
-                LONGEST_RECOVERY_SECONDS) * NANOS_PER_SECOND);
-            heldBack = new HeldBack(now + nanos, lastFailure);
+    }
+
+    /**
+     * Whether a discovery failure, and every failure suppressed in it, says
+     * the cloud service is in trouble, being a request that did not
+     * complete, a status of 500 or more, a 429, or a success status whose
+     * body could not be used.
+     * @param failure the failure
+     * @return true if the failure counts towards the recovery period
+     */
+    private static boolean signalsTrouble(Throwable failure) {
+        if (statusSignalsTrouble(failure) == false) {
+            return false;
         }
+        for (Throwable other : failure.getSuppressed()) {
+            if (statusSignalsTrouble(other) == false) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Whether one failure says the cloud service is in trouble. A failure
+     * that carries no status, such as a timeout, did not complete.
+     * @param failure the failure
+     * @return true if the failure counts towards the recovery period
+     */
+    private static boolean statusSignalsTrouble(Throwable failure) {
+        if (failure instanceof CloudRequestException) {
+            int status = ((CloudRequestException) failure).getHttpStatusCode();
+            return status == 0 ||
+                status >= HTTP_SERVER_ERROR_MIN ||
+                status == HTTP_TOO_MANY_REQUESTS ||
+                (status >= HTTP_SUCCESS_MIN && status < HTTP_REDIRECT_MIN);
+        }
+        if (failure instanceof AggregateException) {
+            for (Throwable inner : failure.getSuppressed()) {
+                if (statusSignalsTrouble(inner) == false) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     /**
