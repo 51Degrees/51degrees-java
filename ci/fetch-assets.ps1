@@ -1,8 +1,10 @@
 $ErrorActionPreference = "Stop"
 
-# common-ci's step downloads the TAC and Enterprise data files from the
-# Distributor with the license key in _51DEGREES_LICENSE_KEY, which it
-# exports before this runs.
+# In GitHub Actions common-ci's step restores every data file, the licensed
+# ones included, from the one shared copy that its Nightly Shared Assets
+# workflow downloads each day, and fails on a file that is not there. On a
+# developer's machine it downloads a missing file, the licensed ones with the
+# license key in _51DEGREES_LICENSE_KEY.
 
 # Tests and examples find data files by searching below the repository root,
 # so every asset is linked into the folders of the data repository, which is
