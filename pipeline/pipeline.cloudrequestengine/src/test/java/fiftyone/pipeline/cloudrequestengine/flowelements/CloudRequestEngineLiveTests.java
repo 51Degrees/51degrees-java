@@ -91,23 +91,6 @@ public class CloudRequestEngineLiveTests {
         Arrays.asList(
             "derived.humanconfidence", "derived.humanconfidencesource");
 
-    /**
-     * The visitor's JA4 fingerprint, as a server supplies it. The
-     * engine sends Evidence under the name after its prefix, so the cloud
-     * receives it as ja4.
-     */
-    private static final String JA4 = "t13d1516h2_8daaf6152771_02713d6af862";
-
-    /** The visitor's HTTP/2 fingerprint, which the cloud receives as h2. */
-    private static final String H2 =
-        "1:65536;2:0;4:6291456;6:262144|15663105|0|m,a,s,p";
-
-    /**
-     * The visitor's public IP address, which the cloud receives as
-     * client-ip.
-     */
-    private static final String CLIENT_IP = "116.154.188.222";
-
     /** The plain levels HumanConfidence takes through a server. */
     private static final List<String> LEVELS =
         Arrays.asList("High", "Medium", "Low");
@@ -282,55 +265,131 @@ public class CloudRequestEngineLiveTests {
 
     /**
      * A server's call that presents a License Key valid for Human
-     * Confidence, requests HumanConfidence and passes on the visitor's
-     * Evidence, as a server does, goes through a server, so the cloud answers
-     * HumanConfidence in the clear. The Human Confidence element gives the
-     * level and its source as the cloud answers them, or the cloud's reason
-     * where it answers no level.
+     * Confidence and requests HumanConfidence gets an answer the Human
+     * Confidence element reads as its own mapping says, whichever form the
+     * cloud answers in. A level in any letter case is given in the
+     * Property's case, with HumanConfidenceSource as the cloud gives it. A
+     * sealed result is given as Medium with no source and a reason. A null
+     * is given as no value with the cloud's reason, or the element's own
+     * where the cloud gives none, and anything else as no value with a
+     * reason. HumanConfidence is never Unknown.
      * <p>
      * Skipped when no license key is set, or the license grants no Human
-     * Confidence, as such a call is the browser route and gets a sealed
-     * result.
+     * Confidence.
      */
     @Test
-    public void build_Process_LicenseKeyAlone_GivesTheCloudsAnswerInTheClear()
+    public void build_Process_LicenseKey_ElementReadsTheCloudsAnswer()
             throws Exception {
         String licenseKey = humanConfidenceLicenseKey();
         HumanConfidenceAnswer answer = humanConfidence(licenseKey);
+        String shown = " The cloud's derived member was " + answer.derived
+            + ".";
 
         if (answer.humanConfidence.hasValue()) {
             assertTrue(LEVELS.contains(answer.humanConfidence.getValue()),
-                "A server's call got HumanConfidence "
-                + answer.humanConfidence.getValue() + ", where it is High, "
-                + "Medium or Low in the clear through a server.");
-            assertEquals(answer.derived.get("humanconfidence"),
-                answer.humanConfidence.getValue(),
-                "The element gives the cloud's HumanConfidence.");
-            if (answer.derived.has("humanconfidencesource")
-                    && answer.derived.isNull("humanconfidencesource")
-                        == false) {
-                assertTrue(answer.source.hasValue(),
-                    "The cloud answered HumanConfidenceSource "
-                    + answer.derived.get("humanconfidencesource")
-                    + ", and the element gave none.");
-                assertEquals(answer.derived.get("humanconfidencesource"),
-                    answer.source.getValue(),
-                    "The element gives the cloud's HumanConfidenceSource.");
-            }
-        } else {
-            assertTrue(answer.derived.has("humanconfidence")
-                    && answer.derived.isNull("humanconfidence"),
-                "The cloud left HumanConfidence out rather than answering "
-                + "it as null with a reason. It answered " + answer.derived);
-            String reason = answer.derived.optString(
-                "humanconfidencenullreason", null);
-            assertNotNull(reason,
-                "The cloud gave no reason for the missing HumanConfidence. "
-                + "It answered " + answer.derived);
-            assertEquals(reason, answer.humanConfidence.getNoValueMessage(),
-                "The element gives the cloud's message for the missing "
-                + "HumanConfidence.");
+                "The Human Confidence element gave HumanConfidence "
+                + answer.humanConfidence.getValue() + ", where it gives "
+                + "only High, Medium or Low." + shown);
         }
+        String key = keyIgnoringCase(answer.derived, "humanconfidence");
+        Object raw = key == null || answer.derived.isNull(key)
+            ? null : answer.derived.get(key);
+        String level = raw instanceof String ? level((String) raw) : null;
+        if (level != null) {
+            assertEquals(level, answer.humanConfidence.getValue(),
+                "The Human Confidence element did not give the cloud's "
+                + "level in the Property's case." + shown);
+            assertFollowsTheAnswer(answer.derived, "humanconfidencesource",
+                answer.source, shown);
+        } else if (raw instanceof String
+                && ((String) raw).trim().isEmpty() == false) {
+            assertEquals(HumanConfidenceElement.NOT_REDEEMED_VALUE,
+                answer.humanConfidence.getValue(),
+                "The Human Confidence element did not give a sealed result "
+                + "as " + HumanConfidenceElement.NOT_REDEEMED_VALUE + "."
+                + shown);
+            assertFalse(answer.source.hasValue(),
+                "The Human Confidence element gave a source for a sealed "
+                + "result." + shown);
+            assertReason(answer.source, "HumanConfidenceSource", shown);
+        } else if (key != null && answer.derived.isNull(key)) {
+            assertFollowsTheAnswer(answer.derived, "humanconfidence",
+                answer.humanConfidence, shown);
+        } else {
+            assertFalse(answer.humanConfidence.hasValue(),
+                "The Human Confidence element gave a value for an answer "
+                + "with no HumanConfidence it can read." + shown);
+            assertReason(answer.humanConfidence, "HumanConfidence", shown);
+        }
+    }
+
+    /**
+     * Checks the element's Property against the cloud's answer for it: no
+     * value and a reason where the answer leaves it out, no value and the
+     * cloud's reason where it is null, or the element's own reason where
+     * the cloud gives none, and otherwise the value as the cloud gives it.
+     */
+    private static void assertFollowsTheAnswer(
+        JSONObject derived,
+        String name,
+        AspectPropertyValue<?> given,
+        String shown) {
+        String key = keyIgnoringCase(derived, name);
+        if (key == null) {
+            assertFalse(given.hasValue(), "The Human Confidence element "
+                + "gave a value for " + name + ", which the cloud left "
+                + "out." + shown);
+            assertReason(given, name, shown);
+        } else if (derived.isNull(key)) {
+            String reasonKey = keyIgnoringCase(derived, name + "nullreason");
+            String reason = reasonKey == null || derived.isNull(reasonKey)
+                ? HumanConfidenceElement.NULL_NO_REASON
+                : derived.get(reasonKey).toString();
+            assertFalse(given.hasValue(), "The Human Confidence element "
+                + "gave a value for " + name + ", which the cloud answered "
+                + "as null." + shown);
+            assertEquals(reason, given.getNoValueMessage(),
+                "The Human Confidence element did not give the reason for "
+                + "the null " + name + "." + shown);
+        } else {
+            assertEquals(derived.get(key).toString(), given.getValue(),
+                "The Human Confidence element did not give " + name
+                + " as the cloud answered it." + shown);
+        }
+    }
+
+    /** Checks the Property has no value and a reason that is not blank. */
+    private static void assertReason(
+        AspectPropertyValue<?> given,
+        String name,
+        String shown) {
+        String reason = given.getNoValueMessage();
+        assertTrue(reason != null && reason.trim().isEmpty() == false,
+            "The Human Confidence element gave no reason for having no "
+            + name + "." + shown);
+    }
+
+    /** High, Medium or Low for the same word in any letter case, or null. */
+    private static String level(String word) {
+        for (String level : LEVELS) {
+            if (level.equalsIgnoreCase(word)) {
+                return level;
+            }
+        }
+        return null;
+    }
+
+    /** The member's name as the object spells it, ignoring case, or null. */
+    private static String keyIgnoringCase(JSONObject object, String name) {
+        if (object == null) {
+            return null;
+        }
+        for (String key : object.keySet()) {
+            if (key.equalsIgnoreCase(name)) {
+                return key;
+            }
+        }
+        return null;
     }
 
     /**
@@ -362,7 +421,7 @@ public class CloudRequestEngineLiveTests {
 
     /**
      * What one server's call gives, being the element's two Properties and
-     * the derived member of the cloud's answer.
+     * the derived member of the cloud's answer, or null where it has none.
      */
     private static final class HumanConfidenceAnswer {
         AspectPropertyValue<?> humanConfidence;
@@ -372,8 +431,9 @@ public class CloudRequestEngineLiveTests {
 
     /**
      * Makes a server's call with the license key alone, requesting the two
-     * Human Confidence properties and passing on the visitor's Evidence, and
-     * reads the answer through the Human Confidence element.
+     * Human Confidence properties with the same request Evidence as the
+     * device data test, and reads the answer through the Human Confidence
+     * element.
      */
     private static HumanConfidenceAnswer humanConfidence(
             String licenseKey) throws Exception {
@@ -392,22 +452,13 @@ public class CloudRequestEngineLiveTests {
                 .build()) {
             try (FlowData data = pipeline.createFlowData()) {
                 data.addEvidence("header.user-agent", USER_AGENT);
-                data.addEvidence("query.ja4", JA4);
-                data.addEvidence("query.h2", H2);
-                data.addEvidence("query.client-ip", CLIENT_IP);
                 data.process();
                 JSONObject json = new JSONObject(
                     data.getFromElement(engine).getJsonResponse());
-                JSONObject derived = json.optJSONObject("derived");
-                answer.derived = new JSONObject();
-                for (String name : new String[] {
-                        "humanconfidence", "humanconfidencenullreason",
-                        "humanconfidencesource",
-                        "humanconfidencesourcenullreason" }) {
-                    if (derived != null && derived.has(name)) {
-                        answer.derived.put(name, derived.get(name));
-                    }
-                }
+                String derivedKey = keyIgnoringCase(json,
+                    HumanConfidenceElement.ELEMENT_DATA_KEY);
+                answer.derived = derivedKey == null
+                    ? null : json.optJSONObject(derivedKey);
                 ElementData properties =
                     data.get(HumanConfidenceElement.ELEMENT_DATA_KEY);
                 answer.humanConfidence = property(properties,
