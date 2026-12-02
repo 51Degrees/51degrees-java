@@ -187,6 +187,57 @@ public class CloudRequestEngineDefault
      */
     private CompletableFuture<Void> attempt = null;
 
+    /**
+     * A failure status with no body, as a {@link CloudRequestException}
+     * carrying the status.
+     */
+    private static final class NoContentException
+        extends CloudRequestException {
+        private static final long serialVersionUID = 1L;
+
+        private NoContentException(
+            String message,
+            int status,
+            Map<String, List<String>> headers) {
+            super(message, status, headers);
+        }
+    }
+
+    /** Reads a discovery answer through the HTTP client. */
+    private interface Answer {
+        String read() throws IOException;
+    }
+
+    /**
+     * Read a discovery answer. {@code HttpClientDefault} throws a
+     * NullPointerException for a failure status with no body, which is
+     * reported as a {@link NoContentException} carrying the status, so that
+     * it counts towards the recovery period as that status does.
+     * @param connection the connection the answer is read from
+     * @param answer reads the answer
+     * @return the answer
+     * @throws IOException if the request could not be made
+     */
+    private static String readAnswer(
+        HttpURLConnection connection,
+        Answer answer) throws IOException {
+        try {
+            return answer.read();
+        } catch (NullPointerException e) {
+            int status = connection.getResponseCode();
+            if (status >= HTTP_SUCCESS_MIN && status < HTTP_REDIRECT_MIN) {
+                throw e;
+            }
+            NoContentException failure = new NoContentException(
+                String.format(MessageErrorCodeReturned,
+                    connection.getURL(), status, ""),
+                status,
+                connection.getHeaderFields());
+            failure.initCause(e);
+            throw failure;
+        }
+    }
+
     /** The end of a recovery period, and the failure that started it. */
     private static final class HeldBack {
         private final long untilNanos;
@@ -680,6 +731,11 @@ public class CloudRequestEngineDefault
      * @return the exception with the 4xx status, or null if there is none
      */
     private static CloudRequestException definitiveError(Throwable failure) {
+        if (failure instanceof NoContentException) {
+            // A failure status with no body completes the build, as it did
+            // when it reached the engine as a NullPointerException.
+            return null;
+        }
         if (failure instanceof CloudRequestException) {
             int status = ((CloudRequestException) failure).getHttpStatusCode();
             return status >= HTTP_CLIENT_ERROR_MIN &&
@@ -744,7 +800,13 @@ public class CloudRequestEngineDefault
             if (failure instanceof Error) {
                 throw (Error) failure;
             }
-            throwFailure((RuntimeException) failure);
+            if (failure instanceof IOException) {
+                throw (IOException) failure;
+            }
+            if (failure instanceof RuntimeException) {
+                throwFailure((RuntimeException) failure);
+            }
+            throw new CloudRequestException(failure.toString(), failure);
         }
     }
 
@@ -763,10 +825,17 @@ public class CloudRequestEngineDefault
                 for (int i = 1; i < failures.size(); i++) {
                     first.addSuppressed(failures.get(i));
                 }
+            }
+        } catch (Throwable e) {
+            // Anything thrown, including a checked exception that an HTTP
+            // client throws without declaring it, is the attempt's failure,
+            // so that no waiting request takes it for success.
+            first = e;
+        }
+        try {
+            if (first != null) {
                 countFailure(first);
             }
-        } catch (RuntimeException | Error e) {
-            first = e;
         } finally {
             synchronized (discoveryLock) {
                 attempt = null;
@@ -878,7 +947,9 @@ public class CloudRequestEngineDefault
                     Locale.ROOT,
                     MessageDiscoveryHeldBack,
                     left / NANOS_PER_SECOND,
-                    held.failure.getMessage()),
+                    held.failure.getMessage() == null ?
+                        held.failure.toString() :
+                        held.failure.getMessage()),
                 held.failure);
         }
     }
@@ -1487,13 +1558,15 @@ public class CloudRequestEngineDefault
                 HttpURLConnection connection =
                     httpClient.connect(toUrl(propertiesEndpoint.trim()));
                 setTimeouts(connection);
-                jsonResult = httpClient.postData(connection, headers, content);
+                jsonResult = readAnswer(connection, () ->
+                    httpClient.postData(connection, headers, content));
                 validateResponse(jsonResult, connection);
             } else {
                 HttpURLConnection connection = httpClient.connect(toUrl(
                     propertiesEndpoint.trim() + "?Resource=" + resourceKey));
                 setTimeouts(connection);
-                jsonResult = httpClient.getResponseString(connection, headers);
+                jsonResult = readAnswer(connection, () ->
+                    httpClient.getResponseString(connection, headers));
                 validateResponse(jsonResult, connection);
             }
 
@@ -1529,7 +1602,8 @@ public class CloudRequestEngineDefault
 
             HttpURLConnection connection = httpClient.connect(toUrl(evidenceKeysEndpoint.trim()));
             setTimeouts(connection);
-            jsonResult = httpClient.getResponseString(connection, headers);
+            jsonResult = readAnswer(connection, () ->
+                httpClient.getResponseString(connection, headers));
             validateResponse(jsonResult, connection, false);
 
             if (jsonResult != null && jsonResult.isEmpty() == false) {

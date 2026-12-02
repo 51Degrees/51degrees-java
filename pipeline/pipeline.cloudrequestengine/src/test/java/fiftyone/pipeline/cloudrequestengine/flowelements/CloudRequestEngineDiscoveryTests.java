@@ -34,6 +34,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.ILoggerFactory;
@@ -47,8 +48,10 @@ import java.net.URL;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -113,6 +116,12 @@ public class CloudRequestEngineDiscoveryTests {
     private HttpClient httpClient;
     private final Map<String, Integer> requests = new ConcurrentHashMap<>();
     private final Map<String, Integer> answers = new HashMap<>();
+
+    /**
+     * The endpoints whose answer has no body, which HttpClientDefault reads
+     * as a NullPointerException for a failure status.
+     */
+    private final Set<String> noBody = new HashSet<>();
 
     /**
      * A body to answer with in place of the usual one, by endpoint.
@@ -290,6 +299,60 @@ public class CloudRequestEngineDiscoveryTests {
         assertEquals(1, requests(PROPERTIES), "accessibleproperties");
         assertEquals(1, requests(EVIDENCE_KEYS), "evidencekeys");
         assertEquals(1, warnings().size(), warnings().toString());
+    }
+
+    /**
+     * A failure status with no body completes the build with one warning,
+     * whatever the status.
+     */
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(ints = { 403, 503 })
+    public void Build_FailureWithNoBody_CompletesWithOneWarning(int status)
+        throws Exception {
+        answers.put(EVIDENCE_KEYS, status);
+        noBody.add(EVIDENCE_KEYS);
+
+        CloudRequestEngine engine = build();
+
+        assertNotNull(engine);
+        assertEquals(1, warnings().size(), warnings().toString());
+    }
+
+    /**
+     * While processing, a failure status with no body counts towards the
+     * recovery period as its status does, so a 403 does not and a 503
+     * does. With one failure starting the recovery period, the second
+     * request after a 503 sends nothing, and after a 403 it tries again.
+     */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({ "403, 3", "503, 2" })
+    public void Process_FailureWithNoBody_CountsAsItsStatus(
+        int status,
+        int evidenceKeysRequests) throws Exception {
+        answers.put(EVIDENCE_KEYS, status);
+        noBody.add(EVIDENCE_KEYS);
+        CloudRequestEngine engine =
+            new CloudRequestEngineBuilder(loggerFactory, httpClient)
+                .setResourceKey("resource_key")
+                .setTimeOutSeconds(TIMEOUT_SECONDS)
+                .setFailuresToEnterRecovery(1)
+                .build();
+
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+                .setSuppressProcessException(true)
+                .addFlowElement(engine)
+                .build()) {
+            for (int i = 0; i < 2; i++) {
+                try (FlowData data = pipeline.createFlowData()) {
+                    data.addEvidence("header.user-agent", "iPhone");
+                    data.process();
+                    assertFalse(data.getErrors().isEmpty());
+                }
+            }
+        }
+
+        assertEquals(evidenceKeysRequests, requests(EVIDENCE_KEYS),
+            "evidencekeys");
     }
 
     /**
@@ -525,6 +588,9 @@ public class CloudRequestEngineDiscoveryTests {
     private String body(HttpURLConnection connection) throws IOException {
         String name = endpoint(connection.getURL());
         int answer = answers.get(name);
+        if (noBody.contains(name)) {
+            throw new NullPointerException();
+        }
         if (answer == TIMES_OUT) {
             throw new SocketTimeoutException("Read timed out");
         }
