@@ -26,14 +26,18 @@ import org.junit.Test;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
 
 /**
- * A key takes any class as its type, so that a raw class, the class of a
- * generic type and the class of an implementation of the key's type can all
- * be given, and a value is read back through the key.
+ * A key takes any class as its type, so that the class of a generic type,
+ * the class of an implementation of the key's type and a class given as a
+ * wildcard can all be given, and a value is read back through the key. A
+ * map removes a value of another class through such a key and returns it,
+ * and puts a value through it in place of one of another class.
  */
 public class TypedKeyDefaultTests {
 
@@ -43,13 +47,14 @@ public class TypedKeyDefaultTests {
     private static class Dog implements Animal {
     }
 
-    @Test
-    @SuppressWarnings({"rawtypes", "unchecked"})
-    public void constructor_RawClass_GivesThatType() {
-        Class raw = String.class;
-        TypedKey<String> key = new TypedKeyDefault<String>("key", raw);
+    private static class Cat implements Animal {
+    }
 
-        assertEquals(String.class, key.getType());
+    private static TypedKeyMap[] maps() {
+        return new TypedKeyMap[]{
+            new TypedKeyMapBuilder(false).build(),
+            new TypedKeyMapBuilder(true).build()
+        };
     }
 
     @Test
@@ -63,6 +68,16 @@ public class TypedKeyDefaultTests {
     }
 
     @Test
+    public void constructor_DiamondWithClassOfAGenericType_ReadsTheValue() {
+        TypedKeyMap map = new TypedKeyMapBuilder(false).build();
+        TypedKey<Map<String, String>> key =
+            new TypedKeyDefault<>("map", Map.class);
+        map.put(key, Collections.singletonMap("name", "value"));
+
+        assertEquals("value", map.get(key).get("name"));
+    }
+
+    @Test
     public void constructor_ClassOfAnImplementation_ReadsTheValue() {
         TypedKeyMap map = new TypedKeyMapBuilder(false).build();
         TypedKey<Animal> key = new TypedKeyDefault<Animal>("animal", Dog.class);
@@ -73,9 +88,57 @@ public class TypedKeyDefaultTests {
     }
 
     @Test
+    public void constructor_ClassAsAWildcard_GivesThatClass() {
+        Class<? extends CharSequence> type = String.class;
+        TypedKey<CharSequence> key =
+            new TypedKeyDefault<CharSequence>("text", type);
+
+        assertEquals(String.class, key.getType());
+    }
+
+    @Test
     public void constructor_TypeFromTheTarget_GivesTheClass() {
         TypedKey<String> key = new TypedKeyDefault<>("key", String.class);
 
         assertEquals(String.class, key.getType());
+    }
+
+    @Test
+    public void removeIfExists_ValueOfAnotherClass_RemovesAndReturnsIt() {
+        for (TypedKeyMap map : maps()) {
+            Cat cat = new Cat();
+            map.put(new TypedKeyDefault<>("animal", Cat.class), cat);
+            TypedKey<Animal> key =
+                new TypedKeyDefault<Animal>("animal", Dog.class);
+
+            assertSame(cat, map.removeIfExists(key));
+            assertFalse(map.containsKey("animal"));
+        }
+    }
+
+    @Test
+    public void putIfAbsent_ValueOfAnotherClass_ReplacesIt() {
+        for (TypedKeyMap map : maps()) {
+            map.put(new TypedKeyDefault<>("animal", Cat.class), new Cat());
+            TypedKey<Animal> key =
+                new TypedKeyDefault<Animal>("animal", Dog.class);
+            Dog dog = new Dog();
+
+            assertSame(dog, map.putIfAbsent(key, dog));
+            assertSame(dog, map.get(key));
+        }
+    }
+
+    @Test
+    public void putIfAbsent_ValueOfTheKeyClass_KeepsIt() {
+        for (TypedKeyMap map : maps()) {
+            TypedKey<Animal> key =
+                new TypedKeyDefault<Animal>("animal", Dog.class);
+            Dog first = new Dog();
+            map.put(key, first);
+
+            assertSame(first, map.putIfAbsent(key, new Dog()));
+            assertSame(first, map.get(key));
+        }
     }
 }

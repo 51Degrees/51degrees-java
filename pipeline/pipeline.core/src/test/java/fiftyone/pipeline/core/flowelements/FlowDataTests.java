@@ -163,6 +163,28 @@ public class FlowDataTests {
         assertEquals(data, flowData.get("DEVICE"));
     }
 
+    /**
+     * A typed key whose name holds Element Data of another class gets data
+     * from its factory, which replaces what the name held.
+     */
+    @Test
+    public void FlowData_GetOrAddTypedKey_NameHoldsAnotherClass_GivesNewData() {
+        flowData.getOrAdd(
+            "shared",
+            (FlowElement.DataFactory<ElementData>) flowData ->
+                new TestElementData(mock(Logger.class), flowData));
+        TypedKey<MapElementData> key =
+            new TypedKeyDefault<>("shared", MapElementData.class);
+
+        MapElementData data = flowData.getOrAdd(
+            key,
+            flowData -> new MapElementData(mock(Logger.class), flowData));
+        flowData.process();
+
+        assertNotNull(data);
+        assertSame(data, flowData.get(key));
+    }
+
     @Test
     public void FlowData_GetOrAddOtherCase_SameData() {
         ElementData data = flowData.getOrAdd(

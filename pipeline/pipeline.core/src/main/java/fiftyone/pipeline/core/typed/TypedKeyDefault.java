@@ -43,9 +43,8 @@ public class TypedKeyDefault<T> implements TypedKey<T> {
      * so that reads through the key are checked against it
      */
     @Deprecated
-    @SuppressWarnings("unchecked")
     public TypedKeyDefault(String name) {
-        this(name, (Class<T>) Object.class);
+        this(name, Object.class);
     }
 
     /**
@@ -55,6 +54,10 @@ public class TypedKeyDefault<T> implements TypedKey<T> {
      *             the key are checked against. Any class is accepted, so
      *             that a raw class, the class of a generic type and the
      *             class of an implementation of {@code T} can be given.
+     *             {@link #getType()} returns it. For a value that is not of
+     *             it, {@code get} through the key throws a
+     *             {@link ClassCastException}, and {@code tryGet} and
+     *             {@code containsKey} find no value.
      */
     @SuppressWarnings("unchecked")
     public TypedKeyDefault(String name, Class<?> type) {
