@@ -38,6 +38,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.slf4j.ILoggerFactory;
 import org.slf4j.Logger;
 
@@ -58,10 +59,12 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
+import static fiftyone.pipeline.cloudrequestengine.Constants.Messages.MessageDiscoveryDeferred;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -322,6 +325,32 @@ public class CloudRequestEngineDiscoveryTests {
     }
 
     /**
+     * The failure logged for a status with no body names the endpoint and
+     * not the request's URL, which carries the Resource Key in its query.
+     */
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(ints = { 429, 503 })
+    public void Build_FailureWithNoBody_LogsNoResourceKey(int status)
+        throws Exception {
+        answers.put(PROPERTIES, status);
+        noBody.add(PROPERTIES);
+        Logger logger = mock(Logger.class);
+        when(logger.isWarnEnabled()).thenReturn(true);
+        ILoggerFactory internal = mock(ILoggerFactory.class);
+        when(internal.getLogger(anyString())).thenReturn(logger);
+        loggerFactory = new TestLoggerFactory(internal);
+
+        assertNotNull(build());
+
+        ArgumentCaptor<Throwable> logged =
+            ArgumentCaptor.forClass(Throwable.class);
+        verify(logger).warn(eq(MessageDiscoveryDeferred), logged.capture());
+        String text = describe(logged.getValue());
+        assertTrue(text.contains(String.valueOf(status)), text);
+        assertFalse(text.contains("resource_key"), text);
+    }
+
+    /**
      * While processing, a failure status with no body counts towards the
      * recovery period as its status does, so a 403 does not and a 503
      * does. With one failure starting the recovery period, the second
@@ -563,6 +592,27 @@ public class CloudRequestEngineDiscoveryTests {
             data.addEvidence("header.user-agent", "iPhone");
             data.process();
         }
+    }
+
+    /**
+     * The messages of a failure, its causes and the failures suppressed in
+     * it, as a log would show them.
+     */
+    private static String describe(Throwable failure) {
+        StringBuilder text = new StringBuilder();
+        Set<Throwable> seen = new HashSet<>();
+        List<Throwable> pending = new ArrayList<>();
+        pending.add(failure);
+        while (pending.isEmpty() == false) {
+            Throwable next = pending.remove(0);
+            if (next == null || seen.add(next) == false) {
+                continue;
+            }
+            text.append(next).append(System.lineSeparator());
+            pending.add(next.getCause());
+            Collections.addAll(pending, next.getSuppressed());
+        }
+        return text.toString();
     }
 
     private int requests(String endpoint) {

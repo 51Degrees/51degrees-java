@@ -241,9 +241,15 @@ public class CloudRequestEngineDefault
             if (status < HTTP_REDIRECT_MIN) {
                 throw e;
             }
+            // The request's URL without its query, which can carry the
+            // Resource Key.
+            String url = connection.getURL().toString();
+            int query = url.indexOf('?');
             NoContentException failure = new NoContentException(
                 String.format(MessageErrorCodeReturned,
-                    connection.getURL(), status, "none that could be read"),
+                    query < 0 ? url : url.substring(0, query),
+                    status,
+                    "none that could be read"),
                 status,
                 connection.getHeaderFields());
             failure.initCause(e);
