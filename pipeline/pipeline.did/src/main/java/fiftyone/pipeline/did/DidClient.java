@@ -49,6 +49,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
@@ -72,10 +73,12 @@ import java.util.concurrent.atomic.AtomicInteger;
  * <li>{@link #verifySignature(FodId)} checks a 51Did's signature offline
  * against that key.</li>
  * <li>{@link #verify(FodId)} checks a 51Did's signature through the cloud's
- * verify endpoint.</li>
+ * verify endpoint, and {@link #verifyDetailed(FodId)} also returns the
+ * Human Confidence Value the 51Did carries.</li>
  * <li>{@link #redeem(FodId, String, String)} redeems a sealed creator
- * context result, with the licence key, and returns a typed
- * {@link RedeemResult}.</li>
+ * context result, with the License Key, and returns a typed
+ * {@link RedeemResult} with the {@link Outcome} and, on success, the
+ * unsealed result and the Human Confidence Value.</li>
  * </ol>
  * Every one of those may reach the cloud, so every one of them returns at
  * once with a {@link CompletableFuture} and never blocks the calling
@@ -85,7 +88,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * {@code exceptionally}, {@code handle} or {@code whenComplete}, and as the
  * cause of an {@code ExecutionException} through {@code get()}. The methods
  * that answer from what the client already holds, {@link #getResourceKey()},
- * {@link #getEndpoint()} and {@link #hasLicenceKey()}, answer directly.
+ * {@link #getEndpoint()} and {@link #hasLicenseKey()}, answer directly.
  * <p>
  * Creating a 51Did is not part of this client. Creation is the cloud
  * {@code json} endpoint through the cloud request engine and pipeline, and
@@ -96,8 +99,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  * Credentials never appear in a query string, because a query string is
  * written to access logs. The resource key travels in the route of the GET
  * calls ({@code id/key/{resource}}, {@code id/verify/{resource}}) and in
- * the form body of the POST to {@code id/redeem}, whose route has no
- * resource segment, and the licence key travels only in that form body.
+ * the form body of the POSTs to {@code id/redeem} and {@code id/verify},
+ * whose routes have no resource segment, and the License Key travels only
+ * in those form bodies.
  * <p>
  * One instance is safe to share across threads. The key list is kept per
  * instance, so share the instance rather than creating one per request.
@@ -165,7 +169,7 @@ public final class DidClient {
     }
 
     private final String resourceKey;
-    private final String licenceKey;
+    private final String licenseKey;
     private final String endpoint;
     private final HttpTransport transport;
     private final Clock clock;
@@ -181,7 +185,7 @@ public final class DidClient {
 
     /**
      * A client for the public cloud, or the host named by
-     * {@value #CLOUD_ENDPOINT_VARIABLE}, with no licence key.
+     * {@value #CLOUD_ENDPOINT_VARIABLE}, with no License Key.
      *
      * @param resourceKey the page's resource key, public by nature
      */
@@ -191,40 +195,37 @@ public final class DidClient {
 
     /**
      * A client for the public cloud, or the host named by
-     * {@value #CLOUD_ENDPOINT_VARIABLE}, with a licence key.
+     * {@value #CLOUD_ENDPOINT_VARIABLE}, with a License Key.
      *
      * @param resourceKey the page's resource key, public by nature
-     * @param licenceKey  a licence key of the same account, server side
+     * @param licenseKey  a License Key of the same account, server side
      *                    only, needed to redeem where the account holds
-     *                    licence keys, or null
+     *                    License Keys, or null
      */
-    public DidClient(String resourceKey, String licenceKey) {
-        this(builder(resourceKey).licenceKey(licenceKey));
+    public DidClient(String resourceKey, String licenseKey) {
+        this(builder(resourceKey).licenseKey(licenseKey));
     }
 
     /**
      * A client for the given host.
      *
      * @param resourceKey the page's resource key, public by nature
-     * @param licenceKey  a licence key of the same account, or null
+     * @param licenseKey  a License Key of the same account, or null
      * @param endpoint    the API base including {@code /api/v4/}, or null
      *                    to read {@value #CLOUD_ENDPOINT_VARIABLE} and fall
      *                    back to {@link #DEFAULT_ENDPOINT}. A trailing
      *                    slash is added where missing.
      */
-    public DidClient(String resourceKey, String licenceKey, String endpoint) {
-        this(builder(resourceKey).licenceKey(licenceKey).endpoint(endpoint));
+    public DidClient(String resourceKey, String licenseKey, String endpoint) {
+        this(builder(resourceKey).licenseKey(licenseKey).endpoint(endpoint));
     }
 
     private DidClient(Builder builder) {
         this.resourceKey = builder.resourceKey;
-        this.licenceKey = blankToNull(builder.licenceKey);
+        this.licenseKey = blankToNull(builder.licenseKey);
         this.endpoint = resolveEndpoint(builder.endpoint);
-        this.transport = builder.transport == null
-            ? new UrlConnectionTransport(builder.executor == null
-                ? SharedPool.INSTANCE
-                : builder.executor)
-            : builder.transport;
+        this.transport =
+            transportOrDefault(builder.transport, builder.executor);
         this.clock = builder.clock == null ? Clock.systemUTC() : builder.clock;
     }
 
@@ -244,7 +245,7 @@ public final class DidClient {
     public static final class Builder {
 
         private final String resourceKey;
-        private String licenceKey;
+        private String licenseKey;
         private String endpoint;
         private HttpTransport transport;
         private Executor executor;
@@ -259,13 +260,24 @@ public final class DidClient {
         }
 
         /**
-         * Set a license key of the account, or null.
-         * @param licenceKey a licence key of the account, or null
+         * Set a License Key of the account, or null.
+         * @param licenseKey a License Key of the account, or null
          * @return this builder
          */
-        public Builder licenceKey(String licenceKey) {
-            this.licenceKey = licenceKey;
+        public Builder licenseKey(String licenseKey) {
+            this.licenseKey = licenseKey;
             return this;
+        }
+
+        /**
+         * Set a License Key of the account, or null.
+         * @param licenceKey a License Key of the account, or null
+         * @return this builder
+         * @deprecated use {@link #licenseKey(String)}, which this calls.
+         */
+        @Deprecated
+        public Builder licenceKey(String licenceKey) {
+            return licenseKey(licenceKey);
         }
 
         /**
@@ -347,11 +359,21 @@ public final class DidClient {
     }
 
     /**
-     * Returns whether the client was given a license key.
-     * @return whether the client was given a license key
+     * Returns whether the client was given a License Key.
+     * @return whether the client was given a License Key
      */
+    public boolean hasLicenseKey() {
+        return licenseKey != null;
+    }
+
+    /**
+     * Returns whether the client was given a License Key.
+     * @return whether the client was given a License Key
+     * @deprecated use {@link #hasLicenseKey()}, which this calls.
+     */
+    @Deprecated
     public boolean hasLicenceKey() {
-        return licenceKey != null;
+        return hasLicenseKey();
     }
 
     // ----- Public keys -----
@@ -429,7 +451,7 @@ public final class DidClient {
             Throwable error = unwrap(failure);
             if (error == null) {
                 try {
-                    answer = readKeys(response);
+                    answer = readKeys(response, licenseKey);
                 } catch (DidHttpException unreadable) {
                     error = unreadable;
                 }
@@ -456,24 +478,28 @@ public final class DidClient {
         return promise;
     }
 
-    /** The key list a key endpoint answer carries. */
-    private static List<SigningKey> readKeys(HttpTransport.Response response)
+    /**
+     * The key list a key endpoint answer carries. The License Key, where
+     * the client has one, is hidden in any error.
+     */
+    private static List<SigningKey> readKeys(
+            HttpTransport.Response response, String licence)
             throws DidHttpException {
         if (response.getStatusCode() != 200) {
-            throw httpError("The public key list", response);
+            throw httpError("The public key list", response, licence);
         }
         try {
             return parseKeys(response.getBody());
         } catch (JSONException unreadable) {
             throw new DidHttpException(
                 "The public key list could not be read: "
-                + unreadable.getMessage(),
-                response.getStatusCode(), response.getBody());
+                + hide(unreadable.getMessage(), licence),
+                response.getStatusCode(), hide(response.getBody(), licence));
         } catch (DateTimeException unreadable) {
             throw new DidHttpException(
                 "The public key list could not be read: "
-                + unreadable.getMessage(),
-                response.getStatusCode(), response.getBody());
+                + hide(unreadable.getMessage(), licence),
+                response.getStatusCode(), hide(response.getBody(), licence));
         }
     }
 
@@ -820,7 +846,7 @@ public final class DidClient {
 
     /**
      * Whether the identifier's signature verifies according to the cloud's
-     * verify endpoint, the open endpoint that needs no licence key. One use
+     * verify endpoint, the open endpoint that needs no License Key. One use
      * against the resource key.
      *
      * @param fodId the identifier
@@ -832,6 +858,34 @@ public final class DidClient {
         try {
             Objects.requireNonNull(fodId, "fodId");
             return verify(base64Url(fodId));
+        } catch (RuntimeException refused) {
+            return failed(refused);
+        }
+    }
+
+    /**
+     * Checks the identifier's signature through the cloud's verify
+     * endpoint, as {@link #verify(FodId)} does, and also returns the Human
+     * Confidence Value the 51Did carries where the cloud returns it. The
+     * cloud returns the Value for a 51Did whose signature verifies, to a
+     * call that presents a License Key valid for Human Confidence, and the
+     * reason it is not there otherwise. One use against the resource key.
+     * <p>
+     * A client built with a License Key sends this call as a POST to
+     * {@code id/verify}, with the resource key, the identifier and the
+     * License Key in the form body, so the License Key never reaches a URL.
+     * A client without one sends the same GET as {@link #verify(FodId)}.
+     * The License Key is replaced in full by {@code [hidden]} in every
+     * error.
+     *
+     * @param fodId the identifier
+     * @return the typed answer, or a future failed as
+     *         {@link #verify(FodId)} describes
+     */
+    public CompletableFuture<Verification> verifyDetailed(FodId fodId) {
+        try {
+            Objects.requireNonNull(fodId, "fodId");
+            return verifyDetailed(base64Url(fodId));
         } catch (RuntimeException refused) {
             return failed(refused);
         }
@@ -855,6 +909,32 @@ public final class DidClient {
      *         invalid
      */
     public CompletableFuture<Boolean> verify(String fodId) {
+        return verifyRequest(fodId, false).thenApply(Verification::isValid);
+    }
+
+    /**
+     * Checks the identifier's signature through the cloud's verify
+     * endpoint, and also returns the Human Confidence Value the 51Did
+     * carries where the cloud returns it. The identifier may be in either
+     * base64 alphabet. See {@link #verify(String)} for how the request is
+     * made and how the future fails, and {@link #verifyDetailed(FodId)} for
+     * when the Value is returned and how the License Key is sent.
+     *
+     * @param fodId the identifier as base64
+     * @return the typed answer
+     */
+    public CompletableFuture<Verification> verifyDetailed(String fodId) {
+        return verifyRequest(fodId, licenseKey != null);
+    }
+
+    /**
+     * Calls the verify endpoint. Without the License Key it is a GET with
+     * the resource key in the route. With it, it is a POST with the
+     * resource key, the identifier and the License Key in the form body, so
+     * the License Key never reaches a URL.
+     */
+    private CompletableFuture<Verification> verifyRequest(
+            String fodId, boolean withLicence) {
         try {
             Objects.requireNonNull(fodId, "fodId");
             ensureEncodedLength(fodId);
@@ -863,60 +943,98 @@ public final class DidClient {
             // either parameter. Hosts that recognise both prefer 51did and
             // keep owid as a compatibility alias.
             String encoded = encode(fodId);
-            String url = endpoint + "id/verify/" + encode(resourceKey)
-                + "?51did=" + encoded + "&owid=" + encoded;
-            return send("GET", url, null).thenApply(DidClient::readVerify);
+            final String licence = withLicence ? licenseKey : null;
+            final String hidden = licenseKey;
+            CompletableFuture<HttpTransport.Response> sent;
+            if (licence != null) {
+                String form = "resource=" + encode(resourceKey)
+                    + "&51did=" + encoded + "&owid=" + encoded
+                    + "&license=" + encode(licence);
+                sent = send("POST", endpoint + "id/verify",
+                    form.getBytes(StandardCharsets.UTF_8));
+            } else {
+                sent = send("GET", endpoint + "id/verify/"
+                    + encode(resourceKey)
+                    + "?51did=" + encoded + "&owid=" + encoded, null);
+            }
+            return sent.thenApply(response -> readVerify(response, hidden));
         } catch (RuntimeException refused) {
             return failed(refused);
         }
     }
 
-    /** The verdict a verify endpoint answer carries. */
-    private static boolean readVerify(HttpTransport.Response response) {
+    /**
+     * The typed answer a verify endpoint answer carries, with the licence
+     * key the client holds, or null, hidden in any error.
+     */
+    private static Verification readVerify(
+            HttpTransport.Response response, String licence) {
         JSONObject json = asObject(response.getBody());
         int status = response.getStatusCode();
+        // Only a 200 can say valid. The cloud answers a signature that
+        // fails with a 400 holding valid false, so a 400 holding valid is
+        // invalid whatever valid says, and nothing else is read from it.
         if (status == 200 && json != null && json.has("valid")) {
-            return json.getBoolean("valid");
+            return Verification.parse(json, response.getBody());
         }
         if (status == 400 && json != null) {
             if (json.has("valid")) {
-                return json.getBoolean("valid");
+                return Verification.invalid(response.getBody());
             }
             if (json.has("errors")) {
-                throw new IllegalArgumentException(errorsText(json));
+                throw new IllegalArgumentException(
+                    hide(errorsText(json), licence));
             }
         }
         throw new CompletionException(
-            httpError("Signature verification", response));
+            httpError("Signature verification", response, licence));
     }
 
     // ----- Redeem -----
 
     /**
      * Redeems a sealed creator context result against the identifier the
-     * caller knows independently, sending the licence key where one was
+     * caller knows independently, sending the License Key where one was
      * given. One use against the resource key, the second of the two a
      * browser-based context check costs.
+     * <p>
+     * The sealed result is sent as {@code sealedResult} and the transaction
+     * as {@code transaction}. Each is also sent under its obsolete name,
+     * {@code result} and {@code challenge}, so that a host from before the
+     * new names still reads them. A host that knows both names reads the new
+     * ones.
+     * <p>
+     * {@link RedeemResult#getOutcome()} says what happened. On
+     * {@link Outcome#SUCCESS} the answer carries the unsealed result and,
+     * for a call that presents a License Key valid for Human Confidence, the
+     * Human Confidence Value the 51Did carries. A 503 answer is always
+     * {@link Outcome#UNCONFIRMED}, whatever its body says, and the caller
+     * may retry. A 200 answer whose body is not a JSON object, or holds
+     * neither {@code status} nor {@code context}, is
+     * {@link Outcome#UNREADABLE}, with the Signature outcome
+     * {@link RedeemResult.Signature#UNKNOWN}.
      * <p>
      * The future fails with {@link IllegalArgumentException} where the
      * cloud says the identifier is not a 51Did, with the cloud's message,
      * with {@link DidNotSupportedException} where the host does not offer
      * the creator context, with {@link DidHttpException} where the cloud
-     * answers with any other status or a body that is not its own shape,
-     * and with {@link IOException} where the cloud cannot be reached.
+     * answers with any other status, or a 400 that holds no
+     * {@code errors}, and with
+     * {@link IOException} where the cloud cannot be reached.
      *
-     * @param fodId     the identifier the sealed result was made for
-     * @param result    the sealed result exactly as the verify endpoint
-     *                  returned it
-     * @param challenge the single-use challenge given to the verify
-     *                  endpoint, or null where none was
+     * @param fodId        the identifier the sealed result was made for
+     * @param sealedResult the sealed result exactly as the verify endpoint
+     *                     returned it, in {@code sealedResult} or, from a
+     *                     host before that name, {@code result}
+     * @param transaction  the single-use transaction value given to the
+     *                     verify endpoint, or null where none was
      * @return the typed result, for a 200 or a 503 answer
      */
     public CompletableFuture<RedeemResult> redeem(
-            FodId fodId, String result, String challenge) {
+            FodId fodId, String sealedResult, String transaction) {
         try {
             Objects.requireNonNull(fodId, "fodId");
-            return redeem(base64(fodId), result, challenge);
+            return redeem(base64(fodId), sealedResult, transaction);
         } catch (RuntimeException refused) {
             return failed(refused);
         }
@@ -930,31 +1048,40 @@ public final class DidClient {
      * 51Did, with the {@link FodIdParseStatus} in the message, and
      * otherwise as {@link #redeem(FodId, String, String)}.
      *
-     * @param fodId     the identifier as base64
-     * @param result    the sealed result
-     * @param challenge the challenge, or null
+     * @param fodId        the identifier as base64
+     * @param sealedResult the sealed result
+     * @param transaction  the transaction value, or null
      * @return the typed result, for a 200 or a 503 answer
      */
     public CompletableFuture<RedeemResult> redeem(
-            String fodId, String result, String challenge) {
+            String fodId, String sealedResult, String transaction) {
         try {
             Objects.requireNonNull(fodId, "fodId");
             ensureEncodedLength(fodId);
             ensureReadsAs51Did(fodId);
             // The POST route has no {resource} segment, so the resource key
-            // goes in the form with everything else.
+            // goes in the form with everything else. The sealed result and
+            // the transaction go under their current names and again under
+            // their obsolete ones, so a host from before the current names
+            // still reads them. A host that knows both reads the current
+            // names.
+            String sealed = encode(nullToEmpty(sealedResult));
+            String bound = encode(nullToEmpty(transaction));
             StringBuilder form = new StringBuilder()
                 .append("resource=").append(encode(resourceKey))
                 .append("&51did=").append(encode(fodId))
-                .append("&result=").append(encode(nullToEmpty(result)))
-                .append("&challenge=").append(encode(nullToEmpty(challenge)));
-            if (licenceKey != null) {
-                form.append("&license=").append(encode(licenceKey));
+                .append("&sealedResult=").append(sealed)
+                .append("&transaction=").append(bound)
+                .append("&result=").append(sealed)
+                .append("&challenge=").append(bound);
+            if (licenseKey != null) {
+                form.append("&license=").append(encode(licenseKey));
             }
             String url = endpoint + "id/redeem";
             return send("POST", url,
                 form.toString().getBytes(StandardCharsets.UTF_8))
-                .thenApply(this::readRedeem);
+                .thenApply(response ->
+                    readRedeem(response, sealedResult, transaction));
         } catch (RuntimeException refused) {
             return failed(refused);
         }
@@ -962,33 +1089,91 @@ public final class DidClient {
 
     /**
      * The typed result a redeem answer carries. The request sent the
-     * licence key, and the answer can name it, so the messages of the
-     * errors show the key masked.
+     * License Key, the sealed result and the transaction, and the answer
+     * can name any of them, so each is hidden in any error.
      */
-    private RedeemResult readRedeem(HttpTransport.Response response) {
+    private RedeemResult readRedeem(
+            HttpTransport.Response response,
+            String sealedResult,
+            String transaction) {
+        return readRedeemAnswer(
+            response,
+            new String[] { licenseKey, sealedResult, transaction },
+            endpoint,
+            new RedeemReader<RedeemResult>() {
+                @Override
+                public RedeemResult read(
+                        int statusCode, JSONObject json, String raw) {
+                    return RedeemResult.fromResponse(statusCode, json, raw);
+                }
+            });
+    }
+
+    /**
+     * Reads the typed result from the 200 or 503 answer to a redeem
+     * request, being {@code id/redeem} or {@code hc/redeem}.
+     *
+     * @param <T> the typed result
+     */
+    interface RedeemReader<T> {
+
+        /**
+         * Reads the typed result.
+         * @param statusCode the HTTP status, 200 or 503
+         * @param json       the body as a JSON object, or null where it is
+         *                   not one
+         * @param raw        the body as received
+         * @return the typed result
+         */
+        T read(int statusCode, JSONObject json, String raw);
+    }
+
+    /**
+     * The typed result a redeem answer carries, for a 200 or a 503, and
+     * otherwise the error that answer gives, with each of the values the
+     * request sent hidden. A 404 is {@link DidNotSupportedException} where
+     * the endpoint is given, and otherwise an error like any other status.
+     *
+     * @param <T>          the typed result
+     * @param response     the answer
+     * @param hidden      the License Key, sealed result and transaction
+     *                     the request sent
+     * @param notSupported the API base a 404 names, or null
+     * @param reader       reads the typed result
+     * @return the typed result
+     */
+    static <T> T readRedeemAnswer(
+            HttpTransport.Response response,
+            String[] hidden,
+            String notSupported,
+            RedeemReader<T> reader) {
         int status = response.getStatusCode();
         JSONObject json = asObject(response.getBody());
         switch (status) {
             case 200:
             case 503:
-                if (json == null) {
-                    throw new CompletionException(
-                        httpError("Redemption", response, licenceKey));
-                }
-                return RedeemResult.parse(status, json, response.getBody());
+                // A reader reads nothing from a 503 body, and reads a 200
+                // body that is not a JSON object as unreadable, so neither
+                // fails the future.
+                return reader.read(status, json, response.getBody());
             case 400:
                 if (json != null && json.has("errors")) {
                     throw new IllegalArgumentException(
-                        maskLicence(errorsText(json), licenceKey));
+                        hide(errorsText(json), hidden));
                 }
                 throw new CompletionException(
-                    httpError("Redemption", response, licenceKey));
+                    httpError("Redemption", response, hidden));
             case 404:
-                throw new CompletionException(new DidNotSupportedException(
-                    endpoint, response.getBody()));
+                if (notSupported != null) {
+                    throw new CompletionException(
+                        new DidNotSupportedException(notSupported,
+                            hide(response.getBody(), hidden)));
+                }
+                throw new CompletionException(
+                    httpError("Redemption", response, hidden));
             default:
                 throw new CompletionException(
-                    httpError("Redemption", response, licenceKey));
+                    httpError("Redemption", response, hidden));
         }
     }
 
@@ -996,6 +1181,27 @@ public final class DidClient {
 
     private CompletableFuture<HttpTransport.Response> send(
             String method, String url, byte[] body) {
+        return send(transport, method, url, body, resourceKey, licenseKey);
+    }
+
+    /**
+     * Sends one request through the transport, with the client's headers.
+     * Every failure arrives through the future. A redirect is a failure,
+     * a {@link DidHttpException} that names the endpoint and the status,
+     * and the client never follows it. See the 51Did specification,
+     * "Calls to the remote server".
+     *
+     * @param transport the transport to send through
+     * @param method    the HTTP method
+     * @param url       the full URL
+     * @param body      the form body, or null for none
+     * @param hidden    the keys and values the request carries, each
+     *                  hidden in full in the error for a redirect
+     * @return the answer
+     */
+    static CompletableFuture<HttpTransport.Response> send(
+            HttpTransport transport, String method, String url, byte[] body,
+            final String... hidden) {
         Map<String, String> headers = new LinkedHashMap<String, String>();
         headers.put("User-Agent", USER_AGENT);
         headers.put("Accept", "application/json");
@@ -1010,7 +1216,18 @@ public final class DidClient {
                 return failed(new IOException(
                     "The transport answered no future for " + url + "."));
             }
-            return sent;
+            final String route = withoutQuery(url);
+            return sent.thenApply(response -> {
+                int status = response.getStatusCode();
+                if (status >= 300 && status < 400) {
+                    throw new CompletionException(new DidHttpException(
+                        hide(route + " answered with a redirect, HTTP "
+                            + status + ", which is not followed.", hidden),
+                        status,
+                        hide(response.getBody(), hidden)));
+                }
+                return response;
+            });
         } catch (RuntimeException broken) {
             // A transport that throws where it should have failed its
             // future is still reported through the future, so a caller has
@@ -1024,7 +1241,7 @@ public final class DidClient {
      * failure the client reports arrives the same way, as the cause of a
      * {@link CompletionException}.
      */
-    private static <T> CompletableFuture<T> failed(Throwable cause) {
+    static <T> CompletableFuture<T> failed(Throwable cause) {
         CompletableFuture<T> answer = new CompletableFuture<T>();
         answer.completeExceptionally(cause instanceof CompletionException
             ? cause
@@ -1068,54 +1285,132 @@ public final class DidClient {
         }
     }
 
-    private static DidHttpException httpError(
-            String what, HttpTransport.Response response) {
-        return httpError(what, response, null);
-    }
-
     /**
-     * An error whose message summarises the body, with the licence key the
-     * request sent masked in it.
+     * An error whose message summarises the body. Each value given, being
+     * the License Key, sealed result or transaction the request sent, is
+     * hidden in the body before the summary is cut short, and the error
+     * carries the body with the values hidden.
      */
     private static DidHttpException httpError(
-            String what, HttpTransport.Response response, String licence) {
-        String body = response.getBody();
-        String masked = maskLicence(body, licence);
-        String summary = masked.length() > 200 ?
-            masked.substring(0, 200) :
-            masked;
+            String what, HttpTransport.Response response, String... values) {
+        String body = hide(response.getBody(), values);
+        String summary = body != null && body.length() > 200 ?
+            body.substring(0, 200) :
+            body;
         return new DidHttpException(
             what + " answered HTTP " + response.getStatusCode() + ": "
             + summary, response.getStatusCode(), body);
     }
 
+    /** The URL with no query. */
+    private static String withoutQuery(String url) {
+        int query = url.indexOf('?');
+        return query < 0 ? url : url.substring(0, query);
+    }
+
+    /** What replaces a License Key, sealed result or transaction. */
+    private static final String HIDDEN = "[hidden]";
+
     /**
-     * The text with the licence key shown only by its last 4 characters,
-     * every character before them replaced by '*', or replaced in full when
-     * it has 4 characters or fewer. This is how every 51Degrees package
-     * writes a licence key in a message, and it matches
-     * fiftyone.pipeline.util.LicenseKeyMask, which this package cannot use
-     * because it depends on nothing in the Pipeline.
+     * The text with each value replaced in full by {@link #HIDDEN}. Each
+     * value is replaced as written, URL encoded as a form encodes it,
+     * percent encoded with a space as {@code %20}, each with upper and
+     * lower case escapes, and JSON escaped as org.json, Newtonsoft and
+     * System.Text.Json write it. All the forms of all the values are
+     * replaced longest first, so a value that holds another is replaced
+     * whole.
      */
-    private static String maskLicence(String text, String licence) {
-        if (text == null || licence == null || licence.isEmpty()) {
+    private static String hide(String text, String... values) {
+        if (text == null || values == null) {
             return text;
         }
-        String result = text.replace(licence, maskKey(licence));
-        String encoded = encode(licence);
-        if (encoded.equals(licence) == false) {
-            result = result.replace(encoded, maskKey(encoded));
+        List<String> forms = new ArrayList<String>();
+        for (String value : values) {
+            if (value == null || value.isEmpty()) {
+                continue;
+            }
+            for (String form : formsOf(value)) {
+                if (form.isEmpty() == false && forms.contains(form) == false) {
+                    forms.add(form);
+                }
+            }
+        }
+        Collections.sort(forms, new Comparator<String>() {
+            @Override
+            public int compare(String a, String b) {
+                return b.length() - a.length();
+            }
+        });
+        String result = text;
+        for (String form : forms) {
+            result = result.replace(form, HIDDEN);
         }
         return result;
     }
 
-    private static String maskKey(String key) {
-        int hidden = key.length() > 4 ? key.length() - 4 : key.length();
-        StringBuilder masked = new StringBuilder(key.length());
-        for (int i = 0; i < hidden; i++) {
-            masked.append('*');
+    /** The forms of one value that {@link #hide} replaces. */
+    private static List<String> formsOf(String value) {
+        List<String> forms = new ArrayList<String>();
+        forms.add(value);
+        String encoded = encode(value);
+        String percent = encoded.replace("+", "%20");
+        for (String form : new String[] { encoded, percent }) {
+            forms.add(form);
+            forms.add(lowerCaseEscapes(form));
         }
-        return masked.append(key, hidden, key.length()).toString();
+        String quoted = JSONObject.quote(value);
+        String json = quoted.substring(1, quoted.length() - 1);
+        forms.add(json);
+        forms.add(json.replace("/", "\\/"));
+        forms.add(jsonEscaped(value, true));
+        forms.add(jsonEscaped(value, false));
+        return forms;
+    }
+
+    /**
+     * The URL or percent encoded text with each escape in lower case, as
+     * some services write them.
+     */
+    private static String lowerCaseEscapes(String encoded) {
+        StringBuilder result = new StringBuilder(encoded.length());
+        for (int i = 0; i < encoded.length(); i++) {
+            char c = encoded.charAt(i);
+            result.append(c);
+            if (c == '%' && i + 2 < encoded.length()) {
+                result.append(Character.toLowerCase(encoded.charAt(i + 1)));
+                result.append(Character.toLowerCase(encoded.charAt(i + 2)));
+                i += 2;
+            }
+        }
+        return result.toString();
+    }
+
+    /** The characters System.Text.Json writes as they are by default. */
+    private static final String JSON_PLAIN =
+        " !#$%()*,-./:;=?@[]^_{|}~";
+
+    /**
+     * The text as System.Text.Json writes it by default. Each character
+     * other than an ASCII letter, a digit or one of {@link #JSON_PLAIN} is
+     * written as a backslash, the letter u and four hexadecimal digits, in
+     * upper or lower case.
+     */
+    private static String jsonEscaped(String value, boolean upperCase) {
+        StringBuilder result = new StringBuilder(value.length() * 6);
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            boolean plain = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+                || (c >= '0' && c <= '9')
+                || JSON_PLAIN.indexOf(c) >= 0;
+            if (plain) {
+                result.append(c);
+            } else {
+                String hex = Integer.toHexString(0x10000 | c).substring(1);
+                result.append('\\').append('u').append(
+                    upperCase ? hex.toUpperCase(Locale.ROOT) : hex);
+            }
+        }
+        return result.toString();
     }
 
     /** The body as a JSON object, or null when it is not one. */
@@ -1161,6 +1456,24 @@ public final class DidClient {
         }
     }
 
+    /**
+     * The transport given, or where none is given, the default
+     * {@link java.net.HttpURLConnection} one, running on the executor
+     * given, or on a small shared pool of daemon threads where none is.
+     *
+     * @param transport the transport of the caller's own, or null
+     * @param executor  the executor for the default transport, or null
+     * @return the transport to send through
+     */
+    static HttpTransport transportOrDefault(
+            HttpTransport transport, Executor executor) {
+        return transport == null
+            ? new UrlConnectionTransport(executor == null
+                ? SharedPool.INSTANCE
+                : executor)
+            : transport;
+    }
+
     static String encode(String value) {
         try {
             return URLEncoder.encode(value, "UTF-8");
@@ -1190,14 +1503,14 @@ public final class DidClient {
         return value + "/";
     }
 
-    private static String blankToNull(String value) {
+    static String blankToNull(String value) {
         if (value == null || value.trim().isEmpty()) {
             return null;
         }
         return value.trim();
     }
 
-    private static String nullToEmpty(String value) {
+    static String nullToEmpty(String value) {
         return value == null ? "" : value;
     }
 
@@ -1262,6 +1575,9 @@ public final class DidClient {
                 URI.create(request.getUrl()).toURL().openConnection();
             connection.setConnectTimeout(TIMEOUT_MILLIS);
             connection.setReadTimeout(TIMEOUT_MILLIS);
+            // A redirect is answered to the caller as it is, and never
+            // followed.
+            connection.setInstanceFollowRedirects(false);
             connection.setRequestMethod(request.getMethod());
             for (Map.Entry<String, String> header
                     : request.getHeaders().entrySet()) {

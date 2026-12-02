@@ -95,6 +95,15 @@ public class Constants {
         public static final String MessageErrorCodeReturned =
             "Cloud service at '%s' returned status code '%d' with content: %s";
 
+        /**
+         * Error when the cloud service answers with a redirect, which is
+         * never followed. The arguments are the endpoint, without its
+         * query, and the status code.
+         */
+        public static final String MessageRedirectReturned =
+            "Cloud service at '%s' answered with a redirect, status code " +
+            "'%d', which is not followed.";
+
         /** Error when the cloud service returns more than one error. */
         public static final String ExceptionCloudErrorsMultiple =
             "Multiple errors returned from 51Degrees cloud service. See inner " +
