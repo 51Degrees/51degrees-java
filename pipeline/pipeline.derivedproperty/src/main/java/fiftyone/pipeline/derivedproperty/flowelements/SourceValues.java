@@ -91,14 +91,17 @@ final class SourceValues {
 
     /**
      * The value an element holds for a property. Where the script compares
-     * the property with text and the element can give the string it
-     * stored, that string is read. A typed accessor has to answer in its
-     * own type, so a stored Unknown, meaning the 51Degrees JavaScript has
-     * not run, would otherwise read as False, and a script could never see
-     * it.
+     * the property with text or with a boolean, and the element can give
+     * the string it stored, that string is read. A typed accessor has to
+     * answer in its own type, so a stored Unknown, meaning the 51Degrees
+     * JavaScript has not run, would otherwise read as False. Read as text,
+     * a script comparing with text sees Unknown, and one comparing with a
+     * boolean cannot read it, so its property has no value. Numbers are
+     * read through the typed accessor, which gives a stored N/A as 0.
      */
     private static Object readRaw(ElementData data, SourceProperty property) {
-        if (property.getType() == ValueType.STRING &&
+        if ((property.getType() == ValueType.STRING ||
+            property.getType() == ValueType.BOOL) &&
             data instanceof ProvidesValuesAsString) {
             return ((ProvidesValuesAsString) data)
                 .getStoredValueAsString(property.getPropertyName());
