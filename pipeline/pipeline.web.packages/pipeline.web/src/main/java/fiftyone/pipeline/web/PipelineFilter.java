@@ -239,14 +239,62 @@ public class PipelineFilter implements Filter {
             return;
         }
 
+        boolean closeLater = false;
         try {
             chain.doFilter(request, response);//sends request to next resource
+            closeLater = closeWhenAsyncCompletes(httpRequest);
         } finally {
             // The rest of the filters in the chain have now been called, or
-            // one of them failed. Either way it is time to dispose of the
-            // FlowData instance.
-            closeFlowData(httpRequest, suppress, null);
+            // one of them failed. Unless the request goes on asynchronously,
+            // it is time to dispose of the FlowData instance.
+            if (closeLater == false) {
+                closeFlowData(httpRequest, suppress, null);
+            }
         }
+    }
+
+    /**
+     * When the request goes on asynchronously after the filter chain has
+     * returned, closes its FlowData once the asynchronous processing
+     * completes, as that processing may still read it. The container calls
+     * onComplete after a timeout or an error too, so the FlowData is closed
+     * once whichever way the request ends.
+     * @param request the request
+     * @return true if the FlowData is closed when the request completes,
+     * false if it is to be closed now
+     */
+    private boolean closeWhenAsyncCompletes(HttpServletRequest request) {
+        if (request.isAsyncStarted() == false) {
+            return false;
+        }
+        request.getAsyncContext().addListener(new AsyncListener() {
+            @Override
+            public void onComplete(AsyncEvent event) {
+                try {
+                    closeFlowData(request, true, null);
+                } catch (ServletException e) {
+                    logger.error("FlowData could not be disposed of.", e);
+                }
+            }
+
+            @Override
+            public void onTimeout(AsyncEvent event) {
+                // onComplete follows.
+            }
+
+            @Override
+            public void onError(AsyncEvent event) {
+                // onComplete follows.
+            }
+
+            @Override
+            public void onStartAsync(AsyncEvent event) {
+                // A new asynchronous cycle drops the listeners of the last
+                // one, so this one is added again to close at the end.
+                event.getAsyncContext().addListener(this);
+            }
+        });
+        return true;
     }
 
     /**
