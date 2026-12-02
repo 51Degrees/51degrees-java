@@ -131,10 +131,14 @@ public class TypedKeyMapBuilder {
                         return typedKey.getType().cast(held);
                     }
                     // A value of another class is not the key's value, as
-                    // containsKey has it, so it is replaced as put replaces
-                    // it.
-                    put(typedKey, value);
-                    return value;
+                    // containsKey has it, so it is replaced. One compare and
+                    // swap means that of two threads replacing it, the one
+                    // that loses reads the winner's value on its next pass.
+                    if (Entry.VALUE.compareAndSet(existing, held, value)) {
+                        Entry.close(held);
+                        return value;
+                    }
+                    continue;
                 }
                 Entry first = new Entry(typedKey, value);
                 first._next = head;
@@ -408,6 +412,10 @@ public class TypedKeyMapBuilder {
         }
 
         private static class Entry {
+            static final AtomicReferenceFieldUpdater<Entry, Object> VALUE =
+                AtomicReferenceFieldUpdater.newUpdater(
+                    Entry.class, Object.class, "_value");
+
             final TypedKey<?> _key;
             volatile Object _value;
             volatile Entry _next = null;
@@ -418,9 +426,13 @@ public class TypedKeyMapBuilder {
             }
 
             public void closeValue() {
+                close(_value);
+            }
+
+            static void close(Object value) {
                 try {
-                    if (_value instanceof AutoCloseable) {
-                        ((AutoCloseable) _value).close();
+                    if (value instanceof AutoCloseable) {
+                        ((AutoCloseable) value).close();
                     }
                 } catch (Exception ex) {
                     Logger.getLogger(TypedKeyMapBuilder.class.getName()).log(Level.SEVERE, null, ex);

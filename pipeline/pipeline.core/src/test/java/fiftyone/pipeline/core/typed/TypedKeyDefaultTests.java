@@ -22,14 +22,23 @@
 
 package fiftyone.pipeline.core.typed;
 
+import fiftyone.pipeline.core.data.TryGetResult;
 import org.junit.Test;
 
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 
 /**
@@ -37,23 +46,104 @@ import static org.junit.Assert.assertSame;
  * the class of an implementation of the key's type and a class given as a
  * wildcard can all be given, and a value is read back through the key. A
  * map removes a value of another class through such a key and returns it,
- * and puts a value through it in place of one of another class.
+ * and puts a value through it in place of one of another class, as do the
+ * interface's default putIfAbsent and two threads doing it at once.
  */
 public class TypedKeyDefaultTests {
+
+    /** Rounds of two threads replacing one value at the same moment. */
+    private static final int ConcurrentRounds = 10000;
+
+    /** The longest a round waits for its two threads. */
+    private static final int ConcurrentWaitSeconds = 10;
 
     private interface Animal {
     }
 
-    private static class Dog implements Animal {
+    /** An animal that counts how often it is closed. */
+    private static class Closes implements Animal, AutoCloseable {
+        final AtomicInteger closes = new AtomicInteger();
+
+        @Override
+        public void close() {
+            closes.incrementAndGet();
+        }
     }
 
-    private static class Cat implements Animal {
+    private static class Dog extends Closes {
+    }
+
+    private static class Cat extends Closes {
+    }
+
+    /**
+     * A map that leaves putIfAbsent to the interface's default, and passes
+     * everything else to a map from the builder.
+     */
+    private static class DefaultPutIfAbsentMap implements TypedKeyMap {
+        private final TypedKeyMap map = new TypedKeyMapBuilder(false).build();
+
+        @Override
+        public <T> T get(TypedKey<T> typedKey) {
+            return map.get(typedKey);
+        }
+
+        @Override
+        public <T> T get(Class<T> type) {
+            return map.get(type);
+        }
+
+        @Override
+        public <T> TryGetResult<T> tryGet(TypedKey<T> key) {
+            return map.tryGet(key);
+        }
+
+        @Override
+        public <T> void put(TypedKey<T> typedKey, T value) {
+            map.put(typedKey, value);
+        }
+
+        @Override
+        public <T> T removeIfExists(TypedKey<T> typedKey) {
+            return map.removeIfExists(typedKey);
+        }
+
+        @Override
+        public boolean containsKey(String key) {
+            return map.containsKey(key);
+        }
+
+        @Override
+        public <T> boolean containsKey(TypedKey<T> typedKey) {
+            return map.containsKey(typedKey);
+        }
+
+        @Override
+        public Map<String, Object> asStringKeyMap() {
+            return map.asStringKeyMap();
+        }
+
+        @Override
+        public void close() {
+            map.close();
+        }
+
+        @Override
+        public List<String> getKeys() {
+            return map.getKeys();
+        }
+
+        @Override
+        public int size() {
+            return map.size();
+        }
     }
 
     private static TypedKeyMap[] maps() {
         return new TypedKeyMap[]{
             new TypedKeyMapBuilder(false).build(),
-            new TypedKeyMapBuilder(true).build()
+            new TypedKeyMapBuilder(true).build(),
+            new DefaultPutIfAbsentMap()
         };
     }
 
@@ -139,6 +229,62 @@ public class TypedKeyDefaultTests {
 
             assertSame(first, map.putIfAbsent(key, new Dog()));
             assertSame(first, map.get(key));
+        }
+    }
+
+    @Test
+    public void putIfAbsent_NameNotHeld_AddsTheValue() {
+        for (TypedKeyMap map : maps()) {
+            TypedKey<Animal> key =
+                new TypedKeyDefault<Animal>("animal", Dog.class);
+            Dog dog = new Dog();
+
+            assertSame(dog, map.putIfAbsent(key, dog));
+            assertSame(dog, map.get(key));
+        }
+    }
+
+    @Test
+    public void putIfAbsent_NullHeld_KeepsIt() {
+        for (TypedKeyMap map : maps()) {
+            map.put(new TypedKeyDefault<>("animal", Cat.class), null);
+            TypedKey<Animal> key =
+                new TypedKeyDefault<Animal>("animal", Dog.class);
+
+            assertNull(map.putIfAbsent(key, new Dog()));
+            assertNull(map.get(key));
+        }
+    }
+
+    @Test
+    public void putIfAbsent_TwoThreadsReplacingAValueOfAnotherClass_GetOneValue()
+            throws Exception {
+        ExecutorService threads = Executors.newFixedThreadPool(2);
+        try {
+            for (int round = 0; round < ConcurrentRounds; round++) {
+                TypedKeyMap map = new TypedKeyMapBuilder(true).build();
+                Cat cat = new Cat();
+                map.put(new TypedKeyDefault<>("animal", Cat.class), cat);
+                TypedKey<Animal> key =
+                    new TypedKeyDefault<Animal>("animal", Dog.class);
+                CyclicBarrier start = new CyclicBarrier(2);
+                Callable<Animal> replace = () -> {
+                    start.await();
+                    return map.putIfAbsent(key, new Dog());
+                };
+                Future<Animal> first = threads.submit(replace);
+                Future<Animal> second = threads.submit(replace);
+                Animal one = first.get(ConcurrentWaitSeconds, TimeUnit.SECONDS);
+                Animal other =
+                    second.get(ConcurrentWaitSeconds, TimeUnit.SECONDS);
+
+                assertSame("Round " + round, one, other);
+                assertSame("Round " + round, one, map.get(key));
+                assertEquals("Round " + round, 0, ((Dog) one).closes.get());
+                assertEquals("Round " + round, 1, cat.closes.get());
+            }
+        } finally {
+            threads.shutdownNow();
         }
     }
 }
