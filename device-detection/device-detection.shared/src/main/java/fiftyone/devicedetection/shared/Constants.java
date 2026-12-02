@@ -30,8 +30,10 @@ public class Constants {
 
     /**
      * Not used, as every member is static.
+     * @deprecated every member is static, so no instance is needed
      */
-    private Constants() {
+    @Deprecated
+    public Constants() {
     }
 
     /**

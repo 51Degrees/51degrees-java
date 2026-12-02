@@ -176,6 +176,24 @@ public class JavaScriptBuilderElement
             "fiftyoneDegreesManager")));
 
     /**
+     * The reserved names that are not reserved words of the language or the
+     * script's own constructor. A configured name from this set starts the
+     * element with the default name and a warning, rather than refusing it,
+     * so that a configuration which set one of them still starts.
+     */
+    private static final Set<String> REPLACED_OBJECT_NAMES =
+        Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+            "eval", "arguments",
+            "window", "document", "top", "name", "status", "history",
+            "navigator", "closed", "location", "frameElement",
+            "isSecureContext", "crossOriginIsolated", "trustedTypes",
+            "crypto", "indexedDB", "localStorage", "sessionStorage",
+            "caches", "cookieStore", "speechSynthesis", "styleMedia",
+            "crashReport", "credentialless", "customElements",
+            "documentPictureInPicture", "fence", "launchQueue",
+            "originAgentCluster")));
+
+    /**
      * The message of the exception thrown when a configured object name is
      * not valid.
      */
@@ -194,6 +212,17 @@ public class JavaScriptBuilderElement
         return name != null &&
             OBJECT_NAME_PATTERN.matcher(name).matches() &&
             RESERVED_OBJECT_NAMES.contains(name) == false;
+    }
+
+    /**
+     * Whether a configured name is one the element replaces with the default
+     * name and a warning, rather than refusing it.
+     * @param name the configured name
+     * @return true if the name is a property of the browser's window that
+     * the client object cannot replace
+     */
+    static boolean isReplacedObjectName(String name) {
+        return REPLACED_OBJECT_NAMES.contains(name);
     }
 
     //! [constructor]
@@ -249,7 +278,10 @@ public class JavaScriptBuilderElement
      * @throws PipelineConfigurationException if protocol is not null or empty
      * and is neither http nor https in any case of its ASCII letters, white
      * space included, or if objName is not null and is
-     * not a valid JavaScript identifier, see {@link #isValidObjectName}.
+     * not a valid JavaScript identifier, see {@link #isValidObjectName}. A
+     * property of the browser's window that the client object cannot
+     * replace, such as location, is not refused: the default name is used
+     * instead, with a warning.
      * A null name means the default name is used, as no name was
      * configured, and an empty name is refused
      */
@@ -290,7 +322,10 @@ public class JavaScriptBuilderElement
      * @throws PipelineConfigurationException if protocol is not null or empty
      * and is neither http nor https in any case of its ASCII letters, white
      * space included, or if objName is not null and is
-     * not a valid JavaScript identifier, see {@link #isValidObjectName}.
+     * not a valid JavaScript identifier, see {@link #isValidObjectName}. A
+     * property of the browser's window that the client object cannot
+     * replace, such as location, is not refused: the default name is used
+     * instead, with a warning.
      * A null name means the default name is used, as no name was
      * configured, and an empty name is refused
      */
@@ -325,6 +360,12 @@ public class JavaScriptBuilderElement
             this.objName = Constants.DEFAULT_OBJECT_NAME;
         } else if (isValidObjectName(objName)) {
             this.objName = objName;
+        } else if (REPLACED_OBJECT_NAMES.contains(objName)) {
+            logger.warn("JavaScriptBuilder ObjectName '" + objName +
+                "' is a property of the browser's window that the client " +
+                "object cannot replace, so '" +
+                Constants.DEFAULT_OBJECT_NAME + "' is used instead.");
+            this.objName = Constants.DEFAULT_OBJECT_NAME;
         } else {
             throw new PipelineConfigurationException(
                 INVALID_OBJECT_NAME_MESSAGE);
@@ -801,7 +842,7 @@ public class JavaScriptBuilderElement
             new JSMinifier(new StringReader(render(placeholders)))
                 .minify(minified);
             return minified.toString();
-        } catch (Exception e) {
+        } catch (Exception | LinkageError e) {
             if (minifyFailed.compareAndSet(false, true)) {
                 logger.error("The JavaScript could not be minified, so it " +
                     "is sent as it is written.", e);

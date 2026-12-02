@@ -28,6 +28,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import static java.util.Objects.isNull;
 
@@ -47,6 +51,18 @@ public class FileFinder {
      * set, that names the folder {@link #getFilePath(String)} searches below.
      */
     public static final String PROJECT_ROOT_NAME = "_51DEGREES_PROJECT_ROOT";
+
+    /**
+     * A deprecated system property that names the same folder. It is read
+     * only where {@value #PROJECT_ROOT_NAME} is not set, with a warning.
+     */
+    private static final String DEPRECATED_PROJECT_ROOT_NAME = "project.root";
+
+    private static final AtomicBoolean deprecatedNameWarned =
+        new AtomicBoolean(false);
+
+    private static final Logger logger =
+        LoggerFactory.getLogger(FileFinder.class);
 
     /**
      * Search for a resource (file) in a context {searchRoot}
@@ -83,9 +99,10 @@ public class FileFinder {
      *
      * If the environment variable {@value #PROJECT_ROOT_NAME} has been set,
      * or the system property of the same name, probably in the maven surefire
-     * plugin config, then this is set as the scope of the search, otherwise
-     * the scope is system property user.dir (the directory Java was launched
-     * from).
+     * plugin config, then this is set as the scope of the search. Otherwise
+     * the deprecated system property project.root is read, with a warning,
+     * and where that is not set either the scope is system property user.dir
+     * (the directory Java was launched from).
      *
      * @param file the qualified name of the resource to find
      * @return a File representing the resource
@@ -95,6 +112,16 @@ public class FileFinder {
         String searchRoot = System.getenv(PROJECT_ROOT_NAME);
         if (isNull(searchRoot) || searchRoot.trim().isEmpty()) {
             searchRoot = System.getProperty(PROJECT_ROOT_NAME);
+        }
+        if (isNull(searchRoot) || searchRoot.trim().isEmpty()) {
+            searchRoot = System.getProperty(DEPRECATED_PROJECT_ROOT_NAME);
+            if (isNull(searchRoot) == false &&
+                searchRoot.trim().isEmpty() == false &&
+                deprecatedNameWarned.compareAndSet(false, true)) {
+                logger.warn("The system property '" +
+                    DEPRECATED_PROJECT_ROOT_NAME + "' is deprecated. Set '" +
+                    PROJECT_ROOT_NAME + "' instead.");
+            }
         }
         if (isNull(searchRoot) || searchRoot.trim().isEmpty()) {
             searchRoot = System.getProperty("user.dir");
