@@ -294,18 +294,20 @@ public interface FlowData extends AutoCloseable {
     /**
      * Get or add the specified element data to the internal map.
      * <p>
-     * As the key has no type, the data is returned as {@link ElementData}.
-     * Use {@link #getOrAdd(TypedKey, FlowElement.DataFactory)} to get the
-     * data as its own type.
+     * As the key has no type, the data already held under it is assumed to
+     * be of the factory's type. Use
+     * {@link #getOrAdd(TypedKey, FlowElement.DataFactory)} for a key that
+     * checks the type.
+     * @param <T> the type of the data being stored
      * @param elementDataKey the name of the element to store the data under
      * @param dataFactory the {@link fiftyone.pipeline.core.flowelements.FlowElement.DataFactory}
      *                    to use to create a new data to store if one does not
      *                    already exist
      * @return existing data matching the key, or newly added data
      */
-    ElementData getOrAdd(
+    <T extends ElementData> T getOrAdd(
         String elementDataKey,
-        FlowElement.DataFactory<? extends ElementData> dataFactory);
+        FlowElement.DataFactory<T> dataFactory);
 
     /**
      * Get or add the specified element data to the internal map.

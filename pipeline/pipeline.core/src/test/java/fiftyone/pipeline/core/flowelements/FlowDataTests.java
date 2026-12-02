@@ -134,6 +134,22 @@ public class FlowDataTests {
         assertEquals(data, result);
     }
 
+    /**
+     * The data getOrAdd gives for a key with no type is of the factory's
+     * type, so code that assigns it to that type compiles with no cast.
+     */
+    @Test
+    public void FlowData_AddDataString_GivesTheFactoryType() {
+        TestElementData data = flowData.getOrAdd(
+            "typed",
+            flowData -> new TestElementData(mock(Logger.class), flowData));
+        TestElementData again = flowData.getOrAdd(
+            "typed",
+            flowData -> new TestElementData(mock(Logger.class), flowData));
+
+        assertEquals(data, again);
+    }
+
     @Test
     public void FlowData_AddDataString_GetDataStringOtherCase() {
         ElementData data = flowData.getOrAdd(
