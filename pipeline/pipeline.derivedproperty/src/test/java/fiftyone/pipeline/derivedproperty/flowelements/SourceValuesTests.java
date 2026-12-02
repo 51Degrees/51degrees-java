@@ -238,6 +238,15 @@ public class SourceValuesTests {
     private static final class StoredStrings extends Typed
         implements ProvidesValuesAsString {
         private final Map<String, String> stored = new HashMap<>();
+        private boolean typedFails = false;
+
+        @Override
+        public Object get(String key) {
+            if (typedFails) {
+                throw new IllegalStateException("the typed accessor failed");
+            }
+            return super.get(key);
+        }
 
         @Override
         public AspectPropertyValue<String> getStoredValueAsString(
@@ -362,8 +371,9 @@ public class SourceValuesTests {
     }
 
     /**
-     * Stored weighted text whose typed accessor gives no value, or nothing,
-     * has no value rather than giving the whole list as text.
+     * Stored weighted text whose typed accessor gives no value, nothing, null
+     * or an empty list, or fails, has no value rather than giving the whole
+     * list as text.
      */
     @Test
     public void storedWeightedTextWithNoTypedValueHasNoValue() {
@@ -381,6 +391,21 @@ public class SourceValuesTests {
             noValue.getReason());
         assertFalse(SourceValues.read(data,
             new SourceProperty("ip.CountryName", ValueType.STRING))
+            .isAvailable());
+        data.put("Region", new AspectPropertyValueDefault<>(
+            Collections.<IWeightedValue<String>>emptyList()));
+        data.stored.put("Region", "Reading:1");
+        assertFalse(SourceValues.read(data,
+            new SourceProperty("ip.Region", ValueType.STRING))
+            .isAvailable());
+        data.put("Town", new AspectPropertyValueDefault<>(null));
+        data.stored.put("Town", "Reading:1");
+        assertFalse(SourceValues.read(data,
+            new SourceProperty("ip.Town", ValueType.STRING))
+            .isAvailable());
+        data.typedFails = true;
+        assertFalse(SourceValues.read(data,
+            new SourceProperty("ip.CountryCode", ValueType.STRING))
             .isAvailable());
     }
 

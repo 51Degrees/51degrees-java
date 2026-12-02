@@ -136,13 +136,21 @@ final class SourceValues {
     }
 
     /**
-     * Whether a typed value is absent, or an {@link AspectPropertyValue}
-     * with no value.
+     * Whether a typed value gives nothing to read, being absent, null or an
+     * empty list, inside an {@link AspectPropertyValue} or not, or an
+     * {@link AspectPropertyValue} with no value.
      */
     private static boolean hasNoValue(Object typed) {
-        return typed == null ||
-            (typed instanceof AspectPropertyValue<?> &&
-                ((AspectPropertyValue<?>) typed).hasValue() == false);
+        Object value = typed;
+        if (value instanceof AspectPropertyValue<?>) {
+            AspectPropertyValue<?> held = (AspectPropertyValue<?>) value;
+            if (held.hasValue() == false) {
+                return true;
+            }
+            value = held.getValue();
+        }
+        return value == null ||
+            (value instanceof List<?> && ((List<?>) value).isEmpty());
     }
 
     /**
