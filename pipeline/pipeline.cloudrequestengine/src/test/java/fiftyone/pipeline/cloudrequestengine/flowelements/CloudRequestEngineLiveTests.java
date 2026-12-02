@@ -267,12 +267,13 @@ public class CloudRequestEngineLiveTests {
      * A server's call that presents a License Key valid for Human
      * Confidence and requests HumanConfidence gets an answer the Human
      * Confidence element reads as its own mapping says, whichever form the
-     * cloud answers in. A level in any letter case is given in the
-     * Property's case, with HumanConfidenceSource as the cloud gives it. A
-     * sealed result is given as Medium with no source and a reason. A null
-     * is given as no value with the cloud's reason, or the element's own
-     * where the cloud gives none, and anything else as no value with a
-     * reason. HumanConfidence is never Unknown.
+     * cloud answers in. A sealed result is given as Medium with no source
+     * and a reason. Otherwise a level in any letter case is given in the
+     * Property's case, a null as no value with the cloud's reason, or the
+     * element's own where the cloud gives none, and anything else as no
+     * value with a reason, and HumanConfidenceSource is given as the cloud
+     * answers it. HumanConfidence is never Unknown. A failure message shows
+     * the cloud's answer with any sealed result left out.
      * <p>
      * Skipped when no license key is set, or the license grants no Human
      * Confidence.
@@ -282,8 +283,8 @@ public class CloudRequestEngineLiveTests {
             throws Exception {
         String licenseKey = humanConfidenceLicenseKey();
         HumanConfidenceAnswer answer = humanConfidence(licenseKey);
-        String shown = " The cloud's derived member was " + answer.derived
-            + ".";
+        String shown = " The cloud's derived member was "
+            + withoutSealedResult(answer.derived) + ".";
 
         if (answer.humanConfidence.hasValue()) {
             assertTrue(LEVELS.contains(answer.humanConfidence.getValue()),
@@ -294,15 +295,7 @@ public class CloudRequestEngineLiveTests {
         String key = keyIgnoringCase(answer.derived, "humanconfidence");
         Object raw = key == null || answer.derived.isNull(key)
             ? null : answer.derived.get(key);
-        String level = raw instanceof String ? level((String) raw) : null;
-        if (level != null) {
-            assertEquals(level, answer.humanConfidence.getValue(),
-                "The Human Confidence element did not give the cloud's "
-                + "level in the Property's case." + shown);
-            assertFollowsTheAnswer(answer.derived, "humanconfidencesource",
-                answer.source, shown);
-        } else if (raw instanceof String
-                && ((String) raw).trim().isEmpty() == false) {
+        if (isSealedResult(raw)) {
             assertEquals(HumanConfidenceElement.NOT_REDEEMED_VALUE,
                 answer.humanConfidence.getValue(),
                 "The Human Confidence element did not give a sealed result "
@@ -312,6 +305,13 @@ public class CloudRequestEngineLiveTests {
                 "The Human Confidence element gave a source for a sealed "
                 + "result." + shown);
             assertReason(answer.source, "HumanConfidenceSource", shown);
+            return;
+        }
+        String level = raw instanceof String ? level((String) raw) : null;
+        if (level != null) {
+            assertEquals(level, answer.humanConfidence.getValue(),
+                "The Human Confidence element did not give the cloud's "
+                + "level in the Property's case." + shown);
         } else if (key != null && answer.derived.isNull(key)) {
             assertFollowsTheAnswer(answer.derived, "humanconfidence",
                 answer.humanConfidence, shown);
@@ -321,6 +321,35 @@ public class CloudRequestEngineLiveTests {
                 + "with no HumanConfidence it can read." + shown);
             assertReason(answer.humanConfidence, "HumanConfidence", shown);
         }
+        assertFollowsTheAnswer(answer.derived, "humanconfidencesource",
+            answer.source, shown);
+    }
+
+    /**
+     * Whether the cloud's HumanConfidence is a sealed result: text that is
+     * not blank and is none of High, Medium or Low in any letter case.
+     */
+    private static boolean isSealedResult(Object raw) {
+        return raw instanceof String
+            && ((String) raw).trim().isEmpty() == false
+            && level((String) raw) == null;
+    }
+
+    /**
+     * The derived member as text for a failure message, with a sealed
+     * result replaced, so that a log never holds one.
+     */
+    private static String withoutSealedResult(JSONObject derived) {
+        if (derived == null) {
+            return "absent";
+        }
+        JSONObject shown = new JSONObject();
+        for (String name : derived.keySet()) {
+            Object value = derived.get(name);
+            shown.put(name, name.equalsIgnoreCase("humanconfidence")
+                && isSealedResult(value) ? "(a sealed result)" : value);
+        }
+        return shown.toString();
     }
 
     /**
@@ -394,8 +423,7 @@ public class CloudRequestEngineLiveTests {
 
     /**
      * The license key, or a skip when none is set or the license grants
-     * no Human Confidence. A key that does not is not valid for Human
-     * Confidence, so its call is not a call through a server.
+     * no Human Confidence.
      */
     private static String humanConfidenceLicenseKey() throws Exception {
         String licenseKey =
