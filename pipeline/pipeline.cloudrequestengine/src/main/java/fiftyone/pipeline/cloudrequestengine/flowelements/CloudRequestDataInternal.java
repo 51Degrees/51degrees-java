@@ -173,16 +173,23 @@ public class CloudRequestDataInternal extends AspectDataBase
 
     /**
      * Gives the action the response once the cloud request has finished, or
-     * null if it failed. A reader waiting for the response is given it only
-     * after the action has run. Call this before the result is shared.
+     * null if it failed, on the thread that finishes the request, or on this
+     * thread if the request has already finished. Readers of the response
+     * never wait for the action, and the action can read the response
+     * without waiting.
      * @param action the action
+     * @return completes once the action has run, whether or not it threw
      */
-    void whenRequestFinished(Consumer<String> action) {
+    CompletableFuture<Void> whenRequestFinished(Consumer<String> action) {
         CompletableFuture<String> task = jsonResponseTask;
-        if (task != null) {
-            jsonResponseTask = task.whenComplete((response, failure) ->
-                action.accept(failure == null ? response : null));
+        if (task == null) {
+            action.accept(getJsonResponseWithoutWaiting());
+            return CompletableFuture.completedFuture(null);
         }
+        return task.handle((response, failure) -> {
+            action.accept(failure == null ? response : null);
+            return null;
+        });
     }
 
 

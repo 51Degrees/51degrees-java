@@ -32,6 +32,11 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 
 /**
@@ -46,11 +51,14 @@ import java.util.function.Predicate;
  * JA4 and HTTP/2 settings. Such a request always goes to the cloud, whether
  * or not the cloud lists the key, and every other request may be cached.
  * <p>
- * An answer whose cloud request is still running is stored only once the
- * request has finished, and only if the engine says the finished answer
- * may be served, so an answer made for one visitor is never stored. The
- * request's Evidence is copied when the answer is offered, so the key is
- * the one the request was looked up with.
+ * An answer is stored only if the engine says its finished response may
+ * be served, so an answer made for one visitor, or a failed one, is never
+ * stored. An answer whose cloud request is still running is stored once
+ * the request finishes, on the thread that finishes it, under a copy of
+ * the request's Evidence, so the key is the one the request was looked up
+ * with. Readers of the response never wait for that, and a later lookup
+ * waits only for the stores of requests that have already finished, so
+ * it finds what they stored.
  */
 class PageIterationAwareCache implements FlowCache {
 
@@ -65,6 +73,27 @@ class PageIterationAwareCache implements FlowCache {
     private final FlowCache inner;
 
     private final Predicate<String> servable;
+
+    /**
+     * Stores waiting for their cloud request to finish.
+     */
+    private final Set<PendingStore> pending =
+        ConcurrentHashMap.newKeySet();
+
+    /**
+     * A store waiting for the answer's cloud request to finish.
+     */
+    private static final class PendingStore {
+        private final CloudRequestDataInternal answer;
+        private final CompletableFuture<Void> stored;
+
+        private PendingStore(
+            CloudRequestDataInternal answer,
+            CompletableFuture<Void> stored) {
+            this.answer = answer;
+            this.stored = stored;
+        }
+    }
 
     /**
      * Wraps the cache the engine was given.
@@ -97,18 +126,33 @@ class PageIterationAwareCache implements FlowCache {
 
     /**
      * The cached answer, or null where the request must go to the cloud.
+     * Stores whose cloud request has finished are waited for first, as
+     * they are already running.
      * @param key the request
      * @return the cached answer, or null
      */
     @Override
     public ElementData get(FlowData key) {
-        return isUncached(key) ? null : inner.get(key);
+        if (isUncached(key)) {
+            return null;
+        }
+        for (PendingStore store : pending) {
+            if (store.answer.isRequestRunning() == false) {
+                try {
+                    store.stored.join();
+                } catch (CompletionException | CancellationException e) {
+                    // That answer was not stored.
+                }
+            }
+        }
+        return inner.get(key);
     }
 
     /**
-     * Stores the answer, unless the request must go to the cloud. An
-     * answer whose cloud request is still running is stored once the
-     * request finishes, if the finished answer may be served.
+     * Stores the answer if its finished response may be served, unless
+     * the request must go to the cloud. An answer whose cloud request is
+     * still running is stored once the request finishes, if the finished
+     * response may be served.
      * @param key the request
      * @param value the answer
      */
@@ -117,14 +161,22 @@ class PageIterationAwareCache implements FlowCache {
         if (isUncached(key)) {
             return;
         }
-        if (value instanceof CloudRequestDataInternal &&
-            ((CloudRequestDataInternal) value).isRequestRunning()) {
+        if (value instanceof CloudRequestDataInternal == false) {
+            inner.put(key, value);
+            return;
+        }
+        CloudRequestDataInternal answer = (CloudRequestDataInternal) value;
+        if (answer.isRequestRunning()) {
             FlowData copy = copyEvidence(key);
             if (copy != null) {
-                ((CloudRequestDataInternal) value).whenRequestFinished(
-                    response -> putIfServable(copy, value, response));
+                PendingStore store = new PendingStore(answer,
+                    answer.whenRequestFinished(
+                        response -> putIfServable(copy, answer, response)));
+                pending.add(store);
+                store.stored.whenComplete(
+                    (done, failure) -> pending.remove(store));
             }
-        } else {
+        } else if (servable.test(answer.getJsonResponseWithoutWaiting())) {
             inner.put(key, value);
         }
     }
@@ -150,7 +202,7 @@ class PageIterationAwareCache implements FlowCache {
 
     /**
      * Stores a finished answer under the copied Evidence if it may be
-     * served. A cache closed in the meantime leaves the answer out.
+     * served, then closes the copy.
      */
     private void putIfServable(
         FlowData copy,
@@ -161,7 +213,8 @@ class PageIterationAwareCache implements FlowCache {
                 inner.put(copy, value);
             }
         } catch (RuntimeException e) {
-            // The answer is not cached, and the request still has it.
+            // A cache that fails to store the answer leaves it out, and
+            // the request still has it.
         } finally {
             copy.close();
         }
