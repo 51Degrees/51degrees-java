@@ -647,13 +647,11 @@ public class JsonBuilderTests {
             JSONObject value = values.getJSONObject(i);
             assertEquals(
                 new HashSet<>(Arrays.asList(
-                    "rawweighting", "value", "rawWeighting", "weighting")),
+                    "rawweighting", "value", "weighting")),
                 value.keySet(),
                 json);
             assertEquals(weighted.get(i).getRawWeighting(),
                 value.getInt("rawweighting"), json);
-            assertEquals(weighted.get(i).getRawWeighting(),
-                value.getInt("rawWeighting"), json);
             assertEquals(weighted.get(i).getWeighting(),
                 value.getFloat("weighting"), 0.0001f, json);
             assertEquals(weighted.get(i).getValue(),

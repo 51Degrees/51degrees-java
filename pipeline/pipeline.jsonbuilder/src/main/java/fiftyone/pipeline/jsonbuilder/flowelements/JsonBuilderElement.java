@@ -71,7 +71,6 @@ public class JsonBuilderElement
 
     private static final String JAVASCRIPT_PROPERTIES_NAME = "javascriptProperties";
     private static final String RAW_WEIGHTING_KEY = "rawweighting";
-    private static final String RAW_WEIGHTING_CAMEL_KEY = "rawWeighting";
     private static final String WEIGHTING_KEY = "weighting";
     private static final String VALUE_KEY = "value";
     private final EvidenceKeyFilter evidenceKeyFilter;
@@ -375,8 +374,8 @@ public class JsonBuilderElement
     /**
      * Weighted values as objects with the lower-case keys rawweighting and
      * value, as the weighted values page of the specification shows, and also
-     * rawWeighting and weighting, which page code written for earlier
-     * versions reads.
+     * weighting, which page code written for earlier versions reads. The
+     * specification requires every key in lower case.
      * @param weightedValues the weighted values
      * @return the objects to write
      */
@@ -388,7 +387,6 @@ public class JsonBuilderElement
             result.put(RAW_WEIGHTING_KEY, weighted.getRawWeighting());
             result.put(VALUE_KEY, weighted.getValue() == null ?
                 JSONObject.NULL : weighted.getValue());
-            result.put(RAW_WEIGHTING_CAMEL_KEY, weighted.getRawWeighting());
             result.put(WEIGHTING_KEY, weighted.getWeighting());
             results.add(result);
         }
