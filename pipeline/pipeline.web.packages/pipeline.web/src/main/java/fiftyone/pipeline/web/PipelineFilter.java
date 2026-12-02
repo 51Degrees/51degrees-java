@@ -295,8 +295,7 @@ public class PipelineFilter implements Filter {
             return false;
         }
         FlowData pending = flowData;
-        request.setAttribute(ATTRIBUTE_CLOSE_WHEN_COMPLETE, pending);
-        request.getAsyncContext().addListener(new AsyncListener() {
+        AsyncListener closer = new AsyncListener() {
             @Override
             public void onComplete(AsyncEvent event) {
                 request.removeAttribute(ATTRIBUTE_CLOSE_WHEN_COMPLETE);
@@ -323,7 +322,18 @@ public class PipelineFilter implements Filter {
                 // one, so this one is added again to close at the end.
                 event.getAsyncContext().addListener(this);
             }
-        });
+        };
+        // Marked before the listener is added, so a dispatch on another
+        // thread finds the mark. If the listener cannot be added, the
+        // FlowData is closed now, so the mark is taken off and a later
+        // dispatch processes the request afresh.
+        request.setAttribute(ATTRIBUTE_CLOSE_WHEN_COMPLETE, pending);
+        try {
+            request.getAsyncContext().addListener(closer);
+        } catch (RuntimeException e) {
+            request.removeAttribute(ATTRIBUTE_CLOSE_WHEN_COMPLETE);
+            throw e;
+        }
         return true;
     }
 

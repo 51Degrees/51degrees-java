@@ -50,6 +50,7 @@ import java.lang.reflect.Field;
 import java.util.HashMap;
 import java.util.Map;
 
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
@@ -202,6 +203,41 @@ public class PipelineFilterAsyncTests {
         verify(flowData, never()).close();
         listener.onComplete(event());
         verify(flowData, times(1)).close();
+    }
+
+    /**
+     * When the listener cannot be added, for example because the request
+     * already completed on another thread, the FlowData is closed now and
+     * the request is not left marked, so a later dispatch processes it
+     * afresh rather than reading the closed FlowData.
+     */
+    @Test
+    public void async_ListenerRefused_FlowDataClosedAndMarkRemoved()
+        throws Exception {
+        Map<String, Object> attributes = new HashMap<>();
+        doAnswer(invocation -> attributes.put(
+            invocation.getArgument(0), invocation.getArgument(1)))
+            .when(request).setAttribute(anyString(), any());
+        doAnswer(invocation -> attributes.remove(invocation.getArgument(0)))
+            .when(request).removeAttribute(anyString());
+        when(request.getAttribute(anyString())).thenAnswer(
+            invocation -> attributes.get(invocation.getArgument(0)));
+        when(request.isAsyncStarted()).thenReturn(true);
+        IllegalStateException refused =
+            new IllegalStateException("already complete");
+        doThrow(refused).when(asyncContext)
+            .addListener(any(AsyncListener.class));
+
+        try {
+            filter.doFilter(request, response, chain);
+            fail("The failure was not thrown.");
+        } catch (IllegalStateException e) {
+            assertSame(refused, e);
+        }
+
+        verify(flowData, times(1)).close();
+        assertNull(attributes.get(
+            PipelineFilter.ATTRIBUTE_CLOSE_WHEN_COMPLETE));
     }
 
     @Test
