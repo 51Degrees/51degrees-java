@@ -68,6 +68,18 @@ public abstract class CloudPipelineBuilderBase<
     protected String cloudRequestOrigin = "";
 
     /**
+     * The time limit of each request to the cloud service in seconds, or
+     * null for the Cloud Request Engine's default.
+     */
+    protected Integer timeoutSeconds = null;
+
+    /**
+     * The Cloud Request Engine's recovery period for discovery in seconds,
+     * or null for its default.
+     */
+    protected Double recoverySeconds = null;
+
+    /**
      * Construct a new instance.
      * @param loggerFactory the {@link ILoggerFactory} used to create any
      *                      loggers required by instances being built by the
@@ -203,6 +215,32 @@ public abstract class CloudPipelineBuilderBase<
     @DefaultValue("None")
     public TBuilder setCloudRequestOrigin(String cloudRequestOrigin) {
         this.cloudRequestOrigin = cloudRequestOrigin;
+        return self();
+    }
+
+    /**
+     * The time limit of each request to the cloud service, after which the
+     * request fails.
+     * @param seconds the time limit in seconds, zero or less for none
+     * @return this builder
+     */
+    @DefaultValue("2 seconds, the Cloud Request Engine's default")
+    public TBuilder setTimeOutSeconds(int seconds) {
+        this.timeoutSeconds = seconds;
+        return self();
+    }
+
+    /**
+     * The Cloud Request Engine's recovery period, being how long it waits
+     * before it tries discovery again once 10 requests within 100 seconds
+     * have failed discovery with no answer, a 5xx or a 429. Requests in that
+     * time fail at once.
+     * @param seconds the recovery period in seconds, zero or less for none
+     * @return this builder
+     */
+    @DefaultValue("60 seconds, the Cloud Request Engine's default")
+    public TBuilder setRecoverySeconds(double seconds) {
+        this.recoverySeconds = seconds;
         return self();
     }
 }
