@@ -33,6 +33,7 @@ import fiftyone.pipeline.core.flowelements.PipelineBuilder;
 import fiftyone.pipeline.engines.configuration.CacheConfiguration;
 import fiftyone.pipeline.engines.configuration.LazyLoadingConfiguration;
 import org.json.JSONArray;
+import fiftyone.pipeline.core.data.ElementData;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -40,6 +41,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.MalformedURLException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -300,12 +302,24 @@ public class CloudRequestEngineLazyCacheTests
     }
 
     /**
-     * A cache builder whose caches record each value stored in them, and the
-     * thread that stored it.
+     * A cache builder whose caches record each value stored in them. One
+     * that reads values reads each value's JSON response as it stores it,
+     * as a cache that weighs or serialises its values does.
      */
     private static final class RecordingCacheBuilder implements CacheBuilder {
         final List<Object> stored =
             Collections.synchronizedList(new ArrayList<>());
+        final List<Object> read =
+            Collections.synchronizedList(new ArrayList<>());
+        private final boolean readsValues;
+
+        RecordingCacheBuilder() {
+            this(false);
+        }
+
+        RecordingCacheBuilder(boolean readsValues) {
+            this.readsValues = readsValues;
+        }
 
         @Override
         public <K, V> Cache<K, V> build(Cache<K, V> c, int cacheSize) {
@@ -314,6 +328,9 @@ public class CloudRequestEngineLazyCacheTests
             return new PutCache<K, V>() {
                 @Override
                 public void put(K key, V value) {
+                    if (readsValues) {
+                        read.add(((ElementData) value).get("json-response"));
+                    }
                     stored.add(value);
                     inner.put(key, value);
                 }
@@ -342,9 +359,8 @@ public class CloudRequestEngineLazyCacheTests
 
     /**
      * A result is not stored while its request is running. It is stored once
-     * the request has finished with a response that may be served, before
-     * the response is given to its reader, so the next identical request is
-     * served from the cache.
+     * the request has finished with a response that may be served, and the
+     * next identical request is served from the cache.
      */
     @Test
     public void process_ResultIsStoredOnlyOnceItsRequestFinishes()
@@ -371,8 +387,6 @@ public class CloudRequestEngineLazyCacheTests
                 }
                 assertEquals(jsonResponse,
                     data.get(CloudRequestData.class).getJsonResponse());
-                assertEquals(1, recording.stored.size(),
-                    "The finished result was not stored.");
             }
             try (FlowData data = pipeline.createFlowData()) {
                 data.addEvidence("query.User-Agent", "iPhone");
@@ -381,7 +395,59 @@ public class CloudRequestEngineLazyCacheTests
                     data.get(CloudRequestData.class).getJsonResponse());
             }
         }
+        assertEquals(1, recording.stored.size(),
+            "The finished result was not stored once.");
         verifyDataRequests(1);
+    }
+
+    /**
+     * The longest any test here waits before it counts as hung. Each one
+     * finishes in well under a second when nothing hangs.
+     */
+    private static final int HANG_LIMIT_SECONDS = 30;
+
+    /**
+     * A cache that reads the JSON response of each value it stores stores
+     * a finished result that may be served, and neither the store, the
+     * readers, closing the Flow Data nor closing the engine waits forever.
+     */
+    @Test
+    public void process_CacheThatReadsValuesStoresWithoutHanging() {
+        assertTimeoutPreemptively(Duration.ofSeconds(HANG_LIMIT_SECONDS), () -> {
+            CountDownLatch called = new CountDownLatch(1);
+            CountDownLatch gate = new CountDownLatch(1);
+            mockService(called, gate, jsonResponse);
+            RecordingCacheBuilder recording = new RecordingCacheBuilder(true);
+            CloudRequestEngine engine = buildRecordingEngine(recording);
+
+            try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+                    .addFlowElement(engine)
+                    .setAutoCloseElements(true)
+                    .build()) {
+                try (FlowData data = pipeline.createFlowData()) {
+                    data.addEvidence("query.User-Agent", "iPhone");
+                    try {
+                        data.process();
+                        called.await();
+                    } finally {
+                        gate.countDown();
+                    }
+                    assertEquals(jsonResponse,
+                        data.get(CloudRequestData.class).getJsonResponse());
+                }
+                try (FlowData data = pipeline.createFlowData()) {
+                    data.addEvidence("query.User-Agent", "iPhone");
+                    data.process();
+                    assertEquals(jsonResponse,
+                        data.get(CloudRequestData.class).getJsonResponse());
+                }
+            }
+            assertEquals(1, recording.stored.size(),
+                "The finished result was not stored once.");
+            assertEquals(Collections.singletonList(jsonResponse),
+                recording.read);
+            verifyDataRequests(1);
+        });
     }
 
     /**
@@ -411,13 +477,16 @@ public class CloudRequestEngineLazyCacheTests
 
     /**
      * Process one Flow Data whose request is held back until process has
-     * returned, then read its response, and check nothing was stored.
+     * returned, and check nothing was stored. Then process a second with the
+     * same Evidence, whose lookup waits for the first result's store, and
+     * check the second request went to the cloud service and nothing was
+     * stored.
      * @param response the response, or null for a failed request
      */
     private void assertNeverStored(String response) throws Exception {
         CountDownLatch called = new CountDownLatch(1);
         CountDownLatch gate = new CountDownLatch(1);
-        mockService(called, gate, response);
+        mockService(called, gate, response, response);
         RecordingCacheBuilder recording = new RecordingCacheBuilder();
         CloudRequestEngine engine = buildRecordingEngine(recording);
 
@@ -435,20 +504,36 @@ public class CloudRequestEngineLazyCacheTests
             } finally {
                 gate.countDown();
             }
-            CloudRequestData result = data.get(CloudRequestData.class);
-            if (response == null) {
-                assertThrows(RuntimeException.class, result::getJsonResponse);
-            } else {
-                assertEquals(response, result.getJsonResponse());
+            assertResponse(response, data);
+            try (FlowData second = pipeline.createFlowData()) {
+                second.addEvidence("query.User-Agent", "iPhone");
+                second.process();
+                assertResponse(response, second);
             }
             assertEquals(0, recording.stored.size(),
                 "A result made for one visitor, or a failed one, was stored.");
         }
+        verifyDataRequests(2);
     }
 
     /**
-     * After a failed request, the next result for the same Evidence takes
-     * the failed entry's place, so the request after that is served from the
+     * Check the Flow Data's response, or that reading it fails when the
+     * request failed.
+     * @param response the response, or null for a failed request
+     * @param data the processed Flow Data
+     */
+    private static void assertResponse(String response, FlowData data) {
+        CloudRequestData result = data.get(CloudRequestData.class);
+        if (response == null) {
+            assertThrows(RuntimeException.class, result::getJsonResponse);
+        } else {
+            assertEquals(response, result.getJsonResponse());
+        }
+    }
+
+    /**
+     * After a failed request, which is not stored, the next result for the
+     * same Evidence is stored, so the request after that is served from the
      * cache.
      */
     @Test
@@ -464,9 +549,10 @@ public class CloudRequestEngineLazyCacheTests
     }
 
     /**
-     * After a response with a 51Did, the next result for the same Evidence
-     * takes its place, so the request after that is served from the cache.
-     * The cache is configured as the cloud pipeline builders configure it.
+     * After a response with a 51Did, which is not stored, the next result
+     * for the same Evidence is stored, so the request after that is served
+     * from the cache. The cache is configured as the cloud pipeline builders
+     * configure it.
      */
     @Test
     public void process_ResultAfterAFodIdIsCached() throws Exception {
@@ -486,9 +572,9 @@ public class CloudRequestEngineLazyCacheTests
     }
 
     /**
-     * After a failed entry is replaced, requests with other Evidence fill
-     * the cache past its size, and every request still gets its own
-     * response.
+     * After a failed request and the result that is stored in its place,
+     * requests with other Evidence fill the cache past its size, and every
+     * request still gets its own response.
      */
     @Test
     public void process_ReplacedEntryThenEvictions() throws Exception {
