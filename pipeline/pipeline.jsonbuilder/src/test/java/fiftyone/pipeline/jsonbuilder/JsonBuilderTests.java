@@ -621,7 +621,8 @@ public class JsonBuilderTests {
 
     /**
      * A weighted value is written as an object with the lower-case keys
-     * rawweighting and value, and no others.
+     * rawweighting and value, and also rawWeighting and weighting, which
+     * page code written for earlier versions reads, and no others.
      * See the Serializing section of the weighted values page of the
      * specification.
      */
@@ -645,11 +646,16 @@ public class JsonBuilderTests {
         for (int i = 0; i < values.length(); i++) {
             JSONObject value = values.getJSONObject(i);
             assertEquals(
-                new HashSet<>(Arrays.asList("rawweighting", "value")),
+                new HashSet<>(Arrays.asList(
+                    "rawweighting", "value", "rawWeighting", "weighting")),
                 value.keySet(),
                 json);
             assertEquals(weighted.get(i).getRawWeighting(),
                 value.getInt("rawweighting"), json);
+            assertEquals(weighted.get(i).getRawWeighting(),
+                value.getInt("rawWeighting"), json);
+            assertEquals(weighted.get(i).getWeighting(),
+                value.getFloat("weighting"), 0.0001f, json);
             assertEquals(weighted.get(i).getValue(),
                 value.getString("value"), json);
         }

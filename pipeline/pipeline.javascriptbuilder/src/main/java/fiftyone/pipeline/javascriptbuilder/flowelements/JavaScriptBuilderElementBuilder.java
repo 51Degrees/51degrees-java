@@ -146,7 +146,11 @@ public class JavaScriptBuilderElementBuilder {
      * when it is not a valid name.
      * @param objName the object name to use, which must be a valid JavaScript
      *                identifier that is not a reserved word. A null name
-     *                leaves the default in place, as no name was configured
+     *                leaves the default in place, as no name was configured.
+     *                A property of the browser's window that the client
+     *                object cannot replace, such as location, is not
+     *                refused: the element uses the default name instead,
+     *                with a warning
      * @return this builder
      * @throws PipelineConfigurationException if the name is not valid
      */
@@ -156,7 +160,8 @@ public class JavaScriptBuilderElementBuilder {
             this.objName = Constants.DEFAULT_OBJECT_NAME;
             return this;
         }
-        if (JavaScriptBuilderElement.isValidObjectName(objName) == false) {
+        if (JavaScriptBuilderElement.isValidObjectName(objName) == false &&
+            JavaScriptBuilderElement.isReplacedObjectName(objName) == false) {
             throw new PipelineConfigurationException(
                 JavaScriptBuilderElement.INVALID_OBJECT_NAME_MESSAGE);
         }

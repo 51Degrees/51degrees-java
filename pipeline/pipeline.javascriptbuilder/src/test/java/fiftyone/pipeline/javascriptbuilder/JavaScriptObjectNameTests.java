@@ -274,29 +274,45 @@ public class JavaScriptObjectNameTests {
         assertEquals(1, warnings.size(), String.join("\n", warnings));
     }
 
+    /**
+     * A configuration that names one of these still starts, as it did before
+     * they were refused, and the script creates the object under the default
+     * name, with one warning naming the configured name.
+     */
     @ParameterizedTest
     @MethodSource("refusedNames")
-    public void ObjectName_RefusedNameFromBuilder_Refused(String name) {
-        assertThrows(
-            PipelineConfigurationException.class,
-            () -> new JavaScriptBuilderElementBuilder(loggerFactory)
+    public void ObjectName_RefusedNameFromBuilder_DefaultUsed(String name) {
+        JavaScriptBuilderElement element =
+            new JavaScriptBuilderElementBuilder(loggerFactory)
                 .setObjectName(name)
-                .build());
+                .build();
+        List<String> warnings = warnings();
+        assertEquals(1, warnings.size(), String.join("\n", warnings));
+        assertTrue(warnings.get(0).contains("'" + name + "'"),
+            warnings.get(0));
+
+        String script = render(element);
+
+        assertWorkingObject(script, Constants.DEFAULT_OBJECT_NAME);
+        assertFalse(Pattern.compile("var " + Pattern.quote(name) +
+                "\\s*=\\s*new fiftyoneDegreesManager\\(\\);")
+                .matcher(script).find(),
+            "the script should not declare '" + name + "'");
     }
 
     @ParameterizedTest
     @MethodSource("refusedNames")
-    public void ObjectName_RefusedNameFromConstructor_Refused(String name) {
-        assertThrows(
-            PipelineConfigurationException.class,
-            () -> new JavaScriptBuilderElement(
-                loggerFactory.getLogger("test"),
-                null,
-                "",
-                name,
-                false,
-                "",
-                ""));
+    public void ObjectName_RefusedNameFromConstructor_DefaultUsed(
+        String name) {
+        assertDoesNotThrow(() -> new JavaScriptBuilderElement(
+            loggerFactory.getLogger("test"),
+            null,
+            "",
+            name,
+            false,
+            "",
+            ""));
+        assertEquals(1, warnings().size());
     }
 
     @ParameterizedTest
