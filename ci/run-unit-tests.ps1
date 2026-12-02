@@ -26,9 +26,12 @@ $ErrorActionPreference = "Stop"
 # on this machine. No secret fills _51DEGREES_RESOURCE_KEY, which is the name
 # a person running an example sets. A test that runs an example gives the
 # example its key under that name. A pull request at the standard depth leaves out the tests in
-# standard-excludes.txt.
+# standard-excludes.txt. A module whose tests fail fails the run at the end,
+# and every module that does not depend on it still runs its tests, so one
+# failure does not hide the results of the modules after it.
 $extraArgs = @(
     '-Pdev'
+    '--fail-at-end'
 )
 if ($Depth -eq 'standard') {
     $extraArgs += "-Dsurefire.excludesFile=$PSScriptRoot/standard-excludes.txt"
