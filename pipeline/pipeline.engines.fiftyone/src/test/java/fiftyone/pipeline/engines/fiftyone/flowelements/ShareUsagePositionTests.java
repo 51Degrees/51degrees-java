@@ -22,9 +22,10 @@
 
 package fiftyone.pipeline.engines.fiftyone.flowelements;
 
+import fiftyone.common.testhelpers.TestLogger;
+import fiftyone.common.testhelpers.TestLoggerFactory;
 import fiftyone.pipeline.core.configuration.ElementOptions;
 import fiftyone.pipeline.core.configuration.PipelineOptions;
-import fiftyone.pipeline.core.exceptions.PipelineConfigurationException;
 import fiftyone.pipeline.core.flowelements.FlowElement;
 import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.core.flowelements.PipelineBuilder;
@@ -32,28 +33,31 @@ import fiftyone.pipeline.engines.services.DataUploader;
 import fiftyone.pipeline.engines.testhelpers.flowelements.EmptyEngine;
 import fiftyone.pipeline.engines.testhelpers.flowelements.EmptyEngineBuilder;
 import org.junit.jupiter.api.Test;
-import org.slf4j.ILoggerFactory;
 import org.slf4j.LoggerFactory;
 
+import java.util.ArrayList;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
 /**
  * The usage sharing element is the last Flow Element of every Pipeline a
- * builder makes, and a Pipeline that puts it anywhere else, or in a parallel
- * group, is refused when it is built, in code or from a configuration.
+ * builder makes. A Pipeline that puts it anywhere else, or in a parallel
+ * group, still builds, with usage sharing moved last and one warning, in
+ * code or from a configuration.
  * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/usage-sharing-element.md#position-in-the-pipeline">Specification</a>
  */
 public class ShareUsagePositionTests {
 
-    private static final String MUST_BE_LAST =
-        "must be the last Flow Element and outside any parallel group";
+    private static final String MOVED = "The usage sharing element must be " +
+        "the last Flow Element and outside any parallel group, so it has " +
+        "been moved to run after every other Flow Element.";
 
-    private final ILoggerFactory loggerFactory =
-        LoggerFactory.getILoggerFactory();
+    private final TestLoggerFactory loggerFactory =
+        new TestLoggerFactory(LoggerFactory.getILoggerFactory());
 
     // Sends nothing anywhere when the element is closed.
     private ShareUsageElement shareUsage() throws Exception {
@@ -65,17 +69,23 @@ public class ShareUsagePositionTests {
         return new EmptyEngineBuilder(loggerFactory).build();
     }
 
-    private static void assertRefused(Executable build) {
-        PipelineConfigurationException e = assertThrows(
-            PipelineConfigurationException.class,
-            build::run,
-            "A Pipeline with usage sharing anywhere but last was built.");
-        assertTrue(e.getMessage().startsWith("The usage sharing element " +
-            MUST_BE_LAST), e.getMessage());
+    // The warnings that say usage sharing was moved.
+    private List<String> moved() {
+        List<String> moved = new ArrayList<>();
+        for (TestLogger logger : loggerFactory.loggers) {
+            for (String warning : logger.warningsLogged) {
+                if (warning.contains("must be the last Flow Element")) {
+                    moved.add(warning);
+                }
+            }
+        }
+        return moved;
     }
 
-    private interface Executable {
-        void run() throws Exception;
+    private void assertMovedOnce() {
+        List<String> moved = moved();
+        assertEquals(1, moved.size(), moved.toString());
+        assertEquals(MOVED, moved.get(0));
     }
 
     private static void assertLast(Pipeline pipeline) {
@@ -86,39 +96,42 @@ public class ShareUsagePositionTests {
     }
 
     @Test
-    public void ShareUsage_BeforeAnotherElement_Refused() throws Exception {
+    public void ShareUsage_BeforeAnotherElement_MovedLast() throws Exception {
         ShareUsageElement shareUsage = shareUsage();
         EmptyEngine engine = engine();
-        try {
-            assertRefused(() -> new PipelineBuilder(loggerFactory)
-                .addFlowElement(shareUsage)
-                .addFlowElement(engine)
-                .build()
-                .close());
-        } finally {
-            shareUsage.close();
-            engine.close();
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+            .addFlowElement(shareUsage)
+            .addFlowElement(engine)
+            .setAutoCloseElements(true)
+            .build()) {
+            List<FlowElement<?, ?>> elements = pipeline.getFlowElements();
+            assertEquals(2, elements.size());
+            assertSame(engine, elements.get(0));
+            assertSame(shareUsage, elements.get(1));
         }
+        assertMovedOnce();
     }
 
     @Test
-    public void ShareUsage_InAParallelGroup_Refused() throws Exception {
+    public void ShareUsage_InAParallelGroup_MovedOutAndLast()
+        throws Exception {
         ShareUsageElement shareUsage = shareUsage();
         EmptyEngine engine = engine();
-        try {
-            assertRefused(() -> new PipelineBuilder(loggerFactory)
-                .addFlowElementsParallel(
-                    new FlowElement<?, ?>[]{engine, shareUsage})
-                .build()
-                .close());
-        } finally {
-            shareUsage.close();
-            engine.close();
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+            .addFlowElementsParallel(
+                new FlowElement<?, ?>[]{engine, shareUsage})
+            .setAutoCloseElements(true)
+            .build()) {
+            List<FlowElement<?, ?>> elements = pipeline.getFlowElements();
+            assertEquals(2, elements.size());
+            assertSame(engine, elements.get(0));
+            assertSame(shareUsage, elements.get(1));
         }
+        assertMovedOnce();
     }
 
     @Test
-    public void ShareUsage_Last_Built() throws Exception {
+    public void ShareUsage_Last_BuiltWithoutWarning() throws Exception {
         try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
             .addFlowElement(engine())
             .addFlowElement(shareUsage())
@@ -126,6 +139,7 @@ public class ShareUsagePositionTests {
             .build()) {
             assertLast(pipeline);
         }
+        assertEquals(new ArrayList<String>(), moved());
     }
 
     private static ElementOptions element(String builderName) {
@@ -135,25 +149,32 @@ public class ShareUsagePositionTests {
     }
 
     @Test
-    public void ShareUsage_FirstInAConfiguration_Refused() {
+    public void ShareUsage_FirstInAConfiguration_MovedLast() throws Exception {
         PipelineOptions options = new PipelineOptions();
         options.elements.add(element("ShareUsage"));
         options.elements.add(element("SetHeadersElement"));
-        assertRefused(() -> new PipelineBuilder(loggerFactory)
-            .buildFromConfiguration(options)
-            .close());
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+            .buildFromConfiguration(options)) {
+            assertEquals(2, pipeline.getFlowElements().size());
+            assertLast(pipeline);
+        }
+        assertMovedOnce();
     }
 
     @Test
-    public void ShareUsage_InAParallelGroupInAConfiguration_Refused() {
+    public void ShareUsage_InAParallelGroupInAConfiguration_MovedLast()
+        throws Exception {
         ElementOptions group = new ElementOptions();
         group.subElements.add(element("SetHeadersElement"));
         group.subElements.add(element("ShareUsage"));
         PipelineOptions options = new PipelineOptions();
         options.elements.add(group);
-        assertRefused(() -> new PipelineBuilder(loggerFactory)
-            .buildFromConfiguration(options)
-            .close());
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+            .buildFromConfiguration(options)) {
+            assertEquals(2, pipeline.getFlowElements().size());
+            assertLast(pipeline);
+        }
+        assertMovedOnce();
     }
 
     @Test
@@ -164,6 +185,7 @@ public class ShareUsagePositionTests {
             .build()) {
             assertLast(pipeline);
         }
+        assertEquals(new ArrayList<String>(), moved());
     }
 
     @Test
@@ -175,5 +197,6 @@ public class ShareUsagePositionTests {
             .buildFromConfiguration(options)) {
             assertLast(pipeline);
         }
+        assertEquals(new ArrayList<String>(), moved());
     }
 }
