@@ -273,7 +273,8 @@ public class CloudRequestEngineLiveTests {
      * element's own where the cloud gives none, and anything else as no
      * value with a reason, and HumanConfidenceSource is given as the cloud
      * answers it. HumanConfidence is never Unknown. A failure message shows
-     * the cloud's answer with any sealed result left out.
+     * a sealed result in the cloud's answer or in the element's
+     * HumanConfidence replaced.
      * <p>
      * Skipped when no license key is set, or the license grants no Human
      * Confidence.
@@ -287,10 +288,11 @@ public class CloudRequestEngineLiveTests {
             + withoutSealedResult(answer.derived) + ".";
 
         if (answer.humanConfidence.hasValue()) {
-            assertTrue(LEVELS.contains(answer.humanConfidence.getValue()),
+            Object given = answer.humanConfidence.getValue();
+            assertTrue(LEVELS.contains(given),
                 "The Human Confidence element gave HumanConfidence "
-                + answer.humanConfidence.getValue() + ", where it gives "
-                + "only High, Medium or Low." + shown);
+                + (isSealedResult(given) ? "(a sealed result)" : given)
+                + ", where it gives only High, Medium or Low." + shown);
         }
         String key = keyIgnoringCase(answer.derived, "humanconfidence");
         Object raw = key == null || answer.derived.isNull(key)
