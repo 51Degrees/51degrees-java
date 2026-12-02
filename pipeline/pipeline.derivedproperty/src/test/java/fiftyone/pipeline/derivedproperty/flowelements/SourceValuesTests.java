@@ -256,7 +256,9 @@ public class SourceValuesTests {
      * A property the 51Degrees JavaScript has not yet measured is stored
      * as Unknown, and its typed value reads False. A script comparing the
      * property with text reads the stored string, so it can see Unknown,
-     * and a script comparing it with a boolean reads the typed value.
+     * and a script comparing it with a boolean reads the stored string
+     * too, which cannot be read as a boolean, so the property has no
+     * value.
      */
     @Test
     public void storedStringIsReadWhereTheScriptComparesText() {
@@ -266,9 +268,44 @@ public class SourceValuesTests {
         assertEquals("Unknown", SourceValues.read(data,
             new SourceProperty("device.IsVisible", ValueType.STRING))
             .getString());
+        Slot asBoolean = SourceValues.read(data,
+            new SourceProperty("device.IsVisible", ValueType.BOOL));
+        assertFalse(asBoolean.isAvailable());
+        assertEquals("held 'Unknown' which cannot be read as bool",
+            asBoolean.getReason());
+    }
+
+    /**
+     * A stored True or False is the value a boolean comparison reads,
+     * whatever the typed value says.
+     */
+    @Test
+    public void storedStringIsReadWhereTheScriptComparesABoolean() {
+        StoredStrings data = new StoredStrings();
+        data.put("IsVisible", new AspectPropertyValueDefault<>(false));
+        data.stored.put("IsVisible", "True");
+        assertTrue(SourceValues.read(data,
+            new SourceProperty("device.IsVisible", ValueType.BOOL))
+            .getBool());
+        data.put("IsVisible", new AspectPropertyValueDefault<>(true));
+        data.stored.put("IsVisible", "False");
         assertFalse(SourceValues.read(data,
             new SourceProperty("device.IsVisible", ValueType.BOOL))
             .getBool());
+    }
+
+    /**
+     * A number is read through the typed accessor, so a release date
+     * stored as N/A reaches the script as the 0 the accessor gives.
+     */
+    @Test
+    public void typedValueIsReadWhereTheScriptComparesANumber() {
+        StoredStrings data = new StoredStrings();
+        data.put("BrowserReleaseYear", new AspectPropertyValueDefault<>(0));
+        data.stored.put("BrowserReleaseYear", "N/A");
+        assertEquals(0L, SourceValues.read(data,
+            new SourceProperty("device.BrowserReleaseYear", ValueType.INT))
+            .getInt());
     }
 
     @Test

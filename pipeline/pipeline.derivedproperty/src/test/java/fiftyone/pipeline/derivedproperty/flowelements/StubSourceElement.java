@@ -30,6 +30,9 @@ import fiftyone.pipeline.core.data.EvidenceKeyFilter;
 import fiftyone.pipeline.core.data.EvidenceKeyFilterWhitelist;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.flowelements.FlowElementBase;
+import fiftyone.pipeline.engines.data.AspectPropertyValue;
+import fiftyone.pipeline.engines.data.AspectPropertyValueDefault;
+import fiftyone.pipeline.engines.data.ProvidesValuesAsString;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
@@ -38,6 +41,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * Stands in for an element that supplies source properties, such as device
@@ -69,11 +73,31 @@ public final class StubSourceElement
         Collection<String> names,
         Map<String, Object> values,
         boolean addData) {
+        this(key, names, values, addData, null);
+    }
+
+    /**
+     * @param key the Element Data key
+     * @param names the properties listed
+     * @param values the values written, by property name
+     * @param addData false to write no Element Data at all
+     * @param stored null for Element Data that gives typed values only, or
+     *               the strings its Element Data gives as stored, by
+     *               property name, as the on-premise engines' data does
+     */
+    StubSourceElement(
+        String key,
+        Collection<String> names,
+        Map<String, Object> values,
+        boolean addData,
+        Map<String, String> stored) {
         super(LoggerFactory.getLogger(StubSourceElement.class),
-            (flowData, element) -> new ElementDataBase(
-                LoggerFactory.getLogger(StubSourceElement.class),
-                flowData) {
-            });
+            (flowData, element) -> stored == null ?
+                new ElementDataBase(
+                    LoggerFactory.getLogger(StubSourceElement.class),
+                    flowData) {
+                } :
+                new StoredStringData(flowData, stored));
         this.key = key;
         this.values = values == null ?
             Collections.<String, Object>emptyMap() :
@@ -127,5 +151,32 @@ public final class StubSourceElement
 
     @Override
     protected void unmanagedResourcesCleanup() {
+    }
+
+    /**
+     * Element Data that also gives the string each value was stored as.
+     */
+    private static final class StoredStringData extends ElementDataBase
+        implements ProvidesValuesAsString {
+        private final Map<String, String> stored =
+            new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+
+        StoredStringData(FlowData flowData, Map<String, String> stored) {
+            super(LoggerFactory.getLogger(StubSourceElement.class), flowData);
+            this.stored.putAll(stored);
+        }
+
+        @Override
+        public AspectPropertyValue<String> getStoredValueAsString(
+            String propertyName) {
+            String value = stored.get(propertyName);
+            if (value == null) {
+                AspectPropertyValue<String> none =
+                    new AspectPropertyValueDefault<>();
+                none.setNoValueMessage("nothing was stored");
+                return none;
+            }
+            return new AspectPropertyValueDefault<>(value);
+        }
     }
 }
