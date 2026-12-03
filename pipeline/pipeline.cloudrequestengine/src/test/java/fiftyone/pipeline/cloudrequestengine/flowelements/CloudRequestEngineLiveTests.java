@@ -272,9 +272,9 @@ public class CloudRequestEngineLiveTests {
      * Property's case, a null as no value with the cloud's reason, or the
      * element's own where the cloud gives none, and anything else as no
      * value with a reason, and HumanConfidenceSource is given as the cloud
-     * answers it. HumanConfidence is never Unknown. A failure message shows
-     * a sealed result in the cloud's answer or in the element's
-     * HumanConfidence replaced.
+     * answers it. HumanConfidence is never Unknown. No failure message shows
+     * a sealed result, whether the cloud's answer or the element's
+     * HumanConfidence holds it.
      * <p>
      * Skipped when no license key is set, or the license grants no Human
      * Confidence.
@@ -298,6 +298,9 @@ public class CloudRequestEngineLiveTests {
         Object raw = key == null || answer.derived.isNull(key)
             ? null : answer.derived.get(key);
         if (isSealedResult(raw)) {
+            assertTrue(answer.humanConfidence.hasValue(),
+                "The Human Confidence element gave no HumanConfidence for a "
+                + "sealed result." + shown);
             assertEquals(HumanConfidenceElement.NOT_REDEEMED_VALUE,
                 answer.humanConfidence.getValue(),
                 "The Human Confidence element did not give a sealed result "
@@ -311,6 +314,9 @@ public class CloudRequestEngineLiveTests {
         }
         String level = raw instanceof String ? level((String) raw) : null;
         if (level != null) {
+            assertTrue(answer.humanConfidence.hasValue(),
+                "The Human Confidence element gave no HumanConfidence for the "
+                + "cloud's level." + shown);
             assertEquals(level, answer.humanConfidence.getValue(),
                 "The Human Confidence element did not give the cloud's "
                 + "level in the Property's case." + shown);
@@ -383,6 +389,8 @@ public class CloudRequestEngineLiveTests {
                 "The Human Confidence element did not give the reason for "
                 + "the null " + name + "." + shown);
         } else {
+            assertTrue(given.hasValue(), "The Human Confidence element gave "
+                + "no " + name + ", which the cloud answered." + shown);
             assertEquals(derived.get(key).toString(), given.getValue(),
                 "The Human Confidence element did not give " + name
                 + " as the cloud answered it." + shown);
