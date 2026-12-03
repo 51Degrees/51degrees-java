@@ -69,8 +69,11 @@ import static org.mockito.Mockito.doAnswer;
  */
 public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
 
+    // No digits in either, because a log entry names the engine with a
+    // number that differs from run to run, and a test looks for every
+    // four characters of each in the log.
     private static final String SEALED = "SEALED-RESULT-VALUE";
-    private static final String LICENSE = "LICENSE-KEY-VALUE-1234";
+    private static final String LICENSE = "LICENSE-KEY-VALUE-WXYZ";
 
     /** The form of each JSON call, in order. */
     private final List<Map<String, String>> calls = new ArrayList<>();
