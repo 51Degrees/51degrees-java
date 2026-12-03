@@ -84,6 +84,9 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
     /** The answer to each JSON call, or null to fail the call. */
     private String answer;
 
+    /** Whether each call for the Properties or Evidence keys fails. */
+    private volatile boolean discoveryFails = false;
+
     public HumanConfidenceElementTests() throws MalformedURLException {
         super();
     }
@@ -93,6 +96,10 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
         doAnswer(invocation -> {
             HttpURLConnection connection = invocation.getArgument(0);
             String path = connection.getURL().getPath();
+            if (discoveryFails &&
+                (path.endsWith("properties") || path.endsWith("evidencekeys"))) {
+                throw new IOException("The cloud could not be reached.");
+            }
             if (path.endsWith("properties")) {
                 return accessiblePropertiesResponse;
             }
@@ -483,8 +490,7 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
     /**
      * A Pipeline that has a Cloud Request Engine, where this element was
      * not given it, has nothing that redeems, so the message says nothing
-     * in the Pipeline redeems the sealed result. The current code sets
-     * HumanConfidenceSource Active.
+     * in the Pipeline redeems the sealed result.
      */
     @Test
     public void withACloudRequestEngineButNothingThatRedeems()
@@ -510,9 +516,57 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
     }
 
     /**
+     * In a recovery period the engine makes no request, so a sealed result
+     * that could otherwise be redeemed gives the recovery period's reason,
+     * and the transaction kept for its page stays kept for a later request.
+     */
+    @Test
+    public void inARecoveryPeriodGivesItsReasonAndKeepsTheTransaction()
+        throws Exception {
+        answerJsonCalls();
+        discoveryFails = true;
+        CloudRequestEngine engine = builder()
+            .setLicenseKey(LICENSE)
+            .setFailuresToEnterRecovery(1)
+            .setRecoverySeconds(60)
+            .build();
+        Map<String, String> evidence = new LinkedHashMap<>(sealed());
+        evidence.put("query.humanconfidencepage",
+            ((CloudRequestEngineDefault) engine)
+                .newHumanConfidencePage().getId());
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+                .setSuppressProcessException(true)
+                .addFlowElement(engine)
+                .addFlowElement(new HumanConfidenceElementBuilder(loggerFactory)
+                    .setRequestEngine(engine).build())
+                .build()) {
+            // Requests whose discovery fails start the recovery period.
+            for (int i = 0; i < 2; i++) {
+                try (FlowData data = pipeline.createFlowData()) {
+                    data.addEvidence("query.User-Agent", "iPhone");
+                    data.process();
+                }
+            }
+            try (FlowData data = pipeline.createFlowData()) {
+                data.addEvidence(evidence);
+                data.process();
+                Read read = new Read();
+                read(data, read);
+                assertEquals("Medium", read.humanConfidence);
+                assertNull(read.source);
+                assertEquals(HumanConfidenceElement.SEALED_NO_REQUEST,
+                    read.sourceReason);
+                assertTrue(((CloudRequestEngineDefault) engine)
+                    .keepsTransactionFor(data),
+                    "The page's transaction stays kept.");
+            }
+        }
+        assertTrue(calls.isEmpty(), "No JSON call is made: " + calls);
+    }
+
+    /**
      * Each message is worded exactly as the Human Confidence
-     * specification's table gives it, the same in every language. The
-     * current code words each one its own way.
+     * specification's table gives it, the same in every language.
      */
     @Test
     public void theMessagesAreTheSpecificationsWording() {

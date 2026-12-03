@@ -405,6 +405,52 @@ public class CloudRequestEngineDiscoveryTests {
     }
 
     /**
+     * The request whose own failed discovery starts the recovery period was
+     * not held back by it, so a sealed Human Confidence result it carries
+     * gives the reason for a failed request. A request the period then
+     * holds back gives the recovery period's reason.
+     */
+    @Test
+    public void HumanConfidence_TheRequestThatStartsTheRecoveryPeriodFailed()
+        throws Exception {
+        answers.put(EVIDENCE_KEYS, 503);
+        noBody.add(EVIDENCE_KEYS);
+        CloudRequestEngine engine =
+            new CloudRequestEngineBuilder(loggerFactory, httpClient)
+                .setResourceKey("resource_key")
+                .setLicenseKey("license_key")
+                .setTimeOutSeconds(TIMEOUT_SECONDS)
+                .setFailuresToEnterRecovery(1)
+                .setRecoverySeconds(60)
+                .build();
+        String page = ((CloudRequestEngineDefault) engine)
+            .newHumanConfidencePage().getId();
+        List<String> reasons = new ArrayList<>();
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+                .setSuppressProcessException(true)
+                .addFlowElement(engine)
+                .addFlowElement(new HumanConfidenceElementBuilder(loggerFactory)
+                    .setRequestEngine(engine).build())
+                .build()) {
+            for (int i = 0; i < 2; i++) {
+                try (FlowData data = pipeline.createFlowData()) {
+                    data.addEvidence("query.User-Agent", "iPhone");
+                    data.addEvidence("query.humanconfidence", "SEALED-RESULT");
+                    data.addEvidence("query.humanconfidencepage", page);
+                    data.process();
+                    reasons.add(((fiftyone.pipeline.engines.data.AspectPropertyValue<?>)
+                        data.get(HumanConfidenceElement.ELEMENT_DATA_KEY)
+                            .get(HumanConfidenceElement.HUMAN_CONFIDENCE_SOURCE))
+                        .getNoValueMessage());
+                }
+            }
+        }
+
+        assertEquals(HumanConfidenceElement.SEALED_REQUEST_FAILED, reasons.get(0));
+        assertEquals(HumanConfidenceElement.SEALED_NO_REQUEST, reasons.get(1));
+    }
+
+    /**
      * A list that arrived at build is kept, and the other is empty until it
      * is fetched. Reading them makes no request.
      */

@@ -35,7 +35,8 @@ The page shows three rows, one for each step.
    The server adds both to the Evidence as query
    values and processes the request with the Pipeline,
    then reads the same two properties. The example never redeems the
-   sealed value itself. The Pipeline redeems it through its normal call to
+   sealed value itself. The Pipeline's Cloud Request Engine redeems it
+   through its normal call to
    the cloud, with the account's License Key and the page's transaction,
    and never caches that call.
    `HumanConfidence` is the level the sealed value redeemed to, and
@@ -99,7 +100,8 @@ gets every property, with `HumanConfidenceSource` set to `Passive`.
 - **Leave the Resource Key's domain list empty,** or include `localhost`.
   The server calls the cloud with the same key, and a call from a server has
   no `Origin` header, so a key limited to domains is refused.
-- **A License Key** of the same account. The Pipeline uses it to redeem
+- **A License Key** of the same account. The Cloud Request Engine uses it
+  to redeem
   the sealed value. It never goes in the page. Without it the third row
   shows `Medium`.
 - A JDK, 8 or later, and Maven or the `mvnw` wrapper at the repository root.
@@ -109,7 +111,7 @@ gets every property, with `HumanConfidenceSource` set to `Passive`.
 | Variable | Meaning |
 | --- | --- |
 | `_51DEGREES_RESOURCE_KEY` | The Resource Key. Required. |
-| `_51DEGREES_LICENSE_KEY` | A License Key of the same account. Server side only. Needed for the Pipeline to redeem the sealed value. |
+| `_51DEGREES_LICENSE_KEY` | A License Key of the same account. Server side only. Needed for the Cloud Request Engine to redeem the sealed value. |
 | `_51DEGREES_CLOUD_ENDPOINT` | Optional. The API base including the `/api/v4/` segment. It defaults to `https://cloud.51degrees.com/api/v4/`. |
 | `_51DEGREES_EXAMPLE_HTTP_PORTS` | The port to listen on. It defaults to `5151`. If it lists several, separated by commas, the example listens on the first. |
 

@@ -934,6 +934,19 @@ public class CloudRequestEngineDefault
     }
 
     /**
+     * The failure given to a request refused because discovery is held
+     * back for the recovery period, so the request is known to have been
+     * refused for that reason, and not for a failure of its own.
+     */
+    private static final class HeldBackException extends CloudRequestException {
+        private static final long serialVersionUID = 1L;
+
+        HeldBackException(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+
+    /**
      * Fail at once while discovery is held back for the recovery period,
      * saying when it is tried again and why it failed, without making a
      * request.
@@ -946,7 +959,7 @@ public class CloudRequestEngineDefault
         }
         long left = held.untilNanos - System.nanoTime();
         if (left > 0) {
-            throw new CloudRequestException(
+            throw new HeldBackException(
                 String.format(
                     Locale.ROOT,
                     MessageDiscoveryHeldBack,
@@ -1190,7 +1203,12 @@ public class CloudRequestEngineDefault
     protected void processEngine(FlowData data, CloudRequestData aspectData) throws IOException {
         CloudRequestDataInternal request = aspectData;
         request.setProcessStarted(true);
-        completeDiscovery();
+        try {
+            completeDiscovery();
+        } catch (HeldBackException e) {
+            request.setHeldBack();
+            throw e;
+        }
 
         // A sealed Human Confidence result is redeemed only with the License
         // Key and the transaction kept for the page it came from. Otherwise
