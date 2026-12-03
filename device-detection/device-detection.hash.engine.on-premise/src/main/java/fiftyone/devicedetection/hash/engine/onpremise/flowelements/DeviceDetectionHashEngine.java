@@ -40,6 +40,10 @@ import fiftyone.pipeline.engines.fiftyone.flowelements.FiftyOneOnPremiseAspectEn
 import org.slf4j.Logger;
 
 import java.util.*;
+import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReadWriteLock;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
+import java.util.function.Function;
 
 import static fiftyone.pipeline.util.Check.notFileExists;
 import static org.apache.commons.lang3.BooleanUtils.isFalse;
@@ -67,6 +71,10 @@ public class DeviceDetectionHashEngine
     // instead of using them. It has no initializer, so an engine built by
     // a mock that skips field initializers still has it, as false.
     private boolean freed;
+    // Held to read while a call uses the native engine, and to write while
+    // closing frees it, so the native objects are freed only once the calls
+    // using them have finished.
+    private final ReadWriteLock nativeObjects = new ReentrantReadWriteLock();
     private final List<FiftyOneAspectPropertyMetaData> properties = new ArrayList<>();
     private final ConfigHashSwig config;
     private final RequiredPropertiesConfigSwig propertiesConfigSwig;
@@ -138,6 +146,9 @@ public class DeviceDetectionHashEngine
      * @return evidence keys list
      */
     private static List<String> getKeysFromEngine(EngineDeviceDetectionSwig engine) {
+        // Called only by a refresh, which holds this engine's monitor.
+        // Closing takes the monitor before it frees the native objects, so this
+        // uses the native engine directly rather than through callEngine.
         // In this case, the vector does not need to be closed.
         // The vector is a pointer to memory owned by the native engine, so the
         // delete method actually doesn't call down to the native layer.
@@ -150,11 +161,16 @@ public class DeviceDetectionHashEngine
     }
 
     /**
-     * Get the native meta data instance for this engine.
+     * Get the native meta data instance for this engine. The native meta
+     * data belongs to the native engine, which frees it when this engine is
+     * closed, so each method of the instance returned throws
+     * IllegalStateException once this engine is closed, and closing waits
+     * for a call on it that is running.
      * @return native meta data
+     * @throws IllegalStateException if the engine has been closed
      */
     public MetaDataSwig getMetaData() {
-        return engine.getMetaData();
+        return callEngine(e -> new EngineMetaData());
     }
 
     /**
@@ -177,6 +193,9 @@ public class DeviceDetectionHashEngine
      * later reload, so the map is made once and a reload never changes it.
      */
     private void fixPropertyIndexes() {
+        // Called only by a refresh, which holds this engine's monitor.
+        // Closing takes the monitor before it frees the native objects, so this
+        // uses the native engine directly rather than through callEngine.
         if (propertyIndexesFixed == false) {
             try (VectorStringSwig names = engine.getRequiredProperties()) {
                 propertyIndexes = indexesOf(new ArrayList<>(names));
@@ -218,7 +237,7 @@ public class DeviceDetectionHashEngine
                     try (PropertyIterable iterable = new PropertyIterable(
                             this,
                             newProperties,
-                            engine.getMetaData().getProperties())) {
+                            callEngine(e -> e.getMetaData().getProperties()))) {
                         for (FiftyOneAspectPropertyMetaData property :
                             iterable) {
                             properties.add(property);
@@ -242,7 +261,7 @@ public class DeviceDetectionHashEngine
     public FiftyOneAspectPropertyMetaData getProperty(String name) {
         FiftyOneAspectPropertyMetaData result = null;
         PropertyMetaDataCollectionSwig properties =
-            engine.getMetaData().getProperties();
+            callEngine(e -> e.getMetaData().getProperties());
         PropertyMetaDataSwig swigProperty = properties.getByKey(name);
         if (swigProperty != null) {
             result = new PropertyMetaDataHash(this, swigProperty);
@@ -264,13 +283,13 @@ public class DeviceDetectionHashEngine
     public CloseableIterable<ProfileMetaData> getProfiles() {
         return new ProfileIterable(
             this,
-            engine.getMetaData().getProfiles());
+            callEngine(e -> e.getMetaData().getProfiles()));
     }
 
     @Override
     public ProfileMetaData getProfile(int profileId) {
         ProfileMetaDataCollectionSwig profiles =
-            engine.getMetaData().getProfiles();
+            callEngine(e -> e.getMetaData().getProfiles());
         ProfileMetaDataSwig profile = profiles.getByKey(profileId);
         profiles.delete();
         return profile == null ?
@@ -296,7 +315,9 @@ public class DeviceDetectionHashEngine
         String valueName) {
         List<Long> result = new ArrayList<>();
         try (VectorUInt32Swig ids =
-                 engine.getProfileIdsForPropertyValue(propertyName, valueName)) {
+                 callEngine(e -> e.getProfileIdsForPropertyValue(
+                     propertyName,
+                     valueName))) {
             int size = ids.size();
             for (int i = 0; i < size; i++) {
                 result.add(ids.get(i));
@@ -311,7 +332,7 @@ public class DeviceDetectionHashEngine
         // does not have, so it is given after the data file's components.
         return new ComponentIterable(
             this,
-            engine.getMetaData().getComponents(),
+            callEngine(e -> e.getMetaData().getComponents()),
             getMetricsComponent());
     }
 
@@ -319,13 +340,14 @@ public class DeviceDetectionHashEngine
     public CloseableIterable<ValueMetaData> getValues() {
         return new ValueIterable(
             this,
-            engine.getMetaData().getValues());
+            callEngine(e -> e.getMetaData().getValues()));
     }
 
     @Override
     public ValueMetaData getValue(String propertyName, String valueName) {
         ValueMetaDataKeySwig key = new ValueMetaDataKeySwig(propertyName, valueName);
-        ValueMetaDataCollectionSwig values = engine.getMetaData().getValues();
+        ValueMetaDataCollectionSwig values =
+            callEngine(e -> e.getMetaData().getValues());
         ValueMetaDataHash result = new ValueMetaDataHash(this, values.getByKey(key));
         values.delete();
         key.delete();
@@ -335,7 +357,7 @@ public class DeviceDetectionHashEngine
     @Override
     public java.util.Date getDataFilePublishedDate(String dataFileIdentifier) {
         Calendar calendar = Calendar.getInstance();
-        Date value = engine.getPublishedTime();
+        Date value = callEngine(EngineBaseSwig::getPublishedTime);
         // java.util.Calendar month is 0 based where January = 0
         calendar.set(
             value.getYear(),
@@ -351,7 +373,7 @@ public class DeviceDetectionHashEngine
     @Override
     public java.util.Date getDataFileUpdateAvailableTime(String dataFileIdentifier) {
         Calendar calendar = Calendar.getInstance();
-        Date value = engine.getUpdateAvailableTime();
+        Date value = callEngine(EngineBaseSwig::getUpdateAvailableTime);
         // java.util.Calendar month is 0 based where January = 0
         calendar.set(
             value.getYear(),
@@ -366,7 +388,7 @@ public class DeviceDetectionHashEngine
 
     @Override
     public String getDataSourceTier() {
-        return engine.getProduct();
+        return callEngine(EngineBaseSwig::getProduct);
     }
 
     /**
@@ -375,6 +397,9 @@ public class DeviceDetectionHashEngine
      * @return temp path
      */
     private String getDataFileTempPath() {
+        // Called only by a refresh, which holds this engine's monitor.
+        // Closing takes the monitor before it frees the native objects, so this
+        // uses the native engine directly rather than through callEngine.
         return engine == null ? null : engine.getDataFileTempPath();
     }
 
@@ -419,6 +444,9 @@ public class DeviceDetectionHashEngine
     }
 
     private void refreshFromFile() {
+        // Called with this engine's monitor held, which closing takes before
+        // it frees the native objects, so the native engine is used directly
+        // here, and in setEngineMetaData, rather than through callEngine.
         AspectEngineDataFile dataFile = getDataFiles().get(0);
 
         if (Objects.isNull(engine)) {
@@ -459,6 +487,8 @@ public class DeviceDetectionHashEngine
     public void refreshData(String dataFileIdentifier, byte[] data) {
         synchronized (this) {
             refuseIfFreed();
+            // The monitor is held, so the native engine is used directly, as
+            // refreshFromFile describes.
             if (engine == null) {
                 engine = new EngineHashSwig(data, config, propertiesConfigSwig);
             } else {
@@ -492,7 +522,117 @@ public class DeviceDetectionHashEngine
                 }
             }
             ((DeviceDataHashDefault) deviceData).setResults(
-                engine.process(relevantEvidence));
+                callEngine(e -> e.process(relevantEvidence)));
+        }
+    }
+
+    /**
+     * Makes a call on the native engine. Closing the engine waits for a call
+     * that is running to finish before it frees the native objects, and a
+     * call made once they have been freed throws instead of reaching them.
+     * @param call the call to make on the native engine
+     * @param <T> the type the call returns
+     * @return what the call returns
+     * @throws IllegalStateException if the engine has been closed
+     */
+    private <T> T callEngine(Function<EngineHashSwig, T> call) {
+        Lock lock = nativeObjects.readLock();
+        lock.lock();
+        try {
+            if (freed) {
+                throw new IllegalStateException(
+                    "The engine has been closed, so it cannot be used.");
+            }
+            return call.apply(engine);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * The native meta data as {@link #getMetaData()} gives it. It holds no
+     * native address of its own, as the native meta data can be freed while
+     * this is kept. Each method instead makes the whole call, getting the
+     * native meta data and using it, through {@link #callEngine}. Every
+     * method of {@link MetaDataSwig} that reaches the native code is
+     * overridden here, which ClosedEngineTests checks.
+     */
+    private class EngineMetaData extends MetaDataSwig {
+
+        private EngineMetaData() {
+            super(0, false);
+        }
+
+        private <T> T call(Function<MetaDataSwig, T> use) {
+            return callEngine(e -> use.apply(e.getMetaData()));
+        }
+
+        @Override
+        public ComponentMetaDataCollectionSwig getComponents() {
+            return call(MetaDataSwig::getComponents);
+        }
+
+        @Override
+        public PropertyMetaDataCollectionSwig getProperties() {
+            return call(MetaDataSwig::getProperties);
+        }
+
+        @Override
+        public ProfileMetaDataCollectionSwig getProfiles() {
+            return call(MetaDataSwig::getProfiles);
+        }
+
+        @Override
+        public ValueMetaDataCollectionSwig getValues() {
+            return call(MetaDataSwig::getValues);
+        }
+
+        @Override
+        public ValueMetaDataCollectionSwig getValuesForProperty(
+            PropertyMetaDataSwig property) {
+            return call(m -> m.getValuesForProperty(property));
+        }
+
+        @Override
+        public ValueMetaDataCollectionSwig getValuesForProfile(
+            ProfileMetaDataSwig profile) {
+            return call(m -> m.getValuesForProfile(profile));
+        }
+
+        @Override
+        public ComponentMetaDataSwig getComponentForProfile(
+            ProfileMetaDataSwig profile) {
+            return call(m -> m.getComponentForProfile(profile));
+        }
+
+        @Override
+        public ComponentMetaDataSwig getComponentForProperty(
+            PropertyMetaDataSwig property) {
+            return call(m -> m.getComponentForProperty(property));
+        }
+
+        @Override
+        public ProfileMetaDataSwig getDefaultProfileForComponent(
+            ComponentMetaDataSwig component) {
+            return call(m -> m.getDefaultProfileForComponent(component));
+        }
+
+        @Override
+        public ValueMetaDataSwig getDefaultValueForProperty(
+            PropertyMetaDataSwig property) {
+            return call(m -> m.getDefaultValueForProperty(property));
+        }
+
+        @Override
+        public PropertyMetaDataCollectionSwig getPropertiesForComponent(
+            ComponentMetaDataSwig component) {
+            return call(m -> m.getPropertiesForComponent(component));
+        }
+
+        @Override
+        public PropertyMetaDataSwig getPropertyForValue(
+            ValueMetaDataSwig value) {
+            return call(m -> m.getPropertyForValue(value));
         }
     }
 
@@ -507,20 +647,27 @@ public class DeviceDetectionHashEngine
         }
         // A refresh holds this engine's monitor while it uses the native
         // objects, so taking it here waits for a refresh that is running
-        // before they are freed.
+        // before they are freed. The write lock waits for every other call
+        // that is using them.
         synchronized (this) {
-            if (freed) {
-                return;
-            }
-            freed = true;
-            if (config != null) {
-                config.delete();
-            }
-            if (propertiesConfigSwig != null) {
-                propertiesConfigSwig.delete();
-            }
-            if (engine != null) {
-                engine.delete();
+            Lock lock = nativeObjects.writeLock();
+            lock.lock();
+            try {
+                if (freed) {
+                    return;
+                }
+                freed = true;
+                if (config != null) {
+                    config.delete();
+                }
+                if (propertiesConfigSwig != null) {
+                    propertiesConfigSwig.delete();
+                }
+                if (engine != null) {
+                    engine.delete();
+                }
+            } finally {
+                lock.unlock();
             }
         }
     }

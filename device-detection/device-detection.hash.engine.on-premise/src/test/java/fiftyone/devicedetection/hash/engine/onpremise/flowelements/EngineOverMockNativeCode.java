@@ -34,6 +34,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
@@ -78,6 +79,8 @@ class EngineOverMockNativeCode {
         // The property indexes are fixed, as they are after the first load.
         set("propertyIndexes", Collections.emptyMap());
         set("propertyIndexesFixed", true);
+        // The mock skips field initializers, so the lock is set here.
+        set("nativeObjects", new ReentrantReadWriteLock());
         setKeys();
     }
 
