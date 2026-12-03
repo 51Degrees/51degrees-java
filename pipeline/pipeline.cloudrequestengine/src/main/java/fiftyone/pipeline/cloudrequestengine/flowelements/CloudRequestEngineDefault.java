@@ -934,11 +934,16 @@ public class CloudRequestEngineDefault
     }
 
     /**
-     * @return true while discovery is held back for the recovery period
+     * The failure given to a request refused because discovery is held
+     * back for the recovery period, so the request is known to have been
+     * refused for that reason, and not for a failure of its own.
      */
-    private boolean isHeldBack() {
-        HeldBack held = heldBack;
-        return held != null && held.untilNanos - System.nanoTime() > 0;
+    private static final class HeldBackException extends CloudRequestException {
+        private static final long serialVersionUID = 1L;
+
+        HeldBackException(String message, Throwable cause) {
+            super(message, cause);
+        }
     }
 
     /**
@@ -954,7 +959,7 @@ public class CloudRequestEngineDefault
         }
         long left = held.untilNanos - System.nanoTime();
         if (left > 0) {
-            throw new CloudRequestException(
+            throw new HeldBackException(
                 String.format(
                     Locale.ROOT,
                     MessageDiscoveryHeldBack,
@@ -1200,10 +1205,8 @@ public class CloudRequestEngineDefault
         request.setProcessStarted(true);
         try {
             completeDiscovery();
-        } catch (CloudRequestException e) {
-            if (isHeldBack()) {
-                request.setHeldBack();
-            }
+        } catch (HeldBackException e) {
+            request.setHeldBack();
             throw e;
         }
 

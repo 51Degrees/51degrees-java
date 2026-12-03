@@ -111,7 +111,7 @@ gets every property, with `HumanConfidenceSource` set to `Passive`.
 | Variable | Meaning |
 | --- | --- |
 | `_51DEGREES_RESOURCE_KEY` | The Resource Key. Required. |
-| `_51DEGREES_LICENSE_KEY` | A License Key of the same account. Server side only. Needed for the Pipeline to redeem the sealed value. |
+| `_51DEGREES_LICENSE_KEY` | A License Key of the same account. Server side only. Needed for the Cloud Request Engine to redeem the sealed value. |
 | `_51DEGREES_CLOUD_ENDPOINT` | Optional. The API base including the `/api/v4/` segment. It defaults to `https://cloud.51degrees.com/api/v4/`. |
 | `_51DEGREES_EXAMPLE_HTTP_PORTS` | The port to listen on. It defaults to `5151`. If it lists several, separated by commas, the example listens on the first. |
 
