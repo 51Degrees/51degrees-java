@@ -4,9 +4,9 @@
 # The package trees in this repository. The root pom.xml builds them all in
 # one reactor but is not their parent. Publish says whether the tree's
 # packages go to Maven Central. The examples are built and tested but never
-# published. Each published module is a package of its own in packages.json.
-# The example modules inside the published trees are packages too, and give
-# an Ignore glob over their whole folder, so a change to one releases nothing.
+# published. Every module of a published tree has an entry in packages.json.
+# Each published module is a package of its own, and the example modules
+# inside the published trees have Publish false.
 $Trees = @(
     @{ Path = 'pipeline'; Publish = $true }
     @{ Path = 'device-detection'; Publish = $true }
@@ -100,11 +100,16 @@ function Get-TestJvmArgument {
 
 $PomNamespace = 'http://maven.apache.org/POM/4.0.0'
 
-# The packages in packages.json that are published, one per Maven module,
-# each named by its artifactId.
-function Get-PublishedPackages([string]$RepoPath) {
+# Every entry in packages.json, one per Maven module of a published tree, each
+# named by its artifactId.
+function Get-PackageEntries([string]$RepoPath) {
     return @(Get-Content -Raw (Join-Path $RepoPath 'ci/packages.json') |
-        ConvertFrom-Json | Where-Object { $_.Publish -eq $true })
+        ConvertFrom-Json)
+}
+
+# The entries in packages.json that are published.
+function Get-PublishedPackages([string]$RepoPath) {
+    return @(Get-PackageEntries $RepoPath | Where-Object { $_.Publish -eq $true })
 }
 
 # A parent's Path is its pom.xml alone, because its folder also holds its
@@ -200,25 +205,38 @@ function Get-PublishedModules([string]$RepoPath) {
     }
 }
 
-# What packages.json leaves out, as one line each. Every published module must
-# be a package, named by its artifactId, and each package's DependsOn must name
-# every other package its pom.xml refers to. A dependency it leaves out would
-# not be released when the package it depends on is, so its users would not
-# get the fix.
+# What packages.json leaves out, as one line each. Every module of a published
+# tree must have an entry, named by its artifactId. Each published package's
+# DependsOn must name every other package its pom.xml refers to, and none of
+# them may be unpublished. A dependency DependsOn leaves out would not be
+# released when the package it depends on is, so its users would not get the
+# fix, and a published pom that refers to an unpublished module cannot be
+# resolved from Maven Central.
 function Get-PackagesJsonGaps([string]$RepoPath) {
-    $packages = Get-PublishedPackages $RepoPath
+    $entries = Get-PackageEntries $RepoPath
+    $packages = @($entries | Where-Object { $_.Publish -eq $true })
     $names = @($packages.Name)
-    $folders = @($packages | ForEach-Object { Get-ModulePath $_ })
+    $unpublished = @($entries | Where-Object { $_.Publish -ne $true } |
+        ForEach-Object Name)
+    $folders = @($entries | ForEach-Object { Get-ModulePath $_ })
     foreach ($folder in Get-PublishedModules $RepoPath) {
         if ($folders -notcontains $folder) {
-            "$folder/pom.xml is a published module with no entry in ci/packages.json"
+            "$folder/pom.xml is a module of a published tree with no entry in ci/packages.json"
+        }
+    }
+    foreach ($entry in $entries) {
+        $pom = Read-Pom (Join-Path $RepoPath (Get-PomPath $entry))
+        $artifactId = Get-PomText $pom.Xml.DocumentElement 'artifactId' $pom.Ns
+        if ($artifactId -ne $entry.Name) {
+            "$(Get-PomPath $entry) is $artifactId, but ci/packages.json names it $($entry.Name)"
         }
     }
     foreach ($package in $packages) {
         $pom = Read-Pom (Join-Path $RepoPath (Get-PomPath $package))
-        $artifactId = Get-PomText $pom.Xml.DocumentElement 'artifactId' $pom.Ns
-        if ($artifactId -ne $package.Name) {
-            "$(Get-PomPath $package) is $artifactId, but ci/packages.json names it $($package.Name)"
+        $required = @(Get-PomReferences $pom $unpublished |
+            ForEach-Object Name | Select-Object -Unique)
+        foreach ($name in $required) {
+            "$(Get-PomPath $package) refers to $name, which ci/packages.json does not publish"
         }
         $missing = @(Get-PomReferences $pom $names |
             Where-Object { $package.DependsOn -notcontains $_.Name } |

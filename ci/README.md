@@ -11,18 +11,24 @@ repositories used to do for one package tree each.
   publish, the two on-premise engines that build a native library, and the
   generated accessors. The other scripts loop over it rather than naming
   folders themselves.
-- [packages.json](packages.json) lists every published module as a package,
-  named by its artifactId, with its folder, the other folders its build takes
-  files from, and the packages it depends on, its parent included. A parent's
-  folder is its `pom.xml` alone, because the rest of the folder is its
-  modules. [build-project.ps1](build-project.ps1) fails a pull request whose
-  poms refer to a package that `DependsOn` does not name, or add a module
-  that has no entry.
+- [packages.json](packages.json) lists every module of the published trees,
+  named by its artifactId, with its folder. Each published module is a
+  package, with the other folders its build takes files from and the packages
+  it depends on, its parent included. The example modules inside the
+  published trees have `Publish` false, so they are never released. A
+  parent's folder is its `pom.xml` alone, because the rest of the folder is
+  its modules. [build-project.ps1](build-project.ps1) fails a pull request
+  whose poms refer to a package that `DependsOn` does not name, whose
+  published poms refer to an unpublished module, or that adds a module with
+  no entry. Its Pester 5 tests are [packages.Tests.ps1](packages.Tests.ps1).
 - The root `pom.xml` builds every tree in one reactor but is not their parent.
   [build-package.ps1](build-package.ps1) writes each published module's own
   version into its `pom.xml`, with the versions of its parent and of the
   packages it depends on, and deploys only the modules being released. The
-  examples are built and tested but left out of the deploy.
+  examples are built and tested but left out of the deploy. The example
+  modules inside the published trees take the versions of the published
+  packages they refer to and keep their own, so the reactor still finds every
+  parent.
 - [build-project.ps1](build-project.ps1) and
   [run-unit-tests.ps1](run-unit-tests.ps1) use the `dev` profile, so a pull
   request tests the examples against the libraries it changes. The publish
