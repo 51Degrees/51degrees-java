@@ -17,7 +17,7 @@
   <p class="c-eg-page__lead">This page shows how likely it is that a
   person is looking at it. The server reads it for your request first.
   Then your browser runs the 51Degrees browser tests and sends the sealed
-  result to the server. The server's 51Degrees Pipeline redeems it, and
+  result to the server. The Cloud Request Engine in the server's 51Degrees Pipeline redeems it, and
   the server reads the result. The License Key stays on the server.</p>
 __NOTICE__
 
@@ -108,7 +108,7 @@ __NOTICE__
     .catch(function (error) { show("passive-level", String(error), FAIL); });
 
   // Step 3. The page sends the sealed value to the server as
-  // humanconfidence. The server's Pipeline redeems it, and the server
+  // humanconfidence. The server's Cloud Request Engine redeems it, and the server
   // answers with the two properties it read.
   function send(value) {
     var body = new URLSearchParams();

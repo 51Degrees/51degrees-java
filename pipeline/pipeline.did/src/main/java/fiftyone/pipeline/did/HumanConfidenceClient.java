@@ -39,8 +39,8 @@ import java.util.concurrent.Executor;
  * {@link #redeem(String, String)}, which makes one POST request to
  * {@code hc/redeem} under the API base, with the sealed result, the
  * transaction and the License Key in the form body and nothing in the URL.
- * A Pipeline with a Cloud Request Engine redeems a sealed result itself, so
- * a server that uses one does not need this class.
+ * In a Pipeline, the Cloud Request Engine redeems a sealed result, so a
+ * server whose Pipeline has one does not need this class.
  * <p>
  * The request goes through the same {@link HttpTransport} as
  * {@link DidClient}'s, and fails in the same ways. The License Key, the

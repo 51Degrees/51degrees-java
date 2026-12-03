@@ -934,6 +934,14 @@ public class CloudRequestEngineDefault
     }
 
     /**
+     * @return true while discovery is held back for the recovery period
+     */
+    private boolean isHeldBack() {
+        HeldBack held = heldBack;
+        return held != null && held.untilNanos - System.nanoTime() > 0;
+    }
+
+    /**
      * Fail at once while discovery is held back for the recovery period,
      * saying when it is tried again and why it failed, without making a
      * request.
@@ -1190,7 +1198,14 @@ public class CloudRequestEngineDefault
     protected void processEngine(FlowData data, CloudRequestData aspectData) throws IOException {
         CloudRequestDataInternal request = aspectData;
         request.setProcessStarted(true);
-        completeDiscovery();
+        try {
+            completeDiscovery();
+        } catch (CloudRequestException e) {
+            if (isHeldBack()) {
+                request.setHeldBack();
+            }
+            throw e;
+        }
 
         // A sealed Human Confidence result is redeemed only with the License
         // Key and the transaction kept for the page it came from. Otherwise

@@ -567,8 +567,8 @@ The `pipeline.developer-examples.fodid` module holds a web example whose
 
 ## Redeeming a sealed Human Confidence result
 
-A Pipeline with a Cloud Request Engine redeems a sealed Human Confidence
-result itself, and its consumer reads only HumanConfidence and
+In a Pipeline, the Cloud Request Engine redeems a sealed Human Confidence
+result, and the Pipeline's consumer reads only HumanConfidence and
 HumanConfidenceSource. A server that does not use a Pipeline redeems one
 with `HumanConfidenceClient`, the Human Confidence class library, which
 makes one POST request to `hc/redeem` with the sealed result, the

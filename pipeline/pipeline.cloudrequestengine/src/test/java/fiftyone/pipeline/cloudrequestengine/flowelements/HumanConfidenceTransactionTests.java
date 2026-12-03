@@ -354,8 +354,8 @@ public class HumanConfidenceTransactionTests
 
     /**
      * The Cloud Request Engine makes no request because the call for the
-     * accepted Evidence keys failed. The engine has no recovery period, so
-     * the message is the one for a failed request.
+     * accepted Evidence keys failed. The engine is not in a recovery period,
+     * so the message is the one for a failed request.
      */
     @Test
     public void notRedeemed_NoRequestMadeAsACallFailed() throws Exception {
@@ -377,8 +377,7 @@ public class HumanConfidenceTransactionTests
     /**
      * Where no request is made and no transaction is kept for the page,
      * the message is for the first of those cases in the specification's
-     * order, being no transaction. The current code gives the message for
-     * no request.
+     * order, being no transaction.
      */
     @Test
     public void notRedeemed_NoRequestMadeAndNoTransaction() throws Exception {

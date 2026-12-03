@@ -165,9 +165,7 @@ public class HumanConfidenceElement
 
     /**
      * Why a sealed result was not redeemed where the Cloud Request Engine
-     * made no request because it is in a recovery period. This Cloud
-     * Request Engine has no recovery period, so this element does not give
-     * this message.
+     * made no request because it is in a recovery period.
      */
     static final String SEALED_NO_REQUEST =
         "No value: the Cloud Request Engine made no request, because it is in a recovery period. Try again later.";
@@ -421,6 +419,11 @@ public class HumanConfidenceElement
         boolean requestMade = false;
         /** Whether the engine sent the sealed result to be redeemed. */
         boolean redeeming = false;
+        /**
+         * Whether the engine made no request because it is in a recovery
+         * period.
+         */
+        boolean heldBack = false;
         /** Why the request failed, or null. */
         Throwable failure = null;
         /** The whole answer, or null where there is none to read. */
@@ -447,6 +450,7 @@ public class HumanConfidenceElement
         // as where it can't fetch the accepted Evidence keys.
         answer.requestMade = internal.isRequestMade();
         answer.redeeming = internal.isRedeeming();
+        answer.heldBack = internal.isHeldBack();
         String json;
         try {
             json = request.getJsonResponse();
@@ -539,14 +543,17 @@ public class HumanConfidenceElement
         if (redeemer.hasLicenseKey() == false) {
             return SEALED_NO_LICENSE_KEY;
         }
-        // This engine has no recovery period, so where it made no request
-        // a call for what it needs to make one failed.
         if (answer.redeeming == false) {
             // Where no request was made, the transaction was not used, so
             // whether one is kept for the page decides which case is first.
-            return answer.requestMade == false &&
-                redeemer.keepsTransactionFor(data) ?
-                    SEALED_REQUEST_FAILED : SEALED_NO_TRANSACTION;
+            // Then a recovery period held the request back, or a call for
+            // what the engine needs to make one failed.
+            if (answer.requestMade == false &&
+                redeemer.keepsTransactionFor(data)) {
+                return answer.heldBack ?
+                    SEALED_NO_REQUEST : SEALED_REQUEST_FAILED;
+            }
+            return SEALED_NO_TRANSACTION;
         }
         if (answer.requestMade == false) {
             return SEALED_REQUEST_FAILED;
