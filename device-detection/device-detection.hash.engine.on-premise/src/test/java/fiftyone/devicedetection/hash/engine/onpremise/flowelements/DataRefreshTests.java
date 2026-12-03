@@ -32,6 +32,7 @@ import org.junit.Test;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -48,6 +49,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
+import static org.junit.Assume.assumeTrue;
 
 /**
  * Refreshing the engine's data, with the free Lite data file. Refreshes
@@ -60,6 +62,8 @@ public class DataRefreshTests extends TestsBase {
     private static final int THREADS = 4;
 
     private static final int REFRESHES = 5;
+
+    private static final int LEAK_REFRESHES = 10;
 
     private static final long WAIT_SECONDS = 300;
 
@@ -145,6 +149,52 @@ public class DataRefreshTests extends TestsBase {
                 refresher.get(WAIT_SECONDS, TimeUnit.SECONDS));
         }
         assertEquals(expected, isMobile());
+    }
+
+    /**
+     * Refreshing the engine from memory many times leaves the memory the
+     * process uses about where it was, so no refresh keeps a copy of the
+     * data it was given. Where each refresh kept one, the process would
+     * grow by the size of the data file every time. The resident size is
+     * read from /proc, so the test runs only where there is one.
+     */
+    @Test
+    public void Refresh_FromMemoryManyTimes_KeepsNoCopyOfTheData()
+        throws Exception {
+        Path status = Paths.get("/proc/self/status");
+        assumeTrue("The resident size is read from /proc.",
+            Files.isReadable(status));
+        DeviceDetectionHashEngine engine = getWrapper().getEngine();
+        String identifier = engine.getDataFileMetaData().getIdentifier();
+        byte[] data = Files.readAllBytes(Paths.get(
+            engine.getDataFileMetaData().getDataFilePath()));
+        // The first refreshes from memory settle what the engine keeps.
+        for (int i = 0; i < 2; i++) {
+            engine.refreshData(identifier, data);
+        }
+        long before = residentBytes(status);
+        for (int i = 0; i < LEAK_REFRESHES; i++) {
+            engine.refreshData(identifier, data);
+        }
+        long growth = residentBytes(status) - before;
+        assertTrue(String.format(
+            "The process grew by %d bytes over %d refreshes from %d bytes " +
+                "of data, %d bytes a refresh.",
+            growth, LEAK_REFRESHES, data.length, growth / LEAK_REFRESHES),
+            growth < 2L * data.length);
+    }
+
+    /**
+     * The resident size of this process from its status file.
+     */
+    private static long residentBytes(Path status) throws Exception {
+        for (String line : Files.readAllLines(status)) {
+            if (line.startsWith("VmRSS:")) {
+                return Long.parseLong(
+                    line.replaceAll("[^0-9]", "")) * 1024;
+            }
+        }
+        throw new IllegalStateException("No VmRSS in " + status);
     }
 
     /**

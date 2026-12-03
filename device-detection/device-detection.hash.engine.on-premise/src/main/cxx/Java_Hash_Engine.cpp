@@ -7363,6 +7363,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
   std::string arg1 ;
   unsigned char *arg2 = (unsigned char *)0 ;
   long arg3 ;
+  std::vector< unsigned char > buffer2 ;
   ValueMetaDataKey *result = 0 ;
   
   (void)jenv;
@@ -7380,30 +7381,17 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     if (jarg2 != NULL) {
       // Get the number of bytes in the byte array.
       arrSize = jenv->GetArrayLength(jarg2);
-      // Allocate memory for the destination byte array used internally by
-      // the data set. This memory is required for the lifetime of the data
-      // set.
-      arg2 = (unsigned char*)malloc(arrSize);
-      if (arg2 == NULL) {
-        SWIG_JavaThrowException(
-          jenv,
-          SWIG_JavaRuntimeException,
-          "Failed to allocate memory to copy the input byte array.");
-        return 0;
-      }
-      // Attempt to get a pointer to the data within the jbyteArray.
-      jbyte* data = jenv->GetByteArrayElements(jarg2, NULL);
-      if (data == NULL) {
-        SWIG_JavaThrowException(
-          jenv,
-          SWIG_JavaRuntimeException,
-          "Failed to obtain pointer to the input byte array.");
-        return 0;
-      }
-      // Copy the input byte array to the destination and release the
-      // reference to source pointer.
-      memcpy(arg2, data, arrSize);
-      jenv->ReleaseByteArrayElements(jarg2, data, JNI_ABORT);
+      // Copy the byte array into a vector that is freed when the call
+      // returns, by any way it returns. The C++ code copies anything it
+      // keeps. The vector has a byte more than the array, so an empty
+      // array is never passed as null.
+      buffer2.resize((size_t)arrSize + 1);
+      jenv->GetByteArrayRegion(
+        jarg2,
+        0,
+        (jsize)arrSize,
+        reinterpret_cast<jbyte *>(buffer2.data()));
+      arg2 = buffer2.data();
     }
     else {
       // Let the underlying C implementation throw the null pointer exception.
@@ -10383,6 +10371,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
   EngineBase *arg1 = 0 ;
   unsigned char *arg2 = (unsigned char *)0 ;
   long arg3 ;
+  std::vector< unsigned char > buffer2 ;
   
   (void)jenv;
   (void)jcls;
@@ -10393,30 +10382,17 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     if (jarg2 != NULL) {
       // Get the number of bytes in the byte array.
       arrSize = jenv->GetArrayLength(jarg2);
-      // Allocate memory for the destination byte array used internally by
-      // the data set. This memory is required for the lifetime of the data
-      // set.
-      arg2 = (unsigned char*)malloc(arrSize);
-      if (arg2 == NULL) {
-        SWIG_JavaThrowException(
-          jenv,
-          SWIG_JavaRuntimeException,
-          "Failed to allocate memory to copy the input byte array.");
-        return ;
-      }
-      // Attempt to get a pointer to the data within the jbyteArray.
-      jbyte* data = jenv->GetByteArrayElements(jarg2, NULL);
-      if (data == NULL) {
-        SWIG_JavaThrowException(
-          jenv,
-          SWIG_JavaRuntimeException,
-          "Failed to obtain pointer to the input byte array.");
-        return ;
-      }
-      // Copy the input byte array to the destination and release the
-      // reference to source pointer.
-      memcpy(arg2, data, arrSize);
-      jenv->ReleaseByteArrayElements(jarg2, data, JNI_ABORT);
+      // Copy the byte array into a vector that is freed when the call
+      // returns, by any way it returns. The C++ code copies anything it
+      // keeps. The vector has a byte more than the array, so an empty
+      // array is never passed as null.
+      buffer2.resize((size_t)arrSize + 1);
+      jenv->GetByteArrayRegion(
+        jarg2,
+        0,
+        (jsize)arrSize,
+        reinterpret_cast<jbyte *>(buffer2.data()));
+      arg2 = buffer2.data();
     }
     else {
       // Let the underlying C implementation throw the null pointer exception.
@@ -17224,6 +17200,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
   long arg2 ;
   ConfigHash *arg3 = 0 ;
   RequiredPropertiesConfig *arg4 = 0 ;
+  std::vector< unsigned char > buffer1 ;
   EngineHash *result = 0 ;
   
   (void)jenv;
@@ -17235,30 +17212,17 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     if (jarg1 != NULL) {
       // Get the number of bytes in the byte array.
       arrSize = jenv->GetArrayLength(jarg1);
-      // Allocate memory for the destination byte array used internally by
-      // the data set. This memory is required for the lifetime of the data
-      // set.
-      arg1 = (unsigned char*)malloc(arrSize);
-      if (arg1 == NULL) {
-        SWIG_JavaThrowException(
-          jenv,
-          SWIG_JavaRuntimeException,
-          "Failed to allocate memory to copy the input byte array.");
-        return 0;
-      }
-      // Attempt to get a pointer to the data within the jbyteArray.
-      jbyte* data = jenv->GetByteArrayElements(jarg1, NULL);
-      if (data == NULL) {
-        SWIG_JavaThrowException(
-          jenv,
-          SWIG_JavaRuntimeException,
-          "Failed to obtain pointer to the input byte array.");
-        return 0;
-      }
-      // Copy the input byte array to the destination and release the
-      // reference to source pointer.
-      memcpy(arg1, data, arrSize);
-      jenv->ReleaseByteArrayElements(jarg1, data, JNI_ABORT);
+      // Copy the byte array into a vector that is freed when the call
+      // returns, by any way it returns. The C++ code copies anything it
+      // keeps. The vector has a byte more than the array, so an empty
+      // array is never passed as null.
+      buffer1.resize((size_t)arrSize + 1);
+      jenv->GetByteArrayRegion(
+        jarg1,
+        0,
+        (jsize)arrSize,
+        reinterpret_cast<jbyte *>(buffer1.data()));
+      arg1 = buffer1.data();
     }
     else {
       // Let the underlying C implementation throw the null pointer exception.
@@ -17854,6 +17818,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
   EngineHash *arg1 = 0 ;
   unsigned char *arg2 = (unsigned char *)0 ;
   long arg3 ;
+  std::vector< unsigned char > buffer2 ;
   
   (void)jenv;
   (void)jcls;
@@ -17864,30 +17829,17 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     if (jarg2 != NULL) {
       // Get the number of bytes in the byte array.
       arrSize = jenv->GetArrayLength(jarg2);
-      // Allocate memory for the destination byte array used internally by
-      // the data set. This memory is required for the lifetime of the data
-      // set.
-      arg2 = (unsigned char*)malloc(arrSize);
-      if (arg2 == NULL) {
-        SWIG_JavaThrowException(
-          jenv,
-          SWIG_JavaRuntimeException,
-          "Failed to allocate memory to copy the input byte array.");
-        return ;
-      }
-      // Attempt to get a pointer to the data within the jbyteArray.
-      jbyte* data = jenv->GetByteArrayElements(jarg2, NULL);
-      if (data == NULL) {
-        SWIG_JavaThrowException(
-          jenv,
-          SWIG_JavaRuntimeException,
-          "Failed to obtain pointer to the input byte array.");
-        return ;
-      }
-      // Copy the input byte array to the destination and release the
-      // reference to source pointer.
-      memcpy(arg2, data, arrSize);
-      jenv->ReleaseByteArrayElements(jarg2, data, JNI_ABORT);
+      // Copy the byte array into a vector that is freed when the call
+      // returns, by any way it returns. The C++ code copies anything it
+      // keeps. The vector has a byte more than the array, so an empty
+      // array is never passed as null.
+      buffer2.resize((size_t)arrSize + 1);
+      jenv->GetByteArrayRegion(
+        jarg2,
+        0,
+        (jsize)arrSize,
+        reinterpret_cast<jbyte *>(buffer2.data()));
+      arg2 = buffer2.data();
     }
     else {
       // Let the underlying C implementation throw the null pointer exception.
