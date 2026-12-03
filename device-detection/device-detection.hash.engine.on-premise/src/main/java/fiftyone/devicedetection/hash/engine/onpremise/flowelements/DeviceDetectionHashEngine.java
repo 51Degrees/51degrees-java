@@ -146,6 +146,9 @@ public class DeviceDetectionHashEngine
      * @return evidence keys list
      */
     private static List<String> getKeysFromEngine(EngineDeviceDetectionSwig engine) {
+        // Called only by a refresh, which holds this engine's monitor.
+        // Closing takes the monitor before it frees the native objects, so this
+        // uses the native engine directly rather than through callEngine.
         // In this case, the vector does not need to be closed.
         // The vector is a pointer to memory owned by the native engine, so the
         // delete method actually doesn't call down to the native layer.
@@ -158,11 +161,16 @@ public class DeviceDetectionHashEngine
     }
 
     /**
-     * Get the native meta data instance for this engine.
+     * Get the native meta data instance for this engine. The native meta
+     * data belongs to the native engine, which frees it when this engine is
+     * closed, so each method of the instance returned throws
+     * IllegalStateException once this engine is closed, and closing waits
+     * for a call on it that is running.
      * @return native meta data
+     * @throws IllegalStateException if the engine has been closed
      */
     public MetaDataSwig getMetaData() {
-        return callEngine(EngineBaseSwig::getMetaData);
+        return callEngine(e -> new EngineMetaData());
     }
 
     /**
@@ -185,6 +193,9 @@ public class DeviceDetectionHashEngine
      * later reload, so the map is made once and a reload never changes it.
      */
     private void fixPropertyIndexes() {
+        // Called only by a refresh, which holds this engine's monitor.
+        // Closing takes the monitor before it frees the native objects, so this
+        // uses the native engine directly rather than through callEngine.
         if (propertyIndexesFixed == false) {
             try (VectorStringSwig names = engine.getRequiredProperties()) {
                 propertyIndexes = indexesOf(new ArrayList<>(names));
@@ -386,6 +397,9 @@ public class DeviceDetectionHashEngine
      * @return temp path
      */
     private String getDataFileTempPath() {
+        // Called only by a refresh, which holds this engine's monitor.
+        // Closing takes the monitor before it frees the native objects, so this
+        // uses the native engine directly rather than through callEngine.
         return engine == null ? null : engine.getDataFileTempPath();
     }
 
@@ -430,6 +444,9 @@ public class DeviceDetectionHashEngine
     }
 
     private void refreshFromFile() {
+        // Called with this engine's monitor held, which closing takes before
+        // it frees the native objects, so the native engine is used directly
+        // here, and in setEngineMetaData, rather than through callEngine.
         AspectEngineDataFile dataFile = getDataFiles().get(0);
 
         if (Objects.isNull(engine)) {
@@ -470,6 +487,8 @@ public class DeviceDetectionHashEngine
     public void refreshData(String dataFileIdentifier, byte[] data) {
         synchronized (this) {
             refuseIfFreed();
+            // The monitor is held, so the native engine is used directly, as
+            // refreshFromFile describes.
             if (engine == null) {
                 engine = new EngineHashSwig(data, config, propertiesConfigSwig);
             } else {
@@ -527,6 +546,93 @@ public class DeviceDetectionHashEngine
             return call.apply(engine);
         } finally {
             lock.unlock();
+        }
+    }
+
+    /**
+     * The native meta data as {@link #getMetaData()} gives it. It holds no
+     * native address of its own, as the native meta data can be freed while
+     * this is kept. Each method instead makes the whole call, getting the
+     * native meta data and using it, through {@link #callEngine}. Every
+     * method of {@link MetaDataSwig} that reaches the native code is
+     * overridden here, which ClosedEngineTests checks.
+     */
+    private class EngineMetaData extends MetaDataSwig {
+
+        private EngineMetaData() {
+            super(0, false);
+        }
+
+        private <T> T call(Function<MetaDataSwig, T> use) {
+            return callEngine(e -> use.apply(e.getMetaData()));
+        }
+
+        @Override
+        public ComponentMetaDataCollectionSwig getComponents() {
+            return call(MetaDataSwig::getComponents);
+        }
+
+        @Override
+        public PropertyMetaDataCollectionSwig getProperties() {
+            return call(MetaDataSwig::getProperties);
+        }
+
+        @Override
+        public ProfileMetaDataCollectionSwig getProfiles() {
+            return call(MetaDataSwig::getProfiles);
+        }
+
+        @Override
+        public ValueMetaDataCollectionSwig getValues() {
+            return call(MetaDataSwig::getValues);
+        }
+
+        @Override
+        public ValueMetaDataCollectionSwig getValuesForProperty(
+            PropertyMetaDataSwig property) {
+            return call(m -> m.getValuesForProperty(property));
+        }
+
+        @Override
+        public ValueMetaDataCollectionSwig getValuesForProfile(
+            ProfileMetaDataSwig profile) {
+            return call(m -> m.getValuesForProfile(profile));
+        }
+
+        @Override
+        public ComponentMetaDataSwig getComponentForProfile(
+            ProfileMetaDataSwig profile) {
+            return call(m -> m.getComponentForProfile(profile));
+        }
+
+        @Override
+        public ComponentMetaDataSwig getComponentForProperty(
+            PropertyMetaDataSwig property) {
+            return call(m -> m.getComponentForProperty(property));
+        }
+
+        @Override
+        public ProfileMetaDataSwig getDefaultProfileForComponent(
+            ComponentMetaDataSwig component) {
+            return call(m -> m.getDefaultProfileForComponent(component));
+        }
+
+        @Override
+        public ValueMetaDataSwig getDefaultValueForProperty(
+            PropertyMetaDataSwig property) {
+            return call(m -> m.getDefaultValueForProperty(property));
+        }
+
+        @Override
+        public PropertyMetaDataCollectionSwig getPropertiesForComponent(
+            ComponentMetaDataSwig component) {
+            return call(m -> m.getPropertiesForComponent(component));
+        }
+
+        @Override
+        public PropertyMetaDataSwig getPropertyForValue(
+            ValueMetaDataSwig value) {
+            return call(m -> m.getPropertyForValue(value));
         }
     }
 
