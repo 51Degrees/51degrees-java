@@ -844,6 +844,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -1078,6 +1083,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -1431,6 +1441,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -1488,6 +1503,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -1552,6 +1572,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -1621,6 +1646,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   if (arg1) jenv->ReleaseStringUTFChars(jarg1, (const char *)arg1);
@@ -1681,6 +1711,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -1745,6 +1780,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< std::vector< std::string > * >(new std::vector< std::string >(result)); 
   return jresult;
@@ -1804,6 +1844,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -1870,6 +1915,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -1932,6 +1982,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_i
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -1998,6 +2053,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_i
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -2059,6 +2119,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -2116,6 +2181,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -2182,6 +2252,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -2244,6 +2319,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_i
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -2310,6 +2390,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -2371,6 +2456,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -2428,6 +2518,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -2494,6 +2589,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -2556,6 +2656,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_i
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -2622,6 +2727,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -2683,6 +2793,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -2740,6 +2855,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -2806,6 +2926,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -2868,6 +2993,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_i
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -2934,6 +3064,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< std::vector< std::string > * >(new std::vector< std::string >(result)); 
   return jresult;
@@ -2995,6 +3130,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -3052,6 +3192,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -3118,6 +3263,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -3180,6 +3330,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_i
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -3246,6 +3401,11 @@ SWIGEXPORT jdouble JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_i
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jdouble)result; 
   return jresult;
@@ -3307,6 +3467,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -3364,6 +3529,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -3426,6 +3596,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -3502,6 +3677,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -3564,6 +3744,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -3630,6 +3815,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_i
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -3706,6 +3896,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Value< std::vector< std::string > > * >(new Value< std::vector< std::string > >(result)); 
   return jresult;
@@ -3770,6 +3965,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -3846,6 +4046,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Value< std::string > * >(new Value< std::string >(result)); 
   return jresult;
@@ -3910,6 +4115,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -3986,6 +4196,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Value< bool > * >(new Value< bool >(result)); 
   return jresult;
@@ -4050,6 +4265,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -4126,6 +4346,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Value< int > * >(new Value< int >(result)); 
   return jresult;
@@ -4190,6 +4415,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -4266,6 +4496,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Value< double > * >(new Value< double >(result)); 
   return jresult;
@@ -4330,6 +4565,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -4406,6 +4646,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Value< bool > * >(new Value< bool >(result)); 
   return jresult;
@@ -4470,6 +4715,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -4546,6 +4796,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Value< int > * >(new Value< int >(result)); 
   return jresult;
@@ -4610,6 +4865,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -4686,6 +4946,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Value< double > * >(new Value< double >(result)); 
   return jresult;
@@ -4752,6 +5017,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Value< double > * >(new Value< double >(result)); 
   return jresult;
@@ -4814,6 +5084,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -4880,6 +5155,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -4944,6 +5224,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -5003,6 +5288,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -5065,6 +5355,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_i
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -5131,6 +5426,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< std::vector< std::string > * >(new std::vector< std::string >(result)); 
   return jresult;
@@ -5193,6 +5493,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_i
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -5259,6 +5564,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_i
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -5321,6 +5631,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_i
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -5387,6 +5702,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -5449,6 +5769,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -5515,6 +5840,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -5577,6 +5907,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -5643,6 +5978,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -5705,6 +6045,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -5771,6 +6116,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -5835,6 +6185,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_i
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -5894,6 +6249,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -5956,6 +6316,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -6022,6 +6387,11 @@ SWIGEXPORT int JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inter
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (int)result;
   return jresult;
@@ -6086,6 +6456,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_i
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -6145,6 +6520,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -6209,6 +6589,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jlong)result; 
   return jresult;
@@ -6270,6 +6655,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -6327,6 +6717,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -6397,6 +6792,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -6461,6 +6861,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -6521,6 +6926,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -6593,6 +7003,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -6660,6 +7075,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -6734,6 +7154,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -6801,6 +7226,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -6865,6 +7295,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -6938,6 +7373,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -7005,6 +7445,11 @@ SWIGEXPORT jshort JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_in
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -7076,6 +7521,11 @@ SWIGEXPORT jshort JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_in
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -7153,6 +7603,11 @@ SWIGEXPORT jshort JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_in
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jshort)result; 
   return jresult;
@@ -7224,6 +7679,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -7281,6 +7741,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -7358,6 +7823,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -7464,6 +7934,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   
@@ -7527,6 +8002,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_i
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -7593,6 +8073,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_i
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -7652,6 +8137,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -7714,6 +8204,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_i
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -7780,6 +8275,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_i
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -7842,6 +8342,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_i
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -7908,6 +8413,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< std::vector< uint8_t > * >(new std::vector< uint8_t >(result)); 
   return jresult;
@@ -7969,6 +8479,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -8026,6 +8541,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -8092,6 +8612,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -8161,6 +8686,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -8225,6 +8755,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jlong)result; 
   return jresult;
@@ -8284,6 +8819,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -8357,6 +8897,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -8423,6 +8968,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -8487,6 +9037,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jlong)result; 
   return jresult;
@@ -8546,6 +9101,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -8610,6 +9170,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -8678,6 +9243,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -8742,6 +9312,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jlong)result; 
   return jresult;
@@ -8801,6 +9376,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -8874,6 +9454,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -8940,6 +9525,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -9004,6 +9594,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jlong)result; 
   return jresult;
@@ -9063,6 +9658,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -9125,6 +9725,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -9191,6 +9796,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -9255,6 +9865,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -9317,6 +9932,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -9386,6 +10006,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -9451,6 +10076,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -9520,6 +10150,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -9585,6 +10220,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -9654,6 +10294,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -9719,6 +10364,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -9788,6 +10438,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -9855,6 +10510,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -9914,6 +10574,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -9986,6 +10651,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -10056,6 +10726,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -10116,6 +10791,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -10180,6 +10860,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -10249,6 +10934,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -10311,6 +11001,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -10328,6 +11023,12 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     arg2 = (char *)jenv->GetStringUTFChars(jarg2, 0);
     if (!arg2) return ;
   }
+  
+  if (!arg2) {
+    SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "The file name is null");
+    return ;
+  }
+  
   {
     try {
       (arg1)->refreshData((char const *)arg2);;
@@ -10375,6 +11076,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -10472,6 +11178,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
   
 }
@@ -10533,6 +11244,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_i
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -10599,6 +11315,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Date * >(new Date(result)); 
   return jresult;
@@ -10661,6 +11382,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -10727,6 +11453,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_i
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -10789,6 +11520,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_i
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -10855,6 +11591,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_i
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -10917,6 +11658,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_i
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -10983,6 +11729,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -11045,6 +11796,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -11111,6 +11867,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -11170,6 +11931,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -11234,6 +12000,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -11296,6 +12067,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -11356,6 +12132,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -11427,6 +12208,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -11487,6 +12273,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -11553,6 +12344,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -11615,6 +12411,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -11681,6 +12482,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< std::vector< std::string > * >(new std::vector< std::string >(result)); 
   return jresult;
@@ -11743,6 +12549,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -11809,6 +12620,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -11869,6 +12685,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -11933,6 +12754,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -11993,6 +12819,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -12059,6 +12890,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -12123,6 +12959,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -12184,6 +13025,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -12241,6 +13087,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -12304,6 +13155,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -12361,6 +13217,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -12422,6 +13283,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -12519,6 +13385,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -12589,6 +13460,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   if (arg2) jenv->ReleaseStringUTFChars(jarg2, (const char *)arg2);
@@ -12651,6 +13527,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -12711,6 +13592,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_i
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -12779,6 +13665,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_i
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -12843,6 +13734,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -12904,6 +13800,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -12961,6 +13862,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -13023,6 +13929,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_i
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -13091,6 +14002,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_i
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -13153,6 +14069,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -13221,6 +14142,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -13283,6 +14209,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -13351,6 +14282,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -13413,6 +14349,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -13481,6 +14422,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -13543,6 +14489,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_i
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -13609,6 +14560,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -13671,6 +14627,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -13739,6 +14700,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_i
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -13803,6 +14769,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -13862,6 +14833,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -13928,6 +14904,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -13988,6 +14969,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -14052,6 +15038,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -14112,6 +15103,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -14178,6 +15174,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -14242,6 +15243,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jlong)result; 
   return jresult;
@@ -14303,6 +15309,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -14360,6 +15371,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -14424,6 +15440,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -14482,6 +15503,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -14544,6 +15570,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -14604,6 +15635,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -14662,6 +15698,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -14726,6 +15767,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -14786,6 +15832,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -14850,6 +15901,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -14910,6 +15966,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -14974,6 +16035,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -15036,6 +16102,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -15096,6 +16167,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -15167,6 +16243,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -15227,6 +16308,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -15293,6 +16379,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< CollectionConfig * >(new CollectionConfig(result)); 
   return jresult;
@@ -15355,6 +16446,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -15421,6 +16517,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< CollectionConfig * >(new CollectionConfig(result)); 
   return jresult;
@@ -15483,6 +16584,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -15549,6 +16655,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< CollectionConfig * >(new CollectionConfig(result)); 
   return jresult;
@@ -15611,6 +16722,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -15677,6 +16793,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -15739,6 +16860,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -15805,6 +16931,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -15867,6 +16998,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -15933,6 +17069,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -15995,6 +17136,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -16061,6 +17207,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< std::vector< std::string > * >(new std::vector< std::string >(result)); 
   return jresult;
@@ -16122,6 +17273,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -16179,6 +17335,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -16249,6 +17410,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -16313,6 +17479,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -16373,6 +17544,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -16445,6 +17621,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -16512,6 +17693,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -16586,6 +17772,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -16653,6 +17844,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -16717,6 +17913,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -16790,6 +17991,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -16857,6 +18063,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -16928,6 +18139,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -17005,6 +18221,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jlong)result; 
   return jresult;
@@ -17076,6 +18297,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -17133,6 +18359,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -17208,6 +18439,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -17311,6 +18547,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   
@@ -17376,6 +18617,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Date * >(new Date(result)); 
   return jresult;
@@ -17438,6 +18684,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -17511,6 +18762,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Date * >(new Date(result)); 
   return jresult;
@@ -17582,6 +18838,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_i
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -17644,6 +18905,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_i
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -17710,6 +18976,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_i
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -17772,6 +19043,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -17789,6 +19065,12 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     arg2 = (char *)jenv->GetStringUTFChars(jarg2, 0);
     if (!arg2) return ;
   }
+  
+  if (!arg2) {
+    SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "The file name is null");
+    return ;
+  }
+  
   {
     try {
       (arg1)->refreshData((char const *)arg2);;
@@ -17836,6 +19118,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -17933,6 +19220,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
   
 }
@@ -17997,6 +19289,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -18067,6 +19364,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -18154,6 +19456,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< std::vector< uint32_t > * >(new std::vector< uint32_t >(result)); 
   return jresult;
@@ -18221,6 +19528,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -18286,6 +19598,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -18358,6 +19675,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   if (arg2) jenv->ReleaseStringUTFChars(jarg2, (const char *)arg2);
@@ -18420,6 +19742,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -18477,6 +19804,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -18540,6 +19872,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -18609,6 +19946,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_i
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -18670,6 +20012,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -18727,6 +20074,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -18790,6 +20142,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -18866,6 +20223,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< std::map< std::string,std::string,std::less< std::string > > * >(new std::map< std::string,std::string,std::less< std::string > >(result)); 
   return jresult;
@@ -18938,6 +20300,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -19014,6 +20381,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< std::map< std::string,std::string,std::less< std::string > > * >(new std::map< std::string,std::string,std::less< std::string > >(result)); 
   return jresult;
@@ -19073,6 +20445,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -19157,6 +20534,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_inte
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
   {
     if (jarg2) jenv->ReleaseByteArrayElements(jarg2, (jbyte *)arg2, JNI_ABORT);
@@ -19238,6 +20620,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Value< std::string > * >(new Value< std::string >(result)); 
   {
@@ -19315,6 +20702,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -19396,6 +20788,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Value< bool > * >(new Value< bool >(result)); 
   {
@@ -19473,6 +20870,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -19554,6 +20956,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_int
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Value< double > * >(new Value< double >(result)); 
   {
@@ -19631,6 +21038,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_devicedetection_hash_engine_onpremise_
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }

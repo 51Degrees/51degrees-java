@@ -1147,6 +1147,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -1381,6 +1386,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -1734,6 +1744,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -1791,6 +1806,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -1855,6 +1875,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -1924,6 +1949,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   if (arg1) jenv->ReleaseStringUTFChars(jarg1, (const char *)arg1);
@@ -1984,6 +2014,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -2048,6 +2083,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< std::vector< std::string > * >(new std::vector< std::string >(result)); 
   return jresult;
@@ -2107,6 +2147,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -2173,6 +2218,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -2235,6 +2285,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -2301,6 +2356,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -2362,6 +2422,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -2419,6 +2484,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -2485,6 +2555,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -2547,6 +2622,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -2613,6 +2693,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -2674,6 +2759,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -2731,6 +2821,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -2797,6 +2892,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -2859,6 +2959,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -2925,6 +3030,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -2986,6 +3096,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -3043,6 +3158,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -3109,6 +3229,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -3171,6 +3296,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -3237,6 +3367,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< std::vector< std::string > * >(new std::vector< std::string >(result)); 
   return jresult;
@@ -3298,6 +3433,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -3355,6 +3495,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -3421,6 +3566,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -3483,6 +3633,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -3549,6 +3704,11 @@ SWIGEXPORT jdouble JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jdouble)result; 
   return jresult;
@@ -3610,6 +3770,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -3667,6 +3832,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -3729,6 +3899,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -3805,6 +3980,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -3867,6 +4047,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -3933,6 +4118,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -4009,6 +4199,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Value< std::vector< std::string > > * >(new Value< std::vector< std::string > >(result)); 
   return jresult;
@@ -4073,6 +4268,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -4149,6 +4349,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Value< std::string > * >(new Value< std::string >(result)); 
   return jresult;
@@ -4213,6 +4418,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -4289,6 +4499,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Value< bool > * >(new Value< bool >(result)); 
   return jresult;
@@ -4353,6 +4568,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -4429,6 +4649,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Value< int > * >(new Value< int >(result)); 
   return jresult;
@@ -4493,6 +4718,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -4569,6 +4799,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Value< double > * >(new Value< double >(result)); 
   return jresult;
@@ -4633,6 +4868,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -4709,6 +4949,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Value< bool > * >(new Value< bool >(result)); 
   return jresult;
@@ -4773,6 +5018,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -4849,6 +5099,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Value< int > * >(new Value< int >(result)); 
   return jresult;
@@ -4913,6 +5168,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -4989,6 +5249,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Value< double > * >(new Value< double >(result)); 
   return jresult;
@@ -5055,6 +5320,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Value< double > * >(new Value< double >(result)); 
   return jresult;
@@ -5117,6 +5387,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -5183,6 +5458,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -5247,6 +5527,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -5306,6 +5591,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -5368,6 +5658,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -5434,6 +5729,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< std::vector< std::string > * >(new std::vector< std::string >(result)); 
   return jresult;
@@ -5496,6 +5796,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -5562,6 +5867,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -5624,6 +5934,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -5690,6 +6005,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -5752,6 +6072,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -5818,6 +6143,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -5880,6 +6210,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -5946,6 +6281,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -6008,6 +6348,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -6074,6 +6419,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -6138,6 +6488,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -6197,6 +6552,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -6259,6 +6619,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -6325,6 +6690,11 @@ SWIGEXPORT int JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_swi
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (int)result;
   return jresult;
@@ -6389,6 +6759,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -6448,6 +6823,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -6512,6 +6892,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jlong)result; 
   return jresult;
@@ -6573,6 +6958,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -6630,6 +7020,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -6700,6 +7095,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -6764,6 +7164,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -6824,6 +7229,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -6896,6 +7306,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -6963,6 +7378,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -7037,6 +7457,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -7104,6 +7529,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -7168,6 +7598,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -7241,6 +7676,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -7308,6 +7748,11 @@ SWIGEXPORT jshort JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -7379,6 +7824,11 @@ SWIGEXPORT jshort JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -7456,6 +7906,11 @@ SWIGEXPORT jshort JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jshort)result; 
   return jresult;
@@ -7525,6 +7980,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -7604,6 +8064,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   {
@@ -7669,6 +8134,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -7746,6 +8216,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -7852,6 +8327,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   
@@ -7915,6 +8395,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -7981,6 +8466,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -8040,6 +8530,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -8102,6 +8597,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -8168,6 +8668,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -8230,6 +8735,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -8296,6 +8806,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< std::vector< uint8_t > * >(new std::vector< uint8_t >(result)); 
   return jresult;
@@ -8357,6 +8872,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -8414,6 +8934,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -8480,6 +9005,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -8549,6 +9079,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -8613,6 +9148,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jlong)result; 
   return jresult;
@@ -8672,6 +9212,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -8745,6 +9290,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -8811,6 +9361,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -8875,6 +9430,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jlong)result; 
   return jresult;
@@ -8934,6 +9494,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -8998,6 +9563,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -9066,6 +9636,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -9130,6 +9705,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jlong)result; 
   return jresult;
@@ -9189,6 +9769,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -9262,6 +9847,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -9328,6 +9918,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -9392,6 +9987,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jlong)result; 
   return jresult;
@@ -9451,6 +10051,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -9513,6 +10118,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -9579,6 +10189,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -9643,6 +10258,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -9705,6 +10325,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -9774,6 +10399,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -9839,6 +10469,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -9908,6 +10543,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -9973,6 +10613,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -10042,6 +10687,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -10107,6 +10757,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -10176,6 +10831,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -10243,6 +10903,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -10302,6 +10967,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -10374,6 +11044,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -10444,6 +11119,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -10504,6 +11184,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -10568,6 +11253,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -10637,6 +11327,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -10699,6 +11394,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -10716,6 +11416,12 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     arg2 = (char *)jenv->GetStringUTFChars(jarg2, 0);
     if (!arg2) return ;
   }
+  
+  if (!arg2) {
+    SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "The file name is null");
+    return ;
+  }
+  
   {
     try {
       (arg1)->refreshData((char const *)arg2);;
@@ -10763,6 +11469,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -10860,6 +11571,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
   
 }
@@ -10921,6 +11637,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -10987,6 +11708,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Date * >(new Date(result)); 
   return jresult;
@@ -11049,6 +11775,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -11115,6 +11846,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -11177,6 +11913,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -11243,6 +11984,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -11305,6 +12051,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -11371,6 +12122,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -11433,6 +12189,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -11499,6 +12260,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -11561,6 +12327,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -11634,6 +12405,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -11694,6 +12470,11 @@ SWIGEXPORT jfloat JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -11760,6 +12541,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -11824,6 +12610,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -11881,6 +12672,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -11943,6 +12739,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -12016,6 +12817,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -12076,6 +12882,11 @@ SWIGEXPORT jfloat JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -12142,6 +12953,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -12206,6 +13022,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -12263,6 +13084,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -12325,6 +13151,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -12391,6 +13222,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -12451,6 +13287,11 @@ SWIGEXPORT jfloat JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -12517,6 +13358,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -12581,6 +13427,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -12638,6 +13489,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -12700,6 +13556,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -12766,6 +13627,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -12826,6 +13692,11 @@ SWIGEXPORT jfloat JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -12892,6 +13763,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -12956,6 +13832,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -13013,6 +13894,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -13075,6 +13961,11 @@ SWIGEXPORT jdouble JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -13141,6 +14032,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -13201,6 +14097,11 @@ SWIGEXPORT jfloat JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -13267,6 +14168,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -13331,6 +14237,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -13390,6 +14301,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -13447,6 +14363,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -13510,6 +14431,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -13569,6 +14495,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -13666,6 +14597,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   
@@ -13685,6 +14621,12 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     arg1 = (char *)jenv->GetStringUTFChars(jarg1, 0);
     if (!arg1) return 0;
   }
+  
+  if (!arg1) {
+    SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "The IP address is null");
+    return 0;
+  }
+  
   {
     try {
       result = (IpAddress *)new IpAddress((char const *)arg1);;
@@ -13732,6 +14674,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -13831,6 +14778,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
   
 }
@@ -13894,6 +14846,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -13955,6 +14912,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -14012,6 +14974,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -14082,6 +15049,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -14146,6 +15118,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -14206,6 +15183,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -14281,6 +15263,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -14348,6 +15335,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -14422,6 +15414,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -14487,6 +15484,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -14556,6 +15558,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -14632,6 +15639,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -14699,6 +15711,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -14770,6 +15787,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -14850,6 +15872,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< std::vector< WeightedValue< std::string > >::value_type * >(new std::vector< WeightedValue< std::string > >::value_type(result)); 
   return jresult;
@@ -14921,6 +15948,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -14980,6 +16012,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -15037,6 +16074,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -15107,6 +16149,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -15171,6 +16218,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -15231,6 +16283,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -15306,6 +16363,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -15373,6 +16435,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -15447,6 +16514,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -15512,6 +16584,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -15581,6 +16658,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -15657,6 +16739,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -15724,6 +16811,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -15795,6 +16887,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -15875,6 +16972,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< std::vector< WeightedValue< std::vector< unsigned char > > >::value_type * >(new std::vector< WeightedValue< std::vector< unsigned char > > >::value_type(result)); 
   return jresult;
@@ -15946,6 +17048,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -16005,6 +17112,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -16062,6 +17174,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -16132,6 +17249,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -16196,6 +17318,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -16256,6 +17383,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -16331,6 +17463,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -16398,6 +17535,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -16472,6 +17614,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -16537,6 +17684,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -16606,6 +17758,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -16682,6 +17839,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -16749,6 +17911,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -16820,6 +17987,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -16900,6 +18072,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< std::vector< WeightedValue< bool > >::value_type * >(new std::vector< WeightedValue< bool > >::value_type(result)); 
   return jresult;
@@ -16971,6 +18148,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -17030,6 +18212,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -17087,6 +18274,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -17157,6 +18349,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -17221,6 +18418,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -17281,6 +18483,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -17356,6 +18563,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -17423,6 +18635,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -17497,6 +18714,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -17562,6 +18784,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -17631,6 +18858,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -17707,6 +18939,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -17774,6 +19011,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -17845,6 +19087,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -17925,6 +19172,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< std::vector< WeightedValue< int > >::value_type * >(new std::vector< WeightedValue< int > >::value_type(result)); 
   return jresult;
@@ -17996,6 +19248,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -18055,6 +19312,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -18112,6 +19374,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -18182,6 +19449,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -18246,6 +19518,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -18306,6 +19583,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -18381,6 +19663,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -18448,6 +19735,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -18522,6 +19814,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -18587,6 +19884,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -18656,6 +19958,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -18732,6 +20039,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -18799,6 +20111,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -18870,6 +20187,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -18950,6 +20272,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< std::vector< WeightedValue< double > >::value_type * >(new std::vector< WeightedValue< double > >::value_type(result)); 
   return jresult;
@@ -19021,6 +20348,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -19080,6 +20412,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -19137,6 +20474,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -19203,6 +20545,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -19265,6 +20612,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -19331,6 +20683,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< std::vector< WeightedValue< std::string > > * >(new std::vector< WeightedValue< std::string > >(result)); 
   return jresult;
@@ -19392,6 +20749,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -19449,6 +20811,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -19515,6 +20882,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -19577,6 +20949,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -19643,6 +21020,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< std::vector< WeightedValue< std::vector< uint8_t > > > * >(new std::vector< WeightedValue< std::vector< uint8_t > > >(result)); 
   return jresult;
@@ -19704,6 +21086,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -19761,6 +21148,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -19827,6 +21219,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -19889,6 +21286,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -19955,6 +21357,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< std::vector< WeightedValue< bool > > * >(new std::vector< WeightedValue< bool > >(result)); 
   return jresult;
@@ -20016,6 +21423,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -20073,6 +21485,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -20139,6 +21556,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -20201,6 +21623,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -20267,6 +21694,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< std::vector< WeightedValue< int > > * >(new std::vector< WeightedValue< int > >(result)); 
   return jresult;
@@ -20328,6 +21760,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -20385,6 +21822,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -20451,6 +21893,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -20513,6 +21960,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -20579,6 +22031,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< std::vector< WeightedValue< double > > * >(new std::vector< WeightedValue< double > >(result)); 
   return jresult;
@@ -20640,6 +22097,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -20697,6 +22159,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -20763,6 +22230,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -20825,6 +22297,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -20891,6 +22368,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< IpAddress * >(new IpAddress(result)); 
   return jresult;
@@ -20952,6 +22434,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -21009,6 +22496,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -21075,6 +22567,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -21137,6 +22634,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -21203,6 +22705,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< std::vector< uint8_t > * >(new std::vector< uint8_t >(result)); 
   return jresult;
@@ -21264,6 +22771,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -21321,6 +22833,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -21395,6 +22912,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Value< std::vector< WeightedValue< std::string > > > * >(new Value< std::vector< WeightedValue< std::string > > >(result)); 
   return jresult;
@@ -21459,6 +22981,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -21535,6 +23062,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Value< std::vector< WeightedValue< std::vector< uint8_t > > > > * >(new Value< std::vector< WeightedValue< std::vector< uint8_t > > > >(result)); 
   return jresult;
@@ -21599,6 +23131,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -21675,6 +23212,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Value< std::vector< uint8_t > > * >(new Value< std::vector< uint8_t > >(result)); 
   return jresult;
@@ -21739,6 +23281,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -21817,6 +23364,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Value< std::vector< WeightedValue< std::string > > > * >(new Value< std::vector< WeightedValue< std::string > > >(result)); 
   return jresult;
@@ -21883,6 +23435,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -21959,6 +23516,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Value< std::vector< WeightedValue< bool > > > * >(new Value< std::vector< WeightedValue< bool > > >(result)); 
   return jresult;
@@ -22023,6 +23585,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -22099,6 +23666,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Value< std::vector< WeightedValue< int > > > * >(new Value< std::vector< WeightedValue< int > > >(result)); 
   return jresult;
@@ -22163,6 +23735,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -22239,6 +23816,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Value< std::vector< WeightedValue< double > > > * >(new Value< std::vector< WeightedValue< double > > >(result)); 
   return jresult;
@@ -22303,6 +23885,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -22379,6 +23966,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Value< IpAddress > * >(new Value< IpAddress >(result)); 
   return jresult;
@@ -22445,6 +24037,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Value< IpAddress > * >(new Value< IpAddress >(result)); 
   return jresult;
@@ -22507,6 +24104,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -22590,6 +24192,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   {
@@ -22657,6 +24264,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -22717,6 +24329,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -22781,6 +24398,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -22841,6 +24463,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -22912,6 +24539,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -22972,6 +24604,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -23038,6 +24675,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -23100,6 +24742,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -23166,6 +24813,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< std::vector< std::string > * >(new std::vector< std::string >(result)); 
   return jresult;
@@ -23230,6 +24882,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -23289,6 +24946,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -23355,6 +25017,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -23415,6 +25082,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -23479,6 +25151,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -23539,6 +25216,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -23605,6 +25287,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -23669,6 +25356,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jlong)result; 
   return jresult;
@@ -23730,6 +25422,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -23787,6 +25484,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -23851,6 +25553,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -23909,6 +25616,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -23971,6 +25683,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -24031,6 +25748,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -24089,6 +25811,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -24153,6 +25880,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -24213,6 +25945,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -24279,6 +26016,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -24341,6 +26083,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -24407,6 +26154,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -24469,6 +26221,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -24535,6 +26292,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -24597,6 +26359,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -24663,6 +26430,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -24725,6 +26497,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -24791,6 +26568,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -24853,6 +26635,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -24919,6 +26706,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -24980,6 +26772,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -25037,6 +26834,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -25100,6 +26902,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -25157,6 +26964,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -25218,6 +27030,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -25293,6 +27110,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -25396,6 +27218,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   
@@ -25461,6 +27288,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Date * >(new Date(result)); 
   return jresult;
@@ -25523,6 +27355,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -25596,6 +27433,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Date * >(new Date(result)); 
   return jresult;
@@ -25667,6 +27509,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -25729,6 +27576,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -25795,6 +27647,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -25857,6 +27714,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -25874,6 +27736,12 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     arg2 = (char *)jenv->GetStringUTFChars(jarg2, 0);
     if (!arg2) return ;
   }
+  
+  if (!arg2) {
+    SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "The file name is null");
+    return ;
+  }
+  
   {
     try {
       (arg1)->refreshData((char const *)arg2);;
@@ -25921,6 +27789,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -26018,6 +27891,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
   
 }
@@ -26082,6 +27960,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -26152,6 +28035,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -26255,6 +28143,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   
@@ -26323,6 +28216,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong(result); 
   return jresult;
@@ -26382,6 +28280,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -26466,6 +28369,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
   {
     if (jarg2) jenv->ReleaseByteArrayElements(jarg2, (jbyte *)arg2, 0);
@@ -26547,6 +28455,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Value< std::string > * >(new Value< std::string >(result)); 
   {
@@ -26624,6 +28537,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -26705,6 +28623,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Value< bool > * >(new Value< bool >(result)); 
   {
@@ -26782,6 +28705,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -26863,6 +28791,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = fiftyoneToJlong< Value< double > * >(new Value< double >(result)); 
   {
@@ -26940,6 +28873,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
