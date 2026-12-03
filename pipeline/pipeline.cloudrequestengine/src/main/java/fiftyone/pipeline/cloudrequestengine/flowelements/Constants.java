@@ -45,5 +45,21 @@ public class Constants {
 	 * the Configuration options table of the specification gives.
 	 */
 	public static final int DEFAULT_TIMEOUT_MILLIS = 2000;
+	/**
+	 * Default recovery period in seconds, as RecoverySeconds in the
+	 * Configuration options table of the specification gives.
+	 */
+	public static final double DEFAULT_RECOVERY_SECONDS = 60.0;
+	/**
+	 * Default number of requests that must fail discovery within the failures
+	 * window to start the recovery period, as FailuresToEnterRecovery in the
+	 * Configuration options table of the specification gives.
+	 */
+	public static final int DEFAULT_FAILURES_TO_ENTER_RECOVERY = 10;
+	/**
+	 * Default failures window in seconds, as FailuresWindowSeconds in the
+	 * Configuration options table of the specification gives.
+	 */
+	public static final int DEFAULT_FAILURES_WINDOW_SECONDS = 100;
 	
 }

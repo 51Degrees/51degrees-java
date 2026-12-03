@@ -170,7 +170,8 @@ public class CloudRequestEngineDefault
     /**
      * The lowest HTTP status of a client error. A discovery request answered
      * with a status from this up to {@link #HTTP_SERVER_ERROR_MIN} is a
-     * definitive configuration error.
+     * definitive configuration error, apart from
+     * {@link #HTTP_TOO_MANY_REQUESTS}.
      */
     private static final int HTTP_CLIENT_ERROR_MIN = 400;
 
@@ -178,6 +179,79 @@ public class CloudRequestEngineDefault
      * The lowest HTTP status of a server error.
      */
     private static final int HTTP_SERVER_ERROR_MIN = 500;
+
+    /**
+     * The status a service limiting the rate of requests answers with,
+     * which RFC 6585 section 4 makes temporary, so a later request can
+     * succeed.
+     */
+    private static final int HTTP_TOO_MANY_REQUESTS = 429;
+
+    /** The lowest HTTP status of a success. */
+    private static final int HTTP_SUCCESS_MIN = 200;
+
+    /** The lowest HTTP status of a redirect. */
+    private static final int HTTP_REDIRECT_MIN = 300;
+
+    private static final double NANOS_PER_SECOND = 1_000_000_000d;
+
+    /**
+     * The longest recovery period the engine holds, 100 years, so that the
+     * end of the period stays within the range of {@link System#nanoTime()}.
+     */
+    private static final double LONGEST_RECOVERY_SECONDS =
+        100d * 365 * 24 * 60 * 60;
+
+    /**
+     * The recovery period, being how long discovery is held back once
+     * {@link #failuresToEnterRecovery} requests have failed discovery within
+     * {@link #failuresWindowSeconds}, in seconds. Zero or less means there
+     * is no recovery period.
+     */
+    private final double recoverySeconds;
+
+    /**
+     * How many requests must fail discovery within
+     * {@link #failuresWindowSeconds} to start the recovery period.
+     */
+    private final int failuresToEnterRecovery;
+
+    /**
+     * The time within which {@link #failuresToEnterRecovery} requests must
+     * fail discovery to start the recovery period, in seconds.
+     */
+    private final int failuresWindowSeconds;
+
+    /**
+     * The {@link System#nanoTime()} times of the requests whose discovery
+     * failed, within the failures window. Read and written holding
+     * {@link #discoveryLock}.
+     */
+    private final Deque<Long> failureTimes = new ArrayDeque<>();
+
+    /**
+     * While discovery is held back for the recovery period, the end of the
+     * period and the failure that started it, or null.
+     */
+    private volatile HeldBack heldBack = null;
+
+    /**
+     * The discovery attempt in progress while processing, which every
+     * request that needs discovery while it runs waits for, or null. Read
+     * and written holding {@link #discoveryLock}.
+     */
+    private CompletableFuture<Void> attempt = null;
+
+    /** The end of a recovery period, and the failure that started it. */
+    private static final class HeldBack {
+        private final long untilNanos;
+        private final Throwable failure;
+
+        private HeldBack(long untilNanos, Throwable failure) {
+            this.untilNanos = untilNanos;
+            this.failure = failure;
+        }
+    }
 
     private volatile List<AspectPropertyMetaData> propertyMetaData;
 
@@ -363,9 +437,75 @@ public class CloudRequestEngineDefault
         int timeoutMillis,
         String cloudRequestOrigin,
         List<String> requestedProperties) {
+        this(
+            logger,
+            aspectDataFactory,
+            httpClient,
+            endPoint,
+            resourceKey,
+            licenseKey,
+            propertiesEndpoint,
+            evidenceKeysEndpoint,
+            timeoutMillis,
+            cloudRequestOrigin,
+            requestedProperties,
+            fiftyone.pipeline.cloudrequestengine.flowelements.Constants
+                .DEFAULT_RECOVERY_SECONDS,
+            fiftyone.pipeline.cloudrequestengine.flowelements.Constants
+                .DEFAULT_FAILURES_TO_ENTER_RECOVERY,
+            fiftyone.pipeline.cloudrequestengine.flowelements.Constants
+                .DEFAULT_FAILURES_WINDOW_SECONDS);
+    }
+
+    /**
+     * Constructor.
+     * @param logger used for logging
+     * @param aspectDataFactory creates the element data this engine returns
+     * @param httpClient used to make requests to the cloud service
+     * @param endPoint the cloud service endpoint
+     * @param resourceKey the resource key, or null
+     * @param licenseKey the license key, or null
+     * @param propertiesEndpoint the properties endpoint
+     * @param evidenceKeysEndpoint the evidence keys endpoint
+     * @param timeoutMillis the request timeout in milliseconds
+     * @param cloudRequestOrigin the value of the Origin header, or null for
+     *                           none
+     * @param requestedProperties the fully qualified names of the
+     *                            properties to ask for, sent as {@code values}
+     *                            when the list is not empty
+     * @param recoverySeconds the recovery period, being how long discovery
+     *                        is held back once failuresToEnterRecovery
+     *                        requests have failed discovery within
+     *                        failuresWindowSeconds, in seconds. Zero or less
+     *                        means there is no recovery period
+     * @param failuresToEnterRecovery how many requests must fail discovery
+     *                                within failuresWindowSeconds to start
+     *                                the recovery period
+     * @param failuresWindowSeconds the time within which
+     *                              failuresToEnterRecovery requests must fail
+     *                              discovery, in seconds
+     */
+    public CloudRequestEngineDefault(
+        Logger logger,
+        ElementDataFactory<CloudRequestData> aspectDataFactory,
+        HttpClient httpClient,
+        String endPoint,
+        String resourceKey,
+        String licenseKey,
+        String propertiesEndpoint,
+        String evidenceKeysEndpoint,
+        int timeoutMillis,
+        String cloudRequestOrigin,
+        List<String> requestedProperties,
+        double recoverySeconds,
+        int failuresToEnterRecovery,
+        int failuresWindowSeconds) {
         super(logger, aspectDataFactory);
         this.requestedProperties = Collections.unmodifiableList(
             new ArrayList<>(requestedProperties));
+        this.recoverySeconds = recoverySeconds;
+        this.failuresToEnterRecovery = failuresToEnterRecovery;
+        this.failuresWindowSeconds = failuresWindowSeconds;
 
         this.endPoint = endPoint;
         this.resourceKey = resourceKey;
@@ -421,6 +561,35 @@ public class CloudRequestEngineDefault
         return "cloud";
     }
 
+    /**
+     * The recovery period, being how long discovery is held back once
+     * {@link #getFailuresToEnterRecovery()} requests have failed discovery
+     * within {@link #getFailuresWindowSeconds()}. Zero or less means there
+     * is no recovery period.
+     * @return the recovery period in seconds
+     */
+    public double getRecoverySeconds() {
+        return recoverySeconds;
+    }
+
+    /**
+     * How many requests must fail discovery within
+     * {@link #getFailuresWindowSeconds()} to start the recovery period.
+     * @return the number of failed requests
+     */
+    public int getFailuresToEnterRecovery() {
+        return failuresToEnterRecovery;
+    }
+
+    /**
+     * The time within which {@link #getFailuresToEnterRecovery()} requests
+     * must fail discovery to start the recovery period.
+     * @return the time in seconds
+     */
+    public int getFailuresWindowSeconds() {
+        return failuresWindowSeconds;
+    }
+
     @Override
     public String getElementDataKey() {
         return "cloud-response";
@@ -455,38 +624,20 @@ public class CloudRequestEngineDefault
      * Fetch the accepted Evidence keys and the accessible properties that
      * are not known yet. The builder calls this when it builds the engine,
      * so in the normal case a built engine is ready to process. Both
-     * requests are made. A 4xx answer to either is a definitive
-     * configuration error, and its {@link CloudRequestException} is thrown,
-     * because retrying with the same configuration can never succeed. Any
-     * other failure, such as the service being unreachable, a timeout, a
-     * 5xx answer or a body that cannot be read, is logged as one warning
-     * and the list that did arrive is kept. Processing fetches what is
-     * still missing.
-     * @throws CloudRequestException for a 4xx answer to either request
+     * requests are made. A 4xx answer to either, other than a 429, is a
+     * definitive configuration error, and its {@link CloudRequestException}
+     * is thrown, because retrying with the same configuration can never
+     * succeed. Any other failure, such as the service being unreachable, a
+     * timeout, a 5xx or 429 answer or a body that cannot be read, is logged
+     * as one warning and the list that did arrive is kept. Processing
+     * fetches what is still missing.
+     * @throws CloudRequestException for a 4xx answer to either request,
+     * other than a 429
      */
     public void discover() {
-        List<RuntimeException> failures = new ArrayList<>();
+        List<RuntimeException> failures;
         synchronized (discoveryLock) {
-            // The two requests are made at once, so a service that does not
-            // answer delays the build by one timeout rather than two.
-            CompletableFuture<Void> evidenceKeys =
-                evidenceKeyFilter.isKnown() ?
-                    CompletableFuture.<Void>completedFuture(null) :
-                    CompletableFuture.runAsync(this::fetchEvidenceKeys);
-            if (publicProperties == null) {
-                try {
-                    fetchPublicProperties();
-                } catch (RuntimeException e) {
-                    failures.add(e);
-                }
-            }
-            try {
-                evidenceKeys.join();
-            } catch (CompletionException e) {
-                failures.add(e.getCause() instanceof RuntimeException ?
-                    (RuntimeException) e.getCause() :
-                    e);
-            }
+            failures = fetchMissing();
         }
         if (failures.isEmpty()) {
             return;
@@ -543,9 +694,43 @@ public class CloudRequestEngineDefault
     }
 
     /**
+     * Fetch the accepted Evidence keys and the accessible properties that
+     * are not known yet. The two requests are made at once, so a service
+     * that does not answer costs one timeout rather than two. Called
+     * holding {@link #discoveryLock}.
+     * @return the failures, the evidence keys' first, or an empty list
+     */
+    private List<RuntimeException> fetchMissing() {
+        List<RuntimeException> failures = new ArrayList<>();
+        CompletableFuture<Void> evidenceKeys =
+            evidenceKeyFilter.isKnown() ?
+                CompletableFuture.<Void>completedFuture(null) :
+                CompletableFuture.runAsync(this::fetchEvidenceKeys, requests);
+        RuntimeException properties = null;
+        if (publicProperties == null) {
+            try {
+                fetchPublicProperties();
+            } catch (RuntimeException e) {
+                properties = e;
+            }
+        }
+        try {
+            evidenceKeys.join();
+        } catch (CompletionException e) {
+            failures.add(e.getCause() instanceof RuntimeException ?
+                (RuntimeException) e.getCause() :
+                e);
+        }
+        if (properties != null) {
+            failures.add(properties);
+        }
+        return failures;
+    }
+
+    /**
      * The failure of a discovery request that the cloud service received
-     * and rejected with a 4xx status, so that retrying with the same
-     * configuration can never succeed.
+     * and rejected with a 4xx status other than a 429, so that retrying with
+     * the same configuration can never succeed.
      * @param failure the failure of a discovery request
      * @return the exception with the 4xx status, or null if there is none
      */
@@ -553,7 +738,8 @@ public class CloudRequestEngineDefault
         if (failure instanceof CloudRequestException) {
             int status = ((CloudRequestException) failure).getHttpStatusCode();
             return status >= HTTP_CLIENT_ERROR_MIN &&
-                status < HTTP_SERVER_ERROR_MIN ?
+                status < HTTP_SERVER_ERROR_MIN &&
+                status != HTTP_TOO_MANY_REQUESTS ?
                 (CloudRequestException) failure :
                 null;
         }
@@ -569,32 +755,222 @@ public class CloudRequestEngineDefault
     }
 
     /**
-     * Fetch what discovery could not when the engine was built, evidence
-     * keys first, stopping at the first failure, which is a process-time
-     * failure. No data request is sent until both are known.
+     * Fetch what discovery could not when the engine was built, as a
+     * process-time failure. No data request is sent until both are known.
+     * <p>
+     * One attempt is made at a time, and every request that needs discovery
+     * while it runs waits for it and takes its outcome, so no request waits
+     * for longer than one attempt. {@link #discoveryLock} is held only to
+     * find or start the attempt, never while it runs. Each request that
+     * fails counts towards the recovery period (see
+     * {@link #countFailure(Throwable)}), during which requests fail at once
+     * (see {@link #throwIfHeldBack()}). The first request after the build
+     * tries again, as the specification's start-up activity requires.
      * @throws IOException if a discovery request could not be made
      */
     private void completeDiscovery() throws IOException {
-        if (evidenceKeyFilter.isKnown() && publicProperties != null) {
+        if (hasLoadedProperties()) {
+            return;
+        }
+        throwIfHeldBack();
+        CompletableFuture<Void> current;
+        boolean making = false;
+        synchronized (discoveryLock) {
+            if (hasLoadedProperties()) {
+                return;
+            }
+            throwIfHeldBack();
+            if (attempt == null) {
+                attempt = new CompletableFuture<>();
+                making = true;
+            }
+            current = attempt;
+        }
+        if (making) {
+            makeAttempt(current);
+        }
+        try {
+            current.join();
+        } catch (CompletionException e) {
+            Throwable failure = e.getCause();
+            if (making == false) {
+                countFailure(failure);
+            }
+            if (failure instanceof Error) {
+                throw (Error) failure;
+            }
+            if (failure instanceof IOException) {
+                throw (IOException) failure;
+            }
+            if (failure instanceof RuntimeException) {
+                throwFailure((RuntimeException) failure);
+            }
+            throw new CloudRequestException(failure.toString(), failure);
+        }
+    }
+
+    /**
+     * Make the discovery attempt that {@code current} stands for, count its
+     * failure for the request making it, and complete {@code current} with
+     * the outcome so that the requests waiting for it go on.
+     * @param current the attempt
+     */
+    private void makeAttempt(CompletableFuture<Void> current) {
+        Throwable first = null;
+        try {
+            List<RuntimeException> failures = fetchMissing();
+            if (failures.isEmpty() == false) {
+                first = failures.get(0);
+                for (int i = 1; i < failures.size(); i++) {
+                    first.addSuppressed(failures.get(i));
+                }
+            }
+        } catch (Throwable e) {
+            // Anything thrown, including a checked exception that an HTTP
+            // client throws without declaring it, is the attempt's failure,
+            // so that no waiting request takes it for success.
+            first = e;
+        }
+        try {
+            if (first != null) {
+                countFailure(first);
+            }
+        } finally {
+            synchronized (discoveryLock) {
+                attempt = null;
+            }
+            if (first == null) {
+                current.complete(null);
+            } else {
+                current.completeExceptionally(first);
+            }
+        }
+    }
+
+    /**
+     * Count a request whose discovery failed. Only a failure that says the
+     * cloud service is in trouble counts, as "Failures that count" in the
+     * specification lists them. Once {@link #failuresToEnterRecovery}
+     * requests have failed within {@link #failuresWindowSeconds}, discovery
+     * is held back for the recovery period. Each request waiting for a
+     * failed attempt counts, so a busy engine starts the recovery period
+     * after one failed attempt, and a quiet one once
+     * {@link #failuresToEnterRecovery} requests have failed.
+     * @param failure the failure, with the attempt's other failures
+     *                suppressed in it
+     */
+    private void countFailure(Throwable failure) {
+        if (recoverySeconds <= 0 || signalsTrouble(failure) == false) {
             return;
         }
         synchronized (discoveryLock) {
-            try {
-                if (evidenceKeyFilter.isKnown() == false) {
-                    fetchEvidenceKeys();
-                }
-                if (publicProperties == null) {
-                    fetchPublicProperties();
-                }
-            } catch (PropertyNotLoadedException e) {
-                // A request that could not be made is reported as the
-                // IOException it was, as for the data request.
-                if (e.getCause() instanceof IOException) {
-                    throw (IOException) e.getCause();
-                }
-                throw e;
+            long now = System.nanoTime();
+            HeldBack held = heldBack;
+            if (held != null && held.untilNanos - now > 0) {
+                return;
+            }
+            long window = (long) (failuresWindowSeconds * NANOS_PER_SECOND);
+            while (failureTimes.isEmpty() == false &&
+                now - failureTimes.peekFirst() >= window) {
+                failureTimes.removeFirst();
+            }
+            failureTimes.addLast(now);
+            if (failureTimes.size() >= failuresToEnterRecovery) {
+                failureTimes.clear();
+                long nanos = (long) (Math.min(recoverySeconds,
+                    LONGEST_RECOVERY_SECONDS) * NANOS_PER_SECOND);
+                heldBack = new HeldBack(now + nanos, failure);
             }
         }
+    }
+
+    /**
+     * Whether a discovery failure, and every failure suppressed in it, says
+     * the cloud service is in trouble, being a request that did not
+     * complete, a status of 500 or more, a 429, or a success status whose
+     * body could not be used.
+     * @param failure the failure
+     * @return true if the failure counts towards the recovery period
+     */
+    private static boolean signalsTrouble(Throwable failure) {
+        if (failure instanceof Error) {
+            // An Error, such as running out of memory, says nothing about
+            // the cloud service.
+            return false;
+        }
+        if (statusSignalsTrouble(failure) == false) {
+            return false;
+        }
+        for (Throwable other : failure.getSuppressed()) {
+            if (statusSignalsTrouble(other) == false) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Whether one failure says the cloud service is in trouble. A failure
+     * that carries no status, such as a timeout, did not complete.
+     * @param failure the failure
+     * @return true if the failure counts towards the recovery period
+     */
+    private static boolean statusSignalsTrouble(Throwable failure) {
+        if (failure instanceof CloudRequestException) {
+            int status = ((CloudRequestException) failure).getHttpStatusCode();
+            return status == 0 ||
+                status >= HTTP_SERVER_ERROR_MIN ||
+                status == HTTP_TOO_MANY_REQUESTS ||
+                (status >= HTTP_SUCCESS_MIN && status < HTTP_REDIRECT_MIN);
+        }
+        if (failure instanceof AggregateException) {
+            for (Throwable inner : failure.getSuppressed()) {
+                if (statusSignalsTrouble(inner) == false) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Fail at once while discovery is held back for the recovery period,
+     * saying when it is tried again and why it failed, without making a
+     * request.
+     * @throws CloudRequestException while discovery is held back
+     */
+    private void throwIfHeldBack() {
+        HeldBack held = heldBack;
+        if (held == null) {
+            return;
+        }
+        long left = held.untilNanos - System.nanoTime();
+        if (left > 0) {
+            throw new CloudRequestException(
+                String.format(
+                    Locale.ROOT,
+                    MessageDiscoveryHeldBack,
+                    left / NANOS_PER_SECOND,
+                    held.failure.getMessage() == null ?
+                        held.failure.toString() :
+                        held.failure.getMessage()),
+                held.failure);
+        }
+    }
+
+    /**
+     * Throw a discovery failure. A request that could not be made is
+     * reported as the IOException it was, as for the data request.
+     * @param failure the failure
+     * @throws IOException if a discovery request could not be made
+     */
+    private static void throwFailure(RuntimeException failure)
+        throws IOException {
+        if (failure instanceof PropertyNotLoadedException &&
+            failure.getCause() instanceof IOException) {
+            throw (IOException) failure.getCause();
+        }
+        throw failure;
     }
 
     /**
@@ -1661,10 +2037,12 @@ public class CloudRequestEngineDefault
         // If there were no errors but there was also no other data
         // in the response then add an explanation to the list of
         // messages.
+        // Messages name the endpoint requested, without its query, which
+        // can carry the Resource Key.
         if (messages.size() == 0 && hasData == false) {
             String message = String.format(
                 MessageNoDataInResponse,
-                this.endPoint);
+                withoutQuery(connection.getURL()));
             messages.add(message);
         }
         // If there is no detailed error message, but we got a
@@ -1673,7 +2051,7 @@ public class CloudRequestEngineDefault
         {
             String message = String.format(
                 MessageErrorCodeReturned,
-                this.endPoint,
+                withoutQuery(connection.getURL()),
                 code,
                 jsonResult);
             messages.add(message);

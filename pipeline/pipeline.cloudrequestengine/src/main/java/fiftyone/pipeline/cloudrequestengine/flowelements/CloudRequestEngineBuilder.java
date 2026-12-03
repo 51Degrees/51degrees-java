@@ -69,6 +69,11 @@ public class CloudRequestEngineBuilder extends
     private final List<String> requestedProperties = new ArrayList<>();
     private String cloudRequestOrigin = null;
     private int timeoutMillis = Constants.DEFAULT_TIMEOUT_MILLIS;
+    private double recoverySeconds = Constants.DEFAULT_RECOVERY_SECONDS;
+    private int failuresToEnterRecovery =
+        Constants.DEFAULT_FAILURES_TO_ENTER_RECOVERY;
+    private int failuresWindowSeconds =
+        Constants.DEFAULT_FAILURES_WINDOW_SECONDS;
     private CloudDiscoveryState discoveryState = null;
     private CloudRequestEngineDefault built = null;
     
@@ -133,15 +138,18 @@ public class CloudRequestEngineBuilder extends
             evidenceKeysEndpoint,
             timeoutMillis,
             cloudRequestOrigin,
-            requested);
+            requested,
+            recoverySeconds,
+            failuresToEnterRecovery,
+            failuresWindowSeconds);
         if (discoveryState != null) {
             engine.useDiscoveryState(discoveryState);
         }
         else {
             // Fetch the accessible properties and the accepted evidence
             // keys now, so that the built engine is ready. A 4xx answer
-            // fails the build, and any other failure is retried on first
-            // use.
+            // other than a 429 fails the build, and any other failure is
+            // retried on first use.
             engine.discover();
         }
         built = engine;
@@ -400,6 +408,54 @@ public class CloudRequestEngineBuilder extends
     @DefaultValue(intValue = Constants.DEFAULT_TIMEOUT_MILLIS / 1000)
     public CloudRequestEngineBuilder setTimeOutSeconds(int timeout) {
         this.timeoutMillis = timeout * 1000;
+        return this;
+    }
+
+    /**
+     * The recovery period, being how long the engine waits before it tries
+     * discovery again once the number of requests set by
+     * {@link #setFailuresToEnterRecovery(int)} have failed discovery within
+     * the time set by {@link #setFailuresWindowSeconds(int)}. A failure
+     * counts when it would not fail the build, such as no answer, a 5xx or
+     * a 429. Requests in that time fail at once rather than wait for the
+     * timeout. Zero or less means there is no recovery period.
+     * <p>
+     * Default value is 60 seconds
+     * @param seconds the recovery period in seconds
+     * @return this builder
+     */
+    @DefaultValue(doubleValue = Constants.DEFAULT_RECOVERY_SECONDS)
+    public CloudRequestEngineBuilder setRecoverySeconds(double seconds) {
+        this.recoverySeconds = seconds;
+        return this;
+    }
+
+    /**
+     * How many requests must fail discovery within the time set by
+     * {@link #setFailuresWindowSeconds(int)} to start the recovery period.
+     * <p>
+     * Default value is 10
+     * @param failures the number of failed requests
+     * @return this builder
+     */
+    @DefaultValue(intValue = Constants.DEFAULT_FAILURES_TO_ENTER_RECOVERY)
+    public CloudRequestEngineBuilder setFailuresToEnterRecovery(int failures) {
+        this.failuresToEnterRecovery = failures;
+        return this;
+    }
+
+    /**
+     * The time within which the number of requests set by
+     * {@link #setFailuresToEnterRecovery(int)} must fail discovery to start
+     * the recovery period.
+     * <p>
+     * Default value is 100 seconds
+     * @param seconds the time in seconds
+     * @return this builder
+     */
+    @DefaultValue(intValue = Constants.DEFAULT_FAILURES_WINDOW_SECONDS)
+    public CloudRequestEngineBuilder setFailuresWindowSeconds(int seconds) {
+        this.failuresWindowSeconds = seconds;
         return this;
     }
 

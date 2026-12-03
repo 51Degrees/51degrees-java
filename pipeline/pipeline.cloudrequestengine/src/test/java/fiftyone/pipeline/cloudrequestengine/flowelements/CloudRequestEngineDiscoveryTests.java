@@ -30,12 +30,15 @@ import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.core.flowelements.PipelineBuilder;
 import fiftyone.pipeline.engines.services.HttpClient;
+import fiftyone.pipeline.engines.services.HttpClientDefault;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.slf4j.ILoggerFactory;
 import org.slf4j.Logger;
 
@@ -47,17 +50,21 @@ import java.net.URL;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
+import static fiftyone.pipeline.cloudrequestengine.Constants.Messages.MessageDiscoveryDeferred;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -115,6 +122,12 @@ public class CloudRequestEngineDiscoveryTests {
     private final Map<String, Integer> answers = new HashMap<>();
 
     /**
+     * The endpoints whose answer has no body, which HttpClientDefault reads
+     * as an empty answer.
+     */
+    private final Set<String> noBody = new HashSet<>();
+
+    /**
      * A body to answer with in place of the usual one, by endpoint.
      */
     private final Map<String, String> bodies = new HashMap<>();
@@ -136,7 +149,8 @@ public class CloudRequestEngineDiscoveryTests {
         answers.put(EVIDENCE_KEYS, 200);
         answers.put(DATA, 200);
 
-        httpClient = mock(HttpClient.class);
+        // The default client, which reads an answer with no body as empty.
+        httpClient = mock(HttpClientDefault.class);
         when(httpClient.connect(any(URL.class))).thenAnswer(invocation -> {
             URL url = invocation.getArgument(0);
             String name = endpoint(url);
@@ -197,7 +211,7 @@ public class CloudRequestEngineDiscoveryTests {
 
     private static Stream<Arguments> definitiveFailures() {
         List<Arguments> arguments = new ArrayList<>();
-        for (int status : new int[] { 400, 401, 403, 404, 408, 429 }) {
+        for (int status : new int[] { 400, 401, 403, 404, 408 }) {
             arguments.add(Arguments.of(PROPERTIES, status));
             arguments.add(Arguments.of(EVIDENCE_KEYS, status));
         }
@@ -205,8 +219,9 @@ public class CloudRequestEngineDiscoveryTests {
     }
 
     /**
-     * A 4xx answer to either request is a definitive configuration error,
-     * which fails the build once both requests have been made.
+     * A 4xx answer to either request, other than a 429, is a definitive
+     * configuration error, which fails the build once both requests have
+     * been made.
      */
     @ParameterizedTest(name = "{1} from {0}")
     @MethodSource("definitiveFailures")
@@ -263,13 +278,16 @@ public class CloudRequestEngineDiscoveryTests {
             Arguments.of("unreadable accessibleproperties", UNREADABLE, 200),
             Arguments.of("unreadable evidencekeys", 200, UNREADABLE),
             Arguments.of("connection refused to both", UNREACHABLE, UNREACHABLE),
-            Arguments.of("timeout on evidencekeys", 200, TIMES_OUT));
+            Arguments.of("timeout on evidencekeys", 200, TIMES_OUT),
+            Arguments.of("429 from accessibleproperties", 429, 200),
+            Arguments.of("429 from evidencekeys", 200, 429));
     }
 
     /**
-     * Any other failure, the service unreachable, a timeout, a 5xx answer or
-     * a body that cannot be read, is logged as one warning and the build
-     * completes.
+     * Any other failure, the service unreachable, a timeout, a 5xx answer, a
+     * 429, which says the service is limiting the rate of requests for now
+     * (RFC 6585 section 4), or a body that cannot be read, is logged as one
+     * warning and the build completes.
      */
     @ParameterizedTest(name = "{0}")
     @MethodSource("transientFailures")
@@ -286,6 +304,104 @@ public class CloudRequestEngineDiscoveryTests {
         assertEquals(1, requests(PROPERTIES), "accessibleproperties");
         assertEquals(1, requests(EVIDENCE_KEYS), "evidencekeys");
         assertEquals(1, warnings().size(), warnings().toString());
+    }
+
+    /**
+     * A 429 or 5xx with no body completes the build with one warning, as
+     * one with a body does.
+     */
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(ints = { 429, 503 })
+    public void Build_FailureWithNoBody_CompletesWithOneWarning(int status)
+        throws Exception {
+        answers.put(EVIDENCE_KEYS, status);
+        noBody.add(EVIDENCE_KEYS);
+
+        CloudRequestEngine engine = build();
+
+        assertNotNull(engine);
+        assertEquals(1, warnings().size(), warnings().toString());
+    }
+
+    /**
+     * A 4xx other than a 429 with no body fails the build, as one with a
+     * body does, because the status alone makes it definitive.
+     */
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(ints = { 401, 403, 404 })
+    public void Build_4xxWithNoBody_FailsTheBuild(int status) {
+        answers.put(EVIDENCE_KEYS, status);
+        noBody.add(EVIDENCE_KEYS);
+
+        CloudRequestException error =
+            assertThrows(CloudRequestException.class, this::build);
+
+        assertEquals(status, error.getHttpStatusCode());
+        assertFalse(describe(error).contains("resource_key"),
+            describe(error));
+    }
+
+    /**
+     * The failure logged for a status with no body names the endpoint and
+     * not the request's URL, which carries the Resource Key in its query,
+     * and carries the status.
+     */
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(ints = { 429, 503 })
+    public void Build_FailureWithNoBody_LogsNoResourceKey(int status)
+        throws Exception {
+        answers.put(PROPERTIES, status);
+        noBody.add(PROPERTIES);
+        Logger logger = mock(Logger.class);
+        when(logger.isWarnEnabled()).thenReturn(true);
+        ILoggerFactory internal = mock(ILoggerFactory.class);
+        when(internal.getLogger(anyString())).thenReturn(logger);
+        loggerFactory = new TestLoggerFactory(internal);
+
+        assertNotNull(build());
+
+        ArgumentCaptor<Throwable> logged =
+            ArgumentCaptor.forClass(Throwable.class);
+        verify(logger).warn(eq(MessageDiscoveryDeferred), logged.capture());
+        String text = describe(logged.getValue());
+        assertTrue(carriesStatus(logged.getValue(), status), text);
+        assertFalse(text.contains("resource_key"), text);
+    }
+
+    /**
+     * While processing, a 429 or 5xx with no body counts towards the
+     * recovery period as its status does. With one failure starting the
+     * recovery period, the second request after it sends nothing.
+     */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({ "429, 2", "503, 2" })
+    public void Process_FailureWithNoBody_CountsAsItsStatus(
+        int status,
+        int evidenceKeysRequests) throws Exception {
+        answers.put(EVIDENCE_KEYS, status);
+        noBody.add(EVIDENCE_KEYS);
+        CloudRequestEngine engine =
+            new CloudRequestEngineBuilder(loggerFactory, httpClient)
+                .setResourceKey("resource_key")
+                .setTimeOutSeconds(TIMEOUT_SECONDS)
+                .setFailuresToEnterRecovery(1)
+                .build();
+
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+                .setSuppressProcessException(true)
+                .addFlowElement(engine)
+                .build()) {
+            for (int i = 0; i < 2; i++) {
+                try (FlowData data = pipeline.createFlowData()) {
+                    data.addEvidence("header.user-agent", "iPhone");
+                    data.process();
+                    assertFalse(data.getErrors().isEmpty());
+                }
+            }
+        }
+
+        assertEquals(evidenceKeysRequests, requests(EVIDENCE_KEYS),
+            "evidencekeys");
     }
 
     /**
@@ -495,6 +611,50 @@ public class CloudRequestEngineDiscoveryTests {
         }
     }
 
+    /**
+     * Whether a failure, its causes or the failures suppressed in it hold a
+     * cloud request failure with the status given.
+     */
+    private static boolean carriesStatus(Throwable failure, int status) {
+        Set<Throwable> seen = new HashSet<>();
+        List<Throwable> pending = new ArrayList<>();
+        pending.add(failure);
+        while (pending.isEmpty() == false) {
+            Throwable next = pending.remove(0);
+            if (next == null || seen.add(next) == false) {
+                continue;
+            }
+            if (next instanceof CloudRequestException &&
+                ((CloudRequestException) next).getHttpStatusCode() == status) {
+                return true;
+            }
+            pending.add(next.getCause());
+            Collections.addAll(pending, next.getSuppressed());
+        }
+        return false;
+    }
+
+    /**
+     * The messages of a failure, its causes and the failures suppressed in
+     * it, as a log would show them.
+     */
+    private static String describe(Throwable failure) {
+        StringBuilder text = new StringBuilder();
+        Set<Throwable> seen = new HashSet<>();
+        List<Throwable> pending = new ArrayList<>();
+        pending.add(failure);
+        while (pending.isEmpty() == false) {
+            Throwable next = pending.remove(0);
+            if (next == null || seen.add(next) == false) {
+                continue;
+            }
+            text.append(next).append(System.lineSeparator());
+            pending.add(next.getCause());
+            Collections.addAll(pending, next.getSuppressed());
+        }
+        return text.toString();
+    }
+
     private int requests(String endpoint) {
         return requests.getOrDefault(endpoint, 0);
     }
@@ -521,6 +681,9 @@ public class CloudRequestEngineDiscoveryTests {
     private String body(HttpURLConnection connection) throws IOException {
         String name = endpoint(connection.getURL());
         int answer = answers.get(name);
+        if (noBody.contains(name)) {
+            return "";
+        }
         if (answer == TIMES_OUT) {
             throw new SocketTimeoutException("Read timed out");
         }

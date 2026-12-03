@@ -106,6 +106,12 @@ public class DeviceDetectionCloudPipelineBuilder
         if (cloudRequestOrigin != null && cloudRequestOrigin.isEmpty() == false) {
             cloudRequestEngineBuilder.setCloudRequestOrigin(cloudRequestOrigin);
         }
+        if (timeoutSeconds != null) {
+            cloudRequestEngineBuilder.setTimeOutSeconds(timeoutSeconds);
+        }
+        if (recoverySeconds != null) {
+            cloudRequestEngineBuilder.setRecoverySeconds(recoverySeconds);
+        }
         CloudRequestEngine cloudRequestEngine = cloudRequestEngineBuilder.build();
 
         // Configure and build the device detection engine
