@@ -75,10 +75,6 @@ public class TypedKeyMapBuilder {
     }
 
     /**
-     * Extends the internal implementation to add thread-safety to the
-     * {@link #get(Object)} and {@link #put(String, Object)} methods.
-     */
-    /**
      * Adds with compare and swap, so members of a parallel group add without
      * a lock, and reads take none. Removal is rare and keeps its lock.
      */
@@ -130,7 +126,19 @@ public class TypedKeyMapBuilder {
                 Entry head = _head;
                 Entry existing = findFrom(head, typedKey.getName());
                 if (existing != null) {
-                    return typedKey.getType().cast(existing._value);
+                    Object held = existing._value;
+                    if (held == null || typedKey.getType().isInstance(held)) {
+                        return typedKey.getType().cast(held);
+                    }
+                    // A value of another class is not the key's value, as
+                    // containsKey has it, so it is replaced. One compare and
+                    // swap means that of two threads replacing it, the one
+                    // that loses reads the winner's value on its next pass.
+                    if (Entry.VALUE.compareAndSet(existing, held, value)) {
+                        Entry.close(held);
+                        return value;
+                    }
+                    continue;
                 }
                 Entry first = new Entry(typedKey, value);
                 first._next = head;
@@ -240,10 +248,13 @@ public class TypedKeyMapBuilder {
                 if (current[1] == _head) {
                     _head = current[1]._next;
                 }
-                Object value = current[1]._value;
+                // Not checked against the key's class, so that a value of
+                // another class is still removed and returned.
+                @SuppressWarnings("unchecked")
+                T value = (T) current[1]._value;
                 current[1].closeValue();
                 current[1]._value = null;
-                return typedKey.getType().cast(value);
+                return value;
             }
             return null;
         }
@@ -401,6 +412,10 @@ public class TypedKeyMapBuilder {
         }
 
         private static class Entry {
+            static final AtomicReferenceFieldUpdater<Entry, Object> VALUE =
+                AtomicReferenceFieldUpdater.newUpdater(
+                    Entry.class, Object.class, "_value");
+
             final TypedKey<?> _key;
             volatile Object _value;
             volatile Entry _next = null;
@@ -411,9 +426,13 @@ public class TypedKeyMapBuilder {
             }
 
             public void closeValue() {
+                close(_value);
+            }
+
+            static void close(Object value) {
                 try {
-                    if (_value instanceof AutoCloseable) {
-                        ((AutoCloseable) _value).close();
+                    if (value instanceof AutoCloseable) {
+                        ((AutoCloseable) value).close();
                     }
                 } catch (Exception ex) {
                     Logger.getLogger(TypedKeyMapBuilder.class.getName()).log(Level.SEVERE, null, ex);

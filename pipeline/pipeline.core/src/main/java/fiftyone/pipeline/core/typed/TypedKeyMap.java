@@ -81,20 +81,26 @@ public interface TypedKeyMap extends Closeable {
     <T> void put(TypedKey<T> typedKey, T value);
 
     /**
-     * Add a value unless one with the same name is already there, and return
-     * whichever value the map then holds for the name. Implementations that
-     * several threads add to do it without a lock.
+     * Add a value unless the map already holds a value for the same name
+     * that the key reads, and return whichever value the map then holds for
+     * the name. A value of another type held for the name is replaced, as
+     * {@link #put(TypedKey, Object)} replaces it, and a null held for the
+     * name is kept. Implementations that several threads add to do it
+     * without a lock.
      *
      * @param typedKey the key to add
-     * @param value    the value to add if the name is not there yet
+     * @param value    the value to add if the name holds nothing the key
+     *                 reads
      * @param <T>      the type of the value
      * @return the value now held for the name
      */
     default <T> T putIfAbsent(TypedKey<T> typedKey, T value) {
-        if (containsKey(typedKey.getName()) == false) {
-            put(typedKey, value);
+        TryGetResult<T> held = tryGet(typedKey);
+        if (held.hasValue()) {
+            return held.getValue();
         }
-        return get(typedKey);
+        put(typedKey, value);
+        return value;
     }
 
     /**
