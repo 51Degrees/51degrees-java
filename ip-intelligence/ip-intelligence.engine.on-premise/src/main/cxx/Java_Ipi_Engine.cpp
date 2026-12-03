@@ -310,6 +310,10 @@ template <typename T> T SwigValueInit() {
 #include <string>
 
 
+#include <memory>
+#include <new>
+
+
 #include "cxx/src/ipi/EngineIpi.hpp"
 
 using namespace FiftyoneDegrees::Common;
@@ -451,6 +455,10 @@ SWIGINTERN void std_vector_Sl_std_string_Sg__doRemoveRange(std::vector< std::str
           throw std::out_of_range("vector index out of range");
         }
       }
+
+#include <memory>
+#include <new>
+
 
 SWIGINTERN void SWIG_JavaException(JNIEnv *jenv, int code, const char *msg) {
   SWIG_JavaExceptionCodes exception_code = SWIG_JavaUnknownError;
@@ -7751,7 +7759,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   std::string arg1 ;
   unsigned char *arg2 = (unsigned char *)0 ;
   long arg3 ;
-  std::vector< unsigned char > buffer2 ;
+  std::unique_ptr< unsigned char [] > buffer2 ;
   ValueMetaDataKey *result = 0 ;
   
   (void)jenv;
@@ -7765,21 +7773,28 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (&arg1)->assign(arg1_pstr);
   jenv->ReleaseStringUTFChars(jarg1, arg1_pstr); 
   {
-    /*@SWIG:../../../../../cxx/src/common/JavaTypes.i,28,JAVA_UBYTE_ARR_TYPEMAP_BODY@*/    long arrSize = 0;
+    /*@SWIG:../../../../../cxx/src/common/JavaTypes.i,33,JAVA_UBYTE_ARR_TYPEMAP_BODY@*/    long arrSize = 0;
     if (jarg2 != NULL) {
       // Get the number of bytes in the byte array.
       arrSize = jenv->GetArrayLength(jarg2);
-      // Copy the byte array into a vector that is freed when the call
+      // Copy the byte array into memory that is freed when the call
       // returns, by any way it returns. The C++ code copies anything it
-      // keeps. The vector has a byte more than the array, so an empty
-      // array is never passed as null.
-      buffer2.resize((size_t)arrSize + 1);
+      // keeps. The copy has a byte more than the array, so an empty array
+      // is never passed as null.
+      buffer2.reset(new (std::nothrow) unsigned char[(size_t)arrSize + 1]);
+      if (!buffer2) {
+        SWIG_JavaThrowException(
+          jenv,
+          SWIG_JavaOutOfMemoryError,
+          "Failed to allocate memory to copy the input byte array.");
+        return 0;
+      }
       jenv->GetByteArrayRegion(
         jarg2,
         0,
         (jsize)arrSize,
-        reinterpret_cast<jbyte *>(buffer2.data()));
-      arg2 = buffer2.data();
+        reinterpret_cast<jbyte *>(buffer2.get()));
+      arg2 = buffer2.get();
     }
     else {
       // Let the underlying C implementation throw the null pointer exception.
@@ -10759,28 +10774,35 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   EngineBase *arg1 = 0 ;
   unsigned char *arg2 = (unsigned char *)0 ;
   long arg3 ;
-  std::vector< unsigned char > buffer2 ;
+  std::unique_ptr< unsigned char [] > buffer2 ;
   
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
   arg1 = fiftyoneFromJlong< EngineBase * >(jarg1); 
   {
-    /*@SWIG:../../../../../cxx/src/common/JavaTypes.i,28,JAVA_UBYTE_ARR_TYPEMAP_BODY@*/    long arrSize = 0;
+    /*@SWIG:../../../../../cxx/src/common/JavaTypes.i,33,JAVA_UBYTE_ARR_TYPEMAP_BODY@*/    long arrSize = 0;
     if (jarg2 != NULL) {
       // Get the number of bytes in the byte array.
       arrSize = jenv->GetArrayLength(jarg2);
-      // Copy the byte array into a vector that is freed when the call
+      // Copy the byte array into memory that is freed when the call
       // returns, by any way it returns. The C++ code copies anything it
-      // keeps. The vector has a byte more than the array, so an empty
-      // array is never passed as null.
-      buffer2.resize((size_t)arrSize + 1);
+      // keeps. The copy has a byte more than the array, so an empty array
+      // is never passed as null.
+      buffer2.reset(new (std::nothrow) unsigned char[(size_t)arrSize + 1]);
+      if (!buffer2) {
+        SWIG_JavaThrowException(
+          jenv,
+          SWIG_JavaOutOfMemoryError,
+          "Failed to allocate memory to copy the input byte array.");
+        return ;
+      }
       jenv->GetByteArrayRegion(
         jarg2,
         0,
         (jsize)arrSize,
-        reinterpret_cast<jbyte *>(buffer2.data()));
-      arg2 = buffer2.data();
+        reinterpret_cast<jbyte *>(buffer2.get()));
+      arg2 = buffer2.get();
     }
     else {
       // Let the underlying C implementation throw the null pointer exception.
@@ -13559,27 +13581,34 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   jlong jresult = 0 ;
   unsigned char *arg1 = (unsigned char *)0 ;
   fiftyoneDegreesIpType arg2 ;
-  std::vector< unsigned char > buffer1 ;
+  std::unique_ptr< unsigned char [] > buffer1 ;
   IpAddress *result = 0 ;
   
   (void)jenv;
   (void)jcls;
   {
-    /*@SWIG:../../../../../cxx/src/common/JavaTypes.i,28,JAVA_UBYTE_ARR_TYPEMAP_BODY@*/    long arrSize = 0;
+    /*@SWIG:../../../../../cxx/src/common/JavaTypes.i,33,JAVA_UBYTE_ARR_TYPEMAP_BODY@*/    long arrSize = 0;
     if (jarg1 != NULL) {
       // Get the number of bytes in the byte array.
       arrSize = jenv->GetArrayLength(jarg1);
-      // Copy the byte array into a vector that is freed when the call
+      // Copy the byte array into memory that is freed when the call
       // returns, by any way it returns. The C++ code copies anything it
-      // keeps. The vector has a byte more than the array, so an empty
-      // array is never passed as null.
-      buffer1.resize((size_t)arrSize + 1);
+      // keeps. The copy has a byte more than the array, so an empty array
+      // is never passed as null.
+      buffer1.reset(new (std::nothrow) unsigned char[(size_t)arrSize + 1]);
+      if (!buffer1) {
+        SWIG_JavaThrowException(
+          jenv,
+          SWIG_JavaOutOfMemoryError,
+          "Failed to allocate memory to copy the input byte array.");
+        return 0;
+      }
       jenv->GetByteArrayRegion(
         jarg1,
         0,
         (jsize)arrSize,
-        reinterpret_cast<jbyte *>(buffer1.data()));
-      arg1 = buffer1.data();
+        reinterpret_cast<jbyte *>(buffer1.get()));
+      arg1 = buffer1.get();
     }
     else {
       // Let the underlying C implementation throw the null pointer exception.
@@ -13716,28 +13745,35 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   IpAddress *arg1 = 0 ;
   unsigned char *arg2 = (unsigned char *)0 ;
   uint32_t arg3 ;
-  std::vector< unsigned char > buffer2 ;
+  std::unique_ptr< unsigned char [] > buffer2 ;
   
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
   arg1 = fiftyoneFromJlong< IpAddress * >(jarg1); 
   {
-    /*@SWIG:../../../../../cxx/src/common/JavaTypes.i,28,JAVA_UBYTE_ARR_TYPEMAP_BODY@*/    long arrSize = 0;
+    /*@SWIG:../../../../../cxx/src/common/JavaTypes.i,33,JAVA_UBYTE_ARR_TYPEMAP_BODY@*/    long arrSize = 0;
     if (jarg2 != NULL) {
       // Get the number of bytes in the byte array.
       arrSize = jenv->GetArrayLength(jarg2);
-      // Copy the byte array into a vector that is freed when the call
+      // Copy the byte array into memory that is freed when the call
       // returns, by any way it returns. The C++ code copies anything it
-      // keeps. The vector has a byte more than the array, so an empty
-      // array is never passed as null.
-      buffer2.resize((size_t)arrSize + 1);
+      // keeps. The copy has a byte more than the array, so an empty array
+      // is never passed as null.
+      buffer2.reset(new (std::nothrow) unsigned char[(size_t)arrSize + 1]);
+      if (!buffer2) {
+        SWIG_JavaThrowException(
+          jenv,
+          SWIG_JavaOutOfMemoryError,
+          "Failed to allocate memory to copy the input byte array.");
+        return ;
+      }
       jenv->GetByteArrayRegion(
         jarg2,
         0,
         (jsize)arrSize,
-        reinterpret_cast<jbyte *>(buffer2.data()));
-      arg2 = buffer2.data();
+        reinterpret_cast<jbyte *>(buffer2.get()));
+      arg2 = buffer2.get();
     }
     else {
       // Let the underlying C implementation throw the null pointer exception.
@@ -25271,7 +25307,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   long arg2 ;
   ConfigIpi *arg3 = 0 ;
   RequiredPropertiesConfig *arg4 = 0 ;
-  std::vector< unsigned char > buffer1 ;
+  std::unique_ptr< unsigned char [] > buffer1 ;
   EngineIpi *result = 0 ;
   
   (void)jenv;
@@ -25279,21 +25315,28 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jarg3_;
   (void)jarg4_;
   {
-    /*@SWIG:../../../../../cxx/src/common/JavaTypes.i,28,JAVA_UBYTE_ARR_TYPEMAP_BODY@*/    long arrSize = 0;
+    /*@SWIG:../../../../../cxx/src/common/JavaTypes.i,33,JAVA_UBYTE_ARR_TYPEMAP_BODY@*/    long arrSize = 0;
     if (jarg1 != NULL) {
       // Get the number of bytes in the byte array.
       arrSize = jenv->GetArrayLength(jarg1);
-      // Copy the byte array into a vector that is freed when the call
+      // Copy the byte array into memory that is freed when the call
       // returns, by any way it returns. The C++ code copies anything it
-      // keeps. The vector has a byte more than the array, so an empty
-      // array is never passed as null.
-      buffer1.resize((size_t)arrSize + 1);
+      // keeps. The copy has a byte more than the array, so an empty array
+      // is never passed as null.
+      buffer1.reset(new (std::nothrow) unsigned char[(size_t)arrSize + 1]);
+      if (!buffer1) {
+        SWIG_JavaThrowException(
+          jenv,
+          SWIG_JavaOutOfMemoryError,
+          "Failed to allocate memory to copy the input byte array.");
+        return 0;
+      }
       jenv->GetByteArrayRegion(
         jarg1,
         0,
         (jsize)arrSize,
-        reinterpret_cast<jbyte *>(buffer1.data()));
-      arg1 = buffer1.data();
+        reinterpret_cast<jbyte *>(buffer1.get()));
+      arg1 = buffer1.get();
     }
     else {
       // Let the underlying C implementation throw the null pointer exception.
@@ -25889,28 +25932,35 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   EngineIpi *arg1 = 0 ;
   unsigned char *arg2 = (unsigned char *)0 ;
   long arg3 ;
-  std::vector< unsigned char > buffer2 ;
+  std::unique_ptr< unsigned char [] > buffer2 ;
   
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
   arg1 = fiftyoneFromJlong< EngineIpi * >(jarg1); 
   {
-    /*@SWIG:../../../../../cxx/src/common/JavaTypes.i,28,JAVA_UBYTE_ARR_TYPEMAP_BODY@*/    long arrSize = 0;
+    /*@SWIG:../../../../../cxx/src/common/JavaTypes.i,33,JAVA_UBYTE_ARR_TYPEMAP_BODY@*/    long arrSize = 0;
     if (jarg2 != NULL) {
       // Get the number of bytes in the byte array.
       arrSize = jenv->GetArrayLength(jarg2);
-      // Copy the byte array into a vector that is freed when the call
+      // Copy the byte array into memory that is freed when the call
       // returns, by any way it returns. The C++ code copies anything it
-      // keeps. The vector has a byte more than the array, so an empty
-      // array is never passed as null.
-      buffer2.resize((size_t)arrSize + 1);
+      // keeps. The copy has a byte more than the array, so an empty array
+      // is never passed as null.
+      buffer2.reset(new (std::nothrow) unsigned char[(size_t)arrSize + 1]);
+      if (!buffer2) {
+        SWIG_JavaThrowException(
+          jenv,
+          SWIG_JavaOutOfMemoryError,
+          "Failed to allocate memory to copy the input byte array.");
+        return ;
+      }
       jenv->GetByteArrayRegion(
         jarg2,
         0,
         (jsize)arrSize,
-        reinterpret_cast<jbyte *>(buffer2.data()));
-      arg2 = buffer2.data();
+        reinterpret_cast<jbyte *>(buffer2.get()));
+      arg2 = buffer2.get();
     }
     else {
       // Let the underlying C implementation throw the null pointer exception.
@@ -26117,7 +26167,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   unsigned char *arg2 = (unsigned char *)0 ;
   long arg3 ;
   fiftyoneDegreesIpType arg4 ;
-  std::vector< unsigned char > buffer2 ;
+  std::unique_ptr< unsigned char [] > buffer2 ;
   ResultsIpi *result = 0 ;
   
   (void)jenv;
@@ -26125,21 +26175,28 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jarg1_;
   arg1 = fiftyoneFromJlong< EngineIpi * >(jarg1); 
   {
-    /*@SWIG:../../../../../cxx/src/common/JavaTypes.i,28,JAVA_UBYTE_ARR_TYPEMAP_BODY@*/    long arrSize = 0;
+    /*@SWIG:../../../../../cxx/src/common/JavaTypes.i,33,JAVA_UBYTE_ARR_TYPEMAP_BODY@*/    long arrSize = 0;
     if (jarg2 != NULL) {
       // Get the number of bytes in the byte array.
       arrSize = jenv->GetArrayLength(jarg2);
-      // Copy the byte array into a vector that is freed when the call
+      // Copy the byte array into memory that is freed when the call
       // returns, by any way it returns. The C++ code copies anything it
-      // keeps. The vector has a byte more than the array, so an empty
-      // array is never passed as null.
-      buffer2.resize((size_t)arrSize + 1);
+      // keeps. The copy has a byte more than the array, so an empty array
+      // is never passed as null.
+      buffer2.reset(new (std::nothrow) unsigned char[(size_t)arrSize + 1]);
+      if (!buffer2) {
+        SWIG_JavaThrowException(
+          jenv,
+          SWIG_JavaOutOfMemoryError,
+          "Failed to allocate memory to copy the input byte array.");
+        return 0;
+      }
       jenv->GetByteArrayRegion(
         jarg2,
         0,
         (jsize)arrSize,
-        reinterpret_cast<jbyte *>(buffer2.data()));
-      arg2 = buffer2.data();
+        reinterpret_cast<jbyte *>(buffer2.get()));
+      arg2 = buffer2.get();
     }
     else {
       // Let the underlying C implementation throw the null pointer exception.
