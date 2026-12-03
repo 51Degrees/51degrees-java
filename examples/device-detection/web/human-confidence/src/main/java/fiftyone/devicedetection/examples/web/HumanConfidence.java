@@ -78,7 +78,8 @@ import java.util.concurrent.Executors;
  * as humanconfidence, with the page id the package gave it as
  * humanconfidencepage. The server adds both to the Evidence as query
  * values and processes the request with the Pipeline. The
- * Pipeline redeems the sealed value with the License Key, which stays on
+ * Pipeline's Cloud Request Engine redeems the sealed value with the
+ * License Key, which stays on
  * this server, and the server reads the same two Properties. A sealed
  * value redeems once, within ten seconds. Where it redeems,
  * HumanConfidenceSource is Passive or Active as the sealed value carries
@@ -349,7 +350,7 @@ public class HumanConfidence {
      * and humanConfidence from the HumanConfidenceSource and
      * HumanConfidence Properties. The Evidence is the visitor's headers
      * that the cloud reads, the visitor's IP address, and the sealed value
-     * where the page sent one. The Pipeline redeems a sealed value itself,
+     * where the page sent one. The Pipeline's Cloud Request Engine redeems a sealed value,
      * so this server only reads the two Properties. A Property with no
      * value is left out, and its reason is given instead.
      * @param sealed the sealed value the page sent, or null for the

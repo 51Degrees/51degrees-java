@@ -64,6 +64,28 @@ public class CloudRequestDataInternal extends AspectDataBase
     private volatile boolean redeeming = false;
 
     /**
+     * Whether the engine made no request because discovery is held back for
+     * its recovery period.
+     */
+    private volatile boolean heldBack = false;
+
+    /**
+     * @return true if the engine made no request because discovery is held
+     * back for its recovery period
+     */
+    boolean isHeldBack() {
+        return heldBack;
+    }
+
+    /**
+     * Record that the engine made no request because discovery is held back
+     * for its recovery period.
+     */
+    void setHeldBack() {
+        heldBack = true;
+    }
+
+    /**
      * @return true if the cloud request redeems a sealed Human Confidence
      * result
      */

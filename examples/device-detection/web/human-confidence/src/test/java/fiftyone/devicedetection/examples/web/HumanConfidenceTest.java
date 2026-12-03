@@ -267,12 +267,12 @@ public class HumanConfidenceTest {
 
     /**
      * The page sends the sealed value to the server as humanconfidence.
-     * The server adds it to the Evidence, and the Pipeline redeems it
+     * The server adds it to the Evidence, and the Cloud Request Engine redeems it
      * through the JSON call with the License Key. The server reads the two
      * properties and makes no request to hc/redeem.
      */
     @Test
-    public void activeReadsThePropertiesThePipelineRedeemed()
+    public void activeReadsThePropertiesTheCloudRequestEngineRedeemed()
             throws IOException {
         String base = start(true);
         String id = pageId(read(open(base)));
