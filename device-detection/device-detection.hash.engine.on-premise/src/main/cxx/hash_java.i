@@ -211,6 +211,15 @@ nofinalize(EvidenceDeviceDetection);
 nofinalize(ResultsDeviceDetection);
 nofinalize(ResultsHash);
 
+/* A null file name would reach the native code as a null C string, which it
+   reads without a check. It throws a NullPointerException instead. */
+%typemap(check) const char *fileName %{
+  if (!$1) {
+    SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "The file name is null");
+    return $null;
+  }
+%}
+
 %include "cxx/src/dd/hash/hash.i"
 
 /* Avoid copying the key and value character by character and pass a pointer instead.
