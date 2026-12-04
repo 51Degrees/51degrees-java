@@ -79,7 +79,9 @@ platform/architecture) This section explains how to build this binary.
       - Minimum platform toolset version is `v142`
       - Minimum Windows SDK version is `10.0.18362.0`
     - Set the CMake command path in the PATH environment variable: 
-      - `set PATH="[Visual Studio Installation Path]\[Visual Studio Version]\BuildTools\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\";%PATH%`
+      ```bat
+      set PATH="[Visual Studio Installation Path]\[Visual Studio Version]\BuildTools\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin";%PATH%
+      ```
 
   - Linux:
     - Debian / Ubuntu: `sudo apt-get install g++ make libatomic1 cmake`
