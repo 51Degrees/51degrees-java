@@ -26,15 +26,25 @@ import fiftyone.devicedetection.cloud.data.DeviceDataCloud;
 import fiftyone.pipeline.cloudrequestengine.data.CloudRequestData;
 import fiftyone.pipeline.cloudrequestengine.flowelements.CloudRequestEngine;
 import fiftyone.pipeline.core.data.FlowData;
+import fiftyone.pipeline.core.data.types.JavaScript;
 import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.engines.data.AspectPropertyValue;
+import fiftyone.pipeline.engines.data.AspectPropertyValueDefault;
 import fiftyone.pipeline.engines.services.MissingPropertyServiceDefault;
+import org.json.JSONArray;
+import org.json.JSONObject;
 import org.junit.Before;
 import org.junit.Test;
 import org.slf4j.ILoggerFactory;
 import org.slf4j.Logger;
 
+import java.lang.reflect.Method;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -46,8 +56,9 @@ import static org.mockito.Mockito.when;
 
 /**
  * Before the Cloud Request Engine's discovery has completed, the engine has
- * no property metadata. It still reads the values in the response, taking
- * the type of each from the value itself.
+ * no property metadata. It still reads the values in the response, as the
+ * type its typed accessor declares where there is one, and otherwise with
+ * the type of the value itself.
  */
 public class EmptyMetadataTests {
 
@@ -155,22 +166,200 @@ public class EmptyMetadataTests {
     /**
      * A decimal with a fractional part for a property whose typed accessor
      * gives an Integer is not made a whole number, because that would
-     * change the value the service gave.
+     * change the value the service gave. The accessor gives no value, with
+     * a reason naming both types, rather than throwing.
      */
     @Test
-    public void EmptyMetadata_FractionDeclaredInteger_IsNotRounded()
+    public void EmptyMetadata_FractionDeclaredInteger_HasNoValue()
         throws Exception {
         try (DeviceDetectionCloudEngine engine = buildEngine()) {
             DeviceDataCloud data = process(engine,
                 "{ 'device': { 'bitsperpixel': 24.5 }, " +
                     "'javascriptProperties': [] }");
-            Object value = data.get("bitsperpixel");
-            assertTrue("The value is not an AspectPropertyValue.",
-                value instanceof AspectPropertyValue);
-            assertEquals(24.5,
-                ((Number) ((AspectPropertyValue<?>) value).getValue())
-                    .doubleValue(), 0);
+            AspectPropertyValue<Integer> value = data.getBitsPerPixel();
+            assertFalse(value.hasValue());
+            assertTrue(value.getNoValueMessage(),
+                value.getNoValueMessage().contains("bitsperpixel") &&
+                value.getNoValueMessage().contains("Integer"));
         }
+    }
+
+    /**
+     * The cloud service sends a JavaScript property as a string. Its typed
+     * accessor gives JavaScript.
+     */
+    @Test
+    public void EmptyMetadata_StringDeclaredJavaScript_IsJavaScript()
+        throws Exception {
+        try (DeviceDetectionCloudEngine engine = buildEngine()) {
+            DeviceDataCloud data = process(engine,
+                "{ 'device': { 'javascripthardwareprofile': 'run();' }, " +
+                    "'javascriptProperties': [] }");
+            assertEquals(new JavaScript("run();"),
+                data.getJavascriptHardwareProfile().getValue());
+        }
+    }
+
+    /**
+     * Every typed accessor of {@link DeviceDataCloud} gives its own type
+     * when the response holds a value of the form the cloud service sends
+     * for that type.
+     */
+    @Test
+    public void EmptyMetadata_EveryAccessor_GivesItsType() throws Exception {
+        JSONObject device = new JSONObject();
+        for (Method accessor : accessors()) {
+            device.put(key(accessor), cloudForm(declaredType(accessor)));
+        }
+        try (DeviceDetectionCloudEngine engine = buildEngine()) {
+            DeviceDataCloud data = process(engine, response(device));
+            for (Method accessor : accessors()) {
+                AspectPropertyValue<?> value =
+                    (AspectPropertyValue<?>) accessor.invoke(data);
+                assertTrue(accessor.getName(), value.hasValue());
+                assertTrue(accessor.getName(),
+                    rawType(declaredType(accessor))
+                        .isInstance(value.getValue()));
+            }
+        }
+    }
+
+    /**
+     * No typed accessor of {@link DeviceDataCloud} throws when the response
+     * holds a value of another type, such as an object, for its property.
+     */
+    @Test
+    public void EmptyMetadata_EveryAccessor_WrongType_DoesNotThrow()
+        throws Exception {
+        JSONObject device = new JSONObject();
+        for (Method accessor : accessors()) {
+            device.put(key(accessor), new JSONObject().put("a", 1));
+        }
+        try (DeviceDetectionCloudEngine engine = buildEngine()) {
+            DeviceDataCloud data = process(engine, response(device));
+            for (Method accessor : accessors()) {
+                AspectPropertyValue<?> value =
+                    (AspectPropertyValue<?>) accessor.invoke(data);
+                assertFalse(accessor.getName(), value.hasValue());
+            }
+        }
+    }
+
+    /**
+     * A value of another form than its accessor's type is read as that
+     * type where it can be, and has no value with a reason where it can't.
+     */
+    @Test
+    public void EmptyMetadata_OtherForms_AreConvertedOrHaveNoValue()
+        throws Exception {
+        try (DeviceDetectionCloudEngine engine = buildEngine()) {
+            DeviceDataCloud data = process(engine,
+                "{ 'device': { " +
+                    "'browserversion': 120, " +
+                    "'isconsole': 'False', " +
+                    "'bitsperpixel': '24', " +
+                    "'pixelratio': '2.5', " +
+                    "'screenpixelswidth': 3000000000, " +
+                    "'hardwarename': 'iPhone', " +
+                    "'javascripthardwareprofile': 5 }, " +
+                    "'javascriptProperties': [] }");
+            assertEquals("120", data.getBrowserVersion().getValue());
+            assertEquals(Boolean.FALSE, data.getIsConsole().getValue());
+            assertEquals(
+                Integer.valueOf(24), data.getBitsPerPixel().getValue());
+            assertEquals(
+                Double.valueOf(2.5), data.getPixelRatio().getValue());
+            assertFalse(data.getScreenPixelsWidth().hasValue());
+            assertFalse(data.getHardwareName().hasValue());
+            assertTrue(data.getHardwareName().getNoValueMessage(),
+                data.getHardwareName().getNoValueMessage()
+                    .contains("List<String>"));
+            assertFalse(data.getJavascriptHardwareProfile().hasValue());
+        }
+    }
+
+    /**
+     * The typed accessors of {@link DeviceDataCloud}.
+     */
+    private static List<Method> accessors() {
+        List<Method> accessors = new ArrayList<>();
+        for (Method method : DeviceDataCloud.class.getMethods()) {
+            if (method.getParameterCount() == 0 &&
+                method.getName().startsWith("get") &&
+                AspectPropertyValue.class.equals(method.getReturnType()) &&
+                method.getGenericReturnType() instanceof ParameterizedType) {
+                accessors.add(method);
+            }
+        }
+        assertFalse("No typed accessors were found.", accessors.isEmpty());
+        return accessors;
+    }
+
+    /**
+     * The key in the response the accessor reads, recorded by calling it
+     * on data that notes the key it is asked for.
+     */
+    private String key(Method accessor) throws Exception {
+        final String[] asked = new String[1];
+        DeviceDataCloud recorder = new DeviceDataCloudInternal(
+            loggerFactory.getLogger(DeviceDataCloud.class.getSimpleName()),
+            mock(FlowData.class),
+            mock(DeviceDetectionCloudEngine.class),
+            MissingPropertyServiceDefault.getInstance()) {
+            @Override
+            protected <V> AspectPropertyValue<V> getValue(
+                String key, Class<V> type) {
+                asked[0] = key;
+                return new AspectPropertyValueDefault<>();
+            }
+            @Override
+            protected <V> AspectPropertyValue<List<V>> getList(
+                String key, Class<V> type) {
+                asked[0] = key;
+                return new AspectPropertyValueDefault<>();
+            }
+        };
+        accessor.invoke(recorder);
+        assertTrue(accessor.getName(), asked[0] != null);
+        return asked[0].toLowerCase(Locale.ROOT);
+    }
+
+    private static Type declaredType(Method accessor) {
+        return ((ParameterizedType) accessor.getGenericReturnType())
+            .getActualTypeArguments()[0];
+    }
+
+    private static Class<?> rawType(Type type) {
+        return type instanceof ParameterizedType ?
+            (Class<?>) ((ParameterizedType) type).getRawType() :
+            (Class<?>) type;
+    }
+
+    /**
+     * A value of the form the cloud service sends for a declared type.
+     */
+    private static Object cloudForm(Type type) {
+        Class<?> raw = rawType(type);
+        if (Boolean.class.equals(raw)) {
+            return true;
+        }
+        if (Integer.class.equals(raw)) {
+            return 24;
+        }
+        if (Double.class.equals(raw)) {
+            return 2.5;
+        }
+        if (List.class.equals(raw)) {
+            return new JSONArray().put("a").put("b");
+        }
+        return "text";
+    }
+
+    private static String response(JSONObject device) {
+        return new JSONObject()
+            .put("device", device)
+            .put("javascriptProperties", new JSONArray())
+            .toString();
     }
 
     @Test
