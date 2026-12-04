@@ -8,6 +8,47 @@ $PSNativeCommandUseErrorActionPreference = $true
 
 . "$PSScriptRoot/release.ps1"
 
+# Write a copy of the publishing bundle at $Source to $Destination, leaving out
+# the files of the local repository that Central rejects (see common-ci's
+# java/build-package.ps1), with each checksum and signature of them. The copy
+# is a new archive, so every entry is written whole.
+function Copy-PublishingBundle([string]$Source, [string]$Destination) {
+    $localRepoFiles = 'maven-metadata-local.xml', '_remote.repositories'
+    Remove-Item $Destination -ErrorAction SilentlyContinue
+    $from = [IO.Compression.ZipFile]::OpenRead($Source)
+    try {
+        $to = [IO.Compression.ZipFile]::Open($Destination, 'Create')
+        try {
+            foreach ($entry in $from.Entries) {
+                $parts = $entry.FullName -split '[\\/]'
+                $name = $parts[-1]
+                if ($parts -contains '.locks' -or
+                    $localRepoFiles.Where({ $name -eq $_ -or $name.StartsWith("$_.") })) {
+                    Write-Host "Leaving $($entry.FullName) out of the publishing bundle"
+                    continue
+                }
+                $copy = $to.CreateEntry($entry.FullName, 'Optimal')
+                $copy.LastWriteTime = $entry.LastWriteTime
+                $in = $entry.Open()
+                try {
+                    $out = $copy.Open()
+                    try {
+                        $in.CopyTo($out)
+                    } finally {
+                        $out.Dispose()
+                    }
+                } finally {
+                    $in.Dispose()
+                }
+            }
+        } finally {
+            $to.Dispose()
+        }
+    } finally {
+        $from.Dispose()
+    }
+}
+
 # Builds the packages this publish releases, each at its own version from the
 # release plan (see release.ps1). $Version is common-ci's label for the run and
 # is not used.
@@ -52,6 +93,27 @@ Invoke-WithJavaHome (Get-CompileJavaHome) {
         -ExtraArgs "-DskipNativeBuild=true", "-pl", ($modules -join ',')
 }
 $exitCode = $LASTEXITCODE
+
+# common-ci copies the publishing bundle into the package folder and removes the
+# local repository files Maven 3.10 adds to it, by opening it in .NET's Update
+# mode. Under .NET 10, which the PowerShell of the ubuntu-26.04 runner uses,
+# disposing an archive opened that way writes it again without the data
+# descriptor of its last entry, though the entry's flags still say one follows.
+# The Central Portal reads the bundle as a stream, so it fails on that entry
+# ("Unexpected record signature"). So the bundle is rebuilt here from the one
+# the publishing plugin wrote, as a new archive without those files, and is
+# then read to its end as a stream.
+if ($exitCode -eq 0) {
+    $made = @(Get-ChildItem -Path $RepoName -Recurse -File -Filter central-bundle.zip |
+        Where-Object { $_.Directory.Name -eq 'central-publishing' })
+    if ($made.Count -ne 1) {
+        throw "Expected one central-publishing/central-bundle.zip below '$RepoName' but found $($made.Count)"
+    }
+    Copy-PublishingBundle $made[0].FullName (Join-Path $PWD 'package/central-bundle.zip')
+    Invoke-WithJavaHome (Get-CompileJavaHome) {
+        java "$PSScriptRoot/ReadBundle.java" package/central-bundle.zip
+    }
+}
 
 # Maven Central limits each organisation's release size and file count in a
 # calendar month, so the log gives both for the bundle this publish uploads.
