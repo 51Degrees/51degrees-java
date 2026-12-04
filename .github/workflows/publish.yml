@@ -20,4 +20,6 @@ jobs:
       dryrun: ${{ inputs.dryrun || false }}
       common-ci-ref: ${{ inputs.common-ci-ref || '' }}
       cache-assets: true
+      # Nightly Performance draws the graphs from rc.
+      skip-compare-performance: true
     secrets: inherit
