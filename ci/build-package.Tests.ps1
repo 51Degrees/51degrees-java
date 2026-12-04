@@ -42,11 +42,36 @@ Set-Content (Join-Path $PWD 'java-home.txt') $env:JAVA_HOME
 $global:LASTEXITCODE = 0
 '@
 
-    # The build ends by reading the publishing bundle common-ci's script made.
-    $entry = Join-Path $Root 'entry.txt'
-    Set-Content $entry 'entry'
-    Compress-Archive -Path $entry `
-        -DestinationPath (Join-Path $Root 'package' 'central-bundle.zip')
+    # The publishing plugin writes its bundle below the repository, with each
+    # entry followed by a data descriptor as Java's ZipOutputStream writes it,
+    # and with a local repository file Central rejects. common-ci's script
+    # copies it into the package folder, here as an archive the Portal cannot
+    # read as a stream.
+    $Made = Join-Path $Root 'repo' 'pipeline' 'target' 'central-publishing' 'central-bundle.zip'
+    $null = New-Item -ItemType Directory -Force (Split-Path $Made)
+    Set-Content (Join-Path $Root 'MakeBundle.java') @'
+import java.io.FileOutputStream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+public class MakeBundle {
+    public static void main(String[] args) throws Exception {
+        try (ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(args[0]))) {
+            for (String name : new String[] {
+                "com/51degrees/pipeline.core/4.5.131/pipeline.core-4.5.131.jar",
+                "com/51degrees/pipeline.core/maven-metadata-local.xml",
+                "com/51degrees/pipeline.core/maven-metadata-local.xml.sha1",
+                "com/51degrees/pipeline.core/4.5.131/pipeline.core-4.5.131.pom" }) {
+                zip.putNextEntry(new ZipEntry(name));
+                zip.write(name.getBytes("UTF-8"));
+                zip.closeEntry();
+            }
+        }
+    }
+}
+'@
+    java (Join-Path $Root 'MakeBundle.java') $Made
+    $Copied = Join-Path $Root 'package' 'central-bundle.zip'
+    Set-Content $Copied 'not a zip'
 
     # Pester mocks only a command it can find, so the functions the build
     # takes from release.ps1 are defined here as well.
@@ -98,6 +123,40 @@ Describe 'build-package.ps1' {
         $given.ExtraArgs | Should -Be @(
             '-DskipNativeBuild=true', '-pl', 'pipeline/pipeline.core')
         $given.VersionPaths | Should -BeNullOrEmpty
+    }
+
+    It 'makes the bundle again from the one the plugin wrote, without local repository files' {
+        Invoke-Build
+        $LASTEXITCODE | Should -Be 0
+        $zip = [IO.Compression.ZipFile]::OpenRead($Copied)
+        try {
+            $names = @($zip.Entries.FullName)
+        } finally {
+            $zip.Dispose()
+        }
+        $names | Should -Be @(
+            'com/51degrees/pipeline.core/4.5.131/pipeline.core-4.5.131.jar',
+            'com/51degrees/pipeline.core/4.5.131/pipeline.core-4.5.131.pom')
+    }
+
+    It 'gives a bundle that reads to its end as a stream' {
+        Invoke-Build
+        java (Join-Path $Root 'repo' 'ci' 'ReadBundle.java') $Copied
+        $LASTEXITCODE | Should -Be 0
+    }
+
+    It 'stops when the bundle cannot be read as a stream' {
+        # An archive opened in Update mode and disposed, as common-ci's script
+        # does, which under .NET 10 loses the last entry's data descriptor.
+        $broken = Join-Path $Root 'broken.zip'
+        Copy-Item $Made $broken
+        [IO.Compression.ZipFile]::Open($broken, 'Update').Dispose()
+        java (Join-Path $Root 'repo' 'ci' 'ReadBundle.java') $broken 2>$null
+        if ([Environment]::Version.Major -ge 10) {
+            $LASTEXITCODE | Should -Be 1
+        } else {
+            Set-ItResult -Skipped -Because '.NET before 10 writes the archive whole'
+        }
     }
 
     It 'builds on JDK 17 and puts JAVA_HOME back' {
