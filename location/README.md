@@ -86,5 +86,5 @@ work needs from the Flow Data on the request's thread, into its own
 variables, and passes those values, not the Flow Data. The Flow Data is
 closed when the request ends, so work that outlives the request must not
 keep it either. The
-[pipeline README](../pipeline/README.md#flow-data-and-threads)
+[pipeline README](https://github.com/51Degrees/51degrees-java/blob/main/pipeline/README.md#flow-data-and-threads)
 shows such a hand-off.
