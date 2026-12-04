@@ -37,6 +37,8 @@ import java.io.Closeable;
 import org.slf4j.ILoggerFactory;
 import org.slf4j.LoggerFactory;
 
+import static org.junit.Assume.assumeFalse;
+
 public class WrapperCloud implements Closeable {
 
     protected static final ILoggerFactory loggerFactory = LoggerFactory.getILoggerFactory();
@@ -45,9 +47,22 @@ public class WrapperCloud implements Closeable {
     public IPIntelligenceCloudEngine IPIntelligenceCloudEngine;
 
     public WrapperCloud() throws Exception {
+        String resourceKey = KeyUtils.getResourceKey();
+        assumeFalse("These tests call the live 51Degrees cloud service, so " +
+                "they need a resource key, and they are skipped because " +
+                KeyUtils.RESOURCE_KEY_VARIABLE + " is not set as an " +
+                "environment variable or as a system property.",
+            KeyUtils.isInvalidKey(resourceKey));
         cloudRequestEngine = 
-                new CloudRequestEngineBuilder(loggerFactory)
-                .setResourceKey(KeyUtils.getResourceKey("TestResourceKey"))
+                new CloudRequestEngineBuilder(loggerFactory, new TimedHttpClient())
+                .setResourceKey(resourceKey)
+                // The live cloud service is shared with every CI run, and
+                // its answers can take longer than the 2 second default.
+                // The slowest of 540 answers measured across every Build
+                // and Test job was 0.77 s (TimedHttpClient prints each one),
+                // and 15 seconds is about 20 times that. These tests check
+                // what the service answers, not how fast.
+                .setTimeOutSeconds(15)
                 .build();
         IPIntelligenceCloudEngine = new IPIntelligenceCloudEngineBuilder(loggerFactory)
                 .build();
@@ -65,8 +80,7 @@ public class WrapperCloud implements Closeable {
         return pipeline;
     }
     
-    @SuppressWarnings("rawtypes")
-	public AspectEngine getEngine() {
+	public AspectEngine<?, ?> getEngine() {
        return IPIntelligenceCloudEngine;
     }
 

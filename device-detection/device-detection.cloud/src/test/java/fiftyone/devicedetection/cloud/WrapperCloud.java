@@ -24,7 +24,8 @@ package fiftyone.devicedetection.cloud;
 
 import fiftyone.devicedetection.cloud.flowelements.DeviceDetectionCloudEngine;
 import fiftyone.devicedetection.cloud.flowelements.DeviceDetectionCloudEngineBuilder;
-import fiftyone.devicedetection.shared.testhelpers.KeyUtils;
+import fiftyone.devicedetection.shared.testhelpers.Constants;
+import fiftyone.devicedetection.shared.testhelpers.TestKeyUtils;
 import fiftyone.pipeline.cloudrequestengine.flowelements.CloudRequestEngine;
 import fiftyone.pipeline.cloudrequestengine.flowelements.CloudRequestEngineBuilder;
 import fiftyone.pipeline.core.flowelements.Pipeline;
@@ -37,6 +38,8 @@ import java.io.Closeable;
 import org.slf4j.ILoggerFactory;
 import org.slf4j.LoggerFactory;
 
+import static org.junit.Assume.assumeFalse;
+
 public class WrapperCloud implements Closeable {
 
     protected static final ILoggerFactory loggerFactory = LoggerFactory.getILoggerFactory();
@@ -45,9 +48,23 @@ public class WrapperCloud implements Closeable {
     public DeviceDetectionCloudEngine deviceDetectionCloudEngine;
 
     public WrapperCloud() throws Exception {
+        String resourceKey =
+            TestKeyUtils.getNamedKey(Constants.RESOURCE_KEY_ENV_VAR);
+        assumeFalse("These tests call the live 51Degrees cloud service, so " +
+                "they need a resource key, and they are skipped because " +
+                Constants.RESOURCE_KEY_ENV_VAR + " is not set as an " +
+                "environment variable or as a system property.",
+            TestKeyUtils.isInvalidKey(resourceKey));
         cloudRequestEngine = 
-                new CloudRequestEngineBuilder(loggerFactory)
-                .setResourceKey(KeyUtils.getNamedKey("TestResourceKey"))
+                new CloudRequestEngineBuilder(loggerFactory, new TimedHttpClient())
+                .setResourceKey(resourceKey)
+                // The live cloud service is shared with every CI run, and
+                // its answers can take longer than the 2 second default.
+                // The slowest of 540 answers measured across every Build
+                // and Test job was 0.77 s (TimedHttpClient prints each one),
+                // and 15 seconds is about 20 times that. These tests check
+                // what the service answers, not how fast.
+                .setTimeOutSeconds(15)
                 .build();
         deviceDetectionCloudEngine = new DeviceDetectionCloudEngineBuilder(loggerFactory)
                 .build();
@@ -65,8 +82,7 @@ public class WrapperCloud implements Closeable {
         return pipeline;
     }
     
-    @SuppressWarnings("rawtypes")
-	public AspectEngine getEngine() {
+	public AspectEngine<?, ?> getEngine() {
        return deviceDetectionCloudEngine;
     }
 

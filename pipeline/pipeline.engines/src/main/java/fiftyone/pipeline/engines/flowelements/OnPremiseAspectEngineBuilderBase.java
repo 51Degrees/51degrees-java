@@ -23,7 +23,6 @@
 package fiftyone.pipeline.engines.flowelements;
 
 import fiftyone.pipeline.annotations.DefaultValue;
-import fiftyone.pipeline.core.exceptions.PipelineConfigurationException;
 import fiftyone.pipeline.engines.Constants;
 import fiftyone.pipeline.engines.configuration.DataFileConfiguration;
 import fiftyone.pipeline.engines.data.AspectEngineDataFile;
@@ -51,19 +50,22 @@ import static org.apache.commons.lang3.BooleanUtils.isFalse;
  *                  the fluent builder methods
  * @param <TEngine> the type of the engine that this builder will build
  */
-@SuppressWarnings("rawtypes")
 public abstract class OnPremiseAspectEngineBuilderBase<
     TBuilder extends OnPremiseAspectEngineBuilderBase<TBuilder, TEngine>,
-    TEngine extends OnPremiseAspectEngine>
+    TEngine extends OnPremiseAspectEngine<?, ?>>
     extends AspectEngineBuilderBase<TBuilder, TEngine> {
 
     private final DataUpdateService dataUpdateService;
 
+    /** The data files configured so far. */
     protected final List<DataFileConfiguration> dataFileConfigs = new ArrayList<>();
+    /** The data files created from the configurations. */
     protected final List<AspectEngineDataFile> dataFiles = new ArrayList<>();
+    /** Folder for temporary copies of the data file. */
     protected String tempDir = Paths.get(
             System.getProperty("java.io.tmpdir"),"fiftyone.tempfiles").toString();
 
+    /** Used for logging. */
     protected Logger logger = LoggerFactory.getLogger(OnPremiseAspectEngineBuilderBase.class);
 
     /**
@@ -100,6 +102,14 @@ public abstract class OnPremiseAspectEngineBuilderBase<
         createAndVerifyTempDir(Paths.get(tempDir));
     }
 
+    /**
+     * Create the folder if it does not exist, readable and writable by its
+     * owner only, and check it can be read and written.
+     *
+     * @param pathToCreate the folder
+     * @throws IllegalStateException if the path is not a folder or cannot be
+     *    read and written
+     */
     public final void createAndVerifyTempDir(Path pathToCreate) {
         try {
             File directory = pathToCreate.toFile();
@@ -148,10 +158,9 @@ public abstract class OnPremiseAspectEngineBuilderBase<
      * @param configuration  the data file configuration to add to this engine
      * @return this engine builder instance
      */
-    @SuppressWarnings("unchecked")
     public TBuilder addDataFile(DataFileConfiguration configuration) {
         dataFileConfigs.add(configuration);
-        return (TBuilder)this;
+        return self();
     }
 
     /**
@@ -163,10 +172,9 @@ public abstract class OnPremiseAspectEngineBuilderBase<
      * @return this engine builder instance
      */
     @DefaultValue("System.getProperty(java.io.tmpdir)+\"/fiftyone.tempfiles\"")
-    @SuppressWarnings("unchecked")
     public TBuilder setTempDirPath(String dirPath) {
         tempDir = dirPath;
-        return (TBuilder)this;
+        return self();
     }
 
     /**
@@ -174,6 +182,8 @@ public abstract class OnPremiseAspectEngineBuilderBase<
      * @param profile the performance profile for the engine to use
      * @return this engine builder instance
      */
+    @DefaultValue("Set by each engine's builder, which gives it on its own " +
+        "setPerformanceProfile")
     public abstract TBuilder setPerformanceProfile(Constants.PerformanceProfiles profile);
 
     @Override
@@ -223,9 +233,12 @@ public abstract class OnPremiseAspectEngineBuilderBase<
     }
 
     /**
-     * Refuse a data file configuration that needs a data update service or
-     * a license key it does not have. Every data file is checked before any
-     * is registered, so a refused build leaves nothing registered.
+     * Check a data file configuration against the data update service and
+     * license key it needs. Automatic updates with no data update service
+     * are refused. Update on startup alone with no data update service, or
+     * either option with no license key where the update URL needs one, is
+     * turned off with a warning, so the engine still builds from the data
+     * file on disk. Every data file is checked before any is registered.
      */
     private void checkUpdateConfiguration(DataFileConfiguration dataFileConfig) {
         boolean autoUpdate = dataFileConfig.getAutomaticUpdatesEnabled();
@@ -237,35 +250,53 @@ public abstract class OnPremiseAspectEngineBuilderBase<
             (autoUpdate && updateOnStartup ? " and " : "") +
             (updateOnStartup ? "update on startup" : "");
         if (dataUpdateService == null) {
-            throw new RuntimeException(
-                "The data update service does not exist but is " +
-                    "needed for " + features + ". " +
-                    "This can be corrected by passing a DataUpdateService " +
-                    "instance to the engine builder constructor. " +
-                    "If building from configuration, this can be corrected " +
-                    "by adding a DataUpdateService instance to the " +
-                    "pipeline builder via addService() method.");
+            String message = "The data update service does not exist but " +
+                "is needed for " + features + ". " +
+                "This can be corrected by passing a DataUpdateService " +
+                "instance to the engine builder constructor. " +
+                "If building from configuration, this can be corrected " +
+                "by adding a DataUpdateService instance to the " +
+                "pipeline builder via addService() method.";
+            if (autoUpdate) {
+                throw new RuntimeException(message);
+            }
+            updateLogger().warn(message +
+                " Update on startup has been turned off.");
+            dataFileConfig.setUpdateOnStartup(false);
+            return;
         }
         if (isLicenseKeyRequired(dataFileConfig) &&
             hasLicenseKey(dataFileConfig) == false) {
-            throw new PipelineConfigurationException(
+            updateLogger().warn(
                 "No license key is set, and the data update URL " +
-                    "serves nothing without one, so the engine cannot " +
-                    "be built with " + features + " on. Set a license " +
-                    "key with setDataUpdateLicenseKey, or turn off " +
+                    "serves nothing without one, so " + features +
+                    " has been turned off. Set a license key with " +
+                    "setDataUpdateLicenseKey, or turn off " +
                     (autoUpdate ? "auto update with setAutoUpdate(false)" : "") +
                     (autoUpdate && updateOnStartup ? " and " : "") +
                     (updateOnStartup ?
                         "update on startup with setDataUpdateOnStartup(false)" : "") +
-                    ".");
+                    " to stop this warning.");
+            dataFileConfig.setAutomaticUpdatesEnabled(false);
+            dataFileConfig.setUpdateOnStartup(false);
         }
+    }
+
+    /**
+     * The logger for the data update checks, from the builder's logger
+     * factory where it has one.
+     */
+    private Logger updateLogger() {
+        return loggerFactory == null ?
+            logger :
+            loggerFactory.getLogger(OnPremiseAspectEngineBuilderBase.class.getName());
     }
 
     /**
      * Whether the data update URL in the configuration serves nothing
      * without a license key. Engines whose update source needs a key
-     * override this, and the engine then refuses to build with a data update
-     * option on and no key set.
+     * override this, and a data update option on with no key set is then
+     * turned off with a warning.
      * @param dataFileConfig the data file configuration to check
      * @return true if the update source needs a license key
      */
@@ -285,7 +316,6 @@ public abstract class OnPremiseAspectEngineBuilderBase<
         return false;
     }
 
-    @SuppressWarnings("unchecked")
     @Override
     protected void configureEngine(TEngine engine) throws Exception {
         super.configureEngine(engine);

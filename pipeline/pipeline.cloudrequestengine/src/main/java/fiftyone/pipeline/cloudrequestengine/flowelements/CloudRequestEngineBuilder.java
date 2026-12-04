@@ -23,6 +23,7 @@
 package fiftyone.pipeline.cloudrequestengine.flowelements;
 
 
+import fiftyone.caching.PutCacheBuilder;
 import fiftyone.pipeline.annotations.DefaultValue;
 import fiftyone.pipeline.annotations.ElementBuilder;
 import fiftyone.pipeline.cloudrequestengine.Constants.Messages;
@@ -43,7 +44,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 
 /**
@@ -52,6 +52,11 @@ import java.util.function.Function;
 @ElementBuilder
 public class CloudRequestEngineBuilder extends
     AspectEngineBuilderBase<CloudRequestEngineBuilder, CloudRequestEngine> {
+
+    @Override
+    protected CloudRequestEngineBuilder self() {
+        return this;
+    }
 	
     private final HttpClient httpClient;
 
@@ -64,6 +69,11 @@ public class CloudRequestEngineBuilder extends
     private final List<String> requestedProperties = new ArrayList<>();
     private String cloudRequestOrigin = null;
     private int timeoutMillis = Constants.DEFAULT_TIMEOUT_MILLIS;
+    private double recoverySeconds = Constants.DEFAULT_RECOVERY_SECONDS;
+    private int failuresToEnterRecovery =
+        Constants.DEFAULT_FAILURES_TO_ENTER_RECOVERY;
+    private int failuresWindowSeconds =
+        Constants.DEFAULT_FAILURES_WINDOW_SECONDS;
     private CloudDiscoveryState discoveryState = null;
     private CloudRequestEngineDefault built = null;
     
@@ -72,15 +82,21 @@ public class CloudRequestEngineBuilder extends
     	return System.getenv(name);
     };
 
-    // Set once the use of the deprecated end point variable has been
-    // logged, so that a process building many engines logs it once.
-    private static final AtomicBoolean oldEndPointVariableLogged =
-        new AtomicBoolean(false);
-
+    /**
+     * Create a new builder with the default HTTP client.
+     *
+     * @param loggerFactory creates the loggers the engine uses
+     */
     public CloudRequestEngineBuilder(ILoggerFactory loggerFactory) {
         this(loggerFactory, new HttpClientDefault());
     }
 
+    /**
+     * Create a new builder.
+     *
+     * @param loggerFactory creates the loggers the engine uses
+     * @param httpClient used to make requests to the cloud service
+     */
     public CloudRequestEngineBuilder(
         ILoggerFactory loggerFactory,
         HttpClient httpClient) {
@@ -98,7 +114,7 @@ public class CloudRequestEngineBuilder extends
         /*
          *  Check if endPoint has been explicitly set via setEndpoint.
          *  If not check for environment variable _51DEGREES_CLOUD_ENDPOINT,
-         *  and then for its deprecated name FOD_CLOUD_API_URL.
+         *  then its deprecated name FOD_CLOUD_API_URL.
          *  If nothing else is set, use default value.
          */
         if (endPoint == null || endPoint.isEmpty()) {
@@ -122,15 +138,18 @@ public class CloudRequestEngineBuilder extends
             evidenceKeysEndpoint,
             timeoutMillis,
             cloudRequestOrigin,
-            requested);
+            requested,
+            recoverySeconds,
+            failuresToEnterRecovery,
+            failuresWindowSeconds);
         if (discoveryState != null) {
             engine.useDiscoveryState(discoveryState);
         }
         else {
             // Fetch the accessible properties and the accepted evidence
             // keys now, so that the built engine is ready. A 4xx answer
-            // fails the build, and any other failure is retried on first
-            // use.
+            // other than a 429 fails the build, and any other failure is
+            // retried on first use.
             engine.discover();
         }
         built = engine;
@@ -145,6 +164,7 @@ public class CloudRequestEngineBuilder extends
      * @param state the copy, or null to discover when building
      * @return this builder
      */
+    @DefaultValue("None - discovered when the engine is built")
     public CloudRequestEngineBuilder setDiscoveryState(
         CloudDiscoveryState state) {
         this.discoveryState = state;
@@ -163,11 +183,9 @@ public class CloudRequestEngineBuilder extends
     }
 
     /**
-     * The end point the environment gives, or null or empty when it gives
-     * none. {@link Constants#CLOUD_ENDPOINT_VARIABLE} is read first. Only
-     * when that is not set or is empty is the deprecated
-     * {@link Constants#FOD_CLOUD_API_URL} read, and the first use of it in
-     * the process is logged as a warning.
+     * The end point that {@link Constants#CLOUD_ENDPOINT_VARIABLE} gives,
+     * or, when that is unset or empty, the one its deprecated name gives,
+     * with a warning. Null or empty when neither gives one.
      */
     @SuppressWarnings("deprecation")
     private String endPointFromEnvironment() {
@@ -175,18 +193,18 @@ public class CloudRequestEngineBuilder extends
         if (value != null && value.isEmpty() == false) {
             return value;
         }
-        value = getEnvVar.apply(Constants.FOD_CLOUD_API_URL);
-        if (value != null && value.isEmpty() == false
-            && oldEndPointVariableLogged.compareAndSet(false, true)) {
-            loggerFactory.getLogger(CloudRequestEngineBuilder.class.getName())
-                .warn("The environment variable "
-                    + Constants.FOD_CLOUD_API_URL + " is deprecated and "
-                    + Constants.CLOUD_ENDPOINT_VARIABLE + " replaces it. "
-                    + "Set " + Constants.CLOUD_ENDPOINT_VARIABLE
-                    + " to the same value, as a later release may no "
-                    + "longer read " + Constants.FOD_CLOUD_API_URL + ".");
+        String old = getEnvVar.apply(Constants.FOD_CLOUD_API_URL);
+        if (old != null && old.isEmpty() == false) {
+            loggerFactory.getLogger(CloudRequestEngine.class.getName()).warn(
+                "The " + Constants.FOD_CLOUD_API_URL + " environment " +
+                "variable is deprecated and " +
+                Constants.CLOUD_ENDPOINT_VARIABLE + " replaces it. The " +
+                "cloud endpoint was read from " + Constants.FOD_CLOUD_API_URL +
+                " because " + Constants.CLOUD_ENDPOINT_VARIABLE + " is not " +
+                "set. Set " + Constants.CLOUD_ENDPOINT_VARIABLE + " to the " +
+                "same value.");
         }
-        return value;
+        return old;
     }
 
     private static String trimmed(String value) {
@@ -234,10 +252,12 @@ public class CloudRequestEngineBuilder extends
         }
     }
     
-    private String getEnvironmentVariable(String name) {
-    	return System.getenv(name);
-    }
-
+    /**
+     * Build an engine using the current options.
+     *
+     * @return a new engine
+     * @throws Exception if the engine could not be created
+     */
     public CloudRequestEngine build() throws Exception {
         return buildEngine();
     }
@@ -271,7 +291,7 @@ public class CloudRequestEngineBuilder extends
      * @param uri data endpoint
      * @return this builder
      */
-    @DefaultValue(Constants.END_POINT_DEFAULT + "{resourcekey}.json")
+    @DefaultValue(Constants.END_POINT_DEFAULT + "/{resourcekey}.json")
     public CloudRequestEngineBuilder setDataEndpoint(String uri) {
         dataEndpoint = uri;
         return this;
@@ -285,7 +305,7 @@ public class CloudRequestEngineBuilder extends
      * @param uri properties endpoint
      * @return this builder
      */
-    @DefaultValue(Constants.END_POINT_DEFAULT + "accessibleproperties")
+    @DefaultValue(Constants.END_POINT_DEFAULT + "/accessibleproperties")
     public CloudRequestEngineBuilder setPropertiesEndpoint(String uri) {
         propertiesEndpoint = uri;
         return this;
@@ -299,7 +319,7 @@ public class CloudRequestEngineBuilder extends
      * @param uri evidence keys endpoint
      * @return this builder
      */
-    @DefaultValue(Constants.END_POINT_DEFAULT + "evidencekeys")
+    @DefaultValue(Constants.END_POINT_DEFAULT + "/evidencekeys")
     public CloudRequestEngineBuilder setEvidenceKeysEndpoint(String uri) {
         evidenceKeysEndpoint = uri;
         return this;
@@ -392,6 +412,54 @@ public class CloudRequestEngineBuilder extends
     }
 
     /**
+     * The recovery period, being how long the engine waits before it tries
+     * discovery again once the number of requests set by
+     * {@link #setFailuresToEnterRecovery(int)} have failed discovery within
+     * the time set by {@link #setFailuresWindowSeconds(int)}. A failure
+     * counts when it would not fail the build, such as no answer, a 5xx or
+     * a 429. Requests in that time fail at once rather than wait for the
+     * timeout. Zero or less means there is no recovery period.
+     * <p>
+     * Default value is 60 seconds
+     * @param seconds the recovery period in seconds
+     * @return this builder
+     */
+    @DefaultValue(doubleValue = Constants.DEFAULT_RECOVERY_SECONDS)
+    public CloudRequestEngineBuilder setRecoverySeconds(double seconds) {
+        this.recoverySeconds = seconds;
+        return this;
+    }
+
+    /**
+     * How many requests must fail discovery within the time set by
+     * {@link #setFailuresWindowSeconds(int)} to start the recovery period.
+     * <p>
+     * Default value is 10
+     * @param failures the number of failed requests
+     * @return this builder
+     */
+    @DefaultValue(intValue = Constants.DEFAULT_FAILURES_TO_ENTER_RECOVERY)
+    public CloudRequestEngineBuilder setFailuresToEnterRecovery(int failures) {
+        this.failuresToEnterRecovery = failures;
+        return this;
+    }
+
+    /**
+     * The time within which the number of requests set by
+     * {@link #setFailuresToEnterRecovery(int)} must fail discovery to start
+     * the recovery period.
+     * <p>
+     * Default value is 100 seconds
+     * @param seconds the time in seconds
+     * @return this builder
+     */
+    @DefaultValue(intValue = Constants.DEFAULT_FAILURES_WINDOW_SECONDS)
+    public CloudRequestEngineBuilder setFailuresWindowSeconds(int seconds) {
+        this.failuresWindowSeconds = seconds;
+        return this;
+    }
+
+    /**
      * The value to set for the Origin header when making requests
      * to the cloud service.
      * This is used by the cloud service to check that the request
@@ -445,5 +513,29 @@ public class CloudRequestEngineBuilder extends
     public CloudRequestEngineBuilder setCacheSize(int size) {
         this.cacheConfig = new CacheConfiguration(size);
         return this;
+    }
+
+    /**
+     * Where the cache is built by a {@link PutCacheBuilder}, as it is by
+     * {@link #setCacheSize(int)} and by a {@link CacheConfiguration} made
+     * with a size, the cache is set to replace an entry when a result is put
+     * for its key. A result is stored while its cloud request is still
+     * running, and an entry whose request then fails, or answers with a
+     * 51Did, is never served, so the next result for that key must take its
+     * place. The builder in the {@link CacheConfiguration} is set, not
+     * copied, so a configuration shared with another engine's builder is set
+     * for that engine too.
+     * @param engine the engine to configure
+     * @throws Exception if the engine could not be configured
+     */
+    @Override
+    protected void configureEngine(CloudRequestEngine engine)
+        throws Exception {
+        if (cacheConfig != null &&
+            cacheConfig.getCacheBuilder() instanceof PutCacheBuilder) {
+            ((PutCacheBuilder) cacheConfig.getCacheBuilder())
+                .setUpdateExisting(true);
+        }
+        super.configureEngine(engine);
     }
 }

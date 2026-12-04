@@ -65,22 +65,22 @@ import java.util.concurrent.CompletionException;
  * itself is told the page has not finished and is given nothing.</li>
  * <li><b>Verify</b> it with {@code verify-full}, which returns both the
  * signature outcome and the creator context verdict only as an encrypted
- * {@code result} that the caller cannot read or forge. (A deployment
+ * {@code sealedResult} that the caller cannot read or forge. (A deployment
  * holding no context secret answers in the open instead.) The page sends
  * what the snippets collected with this call as well, because the
  * service compares this browser against the creator from those values
  * and gives no verdict without them.</li>
  * <li><b>Redeem</b> the encrypted result with {@code redeem}, presenting
  * the 51Did, the encrypted result and the account's licence key, and
- * receive the true creator context verdict, when the verification
- * happened ({@code verifiedAt}) and how long ago that was
- * ({@code secondsSinceVerified}).</li>
+ * receive the {@code status} of the redemption, the true creator context
+ * verdict, when the verification happened ({@code verifiedAt}) and how
+ * long ago that was ({@code secondsSinceVerified}).</li>
  * </ol>
  * The browser creates the 51Did and calls {@code verify-full}, so the
  * cloud observes the browser's live connection, then the page hands the
  * encrypted result to this server, which redeems it with the licence key.
- * A fresh challenge is issued per page load and bound through both steps
- * by the cloud. A production server would also remember the value it
+ * A fresh transaction value is issued per page load and bound through
+ * both steps by the cloud. A production server would also remember the value it
  * issued and reject a redemption carrying any other, which this demo
  * keeps out of scope. Once the 51Did has validated, the page offers a link
  * carrying the same identifier. Opened in a different browser, the
@@ -102,28 +102,39 @@ import java.util.concurrent.CompletionException;
  * variables:
  * <ul>
  * <li>{@code _51DEGREES_RESOURCE_KEY}, required. The resource key of the
- * page, public by nature. Its deprecated name {@code RESOURCE_KEY} is read
- * when it is not set.</li>
+ * page, public by nature.</li>
  * <li>{@code _51DEGREES_LICENSE_KEY}, optional. A licence key of the same
- * account, server side only. Its deprecated name {@code LICENSE_KEY} is
- * read when it is not set.</li>
+ * account, server side only.</li>
  * <li>{@code _51DEGREES_CLOUD_ENDPOINT}, optional. The cloud API base including
  * the {@code /api/v4/} segment, defaulting to
  * {@code https://cloud.51degrees.com/api/v4/}. This is the same variable
  * the cloud request engine of this package honours.</li>
- * <li>{@code PORT}, optional, defaulting to {@code 5100}.</li>
+ * <li>{@code _51DEGREES_EXAMPLE_HTTP_PORTS}, optional, defaulting to
+ * {@code 5151}. If it lists several ports, separated by commas, the server
+ * listens on the first.</li>
  * </ul>
- * Then open {@code http://localhost:5100/}.
+ * Then open {@code http://localhost:5151/}.
  */
 public class CreatorContextDemoServer {
+    /** Create a new instance. */
+    public CreatorContextDemoServer() {
+    }
 
     /** Where the page and stylesheet live on the classpath. */
     static final String RESOURCES = "/fodid/creator-context/";
 
-    static final String RESOURCE =
-        key("_51DEGREES_RESOURCE_KEY", "RESOURCE_KEY");
-    static final String LICENCE =
-        key("_51DEGREES_LICENSE_KEY", "LICENSE_KEY");
+    /**
+     * The port the server listens on when the
+     * _51DEGREES_EXAMPLE_HTTP_PORTS environment variable
+     * does not choose another.
+     */
+    public static final int DEFAULT_PORT = 5151;
+
+    /** The environment variable that names the port to listen on. */
+    static final String HTTP_PORTS_ENV_VAR = "_51DEGREES_EXAMPLE_HTTP_PORTS";
+
+    static final String RESOURCE = env("_51DEGREES_RESOURCE_KEY");
+    static final String LICENCE = env("_51DEGREES_LICENSE_KEY");
 
     /**
      * The one client, built at start-up and shared by every request,
@@ -131,11 +142,23 @@ public class CreatorContextDemoServer {
      */
     static DidClient client;
 
+    /**
+     * Start the demo server, or say how to set a resource key when none is set.
+     *
+     * @param args not used
+     * @throws Exception if the server fails
+     */
     public static void main(String[] args) throws Exception {
         if (RESOURCE == null) {
-            System.err.println(
-                "Set _51DEGREES_RESOURCE_KEY to the resource key of the page.");
-            System.exit(1);
+            System.out.println("This demo calls the 51Degrees cloud " +
+                "service, which needs a resource key, and none is set.");
+            System.out.println("Set the _51DEGREES_RESOURCE_KEY environment " +
+                "variable to the resource key of the page, and run the demo " +
+                "again.");
+            System.out.println("Create a resource key at " +
+                "https://51degrees.com/configure?utm_source=code&utm_medium=example&utm_campaign=51degrees-java&utm_content=pipeline.developer-examples.fodid-creatorcontextdemoserver.java&utm_term=no-resource-key");
+            Main.writeFindOutMore(System.out);
+            return;
         }
         if (LICENCE == null) {
             // Only an account that holds licence keys needs one to
@@ -165,7 +188,7 @@ public class CreatorContextDemoServer {
         // web examples vendor it.
         resource("page.html");
         resource("examples-main.min.css");
-        int port = Integer.parseInt(envOr("PORT", "5100"));
+        int port = port(env(HTTP_PORTS_ENV_VAR));
         HttpServer server = HttpServer.create(
             new InetSocketAddress(port), 0);
         server.createContext("/", CreatorContextDemoServer::servePage);
@@ -193,7 +216,7 @@ public class CreatorContextDemoServer {
             resource("page.html"), StandardCharsets.UTF_8);
         byte[] body = page
             .replace("__RESOURCE__", RESOURCE)
-            .replace("__CHALLENGE__", hex(random))
+            .replace("__TRANSACTION__", hex(random))
             .replace("__API__", client.getEndpoint())
             .getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().set(
@@ -211,9 +234,22 @@ public class CreatorContextDemoServer {
         redeem(
             client,
             decode(valueOr(query, "51did")),
-            decode(valueOr(query, "result")),
-            decode(valueOr(query, "challenge")))
+            decode(named(query, "sealedResult", "result")),
+            decode(named(query, "transaction", "challenge")))
             .thenAccept(answer -> write(exchange, answer));
+    }
+
+    /**
+     * The value under the current name wherever the request holds that
+     * name, even empty. The obsolete name is read only where the current
+     * name is not there at all, so a page that sends only {@code result}
+     * and {@code challenge} still redeems.
+     */
+    static String named(
+            Map<String, String> query, String current, String obsolete) {
+        return query.containsKey(current)
+            ? valueOr(query, current)
+            : valueOr(query, obsolete);
     }
 
     /** Writes one answer to the page and closes the exchange. */
@@ -247,14 +283,17 @@ public class CreatorContextDemoServer {
      * {@link #failed(Throwable)} as the cause of a
      * {@link CompletionException} and is mapped to a status there.
      * <p>
-     * The page is answered in the cloud's own shape ({@code signature},
-     * {@code context}, {@code factors} when present, {@code verifiedAt},
-     * {@code secondsSinceVerified}) with one field added,
-     * {@code serverSignature}, being this server's own offline check. The
-     * page ignores fields it does not know.
+     * The page is answered in the cloud's own shape ({@code status},
+     * {@code signature}, {@code context}, {@code factors} when present,
+     * {@code verifiedAt}, {@code secondsSinceVerified}) with one field
+     * added, {@code serverSignature}, being this server's own offline
+     * check. The page ignores fields it does not know. The Human Confidence
+     * Value the redemption returns is for this server to act on, so it is
+     * never sent to the page.
      */
     static CompletableFuture<Answer> redeem(
-            DidClient client, String did, String result, String challenge) {
+            DidClient client, String did, String sealedResult,
+            String transaction) {
         FodId fodId;
         try {
             fodId = FodId.fromBase64(did);
@@ -266,7 +305,8 @@ public class CreatorContextDemoServer {
                 "'" + did + "' is not a valid Base64-encoded 51Did.")));
         }
         return client.verifySignature(fodId)
-            .thenCompose(genuine -> client.redeem(fodId, result, challenge)
+            .thenCompose(genuine -> client
+                .redeem(fodId, sealedResult, transaction)
                 .thenApply(redeemed -> toAnswer(redeemed, genuine)))
             .exceptionally(CreatorContextDemoServer::failed);
     }
@@ -311,9 +351,13 @@ public class CreatorContextDemoServer {
             .put("error", String.valueOf(failure)));
     }
 
-    /** The cloud's own shape, plus {@code serverSignature}. */
+    /**
+     * The cloud's own shape, plus {@code serverSignature}, without the
+     * Human Confidence Value or the reason it is missing.
+     */
     static JSONObject toJson(RedeemResult redeemed, String serverSignature) {
         JSONObject json = new JSONObject();
+        json.put("status", redeemed.getOutcome().getValue());
         if (redeemed.getSignature() != RedeemResult.Signature.UNKNOWN) {
             json.put("signature",
                 redeemed.getSignature() == RedeemResult.Signature.VERIFIED
@@ -331,6 +375,9 @@ public class CreatorContextDemoServer {
             }
             json.put("factors", factors);
         }
+        // The Human Confidence Value, redeemed.getHumanConfidence(), and
+        // the reason it is missing are left out on purpose. They are for
+        // this server to act on, and the browser must never see them.
         if (redeemed.getVerifiedAt() != null) {
             json.put("verifiedAt", DateTimeFormatter.ISO_INSTANT
                 .format(redeemed.getVerifiedAt()));
@@ -451,42 +498,22 @@ public class CreatorContextDemoServer {
     }
 
     /**
-     * The first of the named environment variables that is set to a
-     * non-blank value, or null when none is.
+     * The value of the named environment variable when it is set to a
+     * non-blank value, or null when it is not.
      */
-    static String env(String... names) {
-        for (String name : names) {
-            String value = System.getenv(name);
-            if (value != null && value.trim().isEmpty() == false) {
-                return value;
-            }
-        }
-        return null;
+    static String env(String name) {
+        String value = System.getenv(name);
+        return value != null && value.trim().isEmpty() == false
+            ? value : null;
     }
 
     /**
-     * The value of the named environment variable, or of its deprecated
-     * old name when the named one is not set, saying on standard error
-     * that the old name is deprecated when it is the one used.
+     * Reads the port to listen on.
+     * @param value the value of {@link #HTTP_PORTS_ENV_VAR}, or null
+     * @return the first port the value lists, or {@link #DEFAULT_PORT}
      */
-    static String key(String name, String oldName) {
-        String value = env(name);
-        if (value == null) {
-            value = env(oldName);
-            if (value != null) {
-                System.err.println(
-                    "The environment variable " + oldName
-                    + " is deprecated and " + name
-                    + " replaces it. Set " + name
-                    + " to the same value, as a later release may no longer "
-                    + "read " + oldName + ".");
-            }
-        }
-        return value;
-    }
-
-    static String envOr(String name, String fallback) {
-        String value = env(name);
-        return value == null ? fallback : value;
+    static int port(String value) {
+        String first = value == null ? "" : value.split(",", -1)[0].trim();
+        return first.isEmpty() ? DEFAULT_PORT : Integer.parseInt(first);
     }
 }

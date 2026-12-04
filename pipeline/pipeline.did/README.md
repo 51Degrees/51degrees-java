@@ -354,11 +354,11 @@ import fiftyone.pipeline.did.DidClient;
 import fiftyone.pipeline.did.FodId;
 import fiftyone.pipeline.did.RedeemResult;
 
-// The resource key is the page's and public by nature. The licence key is
-// server side only and is needed to redeem where the account holds licence
-// keys. The endpoint defaults to https://cloud.51degrees.com/api/v4/, or
+// The resource key is the page's and public by nature. The License Key is
+// server side only and is needed to redeem where the account holds License
+// Keys. The endpoint defaults to https://cloud.51degrees.com/api/v4/, or
 // the _51DEGREES_CLOUD_ENDPOINT environment variable where that is set.
-DidClient client = new DidClient(resourceKey, licenceKey);
+DidClient client = new DidClient(resourceKey, licenseKey);
 ```
 
 In the order a server uses them:
@@ -411,36 +411,75 @@ In the order a server uses them:
    being able to check is not the same as the signature being wrong.
 
 3. **Verify through the cloud.** The open verify endpoint, one use against
-   the resource key, needing no licence key.
+   the resource key, needing no License Key.
 
    ```java
    CompletableFuture<Boolean> genuine = client.verify(fodId);
    ```
 
-4. **Redeem.** A page checks the creator context from the browser with
-   `verify-full` or `verify-context` and relays the sealed `result` to your
-   server. Your server redeems it, with the licence key, against the
-   identifier it knows independently. One use against the resource key.
+   `verifyDetailed` also returns the Human Confidence Value the 51Did
+   carries, `HIGH`, `MEDIUM`, `LOW` or `ABSENT`. The cloud returns the
+   Value for a 51Did whose signature verifies, to a call that presents a
+   License Key valid for Human Confidence. Any other call gets the reason
+   it isn't there. A 51Did made before the Value was added reads as
+   `ABSENT`. A client built with a License Key sends this call as a POST to
+   `id/verify`, with the resource key, the 51Did and the License Key in the
+   form body, so the License Key never reaches a URL. A client without one
+   makes the same GET as `verify`.
 
    ```java
-   client.redeem(fodId, result, challenge).thenAccept(redeemed -> {
+   client.verifyDetailed(fodId).thenAccept(verification -> {
+       verification.isValid();
+       verification.getHumanConfidence();           // null where not returned
+       verification.getHumanConfidenceNullReason(); // why not, or null
+   });
+   ```
+
+4. **Redeem.** A page checks the creator context from the browser with
+   `verify-full` or `verify-context` and relays the `sealedResult` to your
+   server, with the `transaction` value where the page was given one. Your
+   server redeems it, with the License Key, against the identifier it
+   knows independently. One use against the resource key.
+
+   ```java
+   client.redeem(fodId, sealedResult, transaction).thenAccept(redeemed -> {
+       switch (redeemed.getOutcome()) {
+           case SUCCESS:     // the unsealed result below stands
+           case EXPIRED:     // redeemed outside the freshness window
+           case REPLAYED:    // already redeemed
+           case UNREADABLE:  // tampered, wrong identifier, transaction or key
+           case UNCONFIRMED: // answered 503, retry
+       }
+       // On SUCCESS, the unsealed result.
        switch (redeemed.getContext()) {
            case VERIFIED:      // presented from where it was created
            case MISMATCH:      // redeemed.getFactors() says which differs
            case NO_CONTEXT:    // the identifier carries no creator context
            case MISCONFIGURED: // the checking service is at fault
            case INVALID_DATE:  // a creation date the scheme cannot produce
-           case EXPIRED:       // redeemed outside the freshness window
-           case REPLAYED:      // already redeemed
-           case UNREADABLE:    // tampered, wrong identifier, challenge or key
-           case UNCONFIRMED:   // answered 503, retry
            case NOT_CHECKABLE: // no longer sent by the cloud
        }
        redeemed.getSignature();            // VERIFIED, INVALID or UNKNOWN
+       redeemed.getHumanConfidence();      // HIGH, MEDIUM, LOW, ABSENT or null
        redeemed.getVerifiedAt();           // when the cloud sealed the result
        redeemed.getSecondsSinceVerified(); // how long before this redemption
    });
    ```
+
+   `getOutcome()` reads the cloud's `status`. A cloud from before `status`
+   gave the outcome in `context`, and the client reads it from there. The
+   `EXPIRED`, `REPLAYED`, `UNREADABLE` and `UNCONFIRMED` members of
+   `RedeemResult.Context` are obsolete, because they aren't verdicts. They
+   keep working, because the cloud still writes those words to `context`.
+   `getHumanConfidence()` is the Human Confidence Value the 51Did carries,
+   returned on success to a call that presents a License Key valid for
+   Human Confidence. Any other successful call gets
+   `getHumanConfidenceNullReason()` instead.
+
+   The client sends the sealed result as `sealedResult` and the
+   transaction as `transaction`, and again under their obsolete names,
+   `result` and `challenge`, so a host from before the new names still
+   reads them.
 
    On a mismatch, on a misconfigured result where the transport was
    compared, and whenever any factor is `NOT_RECORDED`, whatever the
@@ -504,7 +543,7 @@ executor given to the builder:
 
 ```java
 DidClient client = DidClient.builder(resourceKey)
-    .licenceKey(licenceKey)
+    .licenseKey(licenseKey)
     .executor(myPool)
     .build();
 ```
@@ -525,6 +564,32 @@ endpoint through the cloud request engine and pipeline.
 
 The `pipeline.developer-examples.fodid` module holds a web example whose
 `/redeem` route is these calls in a running server.
+
+## Redeeming a sealed Human Confidence result
+
+In a Pipeline, the Cloud Request Engine redeems a sealed Human Confidence
+result, and the Pipeline's consumer reads only HumanConfidence and
+HumanConfidenceSource. A server that does not use a Pipeline redeems one
+with `HumanConfidenceClient`, the Human Confidence class library, which
+makes one POST request to `hc/redeem` with the sealed result, the
+transaction the page was given and the License Key in the form body.
+
+```java
+HumanConfidenceClient client = new HumanConfidenceClient(licenseKey);
+client.redeem(sealedResult, transaction).thenAccept(redeemed -> {
+    redeemed.getOutcome();               // SUCCESS, EXPIRED, REPLAYED,
+                                         // UNREADABLE or UNCONFIRMED
+    redeemed.getHumanConfidence();       // HIGH, MEDIUM or LOW, and MEDIUM
+                                         // wherever the outcome is not SUCCESS
+    redeemed.getHumanConfidenceSource(); // "Passive" or "Active" on SUCCESS,
+                                         // and null otherwise
+});
+```
+
+The outcomes are the ones `DidClient.redeem` gives, a 503 is `UNCONFIRMED`,
+and any other status, or a request that does not complete, fails the future
+as it does for `DidClient`. The License Key, the sealed result and the
+transaction are each hidden in full in every error message.
 
 ## Migrating from the blocking client
 

@@ -22,22 +22,44 @@
 
 package fiftyone.pipeline.cloudrequestengine.flowelements;
 
+/** Default settings of the Cloud Request Engine. */
 public class Constants {
-	// Default end point
+    /** Create a new instance. */
+    public Constants() {
+    }
+
+	/** The default cloud service endpoint. */
 	public static final String END_POINT_DEFAULT =
 		"https://cloud.51degrees.com/api/v4";
-	// Environment variable name to set end point
+	/** Environment variable that sets the cloud service endpoint. */
 	public static final String CLOUD_ENDPOINT_VARIABLE = "_51DEGREES_CLOUD_ENDPOINT";
 	/**
-	 * The old name of the environment variable that sets the end point,
-	 * read only when {@link #CLOUD_ENDPOINT_VARIABLE} is not set.
-	 * @deprecated use {@link #CLOUD_ENDPOINT_VARIABLE}, and set the
-	 * environment variable it names in place of this one.
+	 * The deprecated name of {@link #CLOUD_ENDPOINT_VARIABLE}, read when that
+	 * variable is unset or empty, with a warning.
+	 * @deprecated set {@link #CLOUD_ENDPOINT_VARIABLE} instead
 	 */
 	@Deprecated
 	public static final String FOD_CLOUD_API_URL = "FOD_CLOUD_API_URL";
-	// Default timeout for each request to the cloud service, as the
-	// specification's Configuration options table gives.
+	/**
+	 * Default timeout of each request to the cloud service, in milliseconds, as
+	 * the Configuration options table of the specification gives.
+	 */
 	public static final int DEFAULT_TIMEOUT_MILLIS = 2000;
+	/**
+	 * Default recovery period in seconds, as RecoverySeconds in the
+	 * Configuration options table of the specification gives.
+	 */
+	public static final double DEFAULT_RECOVERY_SECONDS = 60.0;
+	/**
+	 * Default number of requests that must fail discovery within the failures
+	 * window to start the recovery period, as FailuresToEnterRecovery in the
+	 * Configuration options table of the specification gives.
+	 */
+	public static final int DEFAULT_FAILURES_TO_ENTER_RECOVERY = 10;
+	/**
+	 * Default failures window in seconds, as FailuresWindowSeconds in the
+	 * Configuration options table of the specification gives.
+	 */
+	public static final int DEFAULT_FAILURES_WINDOW_SECONDS = 100;
 	
 }

@@ -25,7 +25,16 @@ package fiftyone.devicedetection.shared;
 import static fiftyone.pipeline.core.Constants.EVIDENCE_QUERY_PREFIX;
 import static fiftyone.pipeline.core.Constants.EVIDENCE_SEPERATOR;
 
+/** Evidence keys and other constants shared by the device detection engines. */
 public class Constants {
+
+    /**
+     * Not used, as every member is static.
+     * @deprecated every member is static, so no instance is needed
+     */
+    @Deprecated
+    public Constants() {
+    }
 
     /**
      * The suffix that is used to identify a TAC in evidence.

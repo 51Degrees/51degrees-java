@@ -38,13 +38,16 @@ import fiftyone.pipeline.javascriptbuilder.Constants;
 import fiftyone.pipeline.javascriptbuilder.data.JavaScriptBuilderData;
 import fiftyone.pipeline.javascriptbuilder.templates.JavaScriptResource;
 import fiftyone.pipeline.jsonbuilder.data.JsonBuilderData;
+import net.logicsquad.minifier.js.JSMinifier;
 import org.json.JSONObject;
 import org.slf4j.Logger;
 
 import java.io.*;
 import java.net.URLEncoder;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static fiftyone.pipeline.core.Constants.*;
@@ -63,13 +66,67 @@ import static fiftyone.pipeline.javascriptbuilder.Constants.EVIDENCE_OBJECT_NAME
 public class JavaScriptBuilderElement
     extends FlowElementBase<JavaScriptBuilderData, ElementPropertyMetaData> {
 
+    @Override
+    protected Class<JavaScriptBuilderData> getDataType() {
+        return JavaScriptBuilderData.class;
+    }
+
+    /** Host of the callback URL, or empty to use the Host header. */
     protected String host;
+    /** Path of the callback endpoint. */
     protected String endpoint;
+    /** Protocol of the callback URL, or empty to use the request's. */
     protected String protocol;
+    /** Context root of the callback URL, or empty to use the evidence. */
     protected String contextRoot;
+    /** Name of the JavaScript object. */
     protected final String objName;
+    /** Whether the JavaScript keeps the cookies it sets. */
     protected final boolean enableCookies;
+    /** Whether the JavaScript is minified. */
+    protected final boolean minify;
     private final Mustache mustache;
+
+    /**
+     * The minified forms of the template, one for each combination of its
+     * sections, with a placeholder where each value goes. Minifying is done
+     * once for each form and not for each request, so minification costs
+     * almost nothing per request, and the values the script carries are
+     * never passed through the minifier, so it cannot change them.
+     */
+    private final ConcurrentHashMap<Integer, String> minifiedForms =
+        new ConcurrentHashMap<>();
+
+    /**
+     * Set once minification has failed and been logged, after which the
+     * script is not minified.
+     */
+    private final AtomicBoolean minifyFailed = new AtomicBoolean(false);
+
+    /**
+     * The text each value is given when the template is minified. Each is
+     * an identifier, so the minifier leaves it as it is, whether it is in
+     * code or in a string.
+     */
+    private static final String PLACEHOLDER_PREFIX =
+        "fiftyoneDegreesMinifyPlaceholder";
+
+    /**
+     * The values of the template that differ for each request, in the
+     * order of {@link #PLACEHOLDER_NAMES}.
+     */
+    private static final String[] VALUE_KEYS = {
+        "_objName", "_jsonObject", "_sessionId", "_sequence", "_url",
+        "_parameters"};
+
+    /**
+     * The placeholder for each of {@link #VALUE_KEYS}.
+     */
+    private static final String[] PLACEHOLDER_NAMES = {
+        "ObjName", "Json", "SessionId", "Sequence", "Url", "Parameters"};
+
+    private static final Pattern PLACEHOLDER_PATTERN = Pattern.compile(
+        PLACEHOLDER_PREFIX + "(" + String.join("|", PLACEHOLDER_NAMES) + ")");
 
     /**
      * Set once a callback URL that is not valid has been logged, because a
@@ -119,6 +176,24 @@ public class JavaScriptBuilderElement
             "fiftyoneDegreesManager")));
 
     /**
+     * The reserved names that are not reserved words of the language or the
+     * script's own constructor. A configured name from this set starts the
+     * element with the default name and a warning, rather than refusing it,
+     * so that a configuration which set one of them still starts.
+     */
+    private static final Set<String> REPLACED_OBJECT_NAMES =
+        Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+            "eval", "arguments",
+            "window", "document", "top", "name", "status", "history",
+            "navigator", "closed", "location", "frameElement",
+            "isSecureContext", "crossOriginIsolated", "trustedTypes",
+            "crypto", "indexedDB", "localStorage", "sessionStorage",
+            "caches", "cookieStore", "speechSynthesis", "styleMedia",
+            "crashReport", "credentialless", "customElements",
+            "documentPictureInPicture", "fence", "launchQueue",
+            "originAgentCluster")));
+
+    /**
      * The message of the exception thrown when a configured object name is
      * not valid.
      */
@@ -139,6 +214,17 @@ public class JavaScriptBuilderElement
             RESERVED_OBJECT_NAMES.contains(name) == false;
     }
 
+    /**
+     * Whether a configured name is one the element replaces with the default
+     * name and a warning, rather than refusing it.
+     * @param name the configured name
+     * @return true if the name is a property of the browser's window that
+     * the client object cannot replace
+     */
+    static boolean isReplacedObjectName(String name) {
+        return REPLACED_OBJECT_NAMES.contains(name);
+    }
+
     //! [constructor]
     /**
      * Default constructor.
@@ -153,8 +239,11 @@ public class JavaScriptBuilderElement
      * @param host The host that the client JavaScript should query for updates.
      * If null or blank then the host from the request will be used
      * @param protocol The protocol (HTTP or HTTPS) that the client JavaScript
-     *                 will use when querying for updates. If null or blank
+     *                 will use when querying for updates. If null or empty
      *                 then the protocol from the request will be used
+     * @throws PipelineConfigurationException if protocol is not null or empty
+     * and is neither http nor https in any case of its ASCII letters, or if
+     * objName is not a valid JavaScript identifier
      */
     public JavaScriptBuilderElement(
             Logger logger,
@@ -182,12 +271,17 @@ public class JavaScriptBuilderElement
      * @param host The host that the client JavaScript should query for updates.
      * If null or blank then the host from the request will be used
      * @param protocol The protocol (HTTP or HTTPS) that the client JavaScript
-     *                 will use when querying for updates. If null or blank
+     *                 will use when querying for updates. If null or empty
      *                 then the protocol from the request will be used
      * @param contextRoot The &lt;context-root&gt; setting from the web.xml.
      *                 This is needed when creating the callback URL.
-     * @throws PipelineConfigurationException if objName is not null and is
-     * not a valid JavaScript identifier, see {@link #isValidObjectName}.
+     * @throws PipelineConfigurationException if protocol is not null or empty
+     * and is neither http nor https in any case of its ASCII letters, white
+     * space included, or if objName is not null and is
+     * not a valid JavaScript identifier, see {@link #isValidObjectName}. A
+     * property of the browser's window that the client object cannot
+     * replace, such as location, is not refused: the default name is used
+     * instead, with a warning.
      * A null name means the default name is used, as no name was
      * configured, and an empty name is refused
      */
@@ -200,6 +294,51 @@ public class JavaScriptBuilderElement
             String host,
             String protocol,
             String contextRoot) {
+        this(logger, elementDataFactory, endpoint, objName, enableCookies,
+            host, protocol, contextRoot, true);
+    }
+    //! [constructor]
+
+    //! [constructor]
+    /**
+     * Constructor.
+     * @param logger The logger.
+     * @param elementDataFactory The element data factory.
+     * @param endpoint Set the endpoint which will be queried on the host.
+     *                 e.g /api/v4/json
+     * @param objName The default name of the object instantiated by the client
+     *                JavaScript.
+     * @param enableCookies Set whether the client JavaScript stored results of
+     * client side processing in cookies.
+     * @param host The host that the client JavaScript should query for updates.
+     * If null or blank then the host from the request will be used
+     * @param protocol The protocol (HTTP or HTTPS) that the client JavaScript
+     *                 will use when querying for updates. If null or empty
+     *                 then the protocol from the request will be used
+     * @param contextRoot The &lt;context-root&gt; setting from the web.xml.
+     *                 This is needed when creating the callback URL.
+     * @param minify True to minify the JavaScript that is produced. The other
+     *               constructors minify it.
+     * @throws PipelineConfigurationException if protocol is not null or empty
+     * and is neither http nor https in any case of its ASCII letters, white
+     * space included, or if objName is not null and is
+     * not a valid JavaScript identifier, see {@link #isValidObjectName}. A
+     * property of the browser's window that the client object cannot
+     * replace, such as location, is not refused: the default name is used
+     * instead, with a warning.
+     * A null name means the default name is used, as no name was
+     * configured, and an empty name is refused
+     */
+    public JavaScriptBuilderElement(
+            Logger logger,
+            ElementDataFactory<JavaScriptBuilderData> elementDataFactory,
+            String endpoint,
+            String objName,
+            boolean enableCookies,
+            String host,
+            String protocol,
+            String contextRoot,
+            boolean minify) {
         super(logger, elementDataFactory);
         
         MustacheFactory mf = new DefaultMustacheFactory();
@@ -209,17 +348,31 @@ public class JavaScriptBuilderElement
         
         this.host = host;
         this.endpoint = endpoint;
+        if (protocol != null &&
+            protocol.isEmpty() == false &&
+            CallbackUrl.isScheme(protocol) == false) {
+            throw new PipelineConfigurationException(
+                "Invalid protocol in configuration (" + protocol +
+                "), must be 'http' or 'https'");
+        }
         this.protocol = protocol;
         if (objName == null) {
             this.objName = Constants.DEFAULT_OBJECT_NAME;
         } else if (isValidObjectName(objName)) {
             this.objName = objName;
+        } else if (REPLACED_OBJECT_NAMES.contains(objName)) {
+            logger.warn("JavaScriptBuilder ObjectName '" + objName +
+                "' is a property of the browser's window that the client " +
+                "object cannot replace, so '" +
+                Constants.DEFAULT_OBJECT_NAME + "' is used instead.");
+            this.objName = Constants.DEFAULT_OBJECT_NAME;
         } else {
             throw new PipelineConfigurationException(
                 INVALID_OBJECT_NAME_MESSAGE);
         }
         this.enableCookies = enableCookies;
         this.contextRoot = contextRoot;
+        this.minify = minify;
     }
     //! [constructor]
 
@@ -337,7 +490,7 @@ public class JavaScriptBuilderElement
             AspectPropertyValue<?> supportsPromisesValue =
                     data.getAs("Promise", AspectPropertyValue.class);
             supportsPromises = supportsPromisesValue.hasValue() &&
-                    supportsPromisesValue.getValue() == "Full";
+                    "Full".equals(supportsPromisesValue.getValue());
         } catch (PipelineDataException | PropertyMissingException e) {
             supportsPromises = false;
         }
@@ -382,11 +535,19 @@ public class JavaScriptBuilderElement
      * session id is different on every page view, so a record holding one
      * could never match. The .NET builder excludes the same two and is the
      * reference for this behaviour.
+     * <p>
+     * A sealed Human Confidence result is left out too, as the
+     * specification says a package never puts it in the JavaScript
+     * Builder's output. So is the page id sent beside it, which only names
+     * the page the result came from. See
+     * <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#what-a-package-never-exposes">human-confidence.md</a>.
      */
     private static final Set<String> EXCLUDED_PARAMETERS =
             Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
                     EVIDENCE_SESSIONID,
-                    EVIDENCE_SEQUENCE)));
+                    EVIDENCE_SEQUENCE,
+                    "query.humanconfidence",
+                    "query.humanconfidencepage")));
 
     private Map<String, String> getParameters(FlowData data) throws UnsupportedEncodingException {
         HashMap<String, String> parameters = new HashMap<>();
@@ -395,9 +556,16 @@ public class JavaScriptBuilderElement
                 .getEvidence()
                 .asKeyMap();
 
+        // The prefix with its separator, so that a key such as "querystring"
+        // is not taken for a query parameter.
+        String queryPrefix = EVIDENCE_QUERY_PREFIX + EVIDENCE_SEPERATOR;
         for(Map.Entry<String, Object> entry : queryEvidence.entrySet()){
-            if(entry.getKey().startsWith(EVIDENCE_QUERY_PREFIX) &&
-                    EXCLUDED_PARAMETERS.contains(entry.getKey()) == false){
+            // Evidence keys ignore case, so the prefix and the excluded
+            // keys are matched whatever the case the key was added in.
+            if(entry.getKey().regionMatches(true, 0,
+                    queryPrefix, 0, queryPrefix.length()) &&
+                    EXCLUDED_PARAMETERS.contains(
+                        entry.getKey().toLowerCase(Locale.ROOT)) == false){
                 String key = entry.getKey().substring(entry.getKey().indexOf(EVIDENCE_SEPERATOR) + 1);
                 key = URLEncoder.encode(key, "UTF-8");
                 String value = URLEncoder.encode(entry.getValue().toString(), "UTF-8");
@@ -607,13 +775,88 @@ public class JavaScriptBuilderElement
             cookies,
             updateEnabled,
             hasDelayedProperties);
-      
-        StringWriter stringWriter = new StringWriter();
-        mustache.execute(stringWriter, javaScriptObj.asMap());
 
-        String content = stringWriter.toString();
+        Map<String, Object> values = javaScriptObj.asMap();
+        String content = null;
+        if (minify) {
+            content = renderMinified(values);
+        }
+        if (content == null) {
+            content = render(values);
+        }
 
         elementData.setJavaScript(content);
+    }
+
+    /**
+     * Renders the template as written.
+     */
+    private String render(Map<String, Object> values) {
+        StringWriter stringWriter = new StringWriter();
+        mustache.execute(stringWriter, values);
+        return stringWriter.toString();
+    }
+
+    /**
+     * Renders the minified template. The minified form of the template for
+     * the request's sections is made once and kept, and the request's values
+     * are put in place of its placeholders.
+     * @return the minified script, or null if minification failed
+     */
+    private String renderMinified(Map<String, Object> values) {
+        if (minifyFailed.get()) {
+            return null;
+        }
+        // The form depends only on the template's sections, being every
+        // value that is not one of the placeholders. The URL is a value, and
+        // whether it is present is the section _updateEnabled.
+        int key = 0;
+        for (String section : new String[] {
+            "_supportsPromises", "_enableCookies", "_updateEnabled",
+            "_hasDelayedProperties"}) {
+            key = (key << 1) | (Boolean.TRUE.equals(values.get(section)) ? 1 : 0);
+        }
+        String form = minifiedForms.computeIfAbsent(key, k -> minifyForm(values));
+        if (form.isEmpty()) {
+            return null;
+        }
+
+        Matcher matcher = PLACEHOLDER_PATTERN.matcher(form);
+        StringBuffer script = new StringBuffer(form.length() +
+            String.valueOf(values.get("_jsonObject")).length());
+        while (matcher.find()) {
+            String valueKey = VALUE_KEYS[
+                Arrays.asList(PLACEHOLDER_NAMES).indexOf(matcher.group(1))];
+            matcher.appendReplacement(script,
+                Matcher.quoteReplacement(String.valueOf(values.get(valueKey))));
+        }
+        matcher.appendTail(script);
+        return script.toString();
+    }
+
+    /**
+     * Renders the template with the given sections and a placeholder for
+     * each value, and minifies it.
+     * @return the minified form, or an empty string if minification failed
+     */
+    private String minifyForm(Map<String, Object> values) {
+        Map<String, Object> placeholders = new HashMap<>(values);
+        for (int i = 0; i < VALUE_KEYS.length; i++) {
+            placeholders.put(VALUE_KEYS[i],
+                PLACEHOLDER_PREFIX + PLACEHOLDER_NAMES[i]);
+        }
+        try {
+            StringWriter minified = new StringWriter();
+            new JSMinifier(new StringReader(render(placeholders)))
+                .minify(minified);
+            return minified.toString();
+        } catch (Exception | LinkageError e) {
+            if (minifyFailed.compareAndSet(false, true)) {
+                logger.error("The JavaScript could not be minified, so it " +
+                    "is sent as it is written.", e);
+            }
+            return "";
+        }
     }
 }
 //! [class]

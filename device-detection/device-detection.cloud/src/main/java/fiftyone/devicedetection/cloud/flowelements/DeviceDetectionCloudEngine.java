@@ -41,11 +41,21 @@ import fiftyone.pipeline.engines.data.AspectPropertyValueDefault;
 import org.json.JSONObject;
 import org.slf4j.Logger;
 
+import static fiftyone.pipeline.cloudrequestengine.Constants.Messages.NoCloudResponse;
+
+import java.lang.reflect.Method;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
+import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 import org.json.JSONArray;
 
 /**
@@ -55,6 +65,28 @@ import org.json.JSONArray;
  */
 public class DeviceDetectionCloudEngine
     extends CloudAspectEngineBase<DeviceDataCloud> {
+
+    @Override
+    protected Class<DeviceDataCloud> getDataType() {
+        return DeviceDataCloud.class;
+    }
+
+    /**
+     * Matches each character of a lower case name that is not a letter or a
+     * digit. Declared before {@link #DECLARED_TYPES}, whose initializer
+     * uses it.
+     */
+    private static final Pattern NOT_LETTER_OR_DIGIT =
+        Pattern.compile("[^a-z0-9]");
+
+    /**
+     * The type of value each typed accessor of the device data gives, keyed
+     * by {@link #declaredTypeKey(String)} of its name, so that a value the
+     * metadata does not describe can be given as the type its accessor
+     * declares.
+     */
+    private static final Map<String, Type> DECLARED_TYPES = declaredTypes();
+
     volatile List<AspectPropertyMetaData> aspectProperties;
     private String dataSourceTier;
     CloudRequestEngine cloudRequestEngine;
@@ -135,8 +167,19 @@ public class DeviceDetectionCloudEngine
         else {
             CloudRequestData requestData =
                 data.getFromElement(cloudRequestEngine);
-            String json = "";
-            json = requestData.getJsonResponse();
+            String json = getJsonResponse(
+                data,
+                aspectData,
+                requestData,
+                cloudRequestEngine);
+
+            // A failed cloud request leaves no response. The Cloud Request
+            // Engine reports why, so this engine adds no error of its own.
+            if (json == null || json.isEmpty()) {
+                logger.warn(String.format(
+                    NoCloudResponse, getClass().getSimpleName()));
+                return;
+            }
 
             // Extract data from json to the aspectData instance.
             JSONObject jsonObj = new JSONObject(json);
@@ -146,6 +189,12 @@ public class DeviceDetectionCloudEngine
                 new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
 
             for (AspectPropertyMetaData property : getProperties()) {
+                // A property the response leaves out has no entry, so
+                // reading it throws a PropertyMissingException.
+                if (deviceObj.has(
+                    property.getName().toLowerCase(Locale.ROOT)) == false) {
+                    continue;
+                }
                 String type = property.getType().getSimpleName();
                 switch(type) {
                     case ("List"):
@@ -183,6 +232,18 @@ public class DeviceDetectionCloudEngine
                             property.getName(),
                             getStringAspectPropertyValue(deviceObj, property));
                             break;
+                }
+            }
+
+            // A value the metadata does not describe, as when the metadata
+            // is empty before discovery has completed, takes its type from
+            // the value itself.
+            for (String key : deviceObj.keySet()) {
+                if (key.endsWith("nullreason") == false &&
+                    deviceMap.containsKey(key) == false) {
+                    deviceMap.put(
+                        key,
+                        getInferredAspectPropertyValue(deviceObj, key));
                 }
             }
 
@@ -272,7 +333,7 @@ public class DeviceDetectionCloudEngine
     private AspectPropertyValue<Integer> getIntegerAspectPropertyValue(
         JSONObject deviceObj,
         AspectPropertyMetaData property) {
-        String key = property.getName().toLowerCase();
+        String key = property.getName().toLowerCase(Locale.ROOT);
         AspectPropertyValue<Integer> intValue = new AspectPropertyValueDefault<>();
         if(deviceObj.isNull(key)){
             intValue.setNoValueMessage(getNoValueReason(deviceObj, key));
@@ -284,7 +345,7 @@ public class DeviceDetectionCloudEngine
     }
 
     private AspectPropertyValue<Double> getDoubleAspectPropertyValue(JSONObject deviceObj, AspectPropertyMetaData property) {
-        String key = property.getName().toLowerCase();
+        String key = property.getName().toLowerCase(Locale.ROOT);
         AspectPropertyValue<Double> doubleValue = new AspectPropertyValueDefault<>();
         if(deviceObj.isNull(key)){
             doubleValue.setNoValueMessage(getNoValueReason(deviceObj, key));
@@ -306,7 +367,7 @@ public class DeviceDetectionCloudEngine
     private AspectPropertyValue<Boolean> getBooleanAspectPropertyValue(
         JSONObject deviceObj,
         AspectPropertyMetaData property) {
-        String key = property.getName().toLowerCase();
+        String key = property.getName().toLowerCase(Locale.ROOT);
         AspectPropertyValue<Boolean> booleanValue = new AspectPropertyValueDefault<>();
         if(deviceObj.isNull(key)){
             booleanValue.setNoValueMessage(getNoValueReason(deviceObj, key));
@@ -328,7 +389,7 @@ public class DeviceDetectionCloudEngine
     private AspectPropertyValue<List<String>> getListAspectPropertyValue(
         JSONObject deviceObj,
         AspectPropertyMetaData property){
-        String key = property.getName().toLowerCase();
+        String key = property.getName().toLowerCase(Locale.ROOT);
         AspectPropertyValue<List<String>> listValue = new AspectPropertyValueDefault<>();
         if(deviceObj.isNull(key))
         {
@@ -357,7 +418,7 @@ public class DeviceDetectionCloudEngine
     private AspectPropertyValue<JavaScript> getJavaScriptAspectPropertyValue(
         JSONObject deviceObj,
         AspectPropertyMetaData property){
-        String key = property.getName().toLowerCase();
+        String key = property.getName().toLowerCase(Locale.ROOT);
         AspectPropertyValue<JavaScript> jsValue = new AspectPropertyValueDefault<>();
         if(deviceObj.isNull(key)){
             jsValue.setNoValueMessage(getNoValueReason(deviceObj, key));
@@ -378,7 +439,7 @@ public class DeviceDetectionCloudEngine
     private AspectPropertyValue<String> getStringAspectPropertyValue(
         JSONObject deviceObj,
         AspectPropertyMetaData property){
-        String key = property.getName().toLowerCase();
+        String key = property.getName().toLowerCase(Locale.ROOT);
         AspectPropertyValue<String> stringValue = new AspectPropertyValueDefault<>();
         if(deviceObj.isNull(key)){
             stringValue.setNoValueMessage(getNoValueReason(deviceObj, key));
@@ -390,6 +451,227 @@ public class DeviceDetectionCloudEngine
     }
 
     /**
+     * Get a value from the cloud engine's JSON response that the metadata
+     * does not describe. Where a typed accessor of {@link DeviceDataCloud}
+     * declares the property, the value is read as that accessor's type, so
+     * the accessor can return it, or has no value with a reason if it can't
+     * be. Otherwise its type is taken from the value: a string, a boolean,
+     * a number, a list of strings, or an object as a map. A null is no
+     * value, with the reason the response gives.
+     * @param deviceObj to get the value from
+     * @param key to get the value of
+     * @return {@link AspectPropertyValue} with the value, or the reason for
+     * the value not being present
+     */
+    private AspectPropertyValue<?> getInferredAspectPropertyValue(
+        JSONObject deviceObj,
+        String key) {
+        Object value = deviceObj.opt(key);
+        if (value == null || value == JSONObject.NULL) {
+            AspectPropertyValue<Object> noValue =
+                new AspectPropertyValueDefault<>();
+            noValue.setNoValueMessage(getNoValueReason(deviceObj, key));
+            return noValue;
+        }
+        Type declared = DECLARED_TYPES.get(declaredTypeKey(key));
+        if (declared != null) {
+            return getDeclaredAspectPropertyValue(key, value, declared);
+        }
+        if (value instanceof JSONArray) {
+            JSONArray jsonArray = (JSONArray) value;
+            List<String> strings = new ArrayList<>(jsonArray.length());
+            for (Object item : jsonArray.toList()) {
+                strings.add(Objects.toString(item, null));
+            }
+            return new AspectPropertyValueDefault<>(strings);
+        }
+        if (value instanceof JSONObject) {
+            return new AspectPropertyValueDefault<>(
+                ((JSONObject) value).toMap());
+        }
+        if (value instanceof BigDecimal ||
+            value instanceof Double ||
+            value instanceof Float) {
+            return new AspectPropertyValueDefault<>(
+                ((Number) value).doubleValue());
+        }
+        return new AspectPropertyValueDefault<>(value);
+    }
+
+    /**
+     * Get a value as the type the typed accessor of {@link DeviceDataCloud}
+     * declares for its property. A whole number is an Integer where an
+     * Integer is declared, a number or a number in a string is a Double
+     * where a Double is declared, a string is JavaScript where JavaScript
+     * is declared, a string, number or boolean is its text where a String
+     * is declared, "true" or "false" is a Boolean where a Boolean is
+     * declared, and an array is a list of strings where a list is declared.
+     * A value that is none of these, such as 24.5 where an Integer is
+     * declared, is not changed into one, and has no value with a reason
+     * naming both types.
+     * @param key the property the value is for
+     * @param value the value from the response, not null
+     * @param declared the type the accessor declares
+     * @return {@link AspectPropertyValue} with the value as the declared
+     * type, or the reason it can't be
+     */
+    private AspectPropertyValue<?> getDeclaredAspectPropertyValue(
+        String key,
+        Object value,
+        Type declared) {
+        if (JavaScript.class.equals(declared) && value instanceof String) {
+            return new AspectPropertyValueDefault<>(
+                new JavaScript((String) value));
+        }
+        if (String.class.equals(declared) &&
+            (value instanceof String ||
+                value instanceof Number ||
+                value instanceof Boolean)) {
+            return new AspectPropertyValueDefault<>(value.toString());
+        }
+        if (Boolean.class.equals(declared)) {
+            if (value instanceof Boolean) {
+                return new AspectPropertyValueDefault<>((Boolean) value);
+            }
+            if (value instanceof String &&
+                ("true".equalsIgnoreCase((String) value) ||
+                    "false".equalsIgnoreCase((String) value))) {
+                return new AspectPropertyValueDefault<>(
+                    Boolean.valueOf((String) value));
+            }
+        }
+        Number number = asNumber(value);
+        if (Integer.class.equals(declared) &&
+            number != null &&
+            isWholeInteger(number)) {
+            return new AspectPropertyValueDefault<>(number.intValue());
+        }
+        if (Double.class.equals(declared) && number != null) {
+            return new AspectPropertyValueDefault<>(number.doubleValue());
+        }
+        if (declared instanceof ParameterizedType &&
+            List.class.equals(((ParameterizedType) declared).getRawType()) &&
+            value instanceof JSONArray) {
+            List<String> strings =
+                new ArrayList<>(((JSONArray) value).length());
+            for (Object item : ((JSONArray) value).toList()) {
+                strings.add(Objects.toString(item, null));
+            }
+            return new AspectPropertyValueDefault<>(strings);
+        }
+        AspectPropertyValue<Object> noValue =
+            new AspectPropertyValueDefault<>();
+        noValue.setNoValueMessage(String.format(
+            DECLARED_TYPE_MISMATCH,
+            key,
+            value.getClass().getSimpleName(),
+            typeName(declared)));
+        return noValue;
+    }
+
+    /**
+     * The short name of a type, such as Integer or List&lt;String&gt;.
+     * @param type the type
+     * @return its name without packages
+     */
+    private static String typeName(Type type) {
+        if (type instanceof ParameterizedType) {
+            ParameterizedType parameterized = (ParameterizedType) type;
+            List<String> arguments = new ArrayList<>();
+            for (Type argument : parameterized.getActualTypeArguments()) {
+                arguments.add(typeName(argument));
+            }
+            return typeName(parameterized.getRawType()) +
+                "<" + String.join(", ", arguments) + ">";
+        }
+        return type instanceof Class ?
+            ((Class<?>) type).getSimpleName() :
+            type.getTypeName();
+    }
+
+    /**
+     * The key of a property in the declared types, being its name in lower
+     * case with only its letters and digits, so a property named
+     * html-media-capture finds the type of getHtmlMediaCapture.
+     * @param name the property name or the accessor name without "get"
+     * @return the key
+     */
+    private static String declaredTypeKey(String name) {
+        return NOT_LETTER_OR_DIGIT
+            .matcher(name.toLowerCase(Locale.ROOT))
+            .replaceAll("");
+    }
+
+    /**
+     * The message for a value that can't be read as the type its typed
+     * accessor declares, given the property, the type of the value in the
+     * response, and the declared type.
+     */
+    private static final String DECLARED_TYPE_MISMATCH =
+        "The cloud service gave a value of type %2$s for '%1$s', " +
+            "whose accessor gives %3$s.";
+
+    /**
+     * The value as a number, where it is a number or a string holding one.
+     * @param value the value
+     * @return the number, or null if the value is not one
+     */
+    private static Number asNumber(Object value) {
+        if (value instanceof Number) {
+            return (Number) value;
+        }
+        if (value instanceof String) {
+            try {
+                return new BigDecimal(((String) value).trim());
+            } catch (NumberFormatException notANumber) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * True when the number is a whole number an Integer can hold, such as
+     * 24 or 24.0, and false for 24.5 or a number beyond an Integer's range.
+     * @param number the number
+     * @return true if the number can be an Integer without changing it
+     */
+    private static boolean isWholeInteger(Number number) {
+        double value = number.doubleValue();
+        return value == Math.rint(value) &&
+            value >= Integer.MIN_VALUE &&
+            value <= Integer.MAX_VALUE;
+    }
+
+    /**
+     * The type of value each typed accessor of {@link DeviceDataCloud}
+     * gives, being the type argument of the {@link AspectPropertyValue} it
+     * returns, keyed by {@link #declaredTypeKey(String)} of its name.
+     * @return the declared types
+     */
+    private static Map<String, Type> declaredTypes() {
+        Map<String, Type> types = new HashMap<>();
+        for (Method method : DeviceDataCloud.class.getMethods()) {
+            Type returned = method.getGenericReturnType();
+            if (method.getParameterCount() == 0 &&
+                method.getName().startsWith("get") &&
+                AspectPropertyValue.class.equals(method.getReturnType()) &&
+                returned instanceof ParameterizedType) {
+                types.put(
+                    declaredTypeKey(method.getName().substring(3)),
+                    ((ParameterizedType) returned).getActualTypeArguments()[0]);
+            }
+        }
+        return Collections.unmodifiableMap(types);
+    }
+
+    /**
+     * The message for a property with no value when the response gives no
+     * reason.
+     */
+    private static final String UNKNOWN_NULL_REASON = "Unknown";
+
+    /**
      * Get the reason for the value of a property not being present in the cloud
      * engine's JSON response.
      * @param deviceObj to get the null reason from
@@ -398,7 +680,9 @@ public class DeviceDetectionCloudEngine
      */
     private String getNoValueReason(JSONObject deviceObj, String key){
         Object reason = tryToGet(deviceObj, key + "nullreason");
-        return reason == null ? null : reason.toString();
+        return reason == null || reason == JSONObject.NULL ?
+            UNKNOWN_NULL_REASON :
+            reason.toString();
     }
 
     /**

@@ -46,7 +46,10 @@ public class CloudRequestEngineTestsBase {
 	HttpClient httpClient;
     protected TestLoggerFactory loggerFactory;
 
-    protected URL expectedUrl = URI.create("https://cloud.51degrees.com/api/v4/resource_key.json").toURL();
+    // The data address for the test resource key when a test gives no
+    // address, which follows the environment the test runs in.
+    protected URL expectedUrl =
+        URI.create(ExpectedEndpoint.root() + "resource_key.json").toURL();
     protected String jsonResponse = "{'device':{'value':'1'}}";
     protected String evidenceKeysResponse = "['query.User-Agent']";
     protected String accessiblePropertiesResponse =
@@ -84,6 +87,7 @@ public class CloudRequestEngineTestsBase {
                 });
                 doNothing().when(connection).setConnectTimeout(anyInt());
                 doNothing().when(connection).setReadTimeout(anyInt());
+                doNothing().when(connection).setInstanceFollowRedirects(anyBoolean());
                 Map<String, List<String>> responseHeaders = new HashMap<String, List<String>>();
                 doReturn(responseHeaders).when(connection).getHeaderFields();
                 doReturn(url).when(connection).getURL();
