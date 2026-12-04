@@ -55,6 +55,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 import org.json.JSONArray;
 
 /**
@@ -71,9 +72,18 @@ public class DeviceDetectionCloudEngine
     }
 
     /**
+     * Matches each character of a lower case name that is not a letter or a
+     * digit. Declared before {@link #DECLARED_TYPES}, whose initializer
+     * uses it.
+     */
+    private static final Pattern NOT_LETTER_OR_DIGIT =
+        Pattern.compile("[^a-z0-9]");
+
+    /**
      * The type of value each typed accessor of the device data gives, keyed
-     * by the property name in lower case, so that a value the metadata does
-     * not describe can be given as the type its accessor declares.
+     * by {@link #declaredTypeKey(String)} of its name, so that a value the
+     * metadata does not describe can be given as the type its accessor
+     * declares.
      */
     private static final Map<String, Type> DECLARED_TYPES = declaredTypes();
 
@@ -442,13 +452,12 @@ public class DeviceDetectionCloudEngine
 
     /**
      * Get a value from the cloud engine's JSON response that the metadata
-     * does not describe, with its type taken from the value: a string, a
-     * boolean, a number, a list of strings, or an object as a map. A
-     * number is an Integer where the typed accessor of
-     * {@link DeviceDataCloud} declares one and the number is a whole
-     * number an Integer can hold, and a Double where the accessor declares
-     * one or the number has a decimal point. A null is no value, with the
-     * reason the response gives.
+     * does not describe. Where a typed accessor of {@link DeviceDataCloud}
+     * declares the property, the value is read as that accessor's type, so
+     * the accessor can return it, or has no value with a reason if it can't
+     * be. Otherwise its type is taken from the value: a string, a boolean,
+     * a number, a list of strings, or an object as a map. A null is no
+     * value, with the reason the response gives.
      * @param deviceObj to get the value from
      * @param key to get the value of
      * @return {@link AspectPropertyValue} with the value, or the reason for
@@ -464,6 +473,10 @@ public class DeviceDetectionCloudEngine
             noValue.setNoValueMessage(getNoValueReason(deviceObj, key));
             return noValue;
         }
+        Type declared = DECLARED_TYPES.get(declaredTypeKey(key));
+        if (declared != null) {
+            return getDeclaredAspectPropertyValue(key, value, declared);
+        }
         if (value instanceof JSONArray) {
             JSONArray jsonArray = (JSONArray) value;
             List<String> strings = new ArrayList<>(jsonArray.length());
@@ -476,21 +489,145 @@ public class DeviceDetectionCloudEngine
             return new AspectPropertyValueDefault<>(
                 ((JSONObject) value).toMap());
         }
-        if (value instanceof Number) {
-            Number number = (Number) value;
-            Type declared = DECLARED_TYPES.get(key.toLowerCase(Locale.ROOT));
-            if (Integer.class.equals(declared) && isWholeInteger(number)) {
-                return new AspectPropertyValueDefault<>(number.intValue());
-            }
-            if (Double.class.equals(declared) ||
-                value instanceof BigDecimal ||
-                value instanceof Double ||
-                value instanceof Float) {
-                return new AspectPropertyValueDefault<>(
-                    number.doubleValue());
-            }
+        if (value instanceof BigDecimal ||
+            value instanceof Double ||
+            value instanceof Float) {
+            return new AspectPropertyValueDefault<>(
+                ((Number) value).doubleValue());
         }
         return new AspectPropertyValueDefault<>(value);
+    }
+
+    /**
+     * Get a value as the type the typed accessor of {@link DeviceDataCloud}
+     * declares for its property. A whole number is an Integer where an
+     * Integer is declared, a number or a number in a string is a Double
+     * where a Double is declared, a string is JavaScript where JavaScript
+     * is declared, a string, number or boolean is its text where a String
+     * is declared, "true" or "false" is a Boolean where a Boolean is
+     * declared, and an array is a list of strings where a list is declared.
+     * A value that is none of these, such as 24.5 where an Integer is
+     * declared, is not changed into one, and has no value with a reason
+     * naming both types.
+     * @param key the property the value is for
+     * @param value the value from the response, not null
+     * @param declared the type the accessor declares
+     * @return {@link AspectPropertyValue} with the value as the declared
+     * type, or the reason it can't be
+     */
+    private AspectPropertyValue<?> getDeclaredAspectPropertyValue(
+        String key,
+        Object value,
+        Type declared) {
+        if (JavaScript.class.equals(declared) && value instanceof String) {
+            return new AspectPropertyValueDefault<>(
+                new JavaScript((String) value));
+        }
+        if (String.class.equals(declared) &&
+            (value instanceof String ||
+                value instanceof Number ||
+                value instanceof Boolean)) {
+            return new AspectPropertyValueDefault<>(value.toString());
+        }
+        if (Boolean.class.equals(declared)) {
+            if (value instanceof Boolean) {
+                return new AspectPropertyValueDefault<>((Boolean) value);
+            }
+            if (value instanceof String &&
+                ("true".equalsIgnoreCase((String) value) ||
+                    "false".equalsIgnoreCase((String) value))) {
+                return new AspectPropertyValueDefault<>(
+                    Boolean.valueOf((String) value));
+            }
+        }
+        Number number = asNumber(value);
+        if (Integer.class.equals(declared) &&
+            number != null &&
+            isWholeInteger(number)) {
+            return new AspectPropertyValueDefault<>(number.intValue());
+        }
+        if (Double.class.equals(declared) && number != null) {
+            return new AspectPropertyValueDefault<>(number.doubleValue());
+        }
+        if (declared instanceof ParameterizedType &&
+            List.class.equals(((ParameterizedType) declared).getRawType()) &&
+            value instanceof JSONArray) {
+            List<String> strings =
+                new ArrayList<>(((JSONArray) value).length());
+            for (Object item : ((JSONArray) value).toList()) {
+                strings.add(Objects.toString(item, null));
+            }
+            return new AspectPropertyValueDefault<>(strings);
+        }
+        AspectPropertyValue<Object> noValue =
+            new AspectPropertyValueDefault<>();
+        noValue.setNoValueMessage(String.format(
+            DECLARED_TYPE_MISMATCH,
+            key,
+            value.getClass().getSimpleName(),
+            typeName(declared)));
+        return noValue;
+    }
+
+    /**
+     * The short name of a type, such as Integer or List&lt;String&gt;.
+     * @param type the type
+     * @return its name without packages
+     */
+    private static String typeName(Type type) {
+        if (type instanceof ParameterizedType) {
+            ParameterizedType parameterized = (ParameterizedType) type;
+            List<String> arguments = new ArrayList<>();
+            for (Type argument : parameterized.getActualTypeArguments()) {
+                arguments.add(typeName(argument));
+            }
+            return typeName(parameterized.getRawType()) +
+                "<" + String.join(", ", arguments) + ">";
+        }
+        return type instanceof Class ?
+            ((Class<?>) type).getSimpleName() :
+            type.getTypeName();
+    }
+
+    /**
+     * The key of a property in the declared types, being its name in lower
+     * case with only its letters and digits, so a property named
+     * html-media-capture finds the type of getHtmlMediaCapture.
+     * @param name the property name or the accessor name without "get"
+     * @return the key
+     */
+    private static String declaredTypeKey(String name) {
+        return NOT_LETTER_OR_DIGIT
+            .matcher(name.toLowerCase(Locale.ROOT))
+            .replaceAll("");
+    }
+
+    /**
+     * The message for a value that can't be read as the type its typed
+     * accessor declares, given the property, the type of the value in the
+     * response, and the declared type.
+     */
+    private static final String DECLARED_TYPE_MISMATCH =
+        "The cloud service gave a value of type %2$s for '%1$s', " +
+            "whose accessor gives %3$s.";
+
+    /**
+     * The value as a number, where it is a number or a string holding one.
+     * @param value the value
+     * @return the number, or null if the value is not one
+     */
+    private static Number asNumber(Object value) {
+        if (value instanceof Number) {
+            return (Number) value;
+        }
+        if (value instanceof String) {
+            try {
+                return new BigDecimal(((String) value).trim());
+            } catch (NumberFormatException notANumber) {
+                return null;
+            }
+        }
+        return null;
     }
 
     /**
@@ -509,7 +646,7 @@ public class DeviceDetectionCloudEngine
     /**
      * The type of value each typed accessor of {@link DeviceDataCloud}
      * gives, being the type argument of the {@link AspectPropertyValue} it
-     * returns, keyed by the property name in lower case.
+     * returns, keyed by {@link #declaredTypeKey(String)} of its name.
      * @return the declared types
      */
     private static Map<String, Type> declaredTypes() {
@@ -521,7 +658,7 @@ public class DeviceDetectionCloudEngine
                 AspectPropertyValue.class.equals(method.getReturnType()) &&
                 returned instanceof ParameterizedType) {
                 types.put(
-                    method.getName().substring(3).toLowerCase(Locale.ROOT),
+                    declaredTypeKey(method.getName().substring(3)),
                     ((ParameterizedType) returned).getActualTypeArguments()[0]);
             }
         }
