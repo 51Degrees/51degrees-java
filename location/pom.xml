@@ -62,7 +62,7 @@
         <pipeline.version>${project.version}</pipeline.version>
         <!-- Device Detection is built in the same reactor and released with
              the pipeline, so the examples use the version built with them. -->
-        <devicedetection.version>${project.version}</devicedetection.version>
+        <devicedetection.version>4.5.130</devicedetection.version>
 
         <junit.version>4.13.2</junit.version>
         <slf4j-api.version>2.0.20</slf4j-api.version>
