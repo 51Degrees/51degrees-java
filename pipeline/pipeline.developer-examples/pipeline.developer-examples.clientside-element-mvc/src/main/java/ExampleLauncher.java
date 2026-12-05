@@ -20,6 +20,7 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
+import controller.ExampleLinks;
 import org.apache.catalina.LifecycleException;
 
 import static fiftyone.pipeline.developerexamples.web.shared.EmbedTomcat.runWebApp;
@@ -37,9 +38,12 @@ public class ExampleLauncher {
      * @throws LifecycleException if Tomcat could not start
      */
     public static void main(String[] args) throws LifecycleException {
+        // The paths are from the repository root. The example finds them
+        // from the folder it runs in or any folder above it.
         runWebApp(
-                "pipeline.developer-examples/pipeline.developer-examples.clientside-element-mvc/src/main/webapp",
-                "pipeline.developer-examples/pipeline.developer-examples.clientside-element-mvc/target",
-                5151);
+                "pipeline/pipeline.developer-examples/pipeline.developer-examples.clientside-element-mvc/src/main/webapp",
+                "pipeline/pipeline.developer-examples/pipeline.developer-examples.clientside-element-mvc/target",
+                5151,
+                ExampleLinks::write);
     }
 }

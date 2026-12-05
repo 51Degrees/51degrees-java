@@ -65,6 +65,13 @@
             <artifactId>pipeline.cloudrequestengine</artifactId>
             <version>${pipeline.cloudrequestengine.version}</version>
         </dependency>
+        <!-- The examples' shared helpers, for the message without a
+             Resource Key and the Find out more section. -->
+        <dependency>
+            <groupId>${project.groupId}</groupId>
+            <artifactId>device-detection-java-examples.shared</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <dependency>
             <groupId>junit</groupId>
             <artifactId>junit</artifactId>

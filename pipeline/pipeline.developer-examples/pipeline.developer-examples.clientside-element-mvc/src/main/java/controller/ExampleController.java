@@ -77,6 +77,7 @@ public class ExampleController {
         	message = e.getMessage();
         }
         model.addAttribute("message", message);
+        model.addAttribute("findOutMore", ExampleLinks.html());
         model.addAttribute("version", rand.nextInt());
         return "example";
     }

@@ -23,7 +23,10 @@
 package fiftyone.geolocation.web.examples.mvc.controller;
 
 import fiftyone.geolocation.core.data.GeoData;
+import fiftyone.geolocation.examples.FindOutMore;
+import fiftyone.geolocation.web.examples.mvc.ExampleLauncher;
 import fiftyone.pipeline.core.data.FlowData;
+import fiftyone.pipeline.engines.data.AspectPropertyValue;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.ModelMap;
@@ -32,6 +35,7 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import fiftyone.pipeline.web.mvc.components.FlowDataProvider;
 
 import javax.servlet.http.HttpServletRequest;
+import java.util.function.Supplier;
 
 /** Shows the location of the request on the example page. */
 @Controller
@@ -65,10 +69,24 @@ public class ExampleController {
         FlowData data = flowDataProvider.getFlowData(request);
         GeoData geo = data.get(GeoData.class);
 
-        model.addAttribute("town", geo.getTown());
-        model.addAttribute("county", geo.getCounty());
-        model.addAttribute("state", geo.getState());
-        model.addAttribute("country", geo.getCountry());
+        // The first request has no location evidence, so a property with
+        // no value is expected. A property the resource key does not
+        // include needs a paid Resource Key, which the page says with a
+        // link to the contact page tagged with this example.
+        model.addAttribute("town", value(geo::getTown));
+        model.addAttribute("county", value(geo::getCounty));
+        model.addAttribute("state", value(geo::getState));
+        model.addAttribute("country", value(geo::getCountry));
+        model.addAttribute("findOutMore", ExampleLauncher.findOutMoreHtml());
         return "example";
+    }
+
+    /**
+     * A value for the page, as HTML.
+     */
+    private static String value(
+        Supplier<AspectPropertyValue<String>> value) {
+        return FindOutMore.htmlText(FindOutMore.valueOrPaid(
+            value, ExampleLauncher.EXAMPLE_TAG));
     }
 }
