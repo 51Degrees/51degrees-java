@@ -1064,12 +1064,12 @@ public class CloudRequestEngineDefault
     public void setCache(FlowCache cache) {
         super.setCache(new PageIterationAwareCache(
             cache,
-            CloudRequestEngineDefault::isServableResponse));
+            this::servableResponse));
     }
 
     /**
      * A response made for one visitor, as
-     * {@link #madeForOneVisitor(JSONObject)} describes, is never stored in
+     * {@link #madeForOneVisitor(JSONObject, Map)} describes, is never stored in
      * the cache or served from it, and the request goes to the cloud service
      * instead. See the
      * <a href="https://github.com/51Degrees/specifications/blob/706de1f0cb3edd560eb7fd7ef3bb19b93a4883dc/pipeline-specification/features/caching.md#L144">caching specification</a>:
@@ -1098,7 +1098,7 @@ public class CloudRequestEngineDefault
     /**
      * A result found in the cache is served only once its cloud request has
      * finished, without failing, with a response that holds nothing made for
-     * one visitor, as {@link #madeForOneVisitor(JSONObject)} describes.
+     * one visitor, as {@link #madeForOneVisitor(JSONObject, Map)} describes.
      * Otherwise the request goes to the cloud service, so a request still
      * running for another Flow Data, and one that failed, are never shared
      * through the cache.
@@ -1108,7 +1108,22 @@ public class CloudRequestEngineDefault
     @Override
     protected boolean isServable(CloudRequestData data) {
         return isServableResponse(
-            ((CloudRequestDataInternal)data).getJsonResponseWithoutWaiting());
+            ((CloudRequestDataInternal)data).getJsonResponseWithoutWaiting(),
+            browserDerivedPropertyTypes());
+    }
+
+    /**
+     * Whether a finished request's JSON response may be served from the
+     * cache, and so stored in it, with no browserderived accessible Property
+     * types, so any non-empty browserderived Property counts.
+     * @param response the JSON response, or null if there is none or the
+     *                 request failed
+     * @return true if the response is a JSON object that holds nothing made
+     * for one visitor
+     */
+    static boolean isServableResponse(String response) {
+        return isServableResponse(response,
+            Collections.<String, String>emptyMap());
     }
 
     /**
@@ -1116,18 +1131,33 @@ public class CloudRequestEngineDefault
      * cache, and so stored in it.
      * @param response the JSON response, or null if there is none or the
      *                 request failed
+     * @param browserDerivedTypes the type of each browserderived Property
+     *                 the accessible Properties give, by lower case name,
+     *                 empty where they are not known
      * @return true if the response is a JSON object that holds nothing made
      * for one visitor
      */
-    static boolean isServableResponse(String response) {
+    static boolean isServableResponse(String response,
+            Map<String, String> browserDerivedTypes) {
         if (response == null) {
             return false;
         }
         try {
-            return madeForOneVisitor(new JSONObject(response)) == false;
+            return madeForOneVisitor(new JSONObject(response),
+                browserDerivedTypes) == false;
         } catch (JSONException e) {
             return false;
         }
+    }
+
+    /**
+     * The store predicate for {@link PageIterationAwareCache}, which carries
+     * the browserderived accessible Property types this engine knows.
+     * @param response the JSON response
+     * @return true if the response may be stored and served
+     */
+    private boolean servableResponse(String response) {
+        return isServableResponse(response, browserDerivedPropertyTypes());
     }
 
     /**
@@ -1136,10 +1166,20 @@ public class CloudRequestEngineDefault
     private static final String FODID = "fodid";
 
     /**
-     * The member, in any element, that holds the browser tests' script.
+     * The element whose JavaScript Properties the browser runs, such as the
+     * browser tests. The specification names no Property of it: the
+     * response's javascriptProperties list, or the accessible Properties'
+     * metadata type, says which are JavaScript. See the caching
+     * specification, "Values created for one request".
      */
-    private static final String BROWSER_TESTS_SCRIPT =
-        "browsertestsjavascript";
+    private static final String BROWSER_DERIVED = "browserderived";
+
+    /**
+     * The top-level member of a cloud response that lists its JavaScript
+     * Properties, each as {@code <element>.<property>}.
+     */
+    private static final String JAVASCRIPT_PROPERTIES =
+        "javascriptProperties";
 
     /**
      * The member, in any element, that holds the HumanConfidence value.
@@ -1155,15 +1195,17 @@ public class CloudRequestEngineDefault
 
     /**
      * Whether a response carries something made for one visitor, being a
-     * top-level fodid member, which holds a 51Did, the browser tests'
-     * script, or a sealed Human Confidence result. A sealed result is
+     * top-level fodid member, which holds a 51Did, a JavaScript Property of
+     * the browserderived element that holds a value, such as the browser
+     * tests' script, or a sealed Human Confidence result. A sealed result is
      * HumanConfidence text other than High, Medium or Low, whatever
      * HumanConfidenceSource says, because a sealed result can be Passive or
      * Active. Names are compared without regard to case.
      * @param json the response
      * @return true if the response may not be shared through the cache
      */
-    private static boolean madeForOneVisitor(JSONObject json) {
+    private static boolean madeForOneVisitor(JSONObject json,
+            Map<String, String> browserDerivedTypes) {
         for (String key : json.keySet()) {
             if (FODID.equalsIgnoreCase(key)) {
                 return true;
@@ -1171,18 +1213,125 @@ public class CloudRequestEngineDefault
             Object element = json.opt(key);
             if (element instanceof JSONObject) {
                 JSONObject properties = (JSONObject) element;
+                if (BROWSER_DERIVED.equalsIgnoreCase(key) &&
+                        holdsJavaScriptValue(properties, json,
+                            browserDerivedTypes)) {
+                    return true;
+                }
                 for (String name : properties.keySet()) {
-                    Object value = properties.opt(name);
-                    if ((BROWSER_TESTS_SCRIPT.equalsIgnoreCase(name) &&
-                            isText(value)) ||
-                        (HUMAN_CONFIDENCE.equalsIgnoreCase(name) &&
-                            isSealed(value))) {
+                    if (HUMAN_CONFIDENCE.equalsIgnoreCase(name) &&
+                            isSealed(properties.opt(name))) {
                         return true;
                     }
                 }
             }
         }
         return false;
+    }
+
+    /**
+     * Whether the browserderived element holds a value under a JavaScript
+     * Property. A Property is JavaScript where the response's
+     * javascriptProperties list names it as {@code browserderived.<name>},
+     * in any letter case, or the Cloud Request Engine's accessible
+     * Properties give it the JavaScript type, its name matched in any letter
+     * case. Where neither names it, any non-empty Property of browserderived
+     * counts, which can only refuse to cache. A Property the accessible
+     * Properties give another type, and which the list does not name, is not
+     * JavaScript, so it does not stop caching.
+     * @param browserDerived the browserderived element of the response
+     * @param json the whole response, for its javascriptProperties list
+     * @return true where a JavaScript Property holds a value
+     */
+    private static boolean holdsJavaScriptValue(JSONObject browserDerived,
+            JSONObject json, Map<String, String> accessible) {
+        Set<String> listed = javaScriptPropertyNames(json);
+        for (String name : browserDerived.keySet()) {
+            if (hasValue(browserDerived.opt(name)) == false) {
+                continue;
+            }
+            String lower = name.toLowerCase(Locale.ROOT);
+            String type = accessible.get(lower);
+            boolean knownOtherType = type != null &&
+                "JavaScript".equalsIgnoreCase(type) == false;
+            if (listed.contains(lower) || knownOtherType == false) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The browserderived Property names the response's javascriptProperties
+     * list names, each lower case. An entry is {@code browserderived.<name>},
+     * the element matched in any letter case.
+     * @param json the response
+     * @return the names, lower case
+     */
+    private static Set<String> javaScriptPropertyNames(JSONObject json) {
+        Set<String> names = new HashSet<String>();
+        Object list = json.opt(JAVASCRIPT_PROPERTIES);
+        if (list instanceof JSONArray) {
+            JSONArray array = (JSONArray) list;
+            for (int i = 0; i < array.length(); i++) {
+                Object entry = array.opt(i);
+                if (entry instanceof String) {
+                    String text = (String) entry;
+                    int dot = text.indexOf('.');
+                    if (dot > 0 && text.substring(0, dot)
+                            .equalsIgnoreCase(BROWSER_DERIVED)) {
+                        names.add(text.substring(dot + 1)
+                            .toLowerCase(Locale.ROOT));
+                    }
+                }
+            }
+        }
+        return names;
+    }
+
+    /**
+     * The type of each browserderived Property the accessible Properties
+     * give, by the Property's lower case name. Empty where the accessible
+     * Properties are not known yet or name no browserderived element.
+     * @return the types by lower case name
+     */
+    private Map<String, String> browserDerivedPropertyTypes() {
+        Map<String, String> types = new HashMap<String, String>();
+        Map<String, AccessiblePropertyMetaData.ProductMetaData> products =
+            getPublicProperties();
+        if (products != null) {
+            for (Map.Entry<String,
+                    AccessiblePropertyMetaData.ProductMetaData> product
+                    : products.entrySet()) {
+                if (product.getKey().equalsIgnoreCase(BROWSER_DERIVED) &&
+                        product.getValue() != null &&
+                        product.getValue().properties != null) {
+                    for (AccessiblePropertyMetaData.PropertyMetaData property
+                            : product.getValue().properties) {
+                        if (property.name != null && property.type != null) {
+                            types.put(property.name.toLowerCase(Locale.ROOT),
+                                property.type);
+                        }
+                    }
+                }
+            }
+        }
+        return types;
+    }
+
+    /**
+     * Whether a response value is present and not an empty or blank string.
+     * @param value the value
+     * @return true where it holds something
+     */
+    private static boolean hasValue(Object value) {
+        if (value == null || JSONObject.NULL.equals(value)) {
+            return false;
+        }
+        if (value instanceof String) {
+            return ((String) value).trim().isEmpty() == false;
+        }
+        return true;
     }
 
     /** Whether the value is a string that is not blank. */

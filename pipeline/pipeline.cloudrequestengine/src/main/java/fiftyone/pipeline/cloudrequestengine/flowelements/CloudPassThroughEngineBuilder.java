@@ -35,9 +35,11 @@ import java.util.List;
 /**
  * Builds a {@link CloudPassThroughEngine} for one part of the cloud
  * service's response. Add one after the Cloud Request Engine for each part
- * no other engine reads, for example {@code browserderived} for the browser
- * tests' script, {@code derived} for HumanConfidence and {@code fodid} for
- * the 51Did.
+ * no other engine reads, for example {@code browserderived}, whose
+ * JavaScript Properties the browser runs, {@code derived} for
+ * HumanConfidence and {@code fodid} for the 51Did. The cloud pipeline
+ * builders add the {@code browserderived} one, so its Properties reach the
+ * Flow Data without a package naming any of them.
  */
 public class CloudPassThroughEngineBuilder
     extends CloudAspectEngineBuilderBase<

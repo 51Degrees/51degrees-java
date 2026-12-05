@@ -69,9 +69,14 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 public class ServerRoutePassThroughTests {
 
-    /** The browser tests' script, as the stand-in hands it out. */
+    /** A JavaScript Property, as the stand-in hands it out. */
     private static final String SCRIPT =
         "window.__tests={token:'t'};"
+        + "// 51D replace this comment with callback function.";
+
+    /** A second JavaScript Property, to show any number are run. */
+    private static final String SCRIPT2 =
+        "window.__more={token:'u'};"
         + "// 51D replace this comment with callback function.";
 
     /** The name the script's answers come back under. */
@@ -146,10 +151,16 @@ public class ServerRoutePassThroughTests {
                     page.get(JsonBuilderData.class).getJson());
                 assertTrue(json.getJSONArray("javascriptProperties")
                     .toList().contains(
-                        "browserderived.browsertestsjavascript"),
+                        "browserderived.somecheckjavascript"),
+                    json.toString());
+                assertTrue(json.getJSONArray("javascriptProperties")
+                    .toList().contains(
+                        "browserderived.anothercheckjavascript"),
                     json.toString());
                 assertEquals(SCRIPT, json.getJSONObject("browserderived")
-                    .getString("browsertestsjavascript"));
+                    .getString("somecheckjavascript"));
+                assertEquals(SCRIPT2, json.getJSONObject("browserderived")
+                    .getString("anothercheckjavascript"));
                 assertTrue(json.getJSONObject("fodid")
                     .isNull("idprobglobal"), json.toString());
                 assertTrue(json.getJSONObject("fodid")
@@ -161,7 +172,10 @@ public class ServerRoutePassThroughTests {
                 assertTrue(script.contains(sessionId),
                     "The page's script carries the session id.");
                 assertTrue(script.contains("window.__tests"),
-                    "The page's script carries the browser tests.");
+                    "The page's script carries the first JavaScript Property.");
+                assertTrue(script.contains("window.__more"),
+                    "The page's script carries the second, so any number "
+                    + "run with no Property named.");
             }
 
             // Iteration 2, the page's call back to the server. It posts
@@ -240,7 +254,9 @@ public class ServerRoutePassThroughTests {
         } else if (path.endsWith("accessibleproperties")) {
             body = "{\"Products\":{"
                 + "\"browserderived\":{\"DataTier\":\"t\",\"Properties\":["
-                + "{\"Name\":\"BrowserTestsJavaScript\","
+                + "{\"Name\":\"SomeCheckJavaScript\","
+                + "\"Type\":\"JavaScript\",\"Category\":\"Browser\"},"
+                + "{\"Name\":\"AnotherCheckJavaScript\","
                 + "\"Type\":\"JavaScript\",\"Category\":\"Browser\"}]},"
                 + "\"derived\":{\"DataTier\":\"t\",\"Properties\":["
                 + "{\"Name\":\"HumanConfidence\",\"Type\":\"String\","
@@ -265,11 +281,13 @@ public class ServerRoutePassThroughTests {
                     + "IdProbGlobal. The browser test answers have not come "
                     + "back yet.");
                 json.put("browserderived", new JSONObject()
-                    .put("browsertestsjavascript", SCRIPT));
+                    .put("somecheckjavascript", SCRIPT)
+                    .put("anothercheckjavascript", SCRIPT2));
                 json.put("derived", new JSONObject()
                     .put("humanconfidence", "Low"));
                 json.put("javascriptProperties", new JSONArray()
-                    .put("browserderived.browsertestsjavascript"));
+                    .put("browserderived.somecheckjavascript")
+                    .put("browserderived.anothercheckjavascript"));
             }
             json.put("fodid", fodid);
             body = json.toString();

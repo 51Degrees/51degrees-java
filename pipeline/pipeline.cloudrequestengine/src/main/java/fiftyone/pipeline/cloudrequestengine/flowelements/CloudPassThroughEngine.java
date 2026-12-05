@@ -47,12 +47,12 @@ import java.util.TreeMap;
  * name. The JSON and JavaScript builders then pass them on to the page.
  * <p>
  * This is how a server passes the cloud service's page scripts on to the
- * browser. A script the cloud service hands out, such as the browser tests
- * in {@code browserderived.BrowserTestsJavaScript}, is a JavaScript
- * property, so the JavaScript builder runs it in the page, and the page
- * sends its answers back to the server with the session id and the
- * sequence. The Cloud Request Engine sends them on to the cloud service on
- * the next iteration.
+ * browser. A script the cloud service hands out, such as a browser test, is
+ * a JavaScript property of its element, so the JavaScript builder runs it in
+ * the page, and the page sends its answers back to the server with the
+ * session id and the sequence. The Cloud Request Engine sends them on to the
+ * cloud service on the next iteration. The specification names no property
+ * of the element: the metadata type says which are JavaScript.
  * <p>
  * The engine takes its property metadata from the products the Cloud
  * Request Engine reports for the resource key, matching its Data Key to a

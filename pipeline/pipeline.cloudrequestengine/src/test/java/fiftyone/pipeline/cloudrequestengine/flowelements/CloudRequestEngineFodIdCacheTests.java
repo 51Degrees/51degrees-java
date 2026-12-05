@@ -157,17 +157,22 @@ public class CloudRequestEngineFodIdCacheTests
     }
 
     /**
-     * A response holding the browser tests' script, or a sealed Human
-     * Confidence result, is made for one visitor, as a 51Did is, so it is
-     * not stored either. A sealed result is HumanConfidence text other than
-     * High, Medium or Low, whatever HumanConfidenceSource says, because a
-     * sealed result can be Passive or Active. Unknown is not a
-     * HumanConfidence value, so it counts as sealed.
+     * A response holding a value under a Property of the browserderived
+     * element, or a sealed Human Confidence result, is made for one visitor,
+     * as a 51Did is, so it is not stored either. The specification names no
+     * Property of browserderived: a made-up name stands for any browser
+     * test. Here neither the response's javascriptProperties list nor the
+     * accessible Properties name the browserderived Property, so any
+     * non-empty one counts, in either letter case of the element. A sealed
+     * result is HumanConfidence text other than High, Medium or Low,
+     * whatever HumanConfidenceSource says, because a sealed result can be
+     * Passive or Active. Unknown is not a HumanConfidence value, so it
+     * counts as sealed.
      */
     @ParameterizedTest
     @ValueSource(strings = {
-        "'browserderived':{'browsertestsjavascript':'run %s'}",
-        "'BrowserDerived':{'BrowserTestsJavaScript':'run %s'}",
+        "'browserderived':{'SomeCheckJavaScript':'run %s'}",
+        "'BrowserDerived':{'AnotherCheckJavaScript':'run %s'}",
         "'derived':{'humanconfidence':'sealed %s','humanconfidencesource':'Passive'}",
         "'derived':{'humanconfidence':'sealed %s','humanconfidencesource':'Active'}",
         "'Derived':{'HumanConfidence':'sealed %s'}",
@@ -193,12 +198,12 @@ public class CloudRequestEngineFodIdCacheTests
      * A response that carries nothing made for one visitor is cached. That
      * covers an unsealed HumanConfidence value, being High, Medium or Low,
      * whether HumanConfidenceSource is Active or Passive, a null or blank
-     * HumanConfidence, and an empty browser tests' script.
+     * HumanConfidence, and a browserderived Property with no value.
      */
     @ParameterizedTest
     @ValueSource(strings = {
-        "'browserderived':{'browsertestsjavascript':null}",
-        "'browserderived':{'browsertestsjavascript':''}",
+        "'browserderived':{'SomeCheckJavaScript':null}",
+        "'browserderived':{'SomeCheckJavaScript':''}",
         "'derived':{'humanconfidence':'High','humanconfidencesource':'Active'}",
         "'derived':{'humanconfidence':'low','humanconfidencesource':'Passive'}",
         "'derived':{'humanconfidence':'Medium'}",
@@ -213,6 +218,101 @@ public class CloudRequestEngineFodIdCacheTests
         List<String> answers = processTwice(first);
 
         assertEquals(Arrays.asList(first, first), answers);
+    }
+
+    /**
+     * A browserderived Property the response's javascriptProperties list
+     * names, as browserderived.&lt;name&gt; in any letter case, holds a
+     * JavaScript value, so the response is made for one visitor and is not
+     * stored. The made-up name is not written into the package. This covers
+     * the list route and its letter-case route.
+     * @param entry the javascriptProperties entry, in two letter cases
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "browserderived.SomeCheckJavaScript",
+        "BROWSERDERIVED.somecheckjavascript",
+    })
+    public void process_ListedJavaScriptPropertyIsNotStored(String entry)
+        throws Exception {
+        String first = "{'device':{'value':'1'},"
+            + "'browserderived':{'SomeCheckJavaScript':'run first'},"
+            + "'javascriptProperties':['" + entry + "']}";
+        String second = "{'device':{'value':'1'},"
+            + "'browserderived':{'SomeCheckJavaScript':'run second'},"
+            + "'javascriptProperties':['" + entry + "']}";
+
+        List<String> answers = processTwice(first, second);
+
+        assertEquals(Arrays.asList(first, second), answers,
+            "A listed JavaScript Property was served from the cache.");
+    }
+
+    /**
+     * A browserderived Property the accessible Properties give the
+     * JavaScript type, its name matched in any letter case and the list not
+     * naming it, holds a JavaScript value, so the response is made for one
+     * visitor and is not stored.
+     */
+    @Test
+    public void process_AccessibleJavaScriptPropertyIsNotStored()
+        throws Exception {
+        accessiblePropertiesResponse = "{'Products': {"
+            + "'browserderived': {'DataTier': 'tier','Properties': ["
+            + "{'Name': 'SomeCheckJavaScript','Type': 'JavaScript',"
+            + "'Category': 'Browser'}]},"
+            + "'device': {'DataTier': 'tier','Properties': ["
+            + "{'Name': 'value','Type': 'String','Category': 'Device'}]}}}";
+        String first = "{'device':{'value':'1'},"
+            + "'browserderived':{'somecheckjavascript':'run first'}}";
+        String second = "{'device':{'value':'1'},"
+            + "'browserderived':{'somecheckjavascript':'run second'}}";
+
+        List<String> answers = processTwice(first, second);
+
+        assertEquals(Arrays.asList(first, second), answers,
+            "An accessible JavaScript Property was served from the cache.");
+    }
+
+    /**
+     * A browserderived Property the accessible Properties give another type,
+     * and which the list does not name, is not JavaScript, so a response
+     * that holds only it is cached.
+     */
+    @Test
+    public void process_NonJavaScriptBrowserDerivedPropertyIsCached()
+        throws Exception {
+        accessiblePropertiesResponse = "{'Products': {"
+            + "'browserderived': {'DataTier': 'tier','Properties': ["
+            + "{'Name': 'SomeLabel','Type': 'String',"
+            + "'Category': 'Browser'}]},"
+            + "'device': {'DataTier': 'tier','Properties': ["
+            + "{'Name': 'value','Type': 'String','Category': 'Device'}]}}}";
+        String first = "{'device':{'value':'1'},"
+            + "'browserderived':{'SomeLabel':'a label'}}";
+
+        List<String> answers = processTwice(first);
+
+        assertEquals(Arrays.asList(first, first), answers,
+            "A non-JavaScript browserderived Property stopped caching.");
+    }
+
+    /**
+     * Only Properties of the browserderived element count. The same name
+     * under another element, even listed in javascriptProperties under that
+     * element, does not stop caching.
+     */
+    @Test
+    public void process_JavaScriptNameUnderAnotherElementIsCached()
+        throws Exception {
+        String first = "{'device':{'value':'1',"
+            + "'SomeCheckJavaScript':'run first'},"
+            + "'javascriptProperties':['device.SomeCheckJavaScript']}";
+
+        List<String> answers = processTwice(first);
+
+        assertEquals(Arrays.asList(first, first), answers,
+            "A JavaScript Property under another element stopped caching.");
     }
 
     /**
@@ -248,7 +348,7 @@ public class CloudRequestEngineFodIdCacheTests
      */
     @ParameterizedTest
     @ValueSource(strings = {
-        "cookie.51D_BrowserTestsAnswer", "query.51D_BrowserTestsAnswer",
+        "cookie.51D_k7Qz2", "query.51D_k7Qz2",
         "query.51D_", "cookie.51d_", "COOKIE.51d_Anything",
     })
     public void process_RequestsDifferingIn51DValueAreNotShared(String key)
@@ -272,7 +372,7 @@ public class CloudRequestEngineFodIdCacheTests
         String first = "{'device':{'value':'1'}}";
 
         List<String> answers = processEachWith(
-            "cookie.51D_BrowserTestsAnswer", Arrays.asList("a", "a"), first);
+            "cookie.51D_k7Qz2", Arrays.asList("a", "a"), first);
 
         assertEquals(Arrays.asList(first, first), answers);
     }

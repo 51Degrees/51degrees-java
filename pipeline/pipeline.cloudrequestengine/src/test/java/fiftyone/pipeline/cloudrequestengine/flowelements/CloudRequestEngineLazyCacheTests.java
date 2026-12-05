@@ -576,7 +576,7 @@ public class CloudRequestEngineLazyCacheTests
     @ParameterizedTest
     @ValueSource(strings = {
         "{'device':{'value':'1'},'fodid':'one'}",
-        "{'browserderived':{'browsertestsjavascript':'script'}}",
+        "{'browserderived':{'SomeCheckJavaScript':'script'}}",
         "{'derived':{'humanconfidence':'sealed'}}"
     })
     public void process_ResultMadeForOneVisitorIsNeverStored(String response)
