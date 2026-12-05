@@ -353,15 +353,25 @@ public static class DatafileInfo {
 
     /**
      * The properties named that a cloud engine does not have, because the
-     * resource key in use does not include them.
+     * resource key in use does not include them. When the engine has not
+     * loaded the key's list of properties, such as after a request for the
+     * list failed, which properties the key has is not known, so none is
+     * given as missing and the example says nothing about paid properties.
+     * @param loaded whether the engine has loaded the key's list of
+     *               properties, from its hasLoadedProperties()
      * @param properties the engine's properties, from its getProperties()
      * @param names the properties to look for
-     * @return the names the engine does not have, in the order given
+     * @return the names the engine does not have, in the order given, or
+     *         none when the list is not loaded
      */
     public static List<String> missingProperties(
+            boolean loaded,
             Iterable<? extends ElementPropertyMetaData> properties,
             String... names) {
         List<String> missing = new ArrayList<>();
+        if (loaded == false) {
+            return missing;
+        }
         for (String name : names) {
             boolean found = false;
             for (ElementPropertyMetaData property : properties) {

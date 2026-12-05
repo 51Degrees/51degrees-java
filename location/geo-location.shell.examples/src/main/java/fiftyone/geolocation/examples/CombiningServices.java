@@ -188,13 +188,13 @@ public class CombiningServices {
                 GeoData geo = flowData.get(GeoData.class);
                 DeviceData device = flowData.get(DeviceData.class);
 
-                // The example gave a User-Agent, a latitude and a
-                // longitude, so a property with no value is one the
-                // resource key cannot answer.
+                // Country needs a paid Resource Key when the key's list
+                // does not include it. IsMobile is free. A property with no
+                // value is given as unknown, with the reason.
                 System.out.println("Country: " +
-                    FindOutMore.valueOrPaid(geo::getCountry, true, EXAMPLE_TAG));
+                    FindOutMore.valueOrPaid(geo::getCountry, EXAMPLE_TAG));
                 System.out.println("IsMobile: " +
-                    FindOutMore.valueOrPaid(device::getIsMobile, true, EXAMPLE_TAG));
+                    FindOutMore.valueOrUnknown(device::getIsMobile));
             }
         }
         FindOutMore.write(

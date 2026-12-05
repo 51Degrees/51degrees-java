@@ -41,6 +41,7 @@ import java.net.InetSocketAddress;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -72,6 +73,12 @@ public class PaidPropertiesStandInTest {
 
     private volatile byte[] properties;
 
+    /**
+     * How many more requests for the key's list of properties to answer
+     * with 503, as a cloud service that is briefly unavailable does.
+     */
+    private final AtomicInteger propertiesFailures = new AtomicInteger();
+
     private volatile byte[] lookup;
 
     private HttpServer cloud;
@@ -90,7 +97,13 @@ public class PaidPropertiesStandInTest {
             }
             String path = exchange.getRequestURI().getPath();
             if (path.endsWith("accessibleproperties")) {
-                answer(exchange, properties);
+                if (propertiesFailures.getAndUpdate(
+                        failures -> Math.max(0, failures - 1)) > 0) {
+                    exchange.sendResponseHeaders(503, -1);
+                    exchange.close();
+                } else {
+                    answer(exchange, properties);
+                }
             } else if (path.endsWith("evidencekeys")) {
                 answer(exchange, evidenceKeys);
             } else if (path.endsWith("json")) {
@@ -247,5 +260,39 @@ public class PaidPropertiesStandInTest {
         String output = run(MinimalExample.class, true);
         assertTrue(output, output.contains("device.DeviceType: Desktop"));
         requireNoNote(output);
+    }
+
+    /**
+     * The first request for the key's list of properties fails, as when the
+     * cloud service is briefly unavailable, and the pipeline is built
+     * without it. The key has the paid properties, so the example must not
+     * tell its owner that they need a paid key or to contact us.
+     */
+    private String runWithListFailingOnce(Class<?> example) throws Exception {
+        propertiesFailures.set(1);
+        String output = run(example, true);
+        requireNoNote(output);
+        assertFalse(output, output.contains("contact-us"));
+        return output;
+    }
+
+    @Test
+    public void gettingStartedCloud_ListFailsOnce_SaysNothingAboutPaid()
+        throws Exception {
+        String output = runWithListFailingOnce(GettingStartedCloud.class);
+        assertTrue(output, output.contains("\tDevice Type: Desktop"));
+    }
+
+    @Test
+    public void metadataCloud_ListFailsOnce_SaysNothingAboutPaid()
+        throws Exception {
+        runWithListFailingOnce(MetadataCloud.class);
+    }
+
+    @Test
+    public void minimalExample_ListFailsOnce_SaysNothingAboutPaid()
+        throws Exception {
+        String output = runWithListFailingOnce(MinimalExample.class);
+        assertTrue(output, output.contains("device.DeviceType: "));
     }
 }

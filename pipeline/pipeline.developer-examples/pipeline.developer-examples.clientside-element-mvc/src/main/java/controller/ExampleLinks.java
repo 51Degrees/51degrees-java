@@ -42,10 +42,16 @@ public final class ExampleLinks {
         "----------------------------------------------------------------";
 
     /**
-     * The custom elements page, without its campaign tags.
+     * The custom elements page, tagged for the console.
      */
-    private static final String CUSTOM_ELEMENTS =
-        "https://51degrees.com/documentation/_pipeline_api__features__custom_elements.html";
+    static final String CUSTOM_ELEMENTS_CONSOLE =
+        "https://51degrees.com/documentation/_pipeline_api__features__custom_elements.html?utm_source=code&utm_medium=example&utm_campaign=51degrees-java&utm_content=pipeline.developer-examples.clientside-element-mvc-examplelauncher.java&utm_term=find-out-more";
+
+    /**
+     * The custom elements page, tagged for the page.
+     */
+    static final String CUSTOM_ELEMENTS_PAGE =
+        "https://51degrees.com/documentation/_pipeline_api__features__custom_elements.html?utm_source=code&utm_medium=example&utm_campaign=51degrees-java&utm_content=pipeline.developer-examples.clientside-element-mvc-example.jsp&utm_term=find-out-more";
 
     /**
      * The repositories behind the example.
@@ -59,17 +65,6 @@ public final class ExampleLinks {
     }
 
     /**
-     * The custom elements page, tagged with the file that gives it.
-     * @param content the file's tag, a lower case slug
-     * @return the address
-     */
-    static String customElements(String content) {
-        return CUSTOM_ELEMENTS + "?utm_source=code&utm_medium=example" +
-            "&utm_campaign=51degrees-java&utm_content=" + content +
-            "&utm_term=find-out-more";
-    }
-
-    /**
      * Writes the section to the console.
      * @param output where to write
      */
@@ -77,8 +72,7 @@ public final class ExampleLinks {
         output.println();
         output.println(RULE);
         output.println(HEADING);
-        output.println("\tCustom flow elements: " + customElements(
-            "pipeline.developer-examples.clientside-element-mvc-examplelauncher.java"));
+        output.println("\tCustom flow elements: " + CUSTOM_ELEMENTS_CONSOLE);
         for (String repository : REPOSITORIES) {
             output.println("\t" + repository);
         }
@@ -96,9 +90,7 @@ public final class ExampleLinks {
             .append("  <h2>").append(HEADING).append("</h2>\n")
             .append("  <ul>\n")
             .append("    <li><a href=\"")
-            .append(customElements(
-                "pipeline.developer-examples.clientside-element-mvc-example.jsp")
-                .replace("&", "&amp;"))
+            .append(CUSTOM_ELEMENTS_PAGE.replace("&", "&amp;"))
             .append("\">Custom flow elements</a></li>\n");
         for (String repository : REPOSITORIES) {
             html.append("    <li><a href=\"").append(repository).append("\">")

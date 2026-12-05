@@ -40,6 +40,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -87,6 +88,12 @@ public class PaidPropertiesStandInTest {
 
     private volatile String properties;
 
+    /**
+     * How many more requests for the key's list of properties to answer
+     * with 503, as a cloud service that is briefly unavailable does.
+     */
+    private final AtomicInteger propertiesFailures = new AtomicInteger();
+
     private volatile String lookup;
 
     private HttpServer cloud;
@@ -109,6 +116,12 @@ public class PaidPropertiesStandInTest {
             }
             String path = exchange.getRequestURI().getPath();
             if (path.endsWith("accessibleproperties")) {
+                if (propertiesFailures.getAndUpdate(
+                        failures -> Math.max(0, failures - 1)) > 0) {
+                    exchange.sendResponseHeaders(503, -1);
+                    exchange.close();
+                    return;
+                }
                 answer(exchange, "{\"Products\":{\"ip\":{\"DataTier\":" +
                     "\"CloudV5\",\"Properties\":[" + properties + "]}}}");
             } else if (path.endsWith("evidencekeys")) {
@@ -208,6 +221,30 @@ public class PaidPropertiesStandInTest {
         String output = run(MetadataCloud.class, false);
         assertTrue(output, output.contains("Property - Country "));
         requireNote(MetadataCloud.class, output);
+    }
+
+    /**
+     * The first request for the key's list of properties fails, and the
+     * pipeline is built without it. The key has the paid properties, so the
+     * example must not tell its owner they need a paid key.
+     */
+    private void runWithListFailingOnce(Class<?> example) throws Exception {
+        propertiesFailures.set(1);
+        String output = run(example, true);
+        requireNoNote(output);
+        assertFalse(output, output.contains("contact-us"));
+    }
+
+    @Test
+    public void getAllPropertiesCloud_ListFailsOnce_SaysNothingAboutPaid()
+        throws Exception {
+        runWithListFailingOnce(GetAllPropertiesCloud.class);
+    }
+
+    @Test
+    public void metadataCloud_ListFailsOnce_SaysNothingAboutPaid()
+        throws Exception {
+        runWithListFailingOnce(MetadataCloud.class);
     }
 
     @Test

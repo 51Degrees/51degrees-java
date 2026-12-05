@@ -153,9 +153,11 @@ public class MetadataCloud {
                     pipeline.getElement(IPIntelligenceCloudEngine.class);
             outputProperties(engine, writer);
             // The location properties need a paid resource key, so a free
-            // key's list does not have them.
+            // key's list does not have them. When the list could not be
+            // loaded, nothing is said about them.
             DataFileHelper.writePaidKeyNote(writer,
-                    DataFileHelper.missingProperties(engine.getProperties(),
+                    DataFileHelper.missingProperties(
+                            engine.hasLoadedProperties(), engine.getProperties(),
                             DataFileHelper.PAID_PROPERTIES),
                     CONTACT_US);
             writer.println();

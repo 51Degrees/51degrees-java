@@ -106,9 +106,11 @@ public class MetadataCloud {
                     pipeline.getElement(DeviceDetectionCloudEngine.class);
             outputProperties(engine, writer);
             // Hardware Vendor, Hardware Name and Device Type need a paid
-            // resource key, so a free key's list does not have them.
+            // resource key, so a free key's list does not have them. When
+            // the list could not be loaded, nothing is said about them.
             DataFileHelper.writePaidKeyNote(writer,
-                    DataFileHelper.missingProperties(engine.getProperties(),
+                    DataFileHelper.missingProperties(
+                            engine.hasLoadedProperties(), engine.getProperties(),
                             DataFileHelper.PAID_PROPERTIES),
                     CONTACT_US);
             writer.println();

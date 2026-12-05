@@ -40,7 +40,6 @@ import java.text.SimpleDateFormat;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -224,28 +223,10 @@ public static class DatafileInfo {
     }
 
     /**
-     * Writes, after an example that looks up no properties has run, what
-     * the Enterprise data file and a paid resource key add and where to ask
-     * for one.
-     * @param output where to write
-     * @param contactUs the link to the contact page, tagged with the
-     *                  example's file so an enquiry can be traced to it
-     */
-    public static void writePaidOffer(PrintWriter output, String contactUs) {
-        output.println();
-        output.println("This example looks up no properties. The " +
-                "Enterprise data file and a paid resource key add many " +
-                "more properties than the free ones, such as " +
-                PAID_PROPERTIES_EXAMPLE + ". Contact us about either at " +
-                contactUs);
-        output.flush();
-    }
-
-    /**
      * Shown in place of a value for a property that the resource key in
      * use does not include, because only a paid resource key has it.
      */
-    public static final String NEEDS_PAID_KEY = "needs a paid resource key";
+    public static final String NEEDS_PAID_KEY = "needs a paid Resource Key";
 
     /**
      * Properties that only the Enterprise data file or a paid resource key
@@ -255,20 +236,27 @@ public static class DatafileInfo {
             "HardwareVendor", "HardwareName", "DeviceType"
     };
 
-    private static final String PAID_PROPERTIES_EXAMPLE =
-            joinNames(Arrays.asList(PAID_PROPERTIES));
-
     /**
      * The properties named that a cloud engine does not have, because the
-     * resource key in use does not include them.
+     * resource key in use does not include them. When the engine has not
+     * loaded the key's list of properties, such as after a request for the
+     * list failed, which properties the key has is not known, so none is
+     * given as missing and the example says nothing about paid properties.
+     * @param loaded whether the engine has loaded the key's list of
+     *               properties, from its hasLoadedProperties()
      * @param properties the engine's properties, from its getProperties()
      * @param names the properties to look for
-     * @return the names the engine does not have, in the order given
+     * @return the names the engine does not have, in the order given, or
+     *         none when the list is not loaded
      */
     public static List<String> missingProperties(
+            boolean loaded,
             Iterable<? extends ElementPropertyMetaData> properties,
             String... names) {
         List<String> missing = new ArrayList<>();
+        if (loaded == false) {
+            return missing;
+        }
         for (String name : names) {
             boolean found = false;
             for (ElementPropertyMetaData property : properties) {

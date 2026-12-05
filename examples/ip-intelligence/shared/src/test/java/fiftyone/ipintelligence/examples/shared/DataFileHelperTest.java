@@ -145,10 +145,22 @@ public class DataFileHelperTest {
                 property("Country"), property("town"));
         assertEquals(Arrays.asList("CountryCode", "Region", "Latitude",
                         "Longitude"),
-                DataFileHelper.missingProperties(properties,
+                DataFileHelper.missingProperties(true, properties,
                         DataFileHelper.PAID_PROPERTIES));
         assertEquals(Collections.emptyList(),
-                DataFileHelper.missingProperties(properties, "Country"));
+                DataFileHelper.missingProperties(true, properties, "Country"));
+    }
+
+    /**
+     * When the key's list of properties has not loaded, none is given as
+     * missing, even with an empty list.
+     */
+    @Test
+    public void missingProperties_ListNotLoaded_GivesNone() {
+        assertEquals(Collections.emptyList(),
+                DataFileHelper.missingProperties(false,
+                        Collections.<ElementPropertyMetaData>emptyList(),
+                        DataFileHelper.PAID_PROPERTIES));
     }
 
     /**

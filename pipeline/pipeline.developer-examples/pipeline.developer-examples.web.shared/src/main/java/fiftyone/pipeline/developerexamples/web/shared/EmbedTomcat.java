@@ -157,8 +157,10 @@ public class EmbedTomcat {
 
         tomcat.start();
         System.out.format("Browse to http://localhost:%d using a 'private' window in your browser\n", port);
+        // The prompt comes first, so the output ends with what started
+        // writes, such as the Find out more section.
+        System.out.println("Hit enter to stop tomcat.");
         started.accept(System.out);
-        System.out.print("Hit enter to stop tomcat:");
         System.out.flush();
         new Scanner(System.in, "UTF-8").nextLine();
         tomcat.stop();

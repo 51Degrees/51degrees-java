@@ -37,12 +37,14 @@ import org.slf4j.LoggerFactory;
 
 import java.io.OutputStream;
 import java.io.PrintWriter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
 import static fiftyone.common.testhelpers.LogbackHelper.configureLogback;
 import static fiftyone.devicedetection.examples.shared.PropertyHelper.asString;
+import static fiftyone.devicedetection.examples.shared.PropertyHelper.asStringOrUnknown;
 import static fiftyone.devicedetection.examples.shared.PropertyHelper.tryGet;
 import static fiftyone.pipeline.util.FileFinder.getFilePath;
 
@@ -123,18 +125,12 @@ public class GettingStartedCloud {
                 .useCloud(resourceKey)
                 .build();
         try {
-            /* The cloud engine has the properties the resource key includes.
-            Hardware Vendor, Hardware Name and Device Type need a paid
-            resource key, so a free key does not include them. */
-            List<String> missing = DataFileHelper.missingProperties(
-                    pipeline.getElement(DeviceDetectionCloudEngine.class)
-                            .getProperties(),
-                    DataFileHelper.PAID_PROPERTIES);
-
             // carry out some sample detections
+            List<String> missing = new ArrayList<>();
             for (Map<String, String> evidence : evidenceList) {
-                analyzeEvidence(evidence, pipeline, missing, outputStream);
+                missing = analyzeEvidence(evidence, pipeline, outputStream);
             }
+            // Say which paid properties the key lacks, when that is known
             DataFileHelper.writePaidKeyNote(
                     new PrintWriter(outputStream), missing, CONTACT_US);
 
@@ -149,13 +145,14 @@ public class GettingStartedCloud {
      * supplied and output the device detection results to the output stream.
      * @param evidence a map representing HTTP headers
      * @param pipeline a pipleine set up to process the evidence
-     * @param missing the paid properties the resource key does not include
      * @param out somewhere to send the detection results
+     * @return the paid properties the resource key does not include, or
+     *         none when the key's list of properties is not known
      */
-    private static void analyzeEvidence(Map<String, String> evidence,
-                                        Pipeline pipeline,
-                                        List<String> missing,
-                                        OutputStream out) throws Exception {
+    private static List<String> analyzeEvidence(Map<String, String> evidence,
+                                                Pipeline pipeline,
+                                                OutputStream out) throws Exception {
+        List<String> missing;
         PrintWriter writer = new PrintWriter(out);
         /* FlowData is a data structure that is used to convey information required for detection
         and the results of the detection through the pipeline. Information required for
@@ -186,6 +183,18 @@ public class GettingStartedCloud {
             result matching the "DeviceData" interface. */
             DeviceData device = data.get(DeviceData.class);
 
+            /* The cloud engine has the properties the resource key includes.
+            Hardware Vendor, Hardware Name and Device Type need a paid
+            resource key, so a free key does not include them. If the key's
+            list of properties could not be loaded, which ones it has is not
+            known, and nothing is said about paid properties. */
+            DeviceDetectionCloudEngine engine =
+                    pipeline.getElement(DeviceDetectionCloudEngine.class);
+            boolean loaded = engine.hasLoadedProperties();
+            missing = DataFileHelper.missingProperties(
+                    loaded, engine.getProperties(),
+                    DataFileHelper.PAID_PROPERTIES);
+
             /* Display the results of the detection, which are called device properties. See the
             property dictionary at https://51degrees.com/developers/property-dictionary?utm_source=code&utm_medium=example&utm_campaign=51degrees-java&utm_content=console-src-main-java-fiftyone-devicedetection-examples-console-gettingstartedcloud.java&utm_term=analyzeevidence for
             details of all available properties. */
@@ -195,33 +204,38 @@ public class GettingStartedCloud {
             writer.println("\tBrowser Name: " + asString(device.getBrowserName()));
             writer.println("\tBrowser Version: " + asString(device.getBrowserVersion()));
             // Only a paid resource key has these properties.
-            writePaidValue(writer, "Hardware Vendor", missing,
+            writePaidValue(writer, "Hardware Vendor", loaded, missing,
                     "HardwareVendor", device::getHardwareVendor);
-            writePaidValue(writer, "Hardware Name", missing,
+            writePaidValue(writer, "Hardware Name", loaded, missing,
                     "HardwareName", device::getHardwareName);
-            writePaidValue(writer, "Device Type", missing,
+            writePaidValue(writer, "Device Type", loaded, missing,
                     "DeviceType", device::getDeviceType);
         } finally {
             data.close();
         }
         writer.println();
         writer.flush();
+        return missing;
     }
 
     /**
      * Writes a property that only a paid resource key has, or that it
      * needs a paid resource key when the key in use does not include it.
-     * The value is only read when the key includes the property.
+     * The value is only read when the key includes the property. When the
+     * key's list of properties is not known, nothing is said about paid
+     * properties.
      */
     private static <T> void writePaidValue(PrintWriter writer,
                                            String name,
+                                           boolean loaded,
                                            List<String> missing,
                                            String property,
                                            Supplier<AspectPropertyValue<T>> value) {
         if (missing.contains(property)) {
             writer.println("\t" + name + ": " + DataFileHelper.NEEDS_PAID_KEY);
         } else {
-            writer.println("\t" + name + ": " + asString(tryGet(value)));
+            writer.println("\t" + name + ": " + (loaded ?
+                    asString(tryGet(value)) : asStringOrUnknown(value)));
         }
     }
 }

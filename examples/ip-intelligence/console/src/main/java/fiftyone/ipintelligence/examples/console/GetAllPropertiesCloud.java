@@ -147,11 +147,14 @@ public class GetAllPropertiesCloud {
             // Output details for the IP address
             analyzeEvidence(SOME_IP_ADDRESS, pipeline, outputStream);
             // The location properties need a paid resource key, so a free
-            // key's values do not have them.
+            // key's values do not have them. When the key's list of
+            // properties could not be loaded, nothing is said about them.
+            IPIntelligenceCloudEngine engine =
+                    pipeline.getElement(IPIntelligenceCloudEngine.class);
             DataFileHelper.writePaidKeyNote(new PrintWriter(outputStream),
                     DataFileHelper.missingProperties(
-                            pipeline.getElement(IPIntelligenceCloudEngine.class)
-                                    .getProperties(),
+                            engine.hasLoadedProperties(),
+                            engine.getProperties(),
                             DataFileHelper.PAID_PROPERTIES),
                     CONTACT_US);
             logger.info("All done");

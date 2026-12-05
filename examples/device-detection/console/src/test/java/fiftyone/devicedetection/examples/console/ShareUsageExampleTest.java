@@ -23,13 +23,11 @@
 package fiftyone.devicedetection.examples.console;
 
 import com.sun.net.httpserver.HttpServer;
-import fiftyone.devicedetection.examples.shared.FindOutMore;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -104,31 +102,5 @@ public class ShareUsageExampleTest {
         assertTrue("The example should send its evidence to the usage " +
                 "sharing endpoint it is given, and it sent nothing",
                 messages.get() > 0);
-    }
-
-    /**
-     * The example looks up no properties, so it ends by saying what the
-     * Enterprise data file and a paid resource key add, with the contact
-     * page tagged with the example, then its Find out more section.
-     */
-    @Test
-    public void endsWithThePaidOfferThenFindOutMore() throws Exception {
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        ShareUsageExample.writeEnd(bytes);
-        String output = bytes.toString("UTF-8");
-        String contactUs = "https://51degrees.com/contact-us?utm_source=code" +
-                "&utm_medium=example&utm_campaign=51degrees-java" +
-                "&utm_content=console-src-main-java-fiftyone-devicedetection-" +
-                "examples-console-shareusageexample.java" +
-                "&utm_term=enterprise-data-file";
-        String offer = "The Enterprise data file and a paid resource key " +
-                "add many more properties than the free ones, such as " +
-                "HardwareVendor, HardwareName and DeviceType. Contact us " +
-                "about either at " + contactUs;
-        assertTrue(output, output.contains(offer));
-        assertTrue("The '" + FindOutMore.HEADING + "' section should " +
-                "follow the offer.\n" + output,
-                output.indexOf(FindOutMore.HEADING) > output.indexOf(offer));
-        assertTrue(output, output.trim().endsWith(FindOutMore.RULE));
     }
 }

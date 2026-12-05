@@ -124,12 +124,13 @@ public class GettingStarted {
 
                 System.out.println(flowData.get(CloudRequestData.class).getJsonResponse());
 
-                // The example gave a latitude and longitude, so a property
-                // with no value is one the resource key cannot answer.
+                // A property the resource key's list does not include
+                // needs a paid Resource Key. A property with no value is
+                // given as unknown, with the reason.
                 System.out.println("Country: " +
-                    FindOutMore.valueOrPaid(geo::getCountry, true, EXAMPLE_TAG));
+                    FindOutMore.valueOrPaid(geo::getCountry, EXAMPLE_TAG));
                 System.out.println("Region: " +
-                    FindOutMore.valueOrPaid(geo::getRegion, true, EXAMPLE_TAG));
+                    FindOutMore.valueOrPaid(geo::getRegion, EXAMPLE_TAG));
             }
         }
         FindOutMore.write(

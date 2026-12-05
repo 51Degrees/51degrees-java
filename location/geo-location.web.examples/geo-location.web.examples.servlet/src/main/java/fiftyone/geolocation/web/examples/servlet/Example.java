@@ -185,10 +185,10 @@ public class Example extends HttpServlet {
             // The first request has no location evidence, so a property
             // with no value is expected. A property the resource key does
             // not include needs a paid Resource Key.
-            String town = value(FindOutMore.valueOrPaid(geo::getTown, false, EXAMPLE_TAG));
-            String county = value(FindOutMore.valueOrPaid(geo::getCounty, false, EXAMPLE_TAG));
-            String state = value(FindOutMore.valueOrPaid(geo::getState, false, EXAMPLE_TAG));
-            String country = value(FindOutMore.valueOrPaid(geo::getCountry, false, EXAMPLE_TAG));
+            String town = value(FindOutMore.valueOrPaid(geo::getTown, EXAMPLE_TAG));
+            String county = value(FindOutMore.valueOrPaid(geo::getCounty, EXAMPLE_TAG));
+            String state = value(FindOutMore.valueOrPaid(geo::getState, EXAMPLE_TAG));
+            String country = value(FindOutMore.valueOrPaid(geo::getCountry, EXAMPLE_TAG));
 
             out.println("<h2>Example</h2>\n" +
                 "\n" +

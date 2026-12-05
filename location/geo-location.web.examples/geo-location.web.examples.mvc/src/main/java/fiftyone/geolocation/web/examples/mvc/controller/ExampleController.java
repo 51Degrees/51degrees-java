@@ -87,6 +87,6 @@ public class ExampleController {
     private static String value(
         Supplier<AspectPropertyValue<String>> value) {
         return FindOutMore.htmlText(FindOutMore.valueOrPaid(
-            value, false, ExampleLauncher.EXAMPLE_TAG));
+            value, ExampleLauncher.EXAMPLE_TAG));
     }
 }

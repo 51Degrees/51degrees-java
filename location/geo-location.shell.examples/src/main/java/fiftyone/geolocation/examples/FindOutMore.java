@@ -115,32 +115,44 @@ public final class FindOutMore {
     }
 
     /**
-     * The value of a property as text, or {@link #needsPaidKey} when the
-     * resource key in use does not include the property. A property the
-     * key includes may still have no value, for example when the request
-     * had no location evidence.
-     * @param value gets the value, such as geo::getCountry
-     * @param noValueNeedsKey true when the example gave the evidence the
-     *                        property needs, so that no value means the key
-     *                        cannot answer
+     * The value of a property that only a paid resource key has, as text,
+     * or {@link #needsPaidKey} when the resource key's list of properties
+     * does not include it. A property the key includes may still have no
+     * value, for example for a place the service cannot find or a request
+     * with no location evidence, and that is given as unknown.
+     * @param value gets the value, such as geo::getRegion
      * @param example the example's tag
      * @param <T> the type of the value
      * @return the text
      */
     public static <T> String valueOrPaid(
         Supplier<AspectPropertyValue<T>> value,
-        boolean noValueNeedsKey,
         String example) {
-        AspectPropertyValue<T> property;
         try {
-            property = value.get();
+            return valueOrUnknown(value.get());
         } catch (PropertyMissingException e) {
             return needsPaidKey(example);
         }
-        if (property.hasValue()) {
-            return String.valueOf(property.getValue());
+    }
+
+    /**
+     * The value of a free property as text, or unknown with the reason,
+     * with no word about paid properties.
+     * @param value gets the value, such as device::getIsMobile
+     * @param <T> the type of the value
+     * @return the text
+     */
+    public static <T> String valueOrUnknown(
+        Supplier<AspectPropertyValue<T>> value) {
+        try {
+            return valueOrUnknown(value.get());
+        } catch (PropertyMissingException e) {
+            return "Unknown: " + e.getMessage();
         }
-        return noValueNeedsKey ? needsPaidKey(example) :
+    }
+
+    private static <T> String valueOrUnknown(AspectPropertyValue<T> property) {
+        return property.hasValue() ? String.valueOf(property.getValue()) :
             "Unknown: " + property.getNoValueMessage();
     }
 

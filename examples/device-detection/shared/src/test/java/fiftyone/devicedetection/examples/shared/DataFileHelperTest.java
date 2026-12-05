@@ -91,10 +91,23 @@ public class DataFileHelperTest {
         List<ElementPropertyMetaData> properties = Arrays.asList(
                 property("IsMobile"), property("hardwarevendor"));
         assertEquals(Arrays.asList("HardwareName", "DeviceType"),
-                DataFileHelper.missingProperties(properties,
+                DataFileHelper.missingProperties(true, properties,
                         DataFileHelper.PAID_PROPERTIES));
         assertEquals(Collections.emptyList(),
-                DataFileHelper.missingProperties(properties, "IsMobile"));
+                DataFileHelper.missingProperties(true, properties, "IsMobile"));
+    }
+
+    /**
+     * When the key's list of properties has not loaded, which properties
+     * the key has is not known, so none is given as missing, even with an
+     * empty list.
+     */
+    @Test
+    public void missingProperties_ListNotLoaded_GivesNone() {
+        assertEquals(Collections.emptyList(),
+                DataFileHelper.missingProperties(false,
+                        Collections.<ElementPropertyMetaData>emptyList(),
+                        DataFileHelper.PAID_PROPERTIES));
     }
 
     /**
@@ -119,20 +132,6 @@ public class DataFileHelperTest {
                         "page."));
         assertEquals("", write(output -> DataFileHelper.writePaidKeyNote(
                 output, Collections.<String>emptyList(), CONTACT_US)));
-    }
-
-    /**
-     * The offer names the paid properties and ends with the link it is
-     * given.
-     */
-    @Test
-    public void writePaidOffer_NamesThePropertiesAndLinks() {
-        String output = write(out ->
-                DataFileHelper.writePaidOffer(out, CONTACT_US));
-        assertTrue(output, output.contains("The Enterprise data file and a " +
-                "paid resource key add many more properties than the free " +
-                "ones, such as HardwareVendor, HardwareName and DeviceType. " +
-                "Contact us about either at " + CONTACT_US));
     }
 
     private static final String CONTACT_US =
