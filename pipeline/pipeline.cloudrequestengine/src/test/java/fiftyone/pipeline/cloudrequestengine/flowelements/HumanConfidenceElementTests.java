@@ -240,6 +240,37 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
         assertTrue(read.errors.isEmpty(), read.errors.toString());
     }
 
+    /**
+     * The page id is for the browser, so Evidence whose key strips to
+     * humanconfidencepage is never sent, under any prefix and in any case,
+     * whether or not the request carries a sealed result.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "query.humanconfidencepage, true", "cookie.humanconfidencepage, true",
+        "header.HumanConfidencePage, true", "humanconfidencepage, true",
+        "query.humanconfidencepage, false", "cookie.humanconfidencepage, false",
+        "header.HumanConfidencePage, false", "humanconfidencepage, false" })
+    public void pageIdIsNeverSent(String key, boolean withSealedResult)
+        throws Exception {
+        answer = "{'derived':{'humanconfidence':'High',"
+            + "'humanconfidencesource':'Active'}}";
+        answerJsonCalls();
+        Map<String, String> evidence = withSealedResult ?
+            sealed() : new LinkedHashMap<>();
+        evidence.put("query.User-Agent", "iPhone");
+        evidence.put(key, "page-id");
+
+        process(builder().setLicenseKey(LICENSE).build(), evidence);
+
+        assertEquals(1, calls.size());
+        for (Map.Entry<String, String> field : calls.get(0).entrySet()) {
+            assertFalse("humanconfidencepage".equalsIgnoreCase(field.getKey()),
+                field.toString());
+            assertFalse("page-id".equals(field.getValue()), field.toString());
+        }
+    }
+
     /** Each answer that does not redeem, with the message it gives. */
     static Stream<Arguments> answersThatDoNotRedeem() {
         return Stream.of(

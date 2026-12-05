@@ -110,11 +110,20 @@ public class CloudRequestEngineDefault
 
     /**
      * The Evidence that carries the id of a {@link HumanConfidencePage},
-     * being the {@code humanconfidencepage} parameter the page sends. It
-     * is never sent to the cloud service.
+     * being the {@code humanconfidencepage} parameter the page sends. Its
+     * name, {@link #HUMAN_CONFIDENCE_PAGE_FIELD}, is never sent to the
+     * cloud service under any prefix.
      */
     public static final String HUMAN_CONFIDENCE_PAGE_EVIDENCE =
         "query.humanconfidencepage";
+
+    /**
+     * The name of the page id, compared without regard to case. Evidence
+     * whose key strips to it is never sent, whatever its prefix, as the
+     * page id is for the browser.
+     */
+    private static final String HUMAN_CONFIDENCE_PAGE_FIELD =
+        "humanconfidencepage";
 
     /** The form field the kept transaction is sent as. */
     private static final String TRANSACTION_FIELD = "transaction";
@@ -1614,14 +1623,15 @@ public class CloudRequestEngineDefault
      * Whether Evidence is sent to the cloud service. Every key is sent,
      * including keys the service does not list as accepted and keys with no
      * prefix, apart from the web request and a key whose
-     * {@link #keySuffix(String)} is in {@link #ENGINE_FIELDS}, compared
-     * without regard to case.
+     * {@link #keySuffix(String)} is {@link #HUMAN_CONFIDENCE_PAGE_FIELD} or
+     * in {@link #ENGINE_FIELDS}, compared without regard to case.
      * @param key the Evidence key
      * @return true if the Evidence is sent
      */
     private boolean isSent(String key) {
         return HTTP_REQUEST_KEY.equalsIgnoreCase(key) == false &&
-            HUMAN_CONFIDENCE_PAGE_EVIDENCE.equalsIgnoreCase(key) == false &&
+            HUMAN_CONFIDENCE_PAGE_FIELD.equalsIgnoreCase(
+                keySuffix(key)) == false &&
             ENGINE_FIELDS.contains(
                 keySuffix(key).toLowerCase(Locale.ROOT)) == false;
     }
