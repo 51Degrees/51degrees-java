@@ -60,7 +60,7 @@ the [latest version](https://mvnrepository.com/artifact/com.51degrees/device-det
 <dependency>
     <groupId>com.51degrees</groupId>
     <artifactId>device-detection</artifactId>
-    <version>4.5.x</version>
+    <version>4.6.x</version>
 </dependency>
 ```
 
@@ -154,7 +154,7 @@ and also add a transitive dependency these jars need (would have been added by M
 <dependency>
     <groupId>com.51degrees</groupId>
     <artifactId>pipeline.engines.fiftyone</artifactId>
-    <version>4.5.x</version>
+    <version>4.6.x</version>
 </dependency>
 ```
 ## Native library access

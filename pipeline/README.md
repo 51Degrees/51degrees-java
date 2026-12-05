@@ -71,7 +71,7 @@ If granting native access to every jar on the classpath is too broad, move
 all other dependencies - including the other four 51Degrees jars - on the classpath:
 
 ```bash
-java -cp "libs/*" --module-path mods/pipeline.engines.fiftyone-4.5.7.jar --add-modules fiftyone.pipeline.engines.fiftyone --enable-native-access=fiftyone.pipeline.engines.fiftyone com.example.Main
+java -cp "libs/*" --module-path mods/pipeline.engines.fiftyone-4.6.2.jar --add-modules fiftyone.pipeline.engines.fiftyone --enable-native-access=fiftyone.pipeline.engines.fiftyone com.example.Main
 ```
 
 The same jar must not appear on both paths, so keep it in a directory of its own rather
