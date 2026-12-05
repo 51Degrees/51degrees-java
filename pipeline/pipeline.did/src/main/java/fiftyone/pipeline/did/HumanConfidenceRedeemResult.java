@@ -155,7 +155,9 @@ public final class HumanConfidenceRedeemResult {
 
     /**
      * What happened at redemption, read from {@code status}, with the same
-     * values as a 51Did redemption gives.
+     * values as a 51Did redemption gives. Where it is not
+     * {@link Outcome#SUCCESS}, HumanConfidence is
+     * {@link HumanConfidence#MEDIUM} and HumanConfidenceSource has no value.
      * @return the outcome, never null
      */
     public Outcome getOutcome() {
@@ -172,9 +174,7 @@ public final class HumanConfidenceRedeemResult {
 
     /**
      * HumanConfidence, being {@link HumanConfidence#HIGH},
-     * {@link HumanConfidence#MEDIUM} or {@link HumanConfidence#LOW}. It is
-     * {@link HumanConfidence#MEDIUM} wherever the outcome is not
-     * {@link Outcome#SUCCESS}.
+     * {@link HumanConfidence#MEDIUM} or {@link HumanConfidence#LOW}.
      * @return the Value, never null
      */
     public HumanConfidence getHumanConfidence() {
@@ -183,8 +183,7 @@ public final class HumanConfidenceRedeemResult {
 
     /**
      * HumanConfidenceSource, being {@code Passive} or {@code Active} as the
-     * sealed result carries it, where the outcome is
-     * {@link Outcome#SUCCESS}.
+     * sealed result carries it.
      * @return the source, or null where the outcome is not success
      */
     public String getHumanConfidenceSource() {
