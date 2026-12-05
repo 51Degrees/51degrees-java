@@ -53,8 +53,9 @@ import static fiftyone.pipeline.util.FileFinder.getFilePath;
  * our "cloud" service. Meaning that you don't host the datafile on your server, but request
  * detection to be carried out on our servers.
  * <p>
- * In order to use the cloud service you will need to obtain a "Resource Key". A free resource key
- * configured with the properties required by this example may be obtained from
+ * In order to use the cloud service you will need to obtain a "Resource Key".
+ * A resource key configured with the properties this example uses can be
+ * created at
  * <a href="https://51degrees.com/configure/jqz435Nc?utm_source=code&amp;utm_medium=example&amp;utm_campaign=51degrees-java&amp;utm_content=console-src-main-java-fiftyone-devicedetection-examples-console-gettingstartedcloud.java&amp;utm_term=gettingstartedcloud">https://51degrees.com/configure/jqz435Nc?utm_source=code&utm_medium=example&utm_campaign=51degrees-java&utm_content=console-src-main-java-fiftyone-devicedetection-examples-console-gettingstartedcloud.java&utm_term=gettingstartedcloud-2</a>
  * <p>
  * The concepts of "pipeline", "flow data", "evidence" and "results" are illustrated.
@@ -184,7 +185,7 @@ public class GettingStartedCloud {
             DeviceData device = data.get(DeviceData.class);
 
             /* The cloud engine has the properties the resource key includes.
-            Hardware Vendor, Hardware Name and Device Type need a paid
+            The platform, browser, and hardware properties need a paid
             resource key, so a free key does not include them. If the key's
             list of properties could not be loaded, which ones it has is not
             known, and nothing is said about paid properties. */
@@ -199,17 +200,20 @@ public class GettingStartedCloud {
             property dictionary at https://51degrees.com/developers/property-dictionary?utm_source=code&utm_medium=example&utm_campaign=51degrees-java&utm_content=console-src-main-java-fiftyone-devicedetection-examples-console-gettingstartedcloud.java&utm_term=analyzeevidence for
             details of all available properties. */
             writer.println("\tMobile Device: " + asString(device.getIsMobile()));
-            writer.println("\tPlatform Name: " + asString(device.getPlatformName()));
-            writer.println("\tPlatform Version: " + asString(device.getPlatformVersion()));
-            writer.println("\tBrowser Name: " + asString(device.getBrowserName()));
-            writer.println("\tBrowser Version: " + asString(device.getBrowserVersion()));
             // Only a paid resource key has these properties.
+            writePaidValue(writer, "Platform Name", loaded, missing,
+                    "PlatformName", device::getPlatformName);
+            writePaidValue(writer, "Platform Version", loaded, missing,
+                    "PlatformVersion", device::getPlatformVersion);
+            writePaidValue(writer, "Browser Name", loaded, missing,
+                    "BrowserName", device::getBrowserName);
+            writePaidValue(writer, "Browser Version", loaded, missing,
+                    "BrowserVersion", device::getBrowserVersion);
             writePaidValue(writer, "Hardware Vendor", loaded, missing,
                     "HardwareVendor", device::getHardwareVendor);
             writePaidValue(writer, "Hardware Name", loaded, missing,
                     "HardwareName", device::getHardwareName);
-            writePaidValue(writer, "Device Type", loaded, missing,
-                    "DeviceType", device::getDeviceType);
+            writer.println("\tDevice Type: " + asString(device.getDeviceType()));
         } finally {
             data.close();
         }

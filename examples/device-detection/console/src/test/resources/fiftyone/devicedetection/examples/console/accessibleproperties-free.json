@@ -10,27 +10,9 @@
           "DelayExecution": false
         },
         {
-          "Name": "PlatformName",
+          "Name": "DeviceType",
           "Type": "String",
-          "Category": "Platform",
-          "DelayExecution": false
-        },
-        {
-          "Name": "PlatformVersion",
-          "Type": "String",
-          "Category": "Platform",
-          "DelayExecution": false
-        },
-        {
-          "Name": "BrowserName",
-          "Type": "String",
-          "Category": "Browser",
-          "DelayExecution": false
-        },
-        {
-          "Name": "BrowserVersion",
-          "Type": "String",
-          "Category": "Browser",
+          "Category": "Hardware",
           "DelayExecution": false
         }
       ]

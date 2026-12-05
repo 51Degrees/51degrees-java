@@ -105,7 +105,7 @@ public class MetadataCloud {
             DeviceDetectionCloudEngine engine =
                     pipeline.getElement(DeviceDetectionCloudEngine.class);
             outputProperties(engine, writer);
-            // Hardware Vendor, Hardware Name and Device Type need a paid
+            // The platform, browser, and hardware properties need a paid
             // resource key, so a free key's list does not have them. When
             // the list could not be loaded, nothing is said about them.
             DataFileHelper.writePaidKeyNote(writer,

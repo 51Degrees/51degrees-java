@@ -98,8 +98,9 @@ public class KeyHelper {
         "_51DEGREES_RESOURCE_KEY";
 
     /**
-     * The configuration page that creates a key with the free properties
-     * the cloud examples use.
+     * The configuration page with the properties the cloud getting started
+     * examples use. Some of them need a paid license, so a key created
+     * there without a License Key has only the free ones.
      */
     public static final String FREE_PROPERTIES_CONFIGURATION =
         "configure/jqz435Nc";
@@ -312,8 +313,8 @@ public class KeyHelper {
 
     public static String getOrSetTestResourceKey(String value, boolean shouldThrow) {
         return getOrSetResourceKey(value, TEST_RESOURCE_KEY,
-            "A free resource key configured with the " +
-                "properties required by this example may be obtained from " +
+            "A resource key configured with the properties this " +
+                "example uses can be created at " +
                 "https://51degrees.com/configure/jqz435Nc?utm_source=code&utm_medium=example&utm_campaign=51degrees-java&utm_content=shared-src-main-java-fiftyone-devicedetection-examples-shared-keyhelper.java&utm_term=resource-key-required ",
             shouldThrow);
     }

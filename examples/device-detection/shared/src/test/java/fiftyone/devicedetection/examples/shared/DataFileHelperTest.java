@@ -89,8 +89,10 @@ public class DataFileHelperTest {
     @Test
     public void missingProperties_GivesThoseTheEngineLacks() {
         List<ElementPropertyMetaData> properties = Arrays.asList(
-                property("IsMobile"), property("hardwarevendor"));
-        assertEquals(Arrays.asList("HardwareName", "DeviceType"),
+                property("IsMobile"), property("platformname"),
+                property("PlatformVersion"), property("BrowserName"),
+                property("browserversion"), property("HardwareVendor"));
+        assertEquals(Arrays.asList("HardwareName"),
                 DataFileHelper.missingProperties(true, properties,
                         DataFileHelper.PAID_PROPERTIES));
         assertEquals(Collections.emptyList(),
@@ -118,16 +120,17 @@ public class DataFileHelperTest {
     @Test
     public void writePaidKeyNote_NamesThePropertiesAndLinks() {
         assertEquals(System.lineSeparator() + "The Resource Key in use does " +
-                "not include HardwareVendor, HardwareName and DeviceType, " +
-                "which need a paid Resource Key. If yours is paid, add them " +
+                "not include PlatformName, PlatformVersion, BrowserName, " +
+                "BrowserVersion, HardwareVendor and HardwareName, which " +
+                "need a paid Resource Key. If yours is paid, add them " +
                 "on the configuration page. If it is free, contact us about " +
                 "a paid one at " + CONTACT_US + System.lineSeparator(),
                 write(output -> DataFileHelper.writePaidKeyNote(output,
                         Arrays.asList(DataFileHelper.PAID_PROPERTIES),
                         CONTACT_US)));
         assertTrue(write(output -> DataFileHelper.writePaidKeyNote(output,
-                        Collections.singletonList("DeviceType"), CONTACT_US))
-                .contains("include DeviceType, which needs a paid Resource " +
+                        Collections.singletonList("HardwareName"), CONTACT_US))
+                .contains("include HardwareName, which needs a paid Resource " +
                         "Key. If yours is paid, add it on the configuration " +
                         "page."));
         assertEquals("", write(output -> DataFileHelper.writePaidKeyNote(

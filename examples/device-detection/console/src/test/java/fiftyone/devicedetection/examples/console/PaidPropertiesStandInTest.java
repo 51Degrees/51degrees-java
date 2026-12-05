@@ -212,20 +212,24 @@ public class PaidPropertiesStandInTest {
     @Test
     public void gettingStartedCloud_FreeKey() throws Exception {
         String output = run(GettingStartedCloud.class, false);
-        assertTrue(output, output.contains("\tBrowser Name: Chrome"));
+        assertTrue(output, output.contains("\tDevice Type: Desktop"));
+        assertTrue(output, output.contains("\tBrowser Name: " +
+            DataFileHelper.NEEDS_PAID_KEY));
+        assertTrue(output, output.contains("\tPlatform Name: " +
+            DataFileHelper.NEEDS_PAID_KEY));
         assertTrue(output, output.contains("\tHardware Vendor: " +
             DataFileHelper.NEEDS_PAID_KEY));
         assertTrue(output, output.contains("\tHardware Name: " +
             DataFileHelper.NEEDS_PAID_KEY));
-        assertTrue(output, output.contains("\tDevice Type: " +
-            DataFileHelper.NEEDS_PAID_KEY));
         requireNote(GettingStartedCloud.class, output,
-            "HardwareVendor, HardwareName and DeviceType", false);
+            "PlatformName, PlatformVersion, BrowserName, BrowserVersion, " +
+            "HardwareVendor and HardwareName", false);
     }
 
     @Test
     public void gettingStartedCloud_PaidKey() throws Exception {
         String output = run(GettingStartedCloud.class, true);
+        assertTrue(output, output.contains("\tBrowser Name: Chrome"));
         assertTrue(output, output.contains("\tHardware Name: Desktop"));
         assertTrue(output, output.contains("\tDevice Type: Desktop"));
         requireNoNote(output);
@@ -234,31 +238,16 @@ public class PaidPropertiesStandInTest {
     @Test
     public void metadataCloud_FreeKey() throws Exception {
         String output = run(MetadataCloud.class, false);
-        assertTrue(output, output.contains("Property - BrowserName"));
+        assertTrue(output, output.contains("Property - DeviceType"));
         requireNote(MetadataCloud.class, output,
-            "HardwareVendor, HardwareName and DeviceType", false);
+            "PlatformName, PlatformVersion, BrowserName, BrowserVersion, " +
+            "HardwareVendor and HardwareName", false);
     }
 
     @Test
     public void metadataCloud_PaidKey() throws Exception {
         String output = run(MetadataCloud.class, true);
-        assertTrue(output, output.contains("Property - DeviceType"));
-        requireNoNote(output);
-    }
-
-    @Test
-    public void minimalExample_FreeKey() throws Exception {
-        String output = run(MinimalExample.class, false);
-        assertTrue(output, output.contains("device.IsMobile: false"));
-        assertTrue(output, output.contains("device.DeviceType: " +
-            DataFileHelper.NEEDS_PAID_KEY));
-        requireNote(MinimalExample.class, output, "DeviceType", true);
-    }
-
-    @Test
-    public void minimalExample_PaidKey() throws Exception {
-        String output = run(MinimalExample.class, true);
-        assertTrue(output, output.contains("device.DeviceType: Desktop"));
+        assertTrue(output, output.contains("Property - BrowserName"));
         requireNoNote(output);
     }
 
@@ -287,12 +276,5 @@ public class PaidPropertiesStandInTest {
     public void metadataCloud_ListFailsOnce_SaysNothingAboutPaid()
         throws Exception {
         runWithListFailingOnce(MetadataCloud.class);
-    }
-
-    @Test
-    public void minimalExample_ListFailsOnce_SaysNothingAboutPaid()
-        throws Exception {
-        String output = runWithListFailingOnce(MinimalExample.class);
-        assertTrue(output, output.contains("device.DeviceType: "));
     }
 }

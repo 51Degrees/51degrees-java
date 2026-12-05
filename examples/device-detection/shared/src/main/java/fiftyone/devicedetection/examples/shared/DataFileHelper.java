@@ -229,11 +229,12 @@ public static class DatafileInfo {
     public static final String NEEDS_PAID_KEY = "needs a paid Resource Key";
 
     /**
-     * Properties that only the Enterprise data file or a paid resource key
-     * has, which the cloud examples ask for.
+     * Properties the cloud examples ask for that only a paid resource key
+     * has. A free key has IsMobile and DeviceType, and none of these.
      */
     public static final String[] PAID_PROPERTIES = {
-            "HardwareVendor", "HardwareName", "DeviceType"
+            "PlatformName", "PlatformVersion", "BrowserName",
+            "BrowserVersion", "HardwareVendor", "HardwareName"
     };
 
     /**
