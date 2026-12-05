@@ -134,7 +134,7 @@ it either. A Flow Data is not safe to use from several threads at once, and an
 application that shares one across threads is responsible for any locking.
 
 This controller, based on the
-[clientside-element-mvc](pipeline.developer-examples/pipeline.developer-examples.clientside-element-mvc)
+[clientside-element-mvc](https://github.com/51Degrees/51degrees-java/tree/main/pipeline/pipeline.developer-examples/pipeline.developer-examples.clientside-element-mvc)
 example, hands a value to an executor.
 
 ```java
