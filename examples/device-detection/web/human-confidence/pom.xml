@@ -37,9 +37,9 @@
     <properties>
         <org.json.version>20231013</org.json.version>
         <!-- The published Cloud Request Engine of the same release as
-             device-detection.version. The publish sets it to the version
-             it built. -->
-        <pipeline.cloudrequestengine.version>4.5.130</pipeline.cloudrequestengine.version>
+             device-detection.version. A publish tests the examples with the
+             version it built, without changing this file. -->
+        <pipeline.cloudrequestengine.version>4.6.2</pipeline.cloudrequestengine.version>
     </properties>
 
     <!-- With -Pdev the example uses this repository's Cloud Request Engine,
