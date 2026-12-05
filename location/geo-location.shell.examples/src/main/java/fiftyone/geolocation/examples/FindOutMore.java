@@ -22,7 +22,12 @@
 
 package fiftyone.geolocation.examples;
 
+import fiftyone.pipeline.engines.data.AspectPropertyValue;
+import fiftyone.pipeline.engines.exceptions.PropertyMissingException;
+
 import java.io.PrintStream;
+import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 /**
  * Writes the "Find out more" section that ends each Location example's
@@ -49,7 +54,94 @@ public final class FindOutMore {
     public static final String REPOSITORY =
         "https://github.com/51Degrees/51degrees-java";
 
+    /**
+     * What a campaign tag value may hold.
+     */
+    private static final Pattern SLUG =
+        Pattern.compile("[a-z0-9][a-z0-9._-]*");
+
     private FindOutMore() {
+    }
+
+    /**
+     * The address of a page on 51degrees.com, tagged with the example and
+     * the part of its output that gives the link.
+     * @param page the path of the page, such as "contact-us"
+     * @param example the example's tag, a lower case slug such as
+     *                "geo-location.shell.examples-gettingstarted.java"
+     * @param term the part of the output, a lower case slug of at most 60
+     *             characters
+     * @return the address
+     * @throws IllegalArgumentException if a tag is not a lower case slug
+     */
+    public static String link(String page, String example, String term) {
+        for (String tag : new String[]{example, term}) {
+            if (tag == null || SLUG.matcher(tag).matches() == false) {
+                throw new IllegalArgumentException(
+                    "'" + tag + "' is not a lower case slug.");
+            }
+        }
+        if (term.length() > 60) {
+            throw new IllegalArgumentException(
+                "'" + term + "' is longer than 60 characters.");
+        }
+        return "https://51degrees.com/" +
+            page + "?utm_source=code&utm_medium=example" +
+            "&utm_campaign=51degrees-java&utm_content=" + example +
+            "&utm_term=" + term;
+    }
+
+    /**
+     * The contact page, tagged with the example, for a property the
+     * resource key in use cannot answer.
+     * @param example the example's tag
+     * @return the address
+     */
+    public static String contactUs(String example) {
+        return link("contact-us", example, "paid-properties");
+    }
+
+    /**
+     * Says that a property needs a paid resource key. A key without it may
+     * be a free key or a paid key set up without it, so it says what to do
+     * in each case, and ends with the contact page.
+     * @param example the example's tag
+     * @return the message
+     */
+    public static String needsPaidKey(String example) {
+        return "needs a paid Resource Key. If yours is paid, add it on the " +
+            "configuration page. If it is free, contact us about a paid one " +
+            "at " + contactUs(example);
+    }
+
+    /**
+     * The value of a property as text, or {@link #needsPaidKey} when the
+     * resource key in use does not include the property. A property the
+     * key includes may still have no value, for example when the request
+     * had no location evidence.
+     * @param value gets the value, such as geo::getCountry
+     * @param noValueNeedsKey true when the example gave the evidence the
+     *                        property needs, so that no value means the key
+     *                        cannot answer
+     * @param example the example's tag
+     * @param <T> the type of the value
+     * @return the text
+     */
+    public static <T> String valueOrPaid(
+        Supplier<AspectPropertyValue<T>> value,
+        boolean noValueNeedsKey,
+        String example) {
+        AspectPropertyValue<T> property;
+        try {
+            property = value.get();
+        } catch (PropertyMissingException e) {
+            return needsPaidKey(example);
+        }
+        if (property.hasValue()) {
+            return String.valueOf(property.getValue());
+        }
+        return noValueNeedsKey ? needsPaidKey(example) :
+            "Unknown: " + property.getNoValueMessage();
     }
 
     /**
@@ -72,5 +164,54 @@ public final class FindOutMore {
         output.println("\t" + REPOSITORY);
         output.println(RULE);
         output.flush();
+    }
+
+    /**
+     * The section as HTML, for the end of a web example's page, with the
+     * same links as {@link #write}.
+     * @param examplePage the address of the example's page, with its
+     *                    campaign tags
+     * @param locationPage the address of the Location page, with its
+     *                     campaign tags
+     * @return the markup
+     */
+    public static String html(String examplePage, String locationPage) {
+        return "<div class=\"find-out-more\">\n" +
+            "  <h2>" + HEADING + "</h2>\n" +
+            "  <ul>\n" +
+            "    <li><a href=\"" + escape(examplePage) +
+            "\">This example</a></li>\n" +
+            "    <li><a href=\"" + escape(locationPage) +
+            "\">Location</a></li>\n" +
+            "    <li><a href=\"" + REPOSITORY + "\">" + REPOSITORY +
+            "</a></li>\n" +
+            "  </ul>\n" +
+            "</div>\n";
+    }
+
+    /**
+     * Text as HTML, with a link at its end, such as the one
+     * {@link #needsPaidKey} ends with, made one that can be followed.
+     * @param text the text
+     * @return the markup
+     */
+    public static String htmlText(String text) {
+        int start = text.indexOf("https://");
+        if (start < 0) {
+            return escape(text);
+        }
+        String address = escape(text.substring(start));
+        return escape(text.substring(0, start)) +
+            "<a href=\"" + address + "\">" + address + "</a>";
+    }
+
+    /**
+     * Text made safe to put in an HTML page.
+     * @param text the text
+     * @return the text with the characters HTML gives a meaning escaped
+     */
+    public static String escape(String text) {
+        return text.replace("&", "&amp;").replace("<", "&lt;")
+            .replace(">", "&gt;").replace("\"", "&quot;");
     }
 }

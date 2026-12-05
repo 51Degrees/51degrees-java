@@ -26,6 +26,7 @@ import fiftyone.ipintelligence.engine.onpremise.flowelements.IPIntelligenceOnPre
 import fiftyone.ipintelligence.engine.onpremise.flowelements.IPIntelligenceOnPremiseEngineBuilder;
 import fiftyone.ipintelligence.shared.testhelpers.FileUtils;
 import fiftyone.pipeline.core.configuration.PipelineOptions;
+import fiftyone.pipeline.core.data.ElementPropertyMetaData;
 import fiftyone.pipeline.engines.Constants;
 import fiftyone.pipeline.engines.data.AspectEngineDataFile;
 import fiftyone.pipeline.engines.fiftyone.data.FiftyOneAspectPropertyMetaData;
@@ -339,6 +340,65 @@ public static class DatafileInfo {
         output.println("This example used a free data file. The Enterprise " +
                 "data file adds the location, range and connection " +
                 "properties. Contact us for a copy at " + contactUs);
+        output.flush();
+    }
+
+    /**
+     * Location properties that only the Enterprise data file or a paid
+     * resource key has, which the cloud examples look for.
+     */
+    public static final String[] PAID_PROPERTIES = {
+            "CountryCode", "Region", "Town", "Latitude", "Longitude"
+    };
+
+    /**
+     * The properties named that a cloud engine does not have, because the
+     * resource key in use does not include them.
+     * @param properties the engine's properties, from its getProperties()
+     * @param names the properties to look for
+     * @return the names the engine does not have, in the order given
+     */
+    public static List<String> missingProperties(
+            Iterable<? extends ElementPropertyMetaData> properties,
+            String... names) {
+        List<String> missing = new ArrayList<>();
+        for (String name : names) {
+            boolean found = false;
+            for (ElementPropertyMetaData property : properties) {
+                found |= property.getName().equalsIgnoreCase(name);
+            }
+            if (found == false) {
+                missing.add(name);
+            }
+        }
+        return missing;
+    }
+
+    /**
+     * Writes, after a cloud example has asked for properties that the
+     * resource key in use does not include, which they are and that they
+     * need a paid resource key. The key may be free, or paid and set up
+     * without them, so it says how to add them to a paid key and where to
+     * ask about a paid one. Writes nothing when no property is missing.
+     * @param output where to write
+     * @param missing the properties the key does not include, as
+     *                {@link #missingProperties} gives them
+     * @param contactUs the link to the contact page, tagged with the
+     *                  example's file so an enquiry can be traced to it
+     */
+    public static void writePaidKeyNote(PrintWriter output,
+                                        List<String> missing,
+                                        String contactUs) {
+        if (missing.isEmpty()) {
+            return;
+        }
+        output.println();
+        boolean one = missing.size() == 1;
+        output.println("The Resource Key in use does not include " +
+                joinNames(missing) + (one ? ", which needs" : ", which need") +
+                " a paid Resource Key. If yours is paid, add " +
+                (one ? "it" : "them") + " on the configuration page. If it " +
+                "is free, contact us about a paid one at " + contactUs);
         output.flush();
     }
 

@@ -24,14 +24,24 @@ package fiftyone.devicedetection.examples.shared;
 
 import fiftyone.pipeline.core.configuration.ElementOptions;
 import fiftyone.pipeline.core.configuration.PipelineOptions;
+import fiftyone.pipeline.core.data.ElementPropertyMetaData;
+import fiftyone.pipeline.core.data.ElementPropertyMetaDataDefault;
 import org.junit.Test;
+
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.function.Consumer;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * Tests of {@link DataFileHelper#useDataFile}.
+ * Tests of {@link DataFileHelper#useDataFile} and of the notes about the
+ * Enterprise data file and a paid resource key.
  */
 public class DataFileHelperTest {
 
@@ -70,5 +80,72 @@ public class DataFileHelperTest {
         PipelineOptions options = new PipelineOptions();
         options.elements.add(element);
         return options;
+    }
+
+    /**
+     * Only the properties the engine does not have are missing, in the
+     * order asked for, whatever the case of their names.
+     */
+    @Test
+    public void missingProperties_GivesThoseTheEngineLacks() {
+        List<ElementPropertyMetaData> properties = Arrays.asList(
+                property("IsMobile"), property("hardwarevendor"));
+        assertEquals(Arrays.asList("HardwareName", "DeviceType"),
+                DataFileHelper.missingProperties(properties,
+                        DataFileHelper.PAID_PROPERTIES));
+        assertEquals(Collections.emptyList(),
+                DataFileHelper.missingProperties(properties, "IsMobile"));
+    }
+
+    /**
+     * The note names the missing properties, says they need a paid
+     * Resource Key, how to add them to a paid key, and ends with the link
+     * it is given.
+     */
+    @Test
+    public void writePaidKeyNote_NamesThePropertiesAndLinks() {
+        assertEquals(System.lineSeparator() + "The Resource Key in use does " +
+                "not include HardwareVendor, HardwareName and DeviceType, " +
+                "which need a paid Resource Key. If yours is paid, add them " +
+                "on the configuration page. If it is free, contact us about " +
+                "a paid one at " + CONTACT_US + System.lineSeparator(),
+                write(output -> DataFileHelper.writePaidKeyNote(output,
+                        Arrays.asList(DataFileHelper.PAID_PROPERTIES),
+                        CONTACT_US)));
+        assertTrue(write(output -> DataFileHelper.writePaidKeyNote(output,
+                        Collections.singletonList("DeviceType"), CONTACT_US))
+                .contains("include DeviceType, which needs a paid Resource " +
+                        "Key. If yours is paid, add it on the configuration " +
+                        "page."));
+        assertEquals("", write(output -> DataFileHelper.writePaidKeyNote(
+                output, Collections.<String>emptyList(), CONTACT_US)));
+    }
+
+    /**
+     * The offer names the paid properties and ends with the link it is
+     * given.
+     */
+    @Test
+    public void writePaidOffer_NamesThePropertiesAndLinks() {
+        String output = write(out ->
+                DataFileHelper.writePaidOffer(out, CONTACT_US));
+        assertTrue(output, output.contains("The Enterprise data file and a " +
+                "paid resource key add many more properties than the free " +
+                "ones, such as HardwareVendor, HardwareName and DeviceType. " +
+                "Contact us about either at " + CONTACT_US));
+    }
+
+    private static final String CONTACT_US =
+            FindOutMore.link("contact-us", "test-example", "paid-properties");
+
+    private static ElementPropertyMetaData property(String name) {
+        return new ElementPropertyMetaDataDefault(
+                name, null, "Test", String.class, true);
+    }
+
+    private static String write(Consumer<PrintWriter> writer) {
+        StringWriter text = new StringWriter();
+        writer.accept(new PrintWriter(text));
+        return text.toString();
     }
 }

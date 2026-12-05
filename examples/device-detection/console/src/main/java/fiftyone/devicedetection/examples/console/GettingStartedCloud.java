@@ -24,11 +24,14 @@ package fiftyone.devicedetection.examples.console;
 
 import fiftyone.devicedetection.examples.shared.FindOutMore;
 import fiftyone.devicedetection.DeviceDetectionPipelineBuilder;
+import fiftyone.devicedetection.cloud.flowelements.DeviceDetectionCloudEngine;
+import fiftyone.devicedetection.examples.shared.DataFileHelper;
 import fiftyone.devicedetection.examples.shared.KeyHelper;
 import fiftyone.devicedetection.examples.shared.EvidenceHelper;
 import fiftyone.devicedetection.shared.DeviceData;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.flowelements.Pipeline;
+import fiftyone.pipeline.engines.data.AspectPropertyValue;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -36,9 +39,11 @@ import java.io.OutputStream;
 import java.io.PrintWriter;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 import static fiftyone.common.testhelpers.LogbackHelper.configureLogback;
 import static fiftyone.devicedetection.examples.shared.PropertyHelper.asString;
+import static fiftyone.devicedetection.examples.shared.PropertyHelper.tryGet;
 import static fiftyone.pipeline.util.FileFinder.getFilePath;
 
 /**
@@ -60,6 +65,13 @@ public class GettingStartedCloud {
             "console-src-main-java-fiftyone-devicedetection-examples-console-gettingstartedcloud.java";
 
     private static final Logger logger = LoggerFactory.getLogger(GettingStartedCloud.class);
+
+    /**
+     * Where to ask about a resource key with the paid properties, tagged
+     * with this example.
+     */
+    static final String CONTACT_US =
+            FindOutMore.link("contact-us", EXAMPLE_TAG, "paid-properties");
 
     /**
      * The resource key can be supplied as an argument to this program, or
@@ -111,12 +123,20 @@ public class GettingStartedCloud {
                 .useCloud(resourceKey)
                 .build();
         try {
-
+            /* The cloud engine has the properties the resource key includes.
+            Hardware Vendor, Hardware Name and Device Type need a paid
+            resource key, so a free key does not include them. */
+            List<String> missing = DataFileHelper.missingProperties(
+                    pipeline.getElement(DeviceDetectionCloudEngine.class)
+                            .getProperties(),
+                    DataFileHelper.PAID_PROPERTIES);
 
             // carry out some sample detections
             for (Map<String, String> evidence : evidenceList) {
-                analyzeEvidence(evidence, pipeline, outputStream);
+                analyzeEvidence(evidence, pipeline, missing, outputStream);
             }
+            DataFileHelper.writePaidKeyNote(
+                    new PrintWriter(outputStream), missing, CONTACT_US);
 
             logger.info("All done");
         } finally {
@@ -129,10 +149,12 @@ public class GettingStartedCloud {
      * supplied and output the device detection results to the output stream.
      * @param evidence a map representing HTTP headers
      * @param pipeline a pipleine set up to process the evidence
+     * @param missing the paid properties the resource key does not include
      * @param out somewhere to send the detection results
      */
     private static void analyzeEvidence(Map<String, String> evidence,
                                         Pipeline pipeline,
+                                        List<String> missing,
                                         OutputStream out) throws Exception {
         PrintWriter writer = new PrintWriter(out);
         /* FlowData is a data structure that is used to convey information required for detection
@@ -172,11 +194,35 @@ public class GettingStartedCloud {
             writer.println("\tPlatform Version: " + asString(device.getPlatformVersion()));
             writer.println("\tBrowser Name: " + asString(device.getBrowserName()));
             writer.println("\tBrowser Version: " + asString(device.getBrowserVersion()));
+            // Only a paid resource key has these properties.
+            writePaidValue(writer, "Hardware Vendor", missing,
+                    "HardwareVendor", device::getHardwareVendor);
+            writePaidValue(writer, "Hardware Name", missing,
+                    "HardwareName", device::getHardwareName);
+            writePaidValue(writer, "Device Type", missing,
+                    "DeviceType", device::getDeviceType);
         } finally {
             data.close();
         }
         writer.println();
         writer.flush();
+    }
+
+    /**
+     * Writes a property that only a paid resource key has, or that it
+     * needs a paid resource key when the key in use does not include it.
+     * The value is only read when the key includes the property.
+     */
+    private static <T> void writePaidValue(PrintWriter writer,
+                                           String name,
+                                           List<String> missing,
+                                           String property,
+                                           Supplier<AspectPropertyValue<T>> value) {
+        if (missing.contains(property)) {
+            writer.println("\t" + name + ": " + DataFileHelper.NEEDS_PAID_KEY);
+        } else {
+            writer.println("\t" + name + ": " + asString(tryGet(value)));
+        }
     }
 }
 /*!

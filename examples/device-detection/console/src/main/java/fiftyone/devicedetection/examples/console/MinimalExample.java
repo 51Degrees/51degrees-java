@@ -22,12 +22,17 @@
 
 package fiftyone.devicedetection.examples.console;
 
+import fiftyone.devicedetection.examples.shared.DataFileHelper;
 import fiftyone.devicedetection.examples.shared.FindOutMore;
 import fiftyone.devicedetection.examples.shared.KeyHelper;
 import fiftyone.devicedetection.DeviceDetectionPipelineBuilder;
+import fiftyone.devicedetection.cloud.flowelements.DeviceDetectionCloudEngine;
 import fiftyone.devicedetection.shared.DeviceData;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.flowelements.Pipeline;
+
+import java.io.PrintWriter;
+import java.util.List;
 
 /**
  * This is the code for the minimal example displayed on the configuration page. Please see
@@ -100,6 +105,17 @@ public class MinimalExample {
                 DeviceData device = data.get(DeviceData.class);
 
                 System.out.println("device.IsMobile: " + device.getIsMobile().getValue());
+                // DeviceType needs a paid resource key, so check the key includes it
+                List<String> missing = DataFileHelper.missingProperties(
+                        pipeline.getElement(DeviceDetectionCloudEngine.class).getProperties(),
+                        "DeviceType");
+                if (missing.isEmpty()) {
+                    System.out.println("device.DeviceType: " + device.getDeviceType().getValue());
+                } else {
+                    System.out.println("device.DeviceType: " + DataFileHelper.NEEDS_PAID_KEY);
+                    DataFileHelper.writePaidKeyNote(new PrintWriter(System.out), missing,
+                            FindOutMore.link("contact-us", EXAMPLE_TAG, "paid-properties"));
+                }
             } finally {
                 data.close();
             }

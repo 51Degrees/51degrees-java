@@ -30,8 +30,10 @@ import org.apache.catalina.startup.Tomcat;
 import javax.servlet.http.HttpServlet;
 import java.io.File;
 import java.io.IOException;
+import java.io.PrintStream;
 import java.nio.file.Files;
 import java.util.Scanner;
+import java.util.function.Consumer;
 
 /**
  * Create and start embedded Tomcat server for Servlet Web Examples
@@ -91,28 +93,74 @@ public class EmbedTomcat {
     }
 
     /**
+     * The folder that holds the path given, being the folder Java runs in
+     * or the nearest folder above it that has the path below it. So an
+     * example runs from the repository root, as AGENTS.md says, and also
+     * from pipeline/ or from the example's own folder.
+     * @param start the folder to start from
+     * @param path a path from the repository root
+     * @return the folder that holds the path, or null when no folder does
+     */
+    public static File findRoot(File start, String path) {
+        for (File folder = start.getAbsoluteFile(); folder != null;
+             folder = folder.getParentFile()) {
+            if (new File(folder, path).isDirectory()) {
+                return folder;
+            }
+        }
+        return null;
+    }
+
+    /**
      * Utility to run a webapp in Tomcat at the server root address, wait
      * and then shut down
-     * @param pathname path to the webapp folder from project root
-     * @param workingDir where Tomcat should put its temp files etc
+     * @param pathname path to the webapp folder from the repository root
+     * @param workingDir where Tomcat should put its temp files etc, from
+     *                   the repository root
      * @param port the port to listen on
      * @throws LifecycleException if Tomcat could not start or stop
      */
     public static void runWebApp(String pathname, String workingDir, int port) throws LifecycleException {
-        System.setProperty("logback.configurationFile", "./logback.xml");
+        runWebApp(pathname, workingDir, port, output -> { });
+    }
+
+    /**
+     * Utility to run a webapp in Tomcat at the server root address, wait
+     * and then shut down. The webapp folder is found from the folder Java
+     * runs in, as {@link #findRoot} does.
+     * @param pathname path to the webapp folder from the repository root
+     * @param workingDir where Tomcat should put its temp files etc, from
+     *                   the repository root
+     * @param port the port to listen on
+     * @param started writes what follows the address to browse to, such as
+     *                the Find out more section
+     * @throws LifecycleException if Tomcat could not start or stop
+     */
+    public static void runWebApp(String pathname, String workingDir, int port,
+                                 Consumer<PrintStream> started) throws LifecycleException {
+        File root = findRoot(new File("."), pathname);
+        if (root == null) {
+            throw new IllegalStateException("Could not find the folder '" +
+                pathname + "' in the folder Java runs in or any folder " +
+                "above it. Run the example from the repository root.");
+        }
+        System.setProperty("logback.configurationFile",
+            new File(root, "logback.xml").getAbsolutePath());
         String contextPath = "";
-        String webappDir = new File(pathname).getAbsolutePath();
+        String webappDir = new File(root, pathname).getAbsolutePath();
 
         Tomcat tomcat = new Tomcat();
-        tomcat.setBaseDir(workingDir);
+        tomcat.setBaseDir(new File(root, workingDir).getAbsolutePath());
         tomcat.setPort(port);
 
         tomcat.addWebapp(contextPath, webappDir);
 
         tomcat.start();
-        System.out.format("Browse to http://localhost:%d using a 'private' window in your browser\n" +
-                "Hit enter to stop tomcat:", port);
-        new Scanner(System.in).nextLine();
+        System.out.format("Browse to http://localhost:%d using a 'private' window in your browser\n", port);
+        started.accept(System.out);
+        System.out.print("Hit enter to stop tomcat:");
+        System.out.flush();
+        new Scanner(System.in, "UTF-8").nextLine();
         tomcat.stop();
     }
 

@@ -35,6 +35,8 @@ import org.yaml.snakeyaml.Yaml;
 
 import java.io.File;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.PrintWriter;
 import java.nio.file.Files;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -84,6 +86,13 @@ public class ShareUsageExample {
 
     static final Logger logger = LoggerFactory.getLogger(ShareUsageExample.class);
 
+    /**
+     * Where to ask about the Enterprise data file or a paid resource key,
+     * tagged with this example.
+     */
+    static final String CONTACT_US =
+            FindOutMore.link("contact-us", EXAMPLE_TAG, "enterprise-data-file");
+
     // Evidence file with 20,000 examples, from the data repository in
     // cxx/data. The example downloads the file if it is missing.
     public static final String HEADER_EVIDENCE_YML =
@@ -112,7 +121,18 @@ public class ShareUsageExample {
 
         File evidenceFile = DataFileHelper.findDataFile(HEADER_EVIDENCE_YML);
         run(Files.newInputStream(evidenceFile.toPath()));
-        FindOutMore.write(System.out, EXAMPLE_TAG,
+        writeEnd(System.out);
+    }
+
+    /**
+     * Writes how the example ends. It only shares evidence, so it looks up
+     * no properties, and says what the Enterprise data file and a paid
+     * resource key add before its "Find out more" section.
+     * @param output where to write
+     */
+    static void writeEnd(OutputStream output) {
+        DataFileHelper.writePaidOffer(new PrintWriter(output), CONTACT_US);
+        FindOutMore.write(output, EXAMPLE_TAG,
                 FindOutMore.CLOUD_REPOSITORIES);
     }
 

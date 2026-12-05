@@ -22,9 +22,13 @@
 
 package fiftyone.geolocation.web.examples.mvc;
 
+import fiftyone.geolocation.examples.FindOutMore;
+import fiftyone.geolocation.web.examples.shared.EmbedTomcat;
+import fiftyone.geolocation.web.examples.shared.MissingResourceKey;
 import org.apache.catalina.LifecycleException;
 
-import static fiftyone.geolocation.web.examples.shared.EmbedTomcat.runWebApp;
+import java.io.File;
+import java.io.PrintStream;
 
 /** Starts the Spring MVC example in an embedded Tomcat. */
 public class ExampleLauncher {
@@ -33,15 +37,70 @@ public class ExampleLauncher {
     }
 
     /**
-     * Start the example.
+     * This example's tag in the links it gives.
+     */
+    public static final String EXAMPLE_TAG =
+        "geo-location.web.examples.mvc-examplelauncher.java";
+
+    /** The properties the resource key needs. */
+    static final String PROPERTIES =
+        "'Country', 'State', 'County' and 'Town'";
+
+    /** The example's page, tagged with the example. */
+    static final String EXAMPLE_PAGE = FindOutMore.link(
+        "documentation/_reverse_geocoding__quickstart.html",
+        EXAMPLE_TAG, "find-out-more");
+
+    /** The Location page, tagged with the example. */
+    static final String LOCATION_PAGE =
+        FindOutMore.link("location", EXAMPLE_TAG, "find-out-more");
+
+    /** The webapp folder, from the repository root. */
+    static final String WEBAPP =
+        "location/geo-location.web.examples/geo-location.web.examples.mvc/src/main/webapp";
+
+    /** Where Tomcat puts its files, from the repository root. */
+    static final String WORKING_DIR =
+        "location/geo-location.web.examples/geo-location.web.examples.mvc/target";
+
+    /**
+     * Writes the Find out more section to the console.
+     * @param output where to write
+     */
+    static void writeFindOutMore(PrintStream output) {
+        FindOutMore.write(output, EXAMPLE_PAGE, LOCATION_PAGE);
+    }
+
+    /**
+     * The Find out more section for the end of the page.
+     * @return the markup
+     */
+    public static String findOutMoreHtml() {
+        return FindOutMore.html(EXAMPLE_PAGE, LOCATION_PAGE);
+    }
+
+    /**
+     * Start the example. With no resource key, it says how to get one, in
+     * the console and on its page, which it still serves.
      *
-     * @param args not used
+     * @param args the resource key, optional, in place of
+     *             _51DEGREES_RESOURCE_KEY
      * @throws LifecycleException if Tomcat could not start
      */
     public static void main(String[] args) throws LifecycleException {
-        runWebApp(
-                "geo-location.web.examples/geo-location.web.examples.mvc/src/main/webapp",
-                "geo-location.web.examples/geo-location.web.examples.mvc/target",
-                5151);
+        if (MissingResourceKey.find(args) == null) {
+            MissingResourceKey.write(System.out, EXAMPLE_TAG, PROPERTIES);
+            File root = EmbedTomcat.findRoot(new File("."), WEBAPP);
+            EmbedTomcat.runPage(
+                MissingResourceKey.page(EXAMPLE_TAG, PROPERTIES,
+                    findOutMoreHtml()),
+                new File(root == null ? new File(".") : root, WORKING_DIR)
+                    .getAbsolutePath(),
+                5151,
+                ExampleLauncher::writeFindOutMore);
+            return;
+        }
+        EmbedTomcat.runWebApp(WEBAPP, WORKING_DIR, 5151,
+            ExampleLauncher::writeFindOutMore);
     }
 }

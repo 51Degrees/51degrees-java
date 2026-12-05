@@ -35,7 +35,6 @@ import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.core.flowelements.PipelineBuilder;
 import fiftyone.pipeline.engines.data.AspectPropertyMetaData;
-import fiftyone.pipeline.engines.data.AspectPropertyValue;
 import fiftyone.pipeline.engines.flowelements.AspectEngine;
 import fiftyone.pipeline.engines.services.HttpClient;
 import fiftyone.pipeline.engines.services.HttpClientDefault;
@@ -122,6 +121,12 @@ public class CombiningServices {
 
     private static ILoggerFactory loggerFactory = LoggerFactory.getILoggerFactory();
 
+    /**
+     * This example's tag in the links it gives.
+     */
+    static final String EXAMPLE_TAG =
+        "geo-location.shell.examples-combiningservices.java";
+
     private static HttpClient httpClient = new HttpClientDefault();
 
     private static String mobileUserAgent =
@@ -180,12 +185,16 @@ public class CombiningServices {
                     .addEvidence(EVIDENCE_GEO_LON_PARAM_KEY, "-0.9822207999999999")
                     .process();
 
-                AspectPropertyValue<String> country = flowData.get(GeoData.class).getCountry();
+                GeoData geo = flowData.get(GeoData.class);
+                DeviceData device = flowData.get(DeviceData.class);
 
-                AspectPropertyValue<Boolean> isMobile = flowData.get(DeviceData.class).getIsMobile();
-
-                System.out.println("Country: " + country.toString());
-                System.out.println("IsMobile: " + isMobile.toString());
+                // The example gave a User-Agent, a latitude and a
+                // longitude, so a property with no value is one the
+                // resource key cannot answer.
+                System.out.println("Country: " +
+                    FindOutMore.valueOrPaid(geo::getCountry, true, EXAMPLE_TAG));
+                System.out.println("IsMobile: " +
+                    FindOutMore.valueOrPaid(device::getIsMobile, true, EXAMPLE_TAG));
             }
         }
         FindOutMore.write(

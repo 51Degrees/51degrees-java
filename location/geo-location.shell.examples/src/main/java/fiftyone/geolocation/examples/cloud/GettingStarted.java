@@ -30,7 +30,6 @@ import fiftyone.geolocation.examples.ResourceKey;
 import fiftyone.pipeline.cloudrequestengine.data.CloudRequestData;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.flowelements.Pipeline;
-import fiftyone.pipeline.engines.data.AspectPropertyValue;
 import org.slf4j.ILoggerFactory;
 import org.slf4j.LoggerFactory;
 
@@ -84,6 +83,12 @@ public class GettingStarted {
     private static ILoggerFactory loggerFactory = LoggerFactory.getILoggerFactory();
 
     /**
+     * This example's tag in the links it gives.
+     */
+    static final String EXAMPLE_TAG =
+        "geo-location.shell.examples-gettingstarted.java";
+
+    /**
      * Run the example.
      *
      * @param args not used
@@ -115,13 +120,16 @@ public class GettingStarted {
                     .addEvidence(EVIDENCE_GEO_LON_PARAM_KEY, "-0.9822207999999999")
                     .process();
 
-                AspectPropertyValue<String> country = flowData.get(GeoData.class).getCountry();
+                GeoData geo = flowData.get(GeoData.class);
 
                 System.out.println(flowData.get(CloudRequestData.class).getJsonResponse());
 
-                System.out.println("Country: " + country.toString());
-
-                System.out.println(flowData.get(GeoData.class).getRegion());
+                // The example gave a latitude and longitude, so a property
+                // with no value is one the resource key cannot answer.
+                System.out.println("Country: " +
+                    FindOutMore.valueOrPaid(geo::getCountry, true, EXAMPLE_TAG));
+                System.out.println("Region: " +
+                    FindOutMore.valueOrPaid(geo::getRegion, true, EXAMPLE_TAG));
             }
         }
         FindOutMore.write(

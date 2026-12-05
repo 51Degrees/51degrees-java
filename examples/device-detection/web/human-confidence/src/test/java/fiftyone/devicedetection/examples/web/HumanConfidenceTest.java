@@ -24,6 +24,8 @@ package fiftyone.devicedetection.examples.web;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import fiftyone.devicedetection.examples.shared.ExampleProcess;
+import fiftyone.devicedetection.examples.shared.FindOutMore;
 import org.json.JSONObject;
 import org.junit.After;
 import org.junit.Test;
@@ -32,6 +34,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.PrintStream;
 import java.net.HttpURLConnection;
 import java.net.InetSocketAddress;
 import java.net.Socket;
@@ -223,6 +226,14 @@ public class HumanConfidenceTest {
                 pageId(page).equals(pageId(read(open(base)))));
         assertFalse(page.contains("__SCRIPT__"));
         assertFalse(page.contains("__PAGE__"));
+        assertFalse(page.contains("__FIND_OUT_MORE__"));
+        // The page ends with the Find out more section.
+        String findOutMore = FindOutMore.html(HumanConfidence.EXAMPLE_TAG,
+                FindOutMore.CLOUD_REPOSITORIES);
+        assertTrue(page, page.contains(findOutMore));
+        assertTrue(page, page.indexOf(findOutMore) > page.indexOf("id=\"note\""));
+        assertTrue(findOutMore, findOutMore.contains(
+                "<h2>" + FindOutMore.HEADING + "</h2>"));
         assertFalse(page.contains("contact-us"));
         assertFalse(page.contains(LICENSE));
     }
@@ -538,5 +549,62 @@ public class HumanConfidenceTest {
         try (OutputStream out = exchange.getResponseBody()) {
             out.write(bytes);
         }
+    }
+
+    /**
+     * With no Resource Key the example says it needs one, names the
+     * variable, links to where a key is created and, because
+     * HumanConfidence needs a paid license, to the contact page. It then
+     * writes its Find out more section and ends with exit code 0, as the
+     * other cloud examples do.
+     */
+    @Test
+    public void withoutAResourceKeySaysHowToGetOne() throws Exception {
+        ExampleProcess.Result result =
+                ExampleProcess.runWithoutKeys(HumanConfidence.class);
+        String output = result.output;
+        assertEquals(output, 0, result.exitCode);
+        assertTrue(output, output.contains("This example calls the "
+                + "51Degrees cloud service, which needs a resource key, and "
+                + "none is set."));
+        assertTrue(output, output.contains(
+                "Set the _51DEGREES_RESOURCE_KEY environment variable"));
+        String tags = "?utm_source=code&utm_medium=example"
+                + "&utm_campaign=51degrees-java&utm_content="
+                + "web-human-confidence-src-main-java-fiftyone-"
+                + "devicedetection-examples-web-humanconfidence.java"
+                + "&utm_term=no-resource-key";
+        String configure = "https://51degrees.com/configure" + tags;
+        String contact = "https://51degrees.com/contact-us" + tags;
+        assertTrue(output, output.contains("Create a resource key with the "
+                + "properties this example uses at " + configure));
+        assertTrue(output, output.contains("These properties need a paid "
+                + "license. Contact us about one at " + contact));
+        assertTrue(output, TAGGED.matcher(configure).matches());
+        assertTrue(output, TAGGED.matcher(contact).matches());
+        assertTrue(output, output.contains("The Resource Key needs the "
+                + "HumanConfidence and HumanConfidenceSource properties."));
+        assertTrue(output, output.lastIndexOf(FindOutMore.HEADING)
+                > output.indexOf(contact));
+        assertTrue(output, output.trim().endsWith(FindOutMore.RULE));
+    }
+
+    /**
+     * Once started, the console says where the demo is, then gives the
+     * Find out more section.
+     */
+    @Test
+    public void startedConsoleEndsWithFindOutMore() throws Exception {
+        start(true);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        example.writeStarted(new PrintStream(bytes, true, "UTF-8"), 5151);
+        String output = bytes.toString("UTF-8");
+        assertTrue(output, output.startsWith(
+                "Human Confidence demo on http://localhost:5151/"));
+        int heading = output.indexOf(FindOutMore.HEADING);
+        assertTrue(output, heading > 0);
+        assertTrue(output, output.contains(FindOutMore.link("pricing",
+                HumanConfidence.EXAMPLE_TAG)));
+        assertTrue(output, output.trim().endsWith(FindOutMore.RULE));
     }
 }

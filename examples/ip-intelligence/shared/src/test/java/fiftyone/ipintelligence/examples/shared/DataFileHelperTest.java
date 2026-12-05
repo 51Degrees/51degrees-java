@@ -25,11 +25,16 @@ package fiftyone.ipintelligence.examples.shared;
 import fiftyone.pipeline.engines.Constants.PerformanceProfiles;
 import fiftyone.pipeline.core.configuration.ElementOptions;
 import fiftyone.pipeline.core.configuration.PipelineOptions;
+import fiftyone.pipeline.core.data.ElementPropertyMetaData;
+import fiftyone.pipeline.core.data.ElementPropertyMetaDataDefault;
 import org.junit.Test;
 
 import java.io.File;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
@@ -127,5 +132,50 @@ public class DataFileHelperTest {
         PipelineOptions options = new PipelineOptions();
         options.elements.add(element);
         return options;
+    }
+
+    /**
+     * Only the paid properties the engine does not have are missing, in
+     * the order of {@link DataFileHelper#PAID_PROPERTIES}, whatever the
+     * case of their names.
+     */
+    @Test
+    public void missingProperties_GivesThoseTheEngineLacks() {
+        List<ElementPropertyMetaData> properties = Arrays.asList(
+                property("Country"), property("town"));
+        assertEquals(Arrays.asList("CountryCode", "Region", "Latitude",
+                        "Longitude"),
+                DataFileHelper.missingProperties(properties,
+                        DataFileHelper.PAID_PROPERTIES));
+        assertEquals(Collections.emptyList(),
+                DataFileHelper.missingProperties(properties, "Country"));
+    }
+
+    /**
+     * The note names the missing properties, says they need a paid
+     * resource key and ends with the link it is given. With none missing
+     * it writes nothing.
+     */
+    @Test
+    public void writePaidKeyNote_NamesThePropertiesAndLinks() {
+        String contactUs = FindOutMore.link(
+                "contact-us", "test-example", "paid-properties");
+        StringWriter text = new StringWriter();
+        DataFileHelper.writePaidKeyNote(new PrintWriter(text),
+                Arrays.asList("Town", "Latitude"), contactUs);
+        assertEquals(System.lineSeparator() + "The Resource Key in use does " +
+                "not include Town and Latitude, which need a paid Resource " +
+                "Key. If yours is paid, add them on the configuration page. " +
+                "If it is free, contact us about a paid one at " + contactUs +
+                System.lineSeparator(), text.toString());
+        StringWriter none = new StringWriter();
+        DataFileHelper.writePaidKeyNote(new PrintWriter(none),
+                Collections.<String>emptyList(), contactUs);
+        assertEquals("", none.toString());
+    }
+
+    private static ElementPropertyMetaData property(String name) {
+        return new ElementPropertyMetaDataDefault(
+                name, null, "Test", String.class, true);
     }
 }

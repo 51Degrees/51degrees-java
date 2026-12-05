@@ -1,0 +1,39 @@
+{
+  "Products": {
+    "device": {
+      "DataTier": "CloudV5Basic",
+      "Properties": [
+        {
+          "Name": "IsMobile",
+          "Type": "Boolean",
+          "Category": "Device",
+          "DelayExecution": false
+        },
+        {
+          "Name": "PlatformName",
+          "Type": "String",
+          "Category": "Platform",
+          "DelayExecution": false
+        },
+        {
+          "Name": "PlatformVersion",
+          "Type": "String",
+          "Category": "Platform",
+          "DelayExecution": false
+        },
+        {
+          "Name": "BrowserName",
+          "Type": "String",
+          "Category": "Browser",
+          "DelayExecution": false
+        },
+        {
+          "Name": "BrowserVersion",
+          "Type": "String",
+          "Category": "Browser",
+          "DelayExecution": false
+        }
+      ]
+    }
+  }
+}

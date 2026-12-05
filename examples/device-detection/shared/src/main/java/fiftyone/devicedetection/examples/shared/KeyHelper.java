@@ -140,6 +140,26 @@ public class KeyHelper {
     public static void writeNoResourceKey(PrintStream output, String example,
                                           String variable,
                                           String configuration) {
+        writeNoResourceKey(output, example, variable, configuration,
+            PAID_PROPERTIES_CONFIGURATION.equals(configuration));
+    }
+
+    /**
+     * Writes what a cloud example needs when it has no resource key, as
+     * {@link #writeNoResourceKey(PrintStream, String, String, String)}
+     * does, for an example whose properties may need a paid license
+     * whichever configuration page it links to.
+     * @param output where to write
+     * @param example the example's tag, as its Find out more section has it
+     * @param variable the variable the example reads its key from
+     * @param configuration the configuration page for the key
+     * @param paid true when the properties need a paid license, which adds
+     *             a link to the contact page
+     */
+    public static void writeNoResourceKey(PrintStream output, String example,
+                                          String variable,
+                                          String configuration,
+                                          boolean paid) {
         output.println();
         output.println("This example calls the 51Degrees cloud service, " +
             "which needs a resource key, and none is set.");
@@ -149,7 +169,7 @@ public class KeyHelper {
         output.println("Create a resource key with the properties this " +
             "example uses at " +
             FindOutMore.link(configuration, example, "no-resource-key"));
-        if (PAID_PROPERTIES_CONFIGURATION.equals(configuration)) {
+        if (paid) {
             output.println("These properties need a paid license. Contact " +
                 "us about one at " +
                 FindOutMore.link("contact-us", example, "no-resource-key"));
