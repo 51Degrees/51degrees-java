@@ -22,10 +22,11 @@ name: Cloud 51Did Tests
 # The tests call the cloud service that the organization variable
 # _51DEGREES_CLOUD_ENDPOINT names, and the public service when it names none.
 #
-# A run with no key available fails. A cloud test that passes without
-# calling the cloud reports success having proved nothing, and that is worse
-# than a red job. A pull request from a fork gets no secrets, so run this
-# workflow from a branch in this repository.
+# A run with any key missing fails, and so does a module in which no test
+# ran. A cloud test that passes without calling the cloud reports success
+# having proved nothing, and that is worse than a red job. With every key
+# set, a test that still skips does so by design, and is shown as a warning.
+# A pull request from a fork gets no secrets, so it passes with a warning.
 
 on:
   workflow_dispatch:
@@ -87,30 +88,29 @@ jobs:
           _51DEGREES_LICENSE_KEY_BESPOKE: ${{ secrets._51DEGREES_LICENSE_KEY_BESPOKE }}
           _51DEGREES_CLOUD_ENDPOINT: ${{ vars._51DEGREES_CLOUD_ENDPOINT }}
         run: |
-          # A license key whose resource key of the same account is empty
-          # means that organization secret is missing. Its licensed tests
-          # would then never run, and the job would still pass, so it fails
-          # here, naming it.
-          $missing = @(
-            @{ Resource = '_51DEGREES_RESOURCE_KEY_51DID'; License = '_51DEGREES_LICENSE_KEY_51DID' }
-            @{ Resource = '_51DEGREES_RESOURCE_KEY_BESPOKE'; License = '_51DEGREES_LICENSE_KEY_BESPOKE' }
-          ) | Where-Object {
-            [Environment]::GetEnvironmentVariable($_.License) -and
-              -not [Environment]::GetEnvironmentVariable($_.Resource)
-          } | ForEach-Object { $_.Resource }
-          if ($missing) {
-            throw ("The organization secret $($missing -join ', ') is " +
-              'empty or missing, but the license key of the same account is ' +
-              'set. Add the organization secret, a resource key of the ' +
-              'same account as that license key.')
+          # The tests call the public cloud when the variable is not set.
+          if (-not $env:_51DEGREES_CLOUD_ENDPOINT) {
+            Remove-Item -Path 'Env:_51DEGREES_CLOUD_ENDPOINT' -ErrorAction SilentlyContinue
           }
-          if (-not $env:_51DEGREES_RESOURCE_KEY_51DID -and
-              -not $env:_51DEGREES_RESOURCE_KEY_BESPOKE) {
-            throw ('No resource key secret is available, so the live 51Did ' +
-              'tests cannot call the cloud service. The keys carry the ' +
-              'fodid product these tests need. A pull request from a fork ' +
-              'gets no secrets, so run this workflow from a branch in this ' +
-              'repository.')
+          # Each key, with the organization secret it comes from.
+          $names = [ordered]@{
+            _51DEGREES_RESOURCE_KEY_51DID = 'organization secret _51DEGREES_RESOURCE_KEY_51DID'
+            _51DEGREES_LICENSE_KEY_51DID = 'organization secret _51DEGREES_LICENSE_KEY_51DID'
+            _51DEGREES_RESOURCE_KEY_BESPOKE = 'organization secret _51DEGREES_RESOURCE_KEY_BESPOKE'
+            _51DEGREES_LICENSE_KEY_BESPOKE = 'organization secret _51DEGREES_LICENSE_KEY_BESPOKE'
+          }
+          $missing = @($names.Keys |
+            Where-Object { -not [Environment]::GetEnvironmentVariable($_) })
+          if ($missing) {
+            if ('${{ github.event.pull_request.head.repo.fork == true }}' -eq 'true') {
+              Write-Host ('::warning title=No keys::A fork has no secrets, so ' +
+                'the cloud 51Did tests did not run.')
+              exit 0
+            }
+            foreach ($name in $missing) {
+              Write-Host "::error::$name is empty or missing. It comes from the $($names[$name])."
+            }
+            exit 1
           }
           # Only the Pipeline API tree is built, as in its own repository.
           $testJava = Join-Path '${{ steps.test-jdk.outputs.path }}' 'bin' 'java'
@@ -119,4 +119,26 @@ jobs:
             "-Djvm=$testJava" `
             '-Dtest=DidClientLiveTests,CloudRequestEngineLiveTests#build_Process_LicenseKeyAlone*' `
             -DfailIfNoTests=false
-          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $failed = $LASTEXITCODE -ne 0
+          # Every key is set, so a test that skips does so by design, such as
+          # the Bespoke key's run having no license key to redeem with, and
+          # each is shown. A run that finds no test passes, so each module
+          # must have run at least one. A cloud test that passes without
+          # calling the cloud has proved nothing.
+          foreach ($module in 'pipeline.did', 'pipeline.cloudrequestengine') {
+            $reports = @(Get-ChildItem "pipeline/$module/target/surefire-reports" `
+              -Filter 'TEST-*.xml' -ErrorAction SilentlyContinue)
+            $ran = 0
+            foreach ($report in $reports) {
+              $suite = ([xml](Get-Content -Raw $report.FullName)).testsuite
+              foreach ($case in @($suite.testcase | Where-Object { $_.skipped -ne $null })) {
+                Write-Host "::warning::$($case.classname).$($case.name) skipped."
+              }
+              $ran += [int]$suite.tests - [int]$suite.skipped
+            }
+            if ($ran -eq 0) {
+              Write-Host "::error::No test in $module ran."
+              $failed = $true
+            }
+          }
+          if ($failed) { exit 1 }
