@@ -185,10 +185,11 @@ public class GettingStartedCloud {
             DeviceData device = data.get(DeviceData.class);
 
             /* The cloud engine has the properties the resource key includes.
-            The platform, browser, and hardware properties need a paid
-            resource key, so a free key does not include them. If the key's
-            list of properties could not be loaded, which ones it has is not
-            known, and nothing is said about paid properties. */
+            The properties in PAID_PROPERTIES need a paid resource key, so a
+            free key does not include them. A free key has IsMobile and
+            DeviceType. If the key's list of properties could not be loaded,
+            which ones it has is not known, and nothing is said about paid
+            properties. */
             DeviceDetectionCloudEngine engine =
                     pipeline.getElement(DeviceDetectionCloudEngine.class);
             boolean loaded = engine.hasLoadedProperties();

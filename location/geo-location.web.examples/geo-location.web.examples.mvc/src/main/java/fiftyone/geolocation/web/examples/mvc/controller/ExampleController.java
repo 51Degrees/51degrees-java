@@ -70,21 +70,25 @@ public class ExampleController {
         GeoData geo = data.get(GeoData.class);
 
         // The first request has no location evidence, so a property with
-        // no value is expected. A property the resource key does not
-        // include needs a paid Resource Key, which the page says with a
-        // link to the contact page tagged with this example.
-        model.addAttribute("town", value(geo::getTown));
-        model.addAttribute("county", value(geo::getCounty));
-        model.addAttribute("state", value(geo::getState));
-        model.addAttribute("country", value(geo::getCountry));
+        // no value is expected. Town, County and State need a paid Resource
+        // Key, so when the key does not include one the page says so, with
+        // a link to the contact page tagged with this example. A free key
+        // has Country, so when the key does not include it the page says
+        // to add it on the configuration page.
+        model.addAttribute("town", paidValue(geo::getTown));
+        model.addAttribute("county", paidValue(geo::getCounty));
+        model.addAttribute("state", paidValue(geo::getState));
+        model.addAttribute("country", FindOutMore.htmlText(
+            FindOutMore.valueOrNotInKey(
+                geo::getCountry, ExampleLauncher.EXAMPLE_TAG)));
         model.addAttribute("findOutMore", ExampleLauncher.findOutMoreHtml());
         return "example";
     }
 
     /**
-     * A value for the page, as HTML.
+     * A value that needs a paid Resource Key, for the page, as HTML.
      */
-    private static String value(
+    private static String paidValue(
         Supplier<AspectPropertyValue<String>> value) {
         return FindOutMore.htmlText(FindOutMore.valueOrPaid(
             value, ExampleLauncher.EXAMPLE_TAG));

@@ -42,8 +42,9 @@ import static org.mockito.Mockito.when;
 
 /**
  * Renders the servlet example's page for a resource key that does not
- * include Town, and checks the labels, the paid property message and the
- * Find out more section.
+ * include Town, or none of the properties, and checks the labels, the
+ * messages for a property the key does not include and the Find out more
+ * section.
  */
 public class ExampleTests {
 
@@ -90,5 +91,48 @@ public class ExampleTests {
         assertTrue(page, page.indexOf(Example.findOutMoreHtml()) >
             page.indexOf("</script>"));
         assertTrue(page, page.trim().endsWith("</html>"));
+    }
+
+    /**
+     * A free Resource Key has Country, and not Town, County or State. With
+     * a key that includes none of them, the page says to add Country on the
+     * configuration page and that the other three need a paid key.
+     */
+    @Test
+    public void page_KeyWithoutProperties_CountryIsFreeTheRestArePaid()
+        throws Exception {
+        GeoData geo = mock(GeoData.class);
+        when(geo.getCountry()).thenThrow(new PropertyMissingException(
+            null, "Country", "Not in the key"));
+        when(geo.getState()).thenThrow(new PropertyMissingException(
+            null, "State", "Not in the key"));
+        when(geo.getCounty()).thenThrow(new PropertyMissingException(
+            null, "County", "Not in the key"));
+        when(geo.getTown()).thenThrow(new PropertyMissingException(
+            null, "Town", "Not in the key"));
+        FlowData data = mock(FlowData.class);
+        when(data.get(GeoData.class)).thenReturn(geo);
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        StringWriter text = new StringWriter();
+        when(response.getWriter()).thenReturn(new PrintWriter(text));
+
+        Example example = new Example();
+        example.flowDataProvider = r -> data;
+        example.processRequest(request, response);
+        String page = text.toString();
+
+        String notInKey = FindOutMore.htmlText(
+            FindOutMore.notInKey(Example.EXAMPLE_TAG));
+        String paid = FindOutMore.htmlText(
+            FindOutMore.needsPaidKey(Example.EXAMPLE_TAG));
+        assertTrue(page, page.contains("<dt><strong>Country</strong></dt>\n" +
+            "        <dv>" + notInKey + "</dv>"));
+        assertTrue(page, page.contains("<dt><strong>State</strong></dt>\n" +
+            "        <dv>" + paid + "</dv>"));
+        assertTrue(page, page.contains("<dt><strong>County</strong></dt>\n" +
+            "        <dv>" + paid + "</dv>"));
+        assertTrue(page, page.contains("<dt><strong>Town/City</strong></dt>\n" +
+            "        <dv>" + paid + "</dv>"));
     }
 }

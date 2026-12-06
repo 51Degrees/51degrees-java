@@ -345,7 +345,8 @@ public static class DatafileInfo {
 
     /**
      * Location properties that only the Enterprise data file or a paid
-     * resource key has, which the cloud examples look for.
+     * resource key has, which the cloud examples look for. A free key has
+     * Country, so it is not one of them.
      */
     public static final String[] PAID_PROPERTIES = {
             "CountryCode", "Region", "Town", "Latitude", "Longitude"

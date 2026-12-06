@@ -146,9 +146,10 @@ public class GetAllPropertiesCloud {
         try {
             // Output details for the IP address
             analyzeEvidence(SOME_IP_ADDRESS, pipeline, outputStream);
-            // The location properties need a paid resource key, so a free
-            // key's values do not have them. When the key's list of
-            // properties could not be loaded, nothing is said about them.
+            // The properties in PAID_PROPERTIES need a paid resource key, so
+            // a free key's values do not have them. A free key has Country.
+            // When the key's list of properties could not be loaded,
+            // nothing is said about them.
             IPIntelligenceCloudEngine engine =
                     pipeline.getElement(IPIntelligenceCloudEngine.class);
             DataFileHelper.writePaidKeyNote(new PrintWriter(outputStream),

@@ -34,9 +34,9 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Tests of the tagged links, the message for a property that needs a paid
- * Resource Key, and the HTML Find out more section that the Location
- * examples share.
+ * Tests of the tagged links, the messages for a property that needs a paid
+ * Resource Key and for a free property the key does not include, and the
+ * HTML Find out more section that the Location examples share.
  */
 public class PaidPropertyTests {
 
@@ -104,24 +104,39 @@ public class PaidPropertyTests {
             EXAMPLE));
     }
 
+    private static final String CONFIGURE =
+        "https://51degrees.com/configure?utm_source=code" +
+        "&utm_medium=example&utm_campaign=51degrees-java" +
+        "&utm_content=" + EXAMPLE + "&utm_term=add-property";
+
+    @Test
+    public void notInKey_EndsWithTheConfigurationLink() {
+        assertEquals("not in the Resource Key in use. Add it on the " +
+            "configuration page at " + CONFIGURE,
+            FindOutMore.notInKey(EXAMPLE));
+        assertTrue(TAGGED.matcher(FindOutMore.configure(EXAMPLE)).matches());
+    }
+
     /**
-     * A free property, such as IsMobile, never gives the paid message,
-     * with no value or when the key lacks it.
+     * A property a free key has, such as Country or IsMobile, never gives
+     * the paid message, with no value or when the key lacks it.
      */
     @Test
-    public void valueOrUnknown_FreeProperty_NeverMentionsPaidKeys() {
-        AspectPropertyValue<Boolean> none = new AspectPropertyValueDefault<>();
-        none.setNoValueMessage("No User-Agent.");
-        assertEquals("Unknown: No User-Agent.",
-            FindOutMore.valueOrUnknown(() -> none));
-        String missing = FindOutMore.<Boolean>valueOrUnknown(() -> {
-            throw new PropertyMissingException(null, "IsMobile",
-                "IsMobile is not in the key.");
-        });
-        assertEquals("Unknown: IsMobile is not in the key.", missing);
+    public void valueOrNotInKey_FreeProperty_NeverMentionsPaidKeys() {
+        AspectPropertyValue<String> none = new AspectPropertyValueDefault<>();
+        none.setNoValueMessage("No location evidence.");
+        assertEquals("Unknown: No location evidence.",
+            FindOutMore.valueOrNotInKey(() -> none, EXAMPLE));
+        String missing = FindOutMore.<String>valueOrNotInKey(() -> {
+            throw new PropertyMissingException(null, "Country",
+                "Country is not in the key.");
+        }, EXAMPLE);
+        assertEquals(FindOutMore.notInKey(EXAMPLE), missing);
+        assertTrue(missing, missing.contains("paid") == false);
         assertTrue(missing, missing.contains("contact-us") == false);
-        assertEquals("true", FindOutMore.valueOrUnknown(
-            () -> new AspectPropertyValueDefault<>(true)));
+        assertEquals("United Kingdom", FindOutMore.valueOrNotInKey(
+            () -> new AspectPropertyValueDefault<>("United Kingdom"),
+            EXAMPLE));
     }
 
     @Test

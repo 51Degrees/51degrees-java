@@ -105,9 +105,9 @@ public class MetadataCloud {
             DeviceDetectionCloudEngine engine =
                     pipeline.getElement(DeviceDetectionCloudEngine.class);
             outputProperties(engine, writer);
-            // The platform, browser, and hardware properties need a paid
-            // resource key, so a free key's list does not have them. When
-            // the list could not be loaded, nothing is said about them.
+            // The properties in PAID_PROPERTIES need a paid resource key, so
+            // a free key's list does not have them. When the list could not
+            // be loaded, nothing is said about them.
             DataFileHelper.writePaidKeyNote(writer,
                     DataFileHelper.missingProperties(
                             engine.hasLoadedProperties(), engine.getProperties(),

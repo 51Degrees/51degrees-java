@@ -26,9 +26,11 @@
         <Element>
             <BuildParameters>
                 <EndPoint>${_51DEGREES_CLOUD_ENDPOINT:-https://cloud.51degrees.com/api/v4}</EndPoint>
-                <!-- A free resource key configured with the
-                properties required by this example may be obtained from
+                <!-- A resource key configured with the properties this
+                example uses may be obtained from
                 https://51degrees.com/configure/jqz435Nc?utm_source=code&amp;utm_medium=example&amp;utm_campaign=51degrees-java&amp;utm_content=web-getting-started.cloud-src-main-webapp-web-inf-51degrees-cloud.xml&amp;utm_term=buildparameters
+                Some of them need a paid license, so a key created there
+                without a License Key has only the free ones.
 
                 You can paste the resource key here, or set an environment
                 variable or System property called "_51DEGREES_RESOURCE_KEY"

@@ -267,8 +267,8 @@ public class HtmlContentHelper {
      * Helper to output a contact-us message banner as the final element inside the
      * page container. The variant is chosen from the engine in use:
      * <ul>
-     *   <li>Cloud engine: the cloud variant is shown unconditionally, as these cloud
-     *   getting-started examples are free by design.</li>
+     *   <li>Cloud engine: the cloud variant is always shown, as a cloud
+     *   example cannot tell whether its resource key is free.</li>
      *   <li>On-premise engine: the on-premise variant is shown only when the engine
      *   reports the free 'Lite' data tier.</li>
      * </ul>
@@ -278,7 +278,8 @@ public class HtmlContentHelper {
     public static void doContactUsMessage(PrintWriter out, FlowData flowData) {
         FlowElement<?, ?> engine = getFlowElement(flowData);
         if (engine instanceof CloudRequestEngine) {
-            // Cloud getting-started example - free by design, always show.
+            // Cloud engine, which cannot tell whether the key is free, so
+            // always show.
             doContactUsMessage(out, true);
         } else {
             // On-premise engine - only show on the free Lite data tier.

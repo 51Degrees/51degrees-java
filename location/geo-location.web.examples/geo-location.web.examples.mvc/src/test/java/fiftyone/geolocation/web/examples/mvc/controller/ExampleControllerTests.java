@@ -47,8 +47,9 @@ import static org.mockito.Mockito.when;
 
 /**
  * Checks what the MVC example's controller gives its page for a resource
- * key that does not include Town, and that the page shows each value under
- * its own label and ends with the Find out more section.
+ * key that does not include Town, or none of the properties, and that the
+ * page shows each value under its own label and ends with the Find out
+ * more section.
  */
 public class ExampleControllerTests {
 
@@ -88,6 +89,40 @@ public class ExampleControllerTests {
                 "one at <a href=\"" + contactUs + "\">"));
         assertEquals(ExampleLauncher.findOutMoreHtml(),
             model.get("findOutMore"));
+    }
+
+    /**
+     * A free Resource Key has Country, and not Town, County or State. With
+     * a key that includes none of them, the page says to add Country on the
+     * configuration page and that the other three need a paid key.
+     */
+    @Test
+    public void get_KeyWithoutProperties_CountryIsFreeTheRestArePaid() {
+        GeoData geo = mock(GeoData.class);
+        when(geo.getCountry()).thenThrow(new PropertyMissingException(
+            null, "Country", "Not in the key"));
+        when(geo.getState()).thenThrow(new PropertyMissingException(
+            null, "State", "Not in the key"));
+        when(geo.getCounty()).thenThrow(new PropertyMissingException(
+            null, "County", "Not in the key"));
+        when(geo.getTown()).thenThrow(new PropertyMissingException(
+            null, "Town", "Not in the key"));
+        FlowData data = mock(FlowData.class);
+        when(data.get(GeoData.class)).thenReturn(geo);
+        FlowDataProvider provider = mock(FlowDataProvider.class);
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(provider.getFlowData(request)).thenReturn(data);
+
+        ModelMap model = new ModelMap();
+        new ExampleController(provider).get(model, request);
+        assertEquals(FindOutMore.htmlText(
+            FindOutMore.notInKey(ExampleLauncher.EXAMPLE_TAG)),
+            model.get("country"));
+        String paid = FindOutMore.htmlText(
+            FindOutMore.needsPaidKey(ExampleLauncher.EXAMPLE_TAG));
+        assertEquals(paid, model.get("town"));
+        assertEquals(paid, model.get("county"));
+        assertEquals(paid, model.get("state"));
     }
 
     @Test

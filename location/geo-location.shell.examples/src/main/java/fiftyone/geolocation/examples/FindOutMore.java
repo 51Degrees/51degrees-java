@@ -115,11 +115,12 @@ public final class FindOutMore {
     }
 
     /**
-     * The value of a property that only a paid resource key has, as text,
-     * or {@link #needsPaidKey} when the resource key's list of properties
-     * does not include it. A property the key includes may still have no
-     * value, for example for a place the service cannot find or a request
-     * with no location evidence, and that is given as unknown.
+     * The value of a property that only a paid resource key has, such as
+     * Region or Town, as text, or {@link #needsPaidKey} when the resource
+     * key's list of properties does not include it. A property the key
+     * includes may still have no value, for example for a place the service
+     * cannot find or a request with no location evidence, and that is given
+     * as unknown.
      * @param value gets the value, such as geo::getRegion
      * @param example the example's tag
      * @param <T> the type of the value
@@ -136,18 +137,44 @@ public final class FindOutMore {
     }
 
     /**
-     * The value of a free property as text, or unknown with the reason,
-     * with no word about paid properties.
-     * @param value gets the value, such as device::getIsMobile
+     * The configuration page, tagged with the example, where a property can
+     * be added to a resource key.
+     * @param example the example's tag
+     * @return the address
+     */
+    public static String configure(String example) {
+        return link("configure", example, "add-property");
+    }
+
+    /**
+     * Says that a property is not in the resource key in use and how to
+     * add it. It is for a property a free resource key has, such as Country
+     * or IsMobile, so it says nothing about paid keys.
+     * @param example the example's tag
+     * @return the message
+     */
+    public static String notInKey(String example) {
+        return "not in the Resource Key in use. Add it on the configuration " +
+            "page at " + configure(example);
+    }
+
+    /**
+     * The value of a property that a free resource key has, such as
+     * Country or IsMobile, as text, or {@link #notInKey} when the resource
+     * key's list of properties does not include it. A property with no
+     * value is given as unknown, with the reason.
+     * @param value gets the value, such as geo::getCountry
+     * @param example the example's tag
      * @param <T> the type of the value
      * @return the text
      */
-    public static <T> String valueOrUnknown(
-        Supplier<AspectPropertyValue<T>> value) {
+    public static <T> String valueOrNotInKey(
+        Supplier<AspectPropertyValue<T>> value,
+        String example) {
         try {
             return valueOrUnknown(value.get());
         } catch (PropertyMissingException e) {
-            return "Unknown: " + e.getMessage();
+            return notInKey(example);
         }
     }
 
@@ -203,7 +230,8 @@ public final class FindOutMore {
 
     /**
      * Text as HTML, with a link at its end, such as the one
-     * {@link #needsPaidKey} ends with, made one that can be followed.
+     * {@link #needsPaidKey} or {@link #notInKey} ends with, made one that
+     * can be followed.
      * @param text the text
      * @return the markup
      */
