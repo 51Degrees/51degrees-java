@@ -57,6 +57,31 @@ public class PropertyHelper {
     }
 
     /**
+     * The value of a property as text, for when the resource key's list
+     * of properties could not be loaded. Which properties the key has is
+     * then not known, so a missing property is given as unknown, with no
+     * word about paid properties.
+     *
+     * @param supplier to use e.g. DeviceData::getDeviceType()
+     * @param <T> the type
+     * @return the value, or why it is unknown
+     */
+    public static <T> String asStringOrUnknown(Supplier<AspectPropertyValue<T>> supplier) {
+        try {
+            return asString(supplier.get());
+        } catch (PropertyMissingException e) {
+            return LIST_NOT_LOADED;
+        }
+    }
+
+    /**
+     * What {@link #asStringOrUnknown} gives for a property when the
+     * resource key's list of properties could not be loaded.
+     */
+    public static final String LIST_NOT_LOADED = "Unknown. The resource " +
+            "key's list of properties could not be loaded.";
+
+    /**
      * Helper to get the value of a property as a string
      * @param value the property value
      * @param <T> the type

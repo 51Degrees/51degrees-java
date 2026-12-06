@@ -58,6 +58,7 @@ import fiftyone.ipintelligence.examples.shared.FindOutMore;
 import fiftyone.ipintelligence.IPIntelligenceCloudPipelineBuilder;
 import fiftyone.ipintelligence.IPIntelligencePipelineBuilder;
 import fiftyone.ipintelligence.cloud.flowelements.IPIntelligenceCloudEngine;
+import fiftyone.ipintelligence.examples.shared.DataFileHelper;
 import fiftyone.ipintelligence.examples.shared.KeyHelper;
 import fiftyone.ipintelligence.shared.testhelpers.KeyUtils;
 import fiftyone.pipeline.cloudrequestengine.flowelements.CloudRequestEngine;
@@ -93,6 +94,13 @@ public class MetadataCloud {
             "console-src-main-java-fiftyone-ipintelligence-examples-console-metadatacloud.java";
 
     private static final Logger logger = LoggerFactory.getLogger(MetadataCloud.class);
+
+    /**
+     * Where to ask about a resource key with the paid properties, tagged
+     * with this example.
+     */
+    static final String CONTACT_US =
+            FindOutMore.link("contact-us", EXAMPLE_TAG, "paid-properties");
 
     public static void main(String[] args) throws Exception {
         configureLogback(getFilePath("logback.xml"));
@@ -141,9 +149,17 @@ public class MetadataCloud {
             PrintWriter writer = new PrintWriter(outputStream);
 
             logger.info("Listing Properties");
-            outputProperties(
-                    pipeline.getElement(IPIntelligenceCloudEngine.class),
-                    writer);
+            IPIntelligenceCloudEngine engine =
+                    pipeline.getElement(IPIntelligenceCloudEngine.class);
+            outputProperties(engine, writer);
+            // The location properties need a paid resource key, so a free
+            // key's list does not have them. When the list could not be
+            // loaded, nothing is said about them.
+            DataFileHelper.writePaidKeyNote(writer,
+                    DataFileHelper.missingProperties(
+                            engine.hasLoadedProperties(), engine.getProperties(),
+                            DataFileHelper.PAID_PROPERTIES),
+                    CONTACT_US);
             writer.println();
             writer.flush();
 

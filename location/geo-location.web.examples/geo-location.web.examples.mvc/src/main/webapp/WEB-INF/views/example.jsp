@@ -35,19 +35,19 @@
 
 <div id="content">
     <p>
-        The following values are determined sever-side on the first request.
+        The following values are determined server-side on the first request.
         As the server has no location information to work from, these 
         values will all be unknown:
     </p>
     <dl>
         <dt><strong>Country</strong></dt>
-        <dv>${county.hasValue() ? county.getValue() : "Unknown: ".concat(county.getNoValueMessage())}</dv>
+        <dv>${country}</dv>
         <dt><strong>State</strong></dt>
-        <dv>${state.hasValue() ? state.getValue() : "Unknown: ".concat(state.getNoValueMessage())}</dv>
+        <dv>${state}</dv>
         <dt><strong>County</strong></dt>
-        <dv>${country.hasValue() ? country.getValue() : "Unknown: ".concat(country.getNoValueMessage())}</dv>
+        <dv>${county}</dv>
         <dt><strong>Town/City</strong></dt>
-        <dv>${town.hasValue() ? town.getValue() : "Unknown: ".concat(town.getNoValueMessage())}</dv>
+        <dv>${town}</dv>
     </dl>   
     <p>
         When the button below is clicked, JavaScript running on the client-side will be used to obtain additional evidence (i.e. the location information from the device). If no additional information appears then it may indicate an external problem such as JavaScript being disabled in your browser.
@@ -74,11 +74,11 @@
             if (data.location) {
                 fieldValues.push(["Country", data.location.country]);
                 fieldValues.push(["State", data.location.state]);
-                fieldValues.push(["County", data.location.country]);
+                fieldValues.push(["County", data.location.county]);
                 fieldValues.push(["Town/City", data.location.town]);
             }
             else {
-                fieldValue.push(["Location data is empty. This probably means that something has gone wrong with the JavaScript evaluation.", ""])
+                fieldValues.push(["Location data is empty. This probably means that something has gone wrong with the JavaScript evaluation.", ""])
             }
             displayValues(fieldValues);
         }, 'location');
@@ -102,5 +102,7 @@
         var element = document.getElementById("content");
         element.appendChild(list);
     }
-</script></body>
+</script>
+${findOutMore}
+</body>
 </html>

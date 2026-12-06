@@ -25,6 +25,7 @@ package fiftyone.devicedetection.examples.shared;
 import fiftyone.devicedetection.hash.engine.onpremise.flowelements.DeviceDetectionHashEngine;
 import fiftyone.devicedetection.hash.engine.onpremise.flowelements.DeviceDetectionHashEngineBuilder;
 import fiftyone.pipeline.core.configuration.PipelineOptions;
+import fiftyone.pipeline.core.data.ElementPropertyMetaData;
 import fiftyone.pipeline.engines.data.AspectEngineDataFile;
 import fiftyone.pipeline.engines.fiftyone.data.FiftyOneAspectPropertyMetaData;
 import fiftyone.pipeline.engines.fiftyone.data.FiftyOneDataFile;
@@ -219,6 +220,90 @@ public static class DatafileInfo {
                 "HardwareVendor, HardwareName and DeviceType. Contact us " +
                 "for a copy at " + contactUs);
         output.flush();
+    }
+
+    /**
+     * Shown in place of a value for a property that the resource key in
+     * use does not include, because only a paid resource key has it.
+     */
+    public static final String NEEDS_PAID_KEY = "needs a paid Resource Key";
+
+    /**
+     * Properties the cloud examples ask for that only a paid resource key
+     * has. A free key has IsMobile and DeviceType, and none of these.
+     */
+    public static final String[] PAID_PROPERTIES = {
+            "PlatformName", "PlatformVersion", "BrowserName",
+            "BrowserVersion", "HardwareVendor", "HardwareName"
+    };
+
+    /**
+     * The properties named that a cloud engine does not have, because the
+     * resource key in use does not include them. When the engine has not
+     * loaded the key's list of properties, such as after a request for the
+     * list failed, which properties the key has is not known, so none is
+     * given as missing and the example says nothing about paid properties.
+     * @param loaded whether the engine has loaded the key's list of
+     *               properties, from its hasLoadedProperties()
+     * @param properties the engine's properties, from its getProperties()
+     * @param names the properties to look for
+     * @return the names the engine does not have, in the order given, or
+     *         none when the list is not loaded
+     */
+    public static List<String> missingProperties(
+            boolean loaded,
+            Iterable<? extends ElementPropertyMetaData> properties,
+            String... names) {
+        List<String> missing = new ArrayList<>();
+        if (loaded == false) {
+            return missing;
+        }
+        for (String name : names) {
+            boolean found = false;
+            for (ElementPropertyMetaData property : properties) {
+                found |= property.getName().equalsIgnoreCase(name);
+            }
+            if (found == false) {
+                missing.add(name);
+            }
+        }
+        return missing;
+    }
+
+    /**
+     * Writes, after a cloud example has asked for properties that the
+     * resource key in use does not include, which they are and that they
+     * need a paid resource key. The key may be free, or paid and set up
+     * without them, so it says how to add them to a paid key and where to
+     * ask about a paid one. Writes nothing when no property is missing.
+     * @param output where to write
+     * @param missing the properties the key does not include, as
+     *                {@link #missingProperties} gives them
+     * @param contactUs the link to the contact page, tagged with the
+     *                  example's file so an enquiry can be traced to it
+     */
+    public static void writePaidKeyNote(PrintWriter output,
+                                        List<String> missing,
+                                        String contactUs) {
+        if (missing.isEmpty()) {
+            return;
+        }
+        output.println();
+        boolean one = missing.size() == 1;
+        output.println("The Resource Key in use does not include " +
+                joinNames(missing) + (one ? ", which needs" : ", which need") +
+                " a paid Resource Key. If yours is paid, add " +
+                (one ? "it" : "them") + " on the configuration page. If it " +
+                "is free, contact us about a paid one at " + contactUs);
+        output.flush();
+    }
+
+    private static String joinNames(List<String> names) {
+        if (names.size() == 1) {
+            return names.get(0);
+        }
+        return String.join(", ", names.subList(0, names.size() - 1)) +
+                " and " + names.get(names.size() - 1);
     }
 
     /**

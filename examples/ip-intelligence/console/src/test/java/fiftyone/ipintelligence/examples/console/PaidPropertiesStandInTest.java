@@ -1,0 +1,256 @@
+/* *********************************************************************
+ * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
+ * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
+ *
+ * This Original Work is licensed under the European Union Public Licence
+ * (EUPL) v.1.2 and is subject to its terms as set out below.
+ *
+ * If a copy of the EUPL was not distributed with this file, You can obtain
+ * one at https://opensource.org/licenses/EUPL-1.2.
+ *
+ * The 'Compatible Licences' set out in the Appendix to the EUPL (as may be
+ * amended by the European Commission) shall be deemed incompatible for
+ * the purposes of the Work and the provisions of the compatibility
+ * clause in Article 5 of the EUPL shall not apply.
+ *
+ * If using the Work as, or as part of, a network application, by
+ * including the attribution notice(s) required under Article 5 of the EUPL
+ * in the end user terms of the application under an appropriate heading,
+ * such notice(s) shall fulfill the requirements of that article.
+ * ********************************************************************* */
+
+package fiftyone.ipintelligence.examples.console;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import fiftyone.ipintelligence.examples.shared.ExampleProcess;
+import fiftyone.ipintelligence.examples.shared.FindOutMore;
+import fiftyone.ipintelligence.examples.shared.KeyHelper;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+/**
+ * Runs the cloud examples that list a key's properties against a stand-in
+ * for the cloud service, once with a free resource key and once with a key
+ * that has the paid location properties. With the free key each example
+ * should say which properties need a paid Resource Key and link to the
+ * contact page, tagged with the example, before its Find out more section.
+ * With the paid key it should not.
+ */
+public class PaidPropertiesStandInTest {
+
+    /**
+     * A value the examples accept as a resource key, which the stand-in
+     * does not check.
+     */
+    private static final String RESOURCE_KEY = "standInResourceKey000000";
+
+    private static final String NOTE =
+        "The Resource Key in use does not include ";
+
+    private static final String EVIDENCE_KEYS =
+        "[\"query.client-ip\",\"server.client-ip\",\"header.user-agent\"]";
+
+    private static final String FREE_PROPERTIES =
+        property("Country", "String");
+
+    private static final String PAID_PROPERTIES = FREE_PROPERTIES + "," +
+        property("CountryCode", "String") + "," +
+        property("Region", "String") + "," +
+        property("Town", "String") + "," +
+        property("Latitude", "Single") + "," +
+        property("Longitude", "Single");
+
+    private static final String FREE_LOOKUP =
+        "{\"ip\":{\"country\":\"United States\"}}";
+
+    private static final String PAID_LOOKUP =
+        "{\"ip\":{\"country\":\"United States\",\"countrycode\":\"US\"," +
+        "\"region\":\"North America\",\"town\":\"Mountain View\"," +
+        "\"latitude\":37.4,\"longitude\":-122.1}}";
+
+    private volatile String properties;
+
+    /**
+     * How many more requests for the key's list of properties to answer
+     * with 503, as a cloud service that is briefly unavailable does.
+     */
+    private final AtomicInteger propertiesFailures = new AtomicInteger();
+
+    private volatile String lookup;
+
+    private HttpServer cloud;
+
+    private static String property(String name, String type) {
+        return "{\"Name\":\"" + name + "\",\"Type\":\"" + type + "\"," +
+            "\"Category\":\"Location\",\"DelayExecution\":false}";
+    }
+
+    @Before
+    public void startCloud() throws Exception {
+        cloud = HttpServer.create(
+            new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        cloud.createContext("/", exchange -> {
+            try (InputStream body = exchange.getRequestBody()) {
+                byte[] buffer = new byte[4096];
+                while (body.read(buffer) >= 0) {
+                    // Read the whole request before answering.
+                }
+            }
+            String path = exchange.getRequestURI().getPath();
+            if (path.endsWith("accessibleproperties")) {
+                if (propertiesFailures.getAndUpdate(
+                        failures -> Math.max(0, failures - 1)) > 0) {
+                    exchange.sendResponseHeaders(503, -1);
+                    exchange.close();
+                    return;
+                }
+                answer(exchange, "{\"Products\":{\"ip\":{\"DataTier\":" +
+                    "\"CloudV5\",\"Properties\":[" + properties + "]}}}");
+            } else if (path.endsWith("evidencekeys")) {
+                answer(exchange, EVIDENCE_KEYS);
+            } else if (path.endsWith("json")) {
+                answer(exchange, lookup);
+            } else {
+                exchange.sendResponseHeaders(404, -1);
+                exchange.close();
+            }
+        });
+        cloud.start();
+    }
+
+    @After
+    public void stopCloud() {
+        cloud.stop(0);
+    }
+
+    private static void answer(HttpExchange exchange, String text)
+        throws IOException {
+        byte[] body = text.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().add("Content-Type", "application/json");
+        exchange.sendResponseHeaders(200, body.length);
+        try (OutputStream out = exchange.getResponseBody()) {
+            out.write(body);
+        }
+    }
+
+    /**
+     * Runs the example's main method in its own process, with a resource
+     * key and the stand-in as its cloud service, and checks it ended
+     * normally with its Find out more section.
+     */
+    private String run(Class<?> example, boolean paid) throws Exception {
+        properties = paid ? PAID_PROPERTIES : FREE_PROPERTIES;
+        lookup = paid ? PAID_LOOKUP : FREE_LOOKUP;
+        Map<String, String> environment = new HashMap<>();
+        environment.put(KeyHelper.RESOURCE_KEY_VARIABLE, RESOURCE_KEY);
+        environment.put(GettingStartedCloud.CLOUD_END_POINT_NAME, "http://" +
+            cloud.getAddress().getHostString() + ":" +
+            cloud.getAddress().getPort() + "/api/v4/");
+        ExampleProcess.Result result =
+            ExampleProcess.runWith(example, environment);
+        String output = result.output;
+        System.out.println(output);
+        assertEquals(example.getSimpleName() +
+                " should end with exit code 0.\n" + output,
+            0, result.exitCode);
+        assertTrue("The output should end with the '" + FindOutMore.HEADING +
+                "' section.\n" + output,
+            output.contains(FindOutMore.HEADING));
+        return output;
+    }
+
+    /**
+     * Checks that the output has the note naming the paid properties, with
+     * the example's contact link last, before the Find out more section.
+     */
+    private static void requireNote(Class<?> example, String output) {
+        String note = NOTE + "CountryCode, Region, Town, Latitude and " +
+            "Longitude, which need a paid Resource Key. If yours is paid, " +
+            "add them on the configuration page. If it is free, contact us " +
+            "about a paid one at " + FindOutMore.link("contact-us",
+            "console-src-main-java-fiftyone-ipintelligence-examples-console-" +
+                example.getSimpleName().toLowerCase(Locale.ROOT) + ".java",
+            "paid-properties");
+        assertTrue("The output should hold the line\n" + note + "\n" +
+            output, output.contains(note + System.lineSeparator()));
+        assertTrue("The '" + FindOutMore.HEADING + "' section should " +
+                "follow the note.\n" + output,
+            output.lastIndexOf(FindOutMore.HEADING) > output.indexOf(note));
+    }
+
+    private static void requireNoNote(String output) {
+        assertFalse("No property should need a paid Resource Key.\n" +
+            output, output.contains(NOTE));
+        assertFalse(output, output.contains("utm_term=paid-properties"));
+    }
+
+    @Test
+    public void getAllPropertiesCloud_FreeKey() throws Exception {
+        String output = run(GetAllPropertiesCloud.class, false);
+        assertTrue(output, output.contains("United States"));
+        requireNote(GetAllPropertiesCloud.class, output);
+    }
+
+    @Test
+    public void getAllPropertiesCloud_PaidKey() throws Exception {
+        String output = run(GetAllPropertiesCloud.class, true);
+        assertTrue(output, output.contains("Mountain View"));
+        requireNoNote(output);
+    }
+
+    @Test
+    public void metadataCloud_FreeKey() throws Exception {
+        String output = run(MetadataCloud.class, false);
+        assertTrue(output, output.contains("Property - Country "));
+        requireNote(MetadataCloud.class, output);
+    }
+
+    /**
+     * The first request for the key's list of properties fails, and the
+     * pipeline is built without it. The key has the paid properties, so the
+     * example must not tell its owner they need a paid key.
+     */
+    private void runWithListFailingOnce(Class<?> example) throws Exception {
+        propertiesFailures.set(1);
+        String output = run(example, true);
+        requireNoNote(output);
+        assertFalse(output, output.contains("contact-us"));
+    }
+
+    @Test
+    public void getAllPropertiesCloud_ListFailsOnce_SaysNothingAboutPaid()
+        throws Exception {
+        runWithListFailingOnce(GetAllPropertiesCloud.class);
+    }
+
+    @Test
+    public void metadataCloud_ListFailsOnce_SaysNothingAboutPaid()
+        throws Exception {
+        runWithListFailingOnce(MetadataCloud.class);
+    }
+
+    @Test
+    public void metadataCloud_PaidKey() throws Exception {
+        String output = run(MetadataCloud.class, true);
+        assertTrue(output, output.contains("Property - Town "));
+        requireNoNote(output);
+    }
+}

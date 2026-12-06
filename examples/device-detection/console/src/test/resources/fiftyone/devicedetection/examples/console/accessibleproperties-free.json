@@ -1,0 +1,21 @@
+{
+  "Products": {
+    "device": {
+      "DataTier": "CloudV5Basic",
+      "Properties": [
+        {
+          "Name": "IsMobile",
+          "Type": "Boolean",
+          "Category": "Device",
+          "DelayExecution": false
+        },
+        {
+          "Name": "DeviceType",
+          "Type": "String",
+          "Category": "Hardware",
+          "DelayExecution": false
+        }
+      ]
+    }
+  }
+}
