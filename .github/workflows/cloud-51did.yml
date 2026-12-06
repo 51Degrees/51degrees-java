@@ -105,12 +105,12 @@ jobs:
             if ('${{ github.event.pull_request.head.repo.fork == true }}' -eq 'true') {
               Write-Host ('::warning title=No keys::A fork has no secrets, so ' +
                 'the cloud 51Did tests did not run.')
-              exit 0
+              return
             }
             foreach ($name in $missing) {
               Write-Host "::error::$name is empty or missing. It comes from the $($names[$name])."
             }
-            exit 1
+            throw "$($missing -join ', ') empty or missing, so the cloud 51Did tests cannot run."
           }
           # Only the Pipeline API tree is built, as in its own repository.
           $testJava = Join-Path '${{ steps.test-jdk.outputs.path }}' 'bin' 'java'
@@ -119,7 +119,8 @@ jobs:
             "-Djvm=$testJava" `
             '-Dtest=DidClientLiveTests,CloudRequestEngineLiveTests#build_Process_LicenseKeyAlone*' `
             -DfailIfNoTests=false
-          $failed = $LASTEXITCODE -ne 0
+          $failures = @()
+          if ($LASTEXITCODE -ne 0) { $failures += 'Maven failed' }
           # Every key is set, so a test that skips does so by design, such as
           # the Bespoke key's run having no license key to redeem with, and
           # each is shown. A run that finds no test passes, so each module
@@ -138,7 +139,7 @@ jobs:
             }
             if ($ran -eq 0) {
               Write-Host "::error::No test in $module ran."
-              $failed = $true
+              $failures += "no test in $module ran"
             }
           }
-          if ($failed) { exit 1 }
+          if ($failures) { throw "The cloud 51Did tests failed: $($failures -join ', ')." }
