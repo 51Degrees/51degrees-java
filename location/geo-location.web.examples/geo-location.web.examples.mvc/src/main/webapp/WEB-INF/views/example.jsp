@@ -41,13 +41,13 @@
     </p>
     <dl>
         <dt><strong>Country</strong></dt>
-        <dv>${country}</dv>
+        <dd>${country}</dd>
         <dt><strong>State</strong></dt>
-        <dv>${state}</dv>
+        <dd>${state}</dd>
         <dt><strong>County</strong></dt>
-        <dv>${county}</dv>
+        <dd>${county}</dd>
         <dt><strong>Town/City</strong></dt>
-        <dv>${town}</dv>
+        <dd>${town}</dd>
     </dl>   
     <p>
         When the button below is clicked, JavaScript running on the client-side will be used to obtain additional evidence (i.e. the location information from the device). If no additional information appears then it may indicate an external problem such as JavaScript being disabled in your browser.
@@ -88,7 +88,7 @@
         var list = document.createElement("dl");
         fieldValues.forEach(function (entry) {
             var name = document.createElement("dt");
-            var value = document.createElement('dv');
+            var value = document.createElement('dd');
             var bold = document.createElement('strong');
             var fieldname = document.createTextNode(entry[0]);
             var fieldvalue = document.createTextNode(entry[1]);

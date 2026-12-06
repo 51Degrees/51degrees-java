@@ -100,12 +100,13 @@ public class ExampleControllerTests {
             "src/main/webapp/WEB-INF/views/example.jsp")),
             StandardCharsets.UTF_8).replace("\r\n", "\n");
         assertTrue(page, page.contains("<dt><strong>Country</strong></dt>\n" +
-            "        <dv>${country}</dv>"));
+            "        <dd>${country}</dd>"));
         assertTrue(page, page.contains("<dt><strong>County</strong></dt>\n" +
-            "        <dv>${county}</dv>"));
+            "        <dd>${county}</dd>"));
         assertTrue(page, page.contains(
             "fieldValues.push([\"County\", data.location.county]);"));
         assertFalse(page, page.contains("fieldValue.push("));
+        assertFalse(page, page.contains("dv>") || page.contains("'dv'"));
         assertFalse(page, page.contains("sever-side"));
         assertTrue(page, page.indexOf("${findOutMore}") >
             page.lastIndexOf("</script>"));

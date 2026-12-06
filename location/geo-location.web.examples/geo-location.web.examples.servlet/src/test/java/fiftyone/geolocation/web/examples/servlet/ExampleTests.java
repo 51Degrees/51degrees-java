@@ -73,13 +73,13 @@ public class ExampleTests {
         String page = text.toString();
 
         assertTrue(page, page.contains("<dt><strong>Country</strong></dt>\n" +
-            "        <dv>the-country</dv>"));
+            "        <dd>the-country</dd>"));
         assertTrue(page, page.contains("<dt><strong>County</strong></dt>\n" +
-            "        <dv>the-county</dv>"));
+            "        <dd>the-county</dd>"));
         String contactUs = FindOutMore.link("contact-us",
             Example.EXAMPLE_TAG, "paid-properties").replace("&", "&amp;");
         assertTrue(page, page.contains("<dt><strong>Town/City</strong></dt>\n" +
-            "        <dv>needs a paid Resource Key. If yours is paid, add it " +
+            "        <dd>needs a paid Resource Key. If yours is paid, add it " +
             "on the configuration page. If it is free, contact us about a " +
             "paid one at <a href=\"" + contactUs + "\">"));
         assertTrue(page, page.contains("server-side"));
@@ -87,6 +87,7 @@ public class ExampleTests {
         assertTrue(page, page.contains(
             "fieldValues.push([\"County\", data.location.county]);"));
         assertFalse(page, page.contains("fieldValue.push("));
+        assertFalse(page, page.contains("dv>") || page.contains("'dv'"));
         assertTrue(page, page.indexOf(Example.findOutMoreHtml()) >
             page.indexOf("</script>"));
         assertTrue(page, page.trim().endsWith("</html>"));
