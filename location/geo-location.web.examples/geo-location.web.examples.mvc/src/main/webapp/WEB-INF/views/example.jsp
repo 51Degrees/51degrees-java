@@ -41,13 +41,13 @@
     </p>
     <dl>
         <dt><strong>Country</strong></dt>
-        <dv>${county.hasValue() ? county.getValue() : "Unknown: ".concat(county.getNoValueMessage())}</dv>
+        <dd>${county.hasValue() ? county.getValue() : "Unknown: ".concat(county.getNoValueMessage())}</dd>
         <dt><strong>State</strong></dt>
-        <dv>${state.hasValue() ? state.getValue() : "Unknown: ".concat(state.getNoValueMessage())}</dv>
+        <dd>${state.hasValue() ? state.getValue() : "Unknown: ".concat(state.getNoValueMessage())}</dd>
         <dt><strong>County</strong></dt>
-        <dv>${country.hasValue() ? country.getValue() : "Unknown: ".concat(country.getNoValueMessage())}</dv>
+        <dd>${country.hasValue() ? country.getValue() : "Unknown: ".concat(country.getNoValueMessage())}</dd>
         <dt><strong>Town/City</strong></dt>
-        <dv>${town.hasValue() ? town.getValue() : "Unknown: ".concat(town.getNoValueMessage())}</dv>
+        <dd>${town.hasValue() ? town.getValue() : "Unknown: ".concat(town.getNoValueMessage())}</dd>
     </dl>   
     <p>
         When the button below is clicked, JavaScript running on the client-side will be used to obtain additional evidence (i.e. the location information from the device). If no additional information appears then it may indicate an external problem such as JavaScript being disabled in your browser.
@@ -88,7 +88,7 @@
         var list = document.createElement("dl");
         fieldValues.forEach(function (entry) {
             var name = document.createElement("dt");
-            var value = document.createElement('dv');
+            var value = document.createElement('dd');
             var bold = document.createElement('strong');
             var fieldname = document.createTextNode(entry[0]);
             var fieldvalue = document.createTextNode(entry[1]);
