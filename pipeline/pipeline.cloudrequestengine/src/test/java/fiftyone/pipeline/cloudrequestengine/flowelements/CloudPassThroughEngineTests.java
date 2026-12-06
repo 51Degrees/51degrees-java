@@ -52,9 +52,13 @@ import static org.mockito.Mockito.verify;
  */
 public class CloudPassThroughEngineTests extends CloudRequestEngineTestsBase {
 
-    /** The browser tests' script, as the cloud service hands it out. */
+    /** A JavaScript Property, as the cloud service hands it out. */
     private static final String SCRIPT =
         "window.__tests={token:'t'};/*51D replace this comment*/";
+
+    /** A second JavaScript Property, to show any number are read. */
+    private static final String SCRIPT2 =
+        "window.__more={token:'u'};/*51D replace this comment*/";
 
     public CloudPassThroughEngineTests() throws MalformedURLException {
         super();
@@ -63,7 +67,9 @@ public class CloudPassThroughEngineTests extends CloudRequestEngineTestsBase {
             "cookie.51D_ProfileIds")).toString();
         accessiblePropertiesResponse = "{'Products': {"
             + "'browserderived': {'DataTier': 'tier','Properties': ["
-            + "{'Name': 'BrowserTestsJavaScript','Type': 'JavaScript',"
+            + "{'Name': 'SomeCheckJavaScript','Type': 'JavaScript',"
+            + "'Category': 'Browser'},"
+            + "{'Name': 'AnotherCheckJavaScript','Type': 'JavaScript',"
             + "'Category': 'Browser'}]},"
             + "'derived': {'DataTier': 'tier','Properties': ["
             + "{'Name': 'HumanConfidence','Type': 'String',"
@@ -72,15 +78,18 @@ public class CloudPassThroughEngineTests extends CloudRequestEngineTestsBase {
             + "{'Name': 'IdProbGlobal','Type': 'String',"
             + "'Category': 'Id'}]}}}";
         jsonResponse = "{"
-            + "\"browserderived\":{\"browsertestsjavascript\":"
+            + "\"browserderived\":{\"somecheckjavascript\":"
             + JSONObject.quote(SCRIPT)
+            + ",\"anothercheckjavascript\":"
+            + JSONObject.quote(SCRIPT2)
             + "},"
             + "\"derived\":{\"humanconfidence\":\"Low\"},"
             + "\"fodid\":{\"idprobglobal\":null,"
             + "\"idprobglobalnullreason\":\"Can not form IdProbGlobal. The "
             + "browser test answers have not come back yet.\"},"
             + "\"javascriptProperties\":"
-            + "[\"browserderived.browsertestsjavascript\"]}";
+            + "[\"browserderived.somecheckjavascript\","
+            + "\"browserderived.anothercheckjavascript\"]}";
     }
 
     @Test
@@ -192,10 +201,10 @@ public class CloudPassThroughEngineTests extends CloudRequestEngineTestsBase {
 
             AspectPropertyValue<?> value = (AspectPropertyValue<?>)
                 data.get(tests.getTypedDataKey())
-                    .get("BrowserTestsJavaScript");
+                    .get("SomeCheckJavaScript");
             assertFalse(value.hasValue());
             assertEquals(String.format(CloudPassThroughEngine.NOT_RETURNED,
-                "BrowserTestsJavaScript", "browserderived"),
+                "SomeCheckJavaScript", "browserderived"),
                 value.getNoValueMessage());
         }
     }
@@ -227,23 +236,31 @@ public class CloudPassThroughEngineTests extends CloudRequestEngineTestsBase {
             data.process();
 
             assertEquals("fodid", fodid.getElementDataKey());
-            AspectPropertyMetaData script = null;
+            // The element names no Property itself: each is read from the
+            // metadata, and any number are JavaScript.
+            int javaScript = 0;
             for (AspectPropertyMetaData property : tests.getProperties()) {
-                if (property.getName().equals("BrowserTestsJavaScript")) {
-                    script = property;
+                if (property.getType() == JavaScript.class) {
+                    javaScript++;
                 }
             }
-            assertNotNull(script);
-            assertEquals(JavaScript.class, script.getType());
+            assertEquals(2, javaScript,
+                "Both made-up JavaScript Properties are read from metadata.");
             assertEquals(1, fodid.getProperties().size(),
                 "The FODid product is matched without regard to case.");
 
             CloudPassThroughData testsData = data.get(tests.getTypedDataKey());
             AspectPropertyValue<?> value = (AspectPropertyValue<?>)
-                testsData.get("browsertestsjavascript");
+                testsData.get("somecheckjavascript");
             assertTrue(value.hasValue());
             assertTrue(value.getValue() instanceof JavaScript);
             assertEquals(SCRIPT, value.getValue().toString());
+            // The second JavaScript Property reaches the Flow Data too.
+            AspectPropertyValue<?> second = (AspectPropertyValue<?>)
+                testsData.get("anothercheckjavascript");
+            assertTrue(second.hasValue(), "Both Properties reach the data.");
+            assertTrue(second.getValue() instanceof JavaScript);
+            assertEquals(SCRIPT2, second.getValue().toString());
 
             AspectPropertyValue<?> confidence = (AspectPropertyValue<?>)
                 data.get(derived.getTypedDataKey()).get("humanconfidence");

@@ -23,6 +23,8 @@
 package fiftyone.devicedetection;
 
 import fiftyone.devicedetection.cloud.flowelements.DeviceDetectionCloudEngineBuilder;
+import fiftyone.pipeline.cloudrequestengine.flowelements.CloudPassThroughEngine;
+import fiftyone.pipeline.cloudrequestengine.flowelements.CloudPassThroughEngineBuilder;
 import fiftyone.pipeline.cloudrequestengine.flowelements.CloudRequestEngine;
 import fiftyone.pipeline.cloudrequestengine.flowelements.CloudRequestEngineBuilder;
 import fiftyone.pipeline.core.flowelements.Pipeline;
@@ -122,8 +124,20 @@ public class DeviceDetectionCloudPipelineBuilder
                 (int) lazyLoadingTimeoutMillis));
         }
 
+        // Surface the browserderived element, whose JavaScript Properties
+        // the browser runs, through a generic pass-through engine, so they
+        // reach the Flow Data and the package's own client-side processing
+        // runs them, without any Property being named. The engine reads the
+        // element the Cloud Request Engine already fetched, so it makes no
+        // request of its own, and contributes nothing where the resource key
+        // has no browserderived Properties.
+        CloudPassThroughEngine browserDerivedEngine =
+            new CloudPassThroughEngineBuilder(loggerFactory, "browserderived")
+                .build();
+
         // Add the elements to the list
         flowElements.add(cloudRequestEngine);
+        flowElements.add(browserDerivedEngine);
         flowElements.add(deviceDetectionEngineBuilder.build());
 
         // Build and return the pipeline
