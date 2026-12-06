@@ -23,15 +23,6 @@ if ($null -eq $releasePlan) {
 . $releasePlan
 Remove-Variable releasePlan
 
-# The examples' properties that name the version of a package they use, which
-# the publish sets to the version it built.
-$ExampleVersionProperties = @{
-    'device-detection.version' = 'device-detection'
-    'ip-intelligence.version' = 'ip-intelligence'
-    'pipeline.cloudrequestengine.version' = 'pipeline.cloudrequestengine'
-    'pipeline.jsonbuilder.version' = 'pipeline.jsonbuilder'
-}
-
 # The packages a publish builds. When nothing is to be released, every package
 # is built at its released version, so that the tests have packages to install
 # and the nightly publish passes without publishing anything.

@@ -5,9 +5,10 @@ Describe 'the workflows' {
 
     # Each name holds one thing, so a workflow never fills one name from the
     # secret or variable of another. The 51Did license key, for one, unseals
-    # only results made with the resource key of its own account. The one
-    # setting a workflow writes as it is, rather than from a secret, is that
-    # warnings are errors.
+    # only results made with the resource key of its own account. A workflow
+    # writes two settings itself, rather than from a secret: that warnings are
+    # errors, and the package version Examples vs Published Packages is given
+    # when run by hand, under the name python's copy gives it.
     It 'fill every _51DEGREES_ name from the secret or variable of the same name' {
         $workflows = Join-Path $PSScriptRoot '../.github/workflows'
         $lines = @(Get-ChildItem $workflows -Filter *.yml |
@@ -22,7 +23,8 @@ Describe 'the workflows' {
         $lines | Where-Object {
             $_.Text -notmatch (':\s*\$\{\{\s*(?:secrets|vars)\.' +
                 [regex]::Escape($_.Name) + '\s*\}\}\s*$') -and
-            $_.Text -cnotmatch ':\s*_51DEGREES_WARNINGS_AS_ERRORS:\s*''true''$'
+            $_.Text -cnotmatch ':\s*_51DEGREES_WARNINGS_AS_ERRORS:\s*''true''$' -and
+            $_.Text -cnotmatch '^examples-published\.yml:\d+:\s*_51DEGREES_PACKAGE_VERSION:\s*\$\{\{\s*inputs\.version\s*\}\}$'
         } | ForEach-Object Text | Should -BeNullOrEmpty
     }
 

@@ -58,8 +58,8 @@ $script:PlatformNames = @(
     # check.
     'polyglot.engine.WarnInterpreterOnly'
     # GitHub Actions and its runners.
-    'CI', 'GITHUB_ACTIONS', 'GITHUB_ENV', 'GITHUB_TOKEN', 'CHROME_BIN',
-    'CHROMEWEBDRIVER'
+    'CI', 'GITHUB_ACTIONS', 'GITHUB_ENV', 'GITHUB_STEP_SUMMARY', 'GITHUB_TOKEN',
+    'CHROME_BIN', 'CHROMEWEBDRIVER'
 )
 
 # The names only CI uses. No customer sets them, so they have no
@@ -71,6 +71,9 @@ $script:CiNames = @(
     # False on the entries that leave the live cloud tests to another entry
     # of the same operating system. setup-environment.ps1 sets it.
     'LIVE_CLOUD_TESTS'
+    # The key that decrypts the licensed data files in common-ci's shared
+    # copy, which its fetch-assets step reads.
+    'CACHE_ENCRYPTION_KEY'
 )
 
 # The system properties the JDK defines start with one of these.
