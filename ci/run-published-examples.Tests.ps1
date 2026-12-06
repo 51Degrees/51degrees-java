@@ -66,8 +66,12 @@ BeforeAll {
     # Not named mvn.ps1, which pwsh on Windows would run in place of mvn.cmd.
     $standIn = Join-Path $Bin 'mvn-stand-in.ps1'
     Set-Content $standIn @'
+# pwsh -File splits an argument such as -Dmaven.repo.local=C:\path at its
+# colon, so the arguments are read as the process was given them.
+$all = [Environment]::GetCommandLineArgs()
+$arguments = @($all | Select-Object -Skip ([Array]::IndexOf($all, '-File') + 2))
 $settings = Get-Content -Raw (Join-Path $PSScriptRoot 'settings.json') | ConvertFrom-Json
-Add-Content (Join-Path $PSScriptRoot 'calls.txt') "$(Split-Path -Leaf $PWD) $($args -join ' ')"
+Add-Content (Join-Path $PSScriptRoot 'calls.txt') "$(Split-Path -Leaf $PWD) $($arguments -join ' ')"
 $reports = New-Item -ItemType Directory -Force (Join-Path $PWD 'module/target/surefire-reports')
 # Each skip is the test's class and method, with the reason after a | when
 # it is not 'a key is set'.
@@ -79,8 +83,8 @@ $skips = @($settings.Skips | ForEach-Object {
 }) -join ''
 Set-Content (Join-Path $reports 'TEST-Example.xml') (
     "<testsuite tests=`"$($settings.Tests)`" failures=`"0`" errors=`"0`" skipped=`"$(@($settings.Skips).Count)`">$skips</testsuite>")
-$local = ($args | Where-Object { $_ -like '-Dmaven.repo.local=*' }) -replace '^-Dmaven\.repo\.local='
-foreach ($argument in $args) {
+$local = ($arguments | Where-Object { $_ -like '-Dmaven.repo.local=*' }) -replace '^-Dmaven\.repo\.local='
+foreach ($argument in $arguments) {
     if ($argument -notmatch '^-D(?<artifact>.+)\.version=(?<version>.+)$') {
         continue
     }
@@ -127,6 +131,12 @@ exit $settings.Exit
             Pop-Location
         }
     }
+}
+
+# git writes its objects read-only on Windows, and Pester can't delete those
+# when it removes TestDrive, so the repositories are removed here first.
+AfterAll {
+    Get-ChildItem $TestDrive -Directory | Remove-Item -Recurse -Force
 }
 
 Describe 'run-published-examples.ps1' {
