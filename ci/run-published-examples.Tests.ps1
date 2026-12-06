@@ -26,8 +26,12 @@ BeforeAll {
     $origin = Join-Path $TestDrive 'origin.git'
     git init -q --bare $origin
     git -C $Root init -q
+    # A runner has no git identity, and the annotated tag below needs one as
+    # much as the commit does.
+    git -C $Root config user.name test
+    git -C $Root config user.email test@example.com
     git -C $Root remote add origin $origin
-    git -C $Root -c user.name=test -c user.email=test@example.com commit -q --allow-empty -m published
+    git -C $Root commit -q --allow-empty -m published
     $script:Commit = git -C $Root rev-parse HEAD
     git -C $Root tag pipeline.jsonbuilder/4.6.3
     git -C $Root tag -a -m 'annotated' device-detection/4.6.3
@@ -65,9 +69,13 @@ BeforeAll {
 $settings = Get-Content -Raw (Join-Path $PSScriptRoot 'settings.json') | ConvertFrom-Json
 Add-Content (Join-Path $PSScriptRoot 'calls.txt') "$(Split-Path -Leaf $PWD) $($args -join ' ')"
 $reports = New-Item -ItemType Directory -Force (Join-Path $PWD 'module/target/surefire-reports')
+# Each skip is the test's class and method, with the reason after a | when
+# it is not 'a key is set'.
 $skips = @($settings.Skips | ForEach-Object {
-    $class, $method = $_ -split '\.(?=[^.]+$)'
-    "<testcase classname=`"$class`" name=`"$method`"><skipped message=`"a key is set`" /></testcase>"
+    $test, $reason = $_ -split '\|', 2
+    if (-not $reason) { $reason = 'a key is set' }
+    $class, $method = $test -split '\.(?=[^.]+$)'
+    "<testcase classname=`"$class`" name=`"$method`"><skipped message=`"$reason`" /></testcase>"
 }) -join ''
 Set-Content (Join-Path $reports 'TEST-Example.xml') (
     "<testsuite tests=`"$($settings.Tests)`" failures=`"0`" errors=`"0`" skipped=`"$(@($settings.Skips).Count)`">$skips</testsuite>")
@@ -189,11 +197,26 @@ Describe 'run-published-examples.ps1' {
     }
 
     It 'passes, with a warning, when only a test that skips by design skipped' {
-        $expected = 'fiftyone.devicedetection.examples.web.HumanConfidenceLiveTest.bespokeKeysResourceKeyCallGetsASealedValueNotALevel'
+        $expected = 'fiftyone.ipintelligence.examples.shared.KeyHelperTest.requireTestResourceKey_ReadsTheKeyWithEveryProperty'
         $run = Invoke-Script @() -Skips $expected
         $run.Code | Should -Be 0 -Because $run.Text
-        $run.Text | Should -Match "::warning title=Test skipped::$([regex]::Escape($expected)) skipped, as expected, because it asks the staging cloud"
+        $run.Text | Should -Match "::warning title=Test skipped::$([regex]::Escape($expected)) skipped, as expected, because it checks the key lookup"
         $run.Summary | Should -Match "- $([regex]::Escape($expected)): a key is set"
+    }
+
+    It 'passes, with a warning, when a test skips naming a setting of the staging cloud, whichever test it is' {
+        $run = Invoke-Script @() -Skips @(
+            'example.LiveTest.basicKeysPassiveAnswerCarriesNoSource|CLOUD_STAGING_ENDPOINT is not set, so this live cloud test is skipped.'
+            'example.LiveTest.bespokeKeys|RESOURCE_KEY_BESPOKE_STAGING is not set, so this live cloud test is skipped.')
+        $run.Code | Should -Be 0 -Because $run.Text
+        $run.Text | Should -Match 'basicKeysPassiveAnswerCarriesNoSource skipped, as expected, because it asks the staging cloud, whose CLOUD_STAGING_ENDPOINT'
+        $run.Text | Should -Match 'bespokeKeys skipped, as expected, because it asks the staging cloud, whose RESOURCE_KEY_BESPOKE_STAGING'
+    }
+
+    It 'fails when a live test skips for a key the run should have' {
+        $run = Invoke-Script @() -Skips 'example.LiveTest.basicKeys|_51DEGREES_RESOURCE_KEY_BASIC is not set, so this live cloud test is skipped.'
+        $run.Code | Should -Not -Be 0
+        $run.Text | Should -Match '::error title=Test skipped::example\.LiveTest\.basicKeys skipped: _51DEGREES_RESOURCE_KEY_BASIC is not set'
     }
 
     It 'fails when any other test skipped, naming it and its reason' {

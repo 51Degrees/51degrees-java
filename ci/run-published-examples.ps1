@@ -41,8 +41,24 @@ $ExpectedSkips = @{
         'it checks the key lookup with no key set, and the run sets _51DEGREES_RESOURCE_KEY_BESPOKE'
     'fiftyone.ipintelligence.examples.shared.KeyHelperTest.requireTestResourceKey_ReadsTheKeyWithEveryProperty' =
         'it checks the key lookup with no key set, and the run sets _51DEGREES_RESOURCE_KEY_BESPOKE'
-    'fiftyone.devicedetection.examples.web.HumanConfidenceLiveTest.bespokeKeysResourceKeyCallGetsASealedValueNotALevel' =
-        'it asks the staging cloud, which only the Cloud Human Confidence workflow is given'
+}
+
+# A test that asks the staging cloud skips naming one of its settings, which
+# only the Cloud Human Confidence workflow is given, so such a skip is
+# expected too, whichever test it is.
+$StagingSettings = 'CLOUD_STAGING_ENDPOINT', 'RESOURCE_KEY_BESPOKE_STAGING'
+
+# Why a skip is expected, or nothing when it is not.
+function Get-ExpectedSkipReason($Skip) {
+    if ($ExpectedSkips.ContainsKey($Skip.Name)) {
+        return $ExpectedSkips[$Skip.Name]
+    }
+    $setting = $StagingSettings | Where-Object { "$($Skip.Reason)" -match "\b$_\b" } |
+        Select-Object -First 1
+    if ($setting) {
+        return "it asks the staging cloud, whose $setting only the Cloud Human Confidence workflow is given"
+    }
+    return $null
 }
 
 # Ends the run before anything is tested, with an error GitHub shows.
@@ -175,8 +191,9 @@ try {
             $failed += $tree
         }
         foreach ($skip in $skips) {
-            if ($ExpectedSkips.ContainsKey($skip.Name)) {
-                Write-Output "::warning title=Test skipped::$($skip.Name) skipped, as expected, because $($ExpectedSkips[$skip.Name])."
+            $expected = Get-ExpectedSkipReason $skip
+            if ($expected) {
+                Write-Output "::warning title=Test skipped::$($skip.Name) skipped, as expected, because $expected."
             } else {
                 Write-Output "::error title=Test skipped::$($skip.Name) skipped: $($skip.Reason)"
                 $failed += $skip.Name
