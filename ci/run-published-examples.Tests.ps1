@@ -69,7 +69,14 @@ BeforeAll {
 # pwsh -File splits an argument such as -Dmaven.repo.local=C:\path at its
 # colon, so the arguments are read as the process was given them.
 $all = [Environment]::GetCommandLineArgs()
-$arguments = @($all | Select-Object -Skip ([Array]::IndexOf($all, '-File') + 2))
+# The arguments mvn was given follow -File and the script path. Without a -File,
+# the skip below would instead keep -NoProfile and -File as if they were mvn's
+# arguments, and the tests would fail for an unclear reason, so stop with why.
+$fileIndex = [Array]::IndexOf($all, '-File')
+if ($fileIndex -lt 0) {
+    throw "The mvn stand-in reads its arguments after '-File' and the script path, but '-File' is not in its command line: $($all -join ' ')"
+}
+$arguments = @($all | Select-Object -Skip ($fileIndex + 2))
 $settings = Get-Content -Raw (Join-Path $PSScriptRoot 'settings.json') | ConvertFrom-Json
 Add-Content (Join-Path $PSScriptRoot 'calls.txt') "$(Split-Path -Leaf $PWD) $($arguments -join ' ')"
 $reports = New-Item -ItemType Directory -Force (Join-Path $PWD 'module/target/surefire-reports')
