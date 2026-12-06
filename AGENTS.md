@@ -239,7 +239,8 @@ and for a list of properties that fails once or every time.
   which runs in the folder Maven starts in.
 - **The version in the jar name.** A jar carries the examples folder's own
   `<version>`, `4.5.127-SNAPSHOT` on `rc` today, not the version of the
-  packages the examples use, `4.5.130`. Use the name in `target`.
+  packages the examples use, which `device-detection.version` in
+  `examples/device-detection/pom.xml` names. Use the name in `target`.
 - **The `dev` profile.** `-Pdev`, which CI uses, builds the examples against
   the libraries here, which needs `mvn install` at the root first and so the
   native build, with CMake 3.24 or later and a C++ toolchain. It is not needed
