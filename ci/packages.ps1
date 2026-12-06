@@ -50,6 +50,16 @@ $env:_51DEGREES_WARNINGS_AS_ERRORS = 'true'
 # Arguments every Maven call in these scripts passes.
 $MavenOptions = '--batch-mode', '--no-transfer-progress'
 
+# The examples' properties that name the version of a package they use, which
+# the publish sets to the version it built and the Examples vs Published
+# Packages workflow to the versions on Maven Central.
+$ExampleVersionProperties = @{
+    'device-detection.version' = 'device-detection'
+    'ip-intelligence.version' = 'ip-intelligence'
+    'pipeline.cloudrequestengine.version' = 'pipeline.cloudrequestengine'
+    'pipeline.jsonbuilder.version' = 'pipeline.jsonbuilder'
+}
+
 # Every Maven call that compiles runs on this JDK, which compiles for Java 8
 # through each tree's java-8-api profile. The tests still run on each entry's
 # own JDK. javac 21 warns that release 8 is obsolete, which -Werror makes an
