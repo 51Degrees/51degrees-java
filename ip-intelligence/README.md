@@ -54,7 +54,7 @@ the [latest version](https://mvnrepository.com/artifact/com.51degrees/ip-intelli
 <dependency>
     <groupId>com.51degrees</groupId>
     <artifactId>ip-intelligence</artifactId>
-    <version>4.4.19</version>
+    <version>4.6.2</version>
 </dependency>
 ```
 
