@@ -81,6 +81,23 @@ repositories used to do for one package tree each.
 
   [run-fresh-clone-example.Tests.ps1](run-fresh-clone-example.Tests.ps1)
   tests it with `pwsh -File` and with the workflow's own calls.
+- [run-published-examples.ps1](run-published-examples.ps1) runs the tests of
+  both examples trees against the packages on Maven Central for
+  [examples-published.yml](../.github/workflows/examples-published.yml). It
+  pins the packages the examples name by version to the version given, to the
+  version a publish tagged once Maven Central lists it, or to the latest
+  release, and starts Maven from an empty local repository. It fails unless
+  each tree ran tests, every test passed or is one of the few it lists as
+  skipping by design, and every pinned package came from Maven Central. To
+  run it by hand, put the data files in `cxx/data` and set the keys, then from
+  the repository root give
+
+  ```
+  pwsh -File ./ci/run-published-examples.ps1 -Version 4.6.2
+  ```
+
+  [run-published-examples.Tests.ps1](run-published-examples.Tests.ps1) tests
+  it with a stand-in for Maven and a folder in place of Maven Central.
 - [run-performance-tests.ps1](run-performance-tests.ps1) measures the Pipeline
   API, Device Detection and IP Intelligence and writes one results file per
   configuration. The Device Detection and IP Intelligence metrics are prefixed
