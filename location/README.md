@@ -35,7 +35,7 @@ the [latest version](https://mvnrepository.com/artifact/com.51degrees/geo-locati
 <dependency>
     <groupId>com.51degrees</groupId>
     <artifactId>pipeline.geo-location</artifactId>
-    <version>4.3.9</version>
+    <version>4.6.2</version>
     <type>pom</type>
 </dependency>
 ```

@@ -17,7 +17,7 @@ Each product is a separate Maven Central package. For Device Detection, cloud or
 <dependency>
     <groupId>com.51degrees</groupId>
     <artifactId>device-detection</artifactId>
-    <version>4.5.x</version>
+    <version>4.6.x</version>
 </dependency>
 ```
 
