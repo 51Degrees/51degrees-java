@@ -35,17 +35,17 @@
 
 <div id="content">
     <p>
-        The following values are determined sever-side on the first request.
+        The following values are determined server-side on the first request.
         As the server has no location information to work from, these 
         values will all be unknown:
     </p>
     <dl>
         <dt><strong>Country</strong></dt>
-        <dd>${county.hasValue() ? county.getValue() : "Unknown: ".concat(county.getNoValueMessage())}</dd>
+        <dd>${country.hasValue() ? country.getValue() : "Unknown: ".concat(country.getNoValueMessage())}</dd>
         <dt><strong>State</strong></dt>
         <dd>${state.hasValue() ? state.getValue() : "Unknown: ".concat(state.getNoValueMessage())}</dd>
         <dt><strong>County</strong></dt>
-        <dd>${country.hasValue() ? country.getValue() : "Unknown: ".concat(country.getNoValueMessage())}</dd>
+        <dd>${county.hasValue() ? county.getValue() : "Unknown: ".concat(county.getNoValueMessage())}</dd>
         <dt><strong>Town/City</strong></dt>
         <dd>${town.hasValue() ? town.getValue() : "Unknown: ".concat(town.getNoValueMessage())}</dd>
     </dl>   
@@ -74,11 +74,11 @@
             if (data.location) {
                 fieldValues.push(["Country", data.location.country]);
                 fieldValues.push(["State", data.location.state]);
-                fieldValues.push(["County", data.location.country]);
+                fieldValues.push(["County", data.location.county]);
                 fieldValues.push(["Town/City", data.location.town]);
             }
             else {
-                fieldValue.push(["Location data is empty. This probably means that something has gone wrong with the JavaScript evaluation.", ""])
+                fieldValues.push(["Location data is empty. This probably means that something has gone wrong with the JavaScript evaluation.", ""])
             }
             displayValues(fieldValues);
         }, 'location');

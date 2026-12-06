@@ -132,17 +132,17 @@ public class Example extends HttpServlet {
                 "\n" +
                 "<div id=\"content\">\n" +
                 "    <p>\n" +
-                "        The following values are determined sever-side on the first request.\n" +
+                "        The following values are determined server-side on the first request.\n" +
                 "        As the server has no location information to work from, these \n" +
                 "        values will all be unknown:\n" +
                 "    </p>\n" +
                 "    <dl>\n" +
                 "        <dt><strong>Country</strong></dt>\n" +
-                "        <dd>" + (county.hasValue() ? county.getValue() : "Unknown: " + county.getNoValueMessage()) + "</dd>\n" +
+                "        <dd>" + (country.hasValue() ? country.getValue() : "Unknown: " +  country.getNoValueMessage()) + "</dd>\n" +
                 "        <dt><strong>State</strong></dt>\n" +
                 "        <dd>" + (state.hasValue() ? state.getValue() : "Unknown: " +  state.getNoValueMessage()) + "</dd>\n" +
                 "        <dt><strong>County</strong></dt>\n" +
-                "        <dd>" + (country.hasValue() ? country.getValue() : "Unknown: " +  country.getNoValueMessage()) + "</dd>\n" +
+                "        <dd>" + (county.hasValue() ? county.getValue() : "Unknown: " + county.getNoValueMessage()) + "</dd>\n" +
                 "        <dt><strong>Town/City</strong></dt>\n" +
                 "        <dd>" + (town.hasValue() ? town.getValue() : "Unknown: " +  town.getNoValueMessage()) + "</dd>\n" +
                 "    </dl>   \n" +
@@ -171,11 +171,11 @@ public class Example extends HttpServlet {
                 "            if (data.location) {\n" +
                 "                fieldValues.push([\"Country\", data.location.country]);\n" +
                 "                fieldValues.push([\"State\", data.location.state]);\n" +
-                "                fieldValues.push([\"County\", data.location.country]);\n" +
+                "                fieldValues.push([\"County\", data.location.county]);\n" +
                 "                fieldValues.push([\"Town/City\", data.location.town]);\n" +
                 "            }\n" +
                 "            else {\n" +
-                "                fieldValue.push([\"Location data is empty. This probably means that something has gone wrong with the JavaScript evaluation.\", \"\"])\n" +
+                "                fieldValues.push([\"Location data is empty. This probably means that something has gone wrong with the JavaScript evaluation.\", \"\"])\n" +
                 "            }\n" +
                 "            displayValues(fieldValues);\n" +
                 "        }, 'location');\n" +
