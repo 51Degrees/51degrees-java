@@ -578,11 +578,11 @@ transaction the page was given and the License Key in the form body.
 HumanConfidenceClient client = new HumanConfidenceClient(licenseKey);
 client.redeem(sealedResult, transaction).thenAccept(redeemed -> {
     redeemed.getOutcome();               // SUCCESS, EXPIRED, REPLAYED,
-                                         // UNREADABLE or UNCONFIRMED
-    redeemed.getHumanConfidence();       // HIGH, MEDIUM or LOW, and MEDIUM
-                                         // wherever the outcome is not SUCCESS
-    redeemed.getHumanConfidenceSource(); // "Passive" or "Active" on SUCCESS,
-                                         // and null otherwise
+                                         // UNREADABLE or UNCONFIRMED. Where
+                                         // it isn't SUCCESS, HumanConfidence
+                                         // is MEDIUM and the source is null
+    redeemed.getHumanConfidence();       // HIGH, MEDIUM or LOW
+    redeemed.getHumanConfidenceSource(); // "Passive" or "Active"
 });
 ```
 
