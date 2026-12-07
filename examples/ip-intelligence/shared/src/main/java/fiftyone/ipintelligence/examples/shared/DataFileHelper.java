@@ -131,6 +131,44 @@ public class DataFileHelper {
     }
 
     /**
+     * Finds the Enterprise data file by its name, below the project root and
+     * then in the data repository. The {@link #IPI_PATH_VARIABLE} is not
+     * read, so that the file measured is always the one named, and a
+     * warning says when the variable is set and ignored.
+     * @return the full path of the file
+     * @throws IllegalArgumentException if the file was not found
+     */
+    public static String findEnterpriseDataFile() {
+        String ignored = environmentOrProperty(IPI_PATH_VARIABLE);
+        if (Objects.nonNull(ignored)) {
+            logger.warn("Ignoring {} value '{}' as the performance " +
+                    "benchmark uses the file named {}", IPI_PATH_VARIABLE,
+                    ignored, ENTERPRISE_DATA_FILE_REL_PATH);
+        }
+        return findDataFile(ENTERPRISE_DATA_FILE_REL_PATH).getAbsolutePath();
+    }
+
+    /**
+     * Fails unless the tier is Enterprise, the only data file a performance
+     * benchmark is measured on. The Enterprise data file reports its tier as
+     * its product name, IPIV4Enterprise.
+     * @param tier the tier the data file reports
+     * @param dataFileLocation where the data file is
+     * @throws IllegalStateException if the tier is another
+     */
+    public static void requireEnterpriseTier(String tier,
+                                             String dataFileLocation) {
+        if ("Enterprise".equals(tier) == false &&
+                "IPIV4Enterprise".equals(tier) == false) {
+            String message = "The performance benchmark needs the " +
+                    "Enterprise data file, but '" + dataFileLocation +
+                    "' is a '" + tier + "' data file.";
+            logger.error(message);
+            throw new IllegalStateException(message);
+        }
+    }
+
+    /**
      * Aligned name of the environment variable or system property which may
      * hold an explicit path to the IP Intelligence data file. This name is
      * checked first, before any search of the project space.
@@ -214,12 +252,29 @@ public static class DatafileInfo {
 
         long daysOld = ChronoUnit.DAYS.between(fileDate.toInstant(), Instant.now());
         String displayDate = new SimpleDateFormat("yyyy-MM-dd hh:mm:ss").format(fileDate);
-        logger.info("Used a '{}' data file, created {}, {} days ago, from location '{}'",
-                dataTier, displayDate, daysOld, dataFileLocation);
+        logger.info("Used a '{}' data file, created {}, {} days ago, from location '{}'{}",
+                dataTier, displayDate, daysOld, dataFileLocation,
+                resolvedSuffix(dataFileLocation));
         if (daysOld > 28) {
             logger.warn("This example is using a data file that is more " +
                     "than {} days old. A more recent data file " +
                     "may be needed for correct results", daysOld);
+        }
+    }
+
+    /**
+     * Names the file a link leads to, so the log shows the real file. Empty
+     * when the path is not a link or cannot be resolved.
+     * @param path the path the engine opened
+     * @return text to add to the log line
+     */
+    private static String resolvedSuffix(String path) {
+        try {
+            String real = new File(path).getCanonicalPath();
+            return real.equals(new File(path).getAbsolutePath()) ? "" :
+                    ", which is the file '" + real + "'";
+        } catch (IOException | RuntimeException e) {
+            return "";
         }
     }
 

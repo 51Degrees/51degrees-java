@@ -41,9 +41,11 @@ machine with memory to hold the whole file.
 The `ExamplesWithoutSettingsTest` tests run each console example as a fresh clone does. The
 other tests use the Enterprise data file, `51Degrees-EnterpriseIpiV41.ipi`, when it is in
 `cxx/data/ip-intelligence`. When it is absent, the tests for examples that work with any data
-file fall back to the ASN file and then the Lite file. The OfflineProcessing and
-PerformanceBenchmark tests fall back to the Lite file only, and the tests of the Metrics,
-Compare and Suspicious examples with the Enterprise data file are skipped.
+file fall back to the ASN file and then the Lite file. The OfflineProcessing test falls
+back to the Lite file only, and the tests of the Metrics, Compare, and Suspicious examples
+with the Enterprise data file are skipped. The PerformanceBenchmark test is skipped unless
+`_51DEGREES_PERFORMANCE_RUN` is `true`, as the performance step sets it, and then it needs
+the Enterprise data file and fails without it.
 
 ```
 51degrees-java/

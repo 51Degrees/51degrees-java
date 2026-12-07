@@ -112,6 +112,8 @@ public class PerformanceBenchmark {
     private int numberOfThreads = DEFAULT_NUMBER_OF_THREADS;
     private List<Map<String, String>> evidence;
     private String dataFileLocation;
+    // true when only the Enterprise data file may be measured
+    private boolean enterpriseOnly;
     // the properties asked for when not asking for all of them
     private List<String> properties;
     private PrintWriter writer;
@@ -138,7 +140,8 @@ public class PerformanceBenchmark {
                 dataFilename,
                 evidenceFilename,
                 numberOfThreads,
-                new PrintWriter(System.out,true));
+                new PrintWriter(System.out,true),
+                false);
         FindOutMore.write(System.out, EXAMPLE_TAG,
                 FindOutMore.ON_PREMISE_REPOSITORIES);
     }
@@ -149,17 +152,31 @@ public class PerformanceBenchmark {
      * @param dataFilename     path to the 51Degrees IP Intelligence data file for testing
      * @param evidenceFilename path to a text file of evidence
      * @param numberOfThreads  number of concurrent threads
+     * @param enterpriseOnly   true to fail, rather than measure, unless the
+     *                         data file is the Enterprise file. When no data
+     *                         file is given, the Enterprise file is used.
      * @throws Exception as a catch all
      */
     protected void runBenchmarks(PerformanceConfiguration[] performanceConfigurations,
                                  String dataFilename,
                                  String evidenceFilename,
                                  int numberOfThreads,
-                                 PrintWriter writer) throws Exception {
+                                 PrintWriter writer,
+                                 boolean enterpriseOnly) throws Exception {
 
         logger.info("Running Performance example");
 
+        this.enterpriseOnly = enterpriseOnly;
+        if (enterpriseOnly && Objects.isNull(dataFilename)) {
+            dataFilename = DataFileHelper.findEnterpriseDataFile();
+        }
         this.dataFileLocation = getDataFileLocation(dataFilename);
+        if (enterpriseOnly) {
+            // Fail before the first benchmark rather than after it.
+            DataFileHelper.requireEnterpriseTier(
+                    DataFileHelper.getDatafileMetaData(dataFileLocation).getTier(),
+                    dataFileLocation);
+        }
         this.properties = benchmarkProperties(dataFileLocation);
 
         File evidenceFile = getEvidenceFile(evidenceFilename);
@@ -209,6 +226,11 @@ public class PerformanceBenchmark {
             IPIntelligenceOnPremiseEngine engine =
                     pipeline.getElement(IPIntelligenceOnPremiseEngine.class);
             DataFileHelper.logDataFileInfo(engine);
+            if (enterpriseOnly) {
+                // The tier of the data file that was loaded
+                DataFileHelper.requireEnterpriseTier(
+                        engine.getDataSourceTier(), dataFileLocation);
+            }
             usedFreeDataFile = DataFileHelper.isFreeDataFile(engine);
             readRegisteredName = DataFileHelper.hasProperty(engine, "RegisteredName");
 
