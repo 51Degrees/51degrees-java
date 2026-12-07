@@ -74,13 +74,13 @@ public class ExampleTests {
         String page = text.toString();
 
         assertTrue(page, page.contains("<dt><strong>Country</strong></dt>\n" +
-            "        <dv>the-country</dv>"));
+            "        <dd>the-country</dd>"));
         assertTrue(page, page.contains("<dt><strong>County</strong></dt>\n" +
-            "        <dv>the-county</dv>"));
+            "        <dd>the-county</dd>"));
         String configure = FindOutMore.link("configure",
             Example.EXAMPLE_TAG, "create-key").replace("&", "&amp;");
         assertTrue(page, page.contains("<dt><strong>Town/City</strong></dt>\n" +
-            "        <dv>not in the Resource Key in use. It needs a paid " +
+            "        <dd>not in the Resource Key in use. It needs a paid " +
             "Resource Key: create one that includes it at <a href=\"" +
             configure + "\">"));
         assertFalse(page, page.contains("configuration page"));
@@ -89,6 +89,7 @@ public class ExampleTests {
         assertTrue(page, page.contains(
             "fieldValues.push([\"County\", data.location.county]);"));
         assertFalse(page, page.contains("fieldValue.push("));
+        assertFalse(page, page.contains("dv>") || page.contains("'dv'"));
         assertTrue(page, page.indexOf(Example.findOutMoreHtml()) >
             page.indexOf("</script>"));
         assertTrue(page, page.trim().endsWith("</html>"));
@@ -131,13 +132,13 @@ public class ExampleTests {
         String pro = FindOutMore.htmlText(
             FindOutMore.needsPaidKey("State", Example.EXAMPLE_TAG));
         assertTrue(page, page.contains("<dt><strong>Country</strong></dt>\n" +
-            "        <dv>" + notInKey + "</dv>"));
+            "        <dd>" + notInKey + "</dd>"));
         assertTrue(page, page.contains("<dt><strong>State</strong></dt>\n" +
-            "        <dv>" + pro + "</dv>"));
+            "        <dd>" + pro + "</dd>"));
         assertTrue(page, page.contains("<dt><strong>County</strong></dt>\n" +
-            "        <dv>" + pro + "</dv>"));
+            "        <dd>" + pro + "</dd>"));
         assertTrue(page, page.contains("<dt><strong>Town/City</strong></dt>\n" +
-            "        <dv>" + paid + "</dv>"));
+            "        <dd>" + paid + "</dd>"));
         assertTrue(pro, pro.startsWith("not in the Resource Key in use. It " +
             "needs a Pro or Bespoke Resource Key: create one that includes " +
             "it at <a href=\"https://51degrees.com/configure?"));

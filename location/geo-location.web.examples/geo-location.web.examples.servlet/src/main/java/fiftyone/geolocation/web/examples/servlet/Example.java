@@ -202,13 +202,13 @@ public class Example extends HttpServlet {
                 "    </p>\n" +
                 "    <dl>\n" +
                 "        <dt><strong>Country</strong></dt>\n" +
-                "        <dv>" + country + "</dv>\n" +
+                "        <dd>" + country + "</dd>\n" +
                 "        <dt><strong>State</strong></dt>\n" +
-                "        <dv>" + state + "</dv>\n" +
+                "        <dd>" + state + "</dd>\n" +
                 "        <dt><strong>County</strong></dt>\n" +
-                "        <dv>" + county + "</dv>\n" +
+                "        <dd>" + county + "</dd>\n" +
                 "        <dt><strong>Town/City</strong></dt>\n" +
-                "        <dv>" + town + "</dv>\n" +
+                "        <dd>" + town + "</dd>\n" +
                 "    </dl>   \n" +
                 "    <p>\n" +
                 "        When the button below is clicked, JavaScript running on the client-side will be used to obtain additional evidence (i.e. the location information from the device). If no additional information appears then it may indicate an external problem such as JavaScript being disabled in your browser.\n" +
@@ -249,7 +249,7 @@ public class Example extends HttpServlet {
                 "        var list = document.createElement('dl');\n" +
                 "        fieldValues.forEach(function (entry) {\n" +
                 "            var name = document.createElement('dt');\n" +
-                "            var value = document.createElement('dv');\n" +
+                "            var value = document.createElement('dd');\n" +
                 "            var bold = document.createElement('strong');\n" +
                 "            var fieldname = document.createTextNode(entry[0]);\n" +
                 "            var fieldvalue = document.createTextNode(entry[1]);\n" +
