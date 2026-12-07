@@ -26,7 +26,12 @@ import fiftyone.pipeline.engines.data.AspectPropertyValue;
 import fiftyone.pipeline.engines.exceptions.PropertyMissingException;
 
 import java.io.PrintStream;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -59,6 +64,20 @@ public final class FindOutMore {
      */
     private static final Pattern SLUG =
         Pattern.compile("[a-z0-9][a-z0-9._-]*");
+
+    /**
+     * A link in a message, which ends at a space or a comma.
+     */
+    private static final Pattern LINK = Pattern.compile("https://[^\\s,]+");
+
+    /**
+     * The location properties the examples show that only a Pro or Bespoke
+     * Resource Key has. The other paid ones, such as Town, a paid Resource
+     * Key has from Essentials up.
+     */
+    public static final Set<String> PRO_OR_BESPOKE_PROPERTIES =
+        Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+            "CountryCode", "Region", "State", "County", "Road")));
 
     private FindOutMore() {
     }
@@ -102,60 +121,69 @@ public final class FindOutMore {
     }
 
     /**
-     * Says that a property needs a paid resource key. A key without it may
-     * be a free key or a paid key set up without it, so it says what to do
-     * in each case, and ends with the contact page.
+     * Says that a property is not in the Resource Key in use and needs a
+     * paid one, or a Pro or Bespoke one for a property in
+     * {@link #PRO_OR_BESPOKE_PROPERTIES}. The properties of a Resource Key
+     * are chosen when it is created and cannot be changed, so it says to
+     * create one that includes the property, or to contact us about which
+     * key is needed.
+     * @param property the property's name, such as Town
      * @param example the example's tag
      * @return the message
      */
-    public static String needsPaidKey(String example) {
-        return "needs a paid Resource Key. If yours is paid, add it on the " +
-            "configuration page. If it is free, contact us about a paid one " +
+    public static String needsPaidKey(String property, String example) {
+        return "not in the Resource Key in use. It needs a " +
+            (PRO_OR_BESPOKE_PROPERTIES.contains(property) ?
+                "Pro or Bespoke" : "paid") +
+            " Resource Key: create one that includes it at " +
+            configure(example) + ", or contact us about which key you need " +
             "at " + contactUs(example);
     }
 
     /**
-     * The value of a property that only a paid resource key has, such as
-     * Region or Town, as text, or {@link #needsPaidKey} when the resource
-     * key's list of properties does not include it. A property the key
+     * The value of a property that only a paid Resource Key has, such as
+     * Region or Town, as text, or {@link #needsPaidKey} when the Resource
+     * Key's list of properties does not include it. A property the key
      * includes may still have no value, for example for a place the service
      * cannot find or a request with no location evidence, and that is given
      * as unknown.
      * @param value gets the value, such as geo::getRegion
+     * @param property the property's name, such as Region
      * @param example the example's tag
      * @param <T> the type of the value
      * @return the text
      */
     public static <T> String valueOrPaid(
         Supplier<AspectPropertyValue<T>> value,
+        String property,
         String example) {
         try {
             return valueOrUnknown(value.get());
         } catch (PropertyMissingException e) {
-            return needsPaidKey(example);
+            return needsPaidKey(property, example);
         }
     }
 
     /**
-     * The configuration page, tagged with the example, where a property can
-     * be added to a resource key.
+     * The configuration page, tagged with the example, where a Resource Key
+     * with the properties needed can be created.
      * @param example the example's tag
      * @return the address
      */
     public static String configure(String example) {
-        return link("configure", example, "add-property");
+        return link("configure", example, "create-key");
     }
 
     /**
-     * Says that a property is not in the resource key in use and how to
-     * add it. It is for a property a free resource key has, such as Country
-     * or IsMobile, so it says nothing about paid keys.
+     * Says that a property is not in the Resource Key in use and where to
+     * create one that includes it. It is for a property a free Resource Key
+     * has, such as Country or IsMobile, so it says nothing about paid keys.
      * @param example the example's tag
      * @return the message
      */
     public static String notInKey(String example) {
-        return "not in the Resource Key in use. Add it on the configuration " +
-            "page at " + configure(example);
+        return "not in the Resource Key in use. Create a Resource Key that " +
+            "includes it at " + configure(example);
     }
 
     /**
@@ -229,20 +257,24 @@ public final class FindOutMore {
     }
 
     /**
-     * Text as HTML, with a link at its end, such as the one
-     * {@link #needsPaidKey} or {@link #notInKey} ends with, made one that
-     * can be followed.
+     * Text as HTML, with each link in it, such as those in
+     * {@link #needsPaidKey} and {@link #notInKey}, made one that can be
+     * followed. A link ends at a space or a comma.
      * @param text the text
      * @return the markup
      */
     public static String htmlText(String text) {
-        int start = text.indexOf("https://");
-        if (start < 0) {
-            return escape(text);
+        StringBuilder html = new StringBuilder();
+        Matcher matcher = LINK.matcher(text);
+        int end = 0;
+        while (matcher.find()) {
+            String address = escape(matcher.group());
+            html.append(escape(text.substring(end, matcher.start())))
+                .append("<a href=\"").append(address).append("\">")
+                .append(address).append("</a>");
+            end = matcher.end();
         }
-        String address = escape(text.substring(start));
-        return escape(text.substring(0, start)) +
-            "<a href=\"" + address + "\">" + address + "</a>";
+        return html.append(escape(text.substring(end))).toString();
     }
 
     /**

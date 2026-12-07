@@ -128,6 +128,22 @@ public class HumanConfidence {
     public static final String CONTACT_URL =
             FindOutMore.link("contact-us", EXAMPLE_TAG, "contact-us");
 
+    /**
+     * Where to create a Resource Key that includes HumanConfidence. The
+     * properties of a Resource Key cannot be changed once it is created.
+     */
+    public static final String CONFIGURE_URL =
+            FindOutMore.link("configure", EXAMPLE_TAG, "create-key");
+
+    /**
+     * What the console says when the Resource Key in use does not include
+     * HumanConfidence, which only a Pro or Bespoke Resource Key has.
+     */
+    public static final String NOT_IN_KEY = "HumanConfidence is not in the "
+            + "Resource Key in use. It needs a Pro or Bespoke Resource Key: "
+            + "create one that includes it at " + CONFIGURE_URL + ", or "
+            + "contact us about which key you need at " + CONTACT_URL;
+
     /** The configuration page where a Resource Key is created. */
     static final String CONFIGURATION = "configure";
 
@@ -342,8 +358,7 @@ public class HumanConfidence {
             }
         }
         if (hasHumanConfidence == false) {
-            System.out.println("This Resource Key doesn't include "
-                    + "HumanConfidence. Contact us to add it. " + CONTACT_URL);
+            System.out.println(NOT_IN_KEY);
         }
     }
 
@@ -380,10 +395,13 @@ public class HumanConfidence {
         HumanConfidencePage humanConfidencePage =
                 ((CloudRequestEngineDefault) engine).newHumanConfidencePage();
         String notice = hasHumanConfidence ? ""
-                : "  <p class=\"c-eg-page__lead\" id=\"notice\">This Resource "
-                  + "Key doesn't include HumanConfidence. <a href=\""
+                : "  <p class=\"c-eg-page__lead\" id=\"notice\">"
+                  + "HumanConfidence is not in the Resource Key in use. It "
+                  + "needs a Pro or Bespoke Resource Key: <a href=\""
+                  + CONFIGURE_URL.replace("&", "&amp;")
+                  + "\">create one that includes it</a>, or <a href=\""
                   + CONTACT_URL.replace("&", "&amp;")
-                  + "\">Contact us</a> to add it.</p>";
+                  + "\">contact us</a> about which key you need.</p>";
         String html = new String(resourceBytes(PAGE), StandardCharsets.UTF_8)
                 .replace("__NOTICE__", notice)
                 .replace("__FIND_OUT_MORE__", FIND_OUT_MORE)

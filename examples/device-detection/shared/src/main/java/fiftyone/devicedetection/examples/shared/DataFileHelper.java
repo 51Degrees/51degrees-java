@@ -272,38 +272,65 @@ public static class DatafileInfo {
 
     /**
      * Writes, after a cloud example has asked for properties that the
-     * resource key in use does not include, which they are and that they
-     * need a paid resource key. The key may be free, or paid and set up
-     * without them, so it says how to add them to a paid key and where to
-     * ask about a paid one. Writes nothing when no property is missing.
+     * Resource Key in use does not include, which they are and that they
+     * need a paid Resource Key. The properties of a Resource Key are chosen
+     * when it is created and cannot be changed, so it says where to create
+     * one that includes them, and where to ask which key is needed. Writes
+     * nothing when no property is missing.
      * @param output where to write
      * @param missing the properties the key does not include, as
      *                {@link #missingProperties} gives them
+     * @param configure the link to the configuration page, tagged with the
+     *                  example's file
      * @param contactUs the link to the contact page, tagged with the
      *                  example's file so an enquiry can be traced to it
      */
     public static void writePaidKeyNote(PrintWriter output,
                                         List<String> missing,
+                                        String configure,
                                         String contactUs) {
         if (missing.isEmpty()) {
             return;
         }
         output.println();
-        boolean one = missing.size() == 1;
-        output.println("The Resource Key in use does not include " +
-                joinNames(missing) + (one ? ", which needs" : ", which need") +
-                " a paid Resource Key. If yours is paid, add " +
-                (one ? "it" : "them") + " on the configuration page. If it " +
-                "is free, contact us about a paid one at " + contactUs);
+        output.println(paidKeyNote(missing, configure, contactUs));
         output.flush();
     }
 
+    /**
+     * The note {@link #writePaidKeyNote} writes, such as "HardwareVendor is
+     * not in the Resource Key in use. It needs a paid Resource Key: create
+     * one that includes it at ..., or contact us about which key you need
+     * at ...".
+     * @param missing the properties the key does not include, at least one
+     * @param configure the link to the configuration page
+     * @param contactUs the link to the contact page
+     * @return the note
+     */
+    public static String paidKeyNote(List<String> missing,
+                                     String configure,
+                                     String contactUs) {
+        boolean one = missing.size() == 1;
+        return joinNames(missing) +
+                (one ? " is" : " are") + " not in the Resource Key in use. " +
+                (one ? "It needs" : "They need") + " a paid Resource Key: " +
+                "create one that includes " + (one ? "it" : "them") + " at " +
+                configure + ", or contact us about which key you need at " +
+                contactUs;
+    }
+
+    /**
+     * The names as a list in a sentence, such as "A and B" or "A, B, and C".
+     */
     private static String joinNames(List<String> names) {
         if (names.size() == 1) {
             return names.get(0);
         }
+        if (names.size() == 2) {
+            return names.get(0) + " and " + names.get(1);
+        }
         return String.join(", ", names.subList(0, names.size() - 1)) +
-                " and " + names.get(names.size() - 1);
+                ", and " + names.get(names.size() - 1);
     }
 
     /**

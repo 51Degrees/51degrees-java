@@ -77,6 +77,14 @@ public class GettingStartedCloud {
             FindOutMore.link("contact-us", EXAMPLE_TAG, "paid-properties");
 
     /**
+     * The configuration page, tagged with this example, which creates a
+     * Resource Key with the properties this example uses.
+     */
+    static final String CONFIGURE =
+            FindOutMore.link(KeyHelper.FREE_PROPERTIES_CONFIGURATION,
+                    EXAMPLE_TAG, "create-key");
+
+    /**
      * The resource key can be supplied as an argument to this program, or
      * as an environment variable or Java system property called
      * "_51DEGREES_RESOURCE_KEY". With none,
@@ -133,7 +141,8 @@ public class GettingStartedCloud {
             }
             // Say which paid properties the key lacks, when that is known
             DataFileHelper.writePaidKeyNote(
-                    new PrintWriter(outputStream), missing, CONTACT_US);
+                    new PrintWriter(outputStream), missing, CONFIGURE,
+                    CONTACT_US);
 
             logger.info("All done");
         } finally {

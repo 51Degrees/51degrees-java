@@ -199,9 +199,10 @@ public class CombiningServices {
 
     /**
      * Writes the values the example looks up. A free Resource Key has
-     * Country and IsMobile, so a key without one of them was set up without
-     * it, and the example says to add it on the configuration page. A
-     * property with no value is given as unknown, with the reason.
+     * Country and IsMobile, so a key without one of them was created
+     * without it, and the example says where to create a Resource Key that
+     * includes it. A property with no value is given as unknown, with the
+     * reason.
      * @param output where to write
      * @param geo the location results
      * @param device the device results

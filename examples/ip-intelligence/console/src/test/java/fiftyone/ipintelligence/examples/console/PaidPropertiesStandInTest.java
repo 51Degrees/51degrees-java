@@ -63,7 +63,7 @@ public class PaidPropertiesStandInTest {
     private static final String RESOURCE_KEY = "standInResourceKey000000";
 
     private static final String NOTE =
-        "The Resource Key in use does not include ";
+        " not in the Resource Key in use. ";
 
     private static final String EVIDENCE_KEYS =
         "[\"query.client-ip\",\"server.client-ip\",\"header.user-agent\"]";
@@ -178,17 +178,22 @@ public class PaidPropertiesStandInTest {
     }
 
     /**
-     * Checks that the output has the note naming the paid properties, with
-     * the example's contact link last, before the Find out more section.
+     * Checks that the output has the note naming the paid properties, and
+     * those of them that need a Pro or Bespoke Resource Key, with the
+     * example's configuration and contact links last, before the Find out
+     * more section, and that it never says to add them to a key.
      */
     private static void requireNote(Class<?> example, String output) {
-        String note = NOTE + "CountryCode, Region, Town, Latitude and " +
-            "Longitude, which need a paid Resource Key. If yours is paid, " +
-            "add them on the configuration page. If it is free, contact us " +
-            "about a paid one at " + FindOutMore.link("contact-us",
+        String tag =
             "console-src-main-java-fiftyone-ipintelligence-examples-console-" +
-                example.getSimpleName().toLowerCase(Locale.ROOT) + ".java",
-            "paid-properties");
+                example.getSimpleName().toLowerCase(Locale.ROOT) + ".java";
+        String note = "CountryCode, Region, Town, Latitude, and Longitude " +
+            "are" + NOTE + "They need a paid Resource Key, and CountryCode " +
+            "and Region need a Pro or Bespoke one: create one that includes " +
+            "them at " + FindOutMore.link("configure", tag, "create-key") +
+            ", or contact us about which key you need at " +
+            FindOutMore.link("contact-us", tag, "paid-properties");
+        assertFalse(output, output.contains("configuration page"));
         assertTrue("The output should hold the line\n" + note + "\n" +
             output, output.contains(note + System.lineSeparator()));
         assertTrue("The '" + FindOutMore.HEADING + "' section should " +

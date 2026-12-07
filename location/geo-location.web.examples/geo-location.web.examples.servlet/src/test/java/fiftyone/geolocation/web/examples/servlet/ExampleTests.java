@@ -77,12 +77,13 @@ public class ExampleTests {
             "        <dv>the-country</dv>"));
         assertTrue(page, page.contains("<dt><strong>County</strong></dt>\n" +
             "        <dv>the-county</dv>"));
-        String contactUs = FindOutMore.link("contact-us",
-            Example.EXAMPLE_TAG, "paid-properties").replace("&", "&amp;");
+        String configure = FindOutMore.link("configure",
+            Example.EXAMPLE_TAG, "create-key").replace("&", "&amp;");
         assertTrue(page, page.contains("<dt><strong>Town/City</strong></dt>\n" +
-            "        <dv>needs a paid Resource Key. If yours is paid, add it " +
-            "on the configuration page. If it is free, contact us about a " +
-            "paid one at <a href=\"" + contactUs + "\">"));
+            "        <dv>not in the Resource Key in use. It needs a paid " +
+            "Resource Key: create one that includes it at <a href=\"" +
+            configure + "\">"));
+        assertFalse(page, page.contains("configuration page"));
         assertTrue(page, page.contains("server-side"));
         assertFalse(page, page.contains("sever-side"));
         assertTrue(page, page.contains(
@@ -95,8 +96,9 @@ public class ExampleTests {
 
     /**
      * A free Resource Key has Country, and not Town, County or State. With
-     * a key that includes none of them, the page says to add Country on the
-     * configuration page and that the other three need a paid key.
+     * a key that includes none of them, the page says where to create a
+     * Resource Key that includes Country, that Town needs a paid one, and
+     * that County and State need a Pro or Bespoke one.
      */
     @Test
     public void page_KeyWithoutProperties_CountryIsFreeTheRestArePaid()
@@ -125,14 +127,20 @@ public class ExampleTests {
         String notInKey = FindOutMore.htmlText(
             FindOutMore.notInKey(Example.EXAMPLE_TAG));
         String paid = FindOutMore.htmlText(
-            FindOutMore.needsPaidKey(Example.EXAMPLE_TAG));
+            FindOutMore.needsPaidKey("Town", Example.EXAMPLE_TAG));
+        String pro = FindOutMore.htmlText(
+            FindOutMore.needsPaidKey("State", Example.EXAMPLE_TAG));
         assertTrue(page, page.contains("<dt><strong>Country</strong></dt>\n" +
             "        <dv>" + notInKey + "</dv>"));
         assertTrue(page, page.contains("<dt><strong>State</strong></dt>\n" +
-            "        <dv>" + paid + "</dv>"));
+            "        <dv>" + pro + "</dv>"));
         assertTrue(page, page.contains("<dt><strong>County</strong></dt>\n" +
-            "        <dv>" + paid + "</dv>"));
+            "        <dv>" + pro + "</dv>"));
         assertTrue(page, page.contains("<dt><strong>Town/City</strong></dt>\n" +
             "        <dv>" + paid + "</dv>"));
+        assertTrue(pro, pro.startsWith("not in the Resource Key in use. It " +
+            "needs a Pro or Bespoke Resource Key: create one that includes " +
+            "it at <a href=\"https://51degrees.com/configure?"));
+        assertFalse(page, page.contains("configuration page"));
     }
 }

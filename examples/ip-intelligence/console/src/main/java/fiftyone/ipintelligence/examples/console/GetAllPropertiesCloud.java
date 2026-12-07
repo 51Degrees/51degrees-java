@@ -95,6 +95,13 @@ public class GetAllPropertiesCloud {
             FindOutMore.link("contact-us", EXAMPLE_TAG, "paid-properties");
 
     /**
+     * The configuration page, tagged with this example, where a Resource
+     * Key is created.
+     */
+    static final String CONFIGURE =
+            FindOutMore.link("configure", EXAMPLE_TAG, "create-key");
+
+    /**
      * The IP address that the example will look up the properties for.
      */
     public static final String SOME_IP_ADDRESS = "8.8.8.8";
@@ -157,7 +164,7 @@ public class GetAllPropertiesCloud {
                             engine.hasLoadedProperties(),
                             engine.getProperties(),
                             DataFileHelper.PAID_PROPERTIES),
-                    CONTACT_US);
+                    CONFIGURE, CONTACT_US);
             logger.info("All done");
         } finally {
             pipeline.close();

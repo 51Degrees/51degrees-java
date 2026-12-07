@@ -28,17 +28,19 @@ import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 /**
  * Checks which properties the Combining Services example treats as free
  * and which as paid, against the free cloud product, which has Country and
- * IsMobile. With a Resource Key that includes neither, the example says to
- * add each on the configuration page and never says it needs a paid key.
+ * IsMobile. With a Resource Key that includes neither, the example says
+ * where to create a Resource Key that includes each, and never says it
+ * needs a paid key.
  */
 public class CombiningServicesPropertiesTests {
 
     @Test
-    public void writeValues_KeyWithoutTheFreeProperties_SaysToAddThem() {
+    public void writeValues_KeyWithoutTheFreeProperties_SaysToCreateAKey() {
         String output = KeyWithoutProperties.written(out ->
             CombiningServices.writeValues(out,
                 KeyWithoutProperties.results(GeoData.class),
@@ -49,5 +51,9 @@ public class CombiningServicesPropertiesTests {
             "IsMobile: " + notInKey + "\n", output);
         assertFalse(output, output.contains("paid"));
         assertFalse(output, output.contains("contact-us"));
+        assertFalse(output, output.contains("configuration page"));
+        assertTrue(output, output.startsWith("Country: not in the Resource " +
+            "Key in use. Create a Resource Key that includes it at " +
+            "https://51degrees.com/configure?"));
     }
 }

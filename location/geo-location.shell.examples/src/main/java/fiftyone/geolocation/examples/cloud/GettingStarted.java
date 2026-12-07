@@ -134,10 +134,10 @@ public class GettingStarted {
 
     /**
      * Writes the values the example looks up. A free Resource Key has
-     * Country, so a key without it was set up without it, and the example
-     * says to add it on the configuration page. Region needs a paid
-     * Resource Key. A property with no value is given as unknown, with the
-     * reason.
+     * Country, so a key without it was created without it, and the example
+     * says where to create a Resource Key that includes it. Region needs a
+     * Pro or Bespoke Resource Key. A property with no value is given as
+     * unknown, with the reason.
      * @param output where to write
      * @param geo the location results
      */
@@ -145,6 +145,6 @@ public class GettingStarted {
         output.println("Country: " +
             FindOutMore.valueOrNotInKey(geo::getCountry, EXAMPLE_TAG));
         output.println("Region: " +
-            FindOutMore.valueOrPaid(geo::getRegion, EXAMPLE_TAG));
+            FindOutMore.valueOrPaid(geo::getRegion, "Region", EXAMPLE_TAG));
     }
 }

@@ -79,22 +79,23 @@ public class ExampleControllerTests {
         assertEquals("the-country", model.get("country"));
         assertEquals("the-county", model.get("county"));
         assertEquals("Unknown: No location evidence.", model.get("state"));
-        String contactUs = FindOutMore.link("contact-us",
-            ExampleLauncher.EXAMPLE_TAG, "paid-properties")
+        String configure = FindOutMore.link("configure",
+            ExampleLauncher.EXAMPLE_TAG, "create-key")
             .replace("&", "&amp;");
         assertTrue(String.valueOf(model.get("town")),
             String.valueOf(model.get("town")).startsWith(
-                "needs a paid Resource Key. If yours is paid, add it on the " +
-                "configuration page. If it is free, contact us about a paid " +
-                "one at <a href=\"" + contactUs + "\">"));
+                "not in the Resource Key in use. It needs a paid Resource " +
+                "Key: create one that includes it at <a href=\"" +
+                configure + "\">"));
         assertEquals(ExampleLauncher.findOutMoreHtml(),
             model.get("findOutMore"));
     }
 
     /**
      * A free Resource Key has Country, and not Town, County or State. With
-     * a key that includes none of them, the page says to add Country on the
-     * configuration page and that the other three need a paid key.
+     * a key that includes none of them, the page says where to create a
+     * Resource Key that includes Country, that Town needs a paid one, and
+     * that County and State need a Pro or Bespoke one.
      */
     @Test
     public void get_KeyWithoutProperties_CountryIsFreeTheRestArePaid() {
@@ -118,11 +119,19 @@ public class ExampleControllerTests {
         assertEquals(FindOutMore.htmlText(
             FindOutMore.notInKey(ExampleLauncher.EXAMPLE_TAG)),
             model.get("country"));
-        String paid = FindOutMore.htmlText(
-            FindOutMore.needsPaidKey(ExampleLauncher.EXAMPLE_TAG));
-        assertEquals(paid, model.get("town"));
-        assertEquals(paid, model.get("county"));
-        assertEquals(paid, model.get("state"));
+        assertEquals(FindOutMore.htmlText(
+            FindOutMore.needsPaidKey("Town", ExampleLauncher.EXAMPLE_TAG)),
+            model.get("town"));
+        String pro = FindOutMore.htmlText(
+            FindOutMore.needsPaidKey("County", ExampleLauncher.EXAMPLE_TAG));
+        assertEquals(pro, model.get("county"));
+        assertEquals(pro, model.get("state"));
+        assertTrue(pro, pro.startsWith("not in the Resource Key in use. It " +
+            "needs a Pro or Bespoke Resource Key: create one that includes " +
+            "it at <a href=\"https://51degrees.com/configure?"));
+        assertFalse(String.valueOf(model.get("country")),
+            String.valueOf(model.get("country"))
+                .contains("configuration page"));
     }
 
     @Test

@@ -183,12 +183,13 @@ public class Example extends HttpServlet {
             out.println("<script src=\"/geo-location.web.examples.servlet/51Degrees.core.js\"></script>");
 
             // The first request has no location evidence, so a property
-            // with no value is expected. Town, County and State need a paid
-            // Resource Key. A free key has Country, so a key without it was
-            // set up without it, and the page says to add it.
-            String town = value(FindOutMore.valueOrPaid(geo::getTown, EXAMPLE_TAG));
-            String county = value(FindOutMore.valueOrPaid(geo::getCounty, EXAMPLE_TAG));
-            String state = value(FindOutMore.valueOrPaid(geo::getState, EXAMPLE_TAG));
+            // with no value is expected. Town needs a paid Resource Key, and
+            // County and State a Pro or Bespoke one. A free key has Country,
+            // so a key without it was created without it, and the page says
+            // where to create a Resource Key that includes it.
+            String town = value(FindOutMore.valueOrPaid(geo::getTown, "Town", EXAMPLE_TAG));
+            String county = value(FindOutMore.valueOrPaid(geo::getCounty, "County", EXAMPLE_TAG));
+            String state = value(FindOutMore.valueOrPaid(geo::getState, "State", EXAMPLE_TAG));
             String country = value(FindOutMore.valueOrNotInKey(geo::getCountry, EXAMPLE_TAG));
 
             out.println("<h2>Example</h2>\n" +

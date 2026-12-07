@@ -102,6 +102,13 @@ public class MetadataCloud {
     static final String CONTACT_US =
             FindOutMore.link("contact-us", EXAMPLE_TAG, "paid-properties");
 
+    /**
+     * The configuration page, tagged with this example, where a Resource
+     * Key is created.
+     */
+    static final String CONFIGURE =
+            FindOutMore.link("configure", EXAMPLE_TAG, "create-key");
+
     public static void main(String[] args) throws Exception {
         configureLogback(getFilePath("logback.xml"));
 
@@ -159,7 +166,7 @@ public class MetadataCloud {
                     DataFileHelper.missingProperties(
                             engine.hasLoadedProperties(), engine.getProperties(),
                             DataFileHelper.PAID_PROPERTIES),
-                    CONTACT_US);
+                    CONFIGURE, CONTACT_US);
             writer.println();
             writer.flush();
 

@@ -37,6 +37,7 @@ import java.util.Collections;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -165,26 +166,65 @@ public class DataFileHelperTest {
 
     /**
      * The note names the missing properties, says they need a paid
-     * resource key and ends with the link it is given. With none missing
-     * it writes nothing.
+     * Resource Key, and gives the links to create one that includes them
+     * and to contact us. The properties of a Resource Key cannot be changed
+     * once it is created, so it never says to add them to a key. With none
+     * missing it writes nothing.
      */
     @Test
     public void writePaidKeyNote_NamesThePropertiesAndLinks() {
-        String contactUs = FindOutMore.link(
-                "contact-us", "test-example", "paid-properties");
         StringWriter text = new StringWriter();
         DataFileHelper.writePaidKeyNote(new PrintWriter(text),
-                Arrays.asList("Town", "Latitude"), contactUs);
-        assertEquals(System.lineSeparator() + "The Resource Key in use does " +
-                "not include Town and Latitude, which need a paid Resource " +
-                "Key. If yours is paid, add them on the configuration page. " +
-                "If it is free, contact us about a paid one at " + contactUs +
+                Arrays.asList("Town", "Latitude"), CONFIGURE, CONTACT_US);
+        assertEquals(System.lineSeparator() + "Town and Latitude are not " +
+                "in the Resource Key in use. They need a paid Resource Key: " +
+                "create one that includes them at " + CONFIGURE + ", or " +
+                "contact us about which key you need at " + CONTACT_US +
                 System.lineSeparator(), text.toString());
+        assertFalse(text.toString(),
+                text.toString().contains("configuration page"));
+        assertFalse(text.toString(), text.toString().contains("add them"));
         StringWriter none = new StringWriter();
         DataFileHelper.writePaidKeyNote(new PrintWriter(none),
-                Collections.<String>emptyList(), contactUs);
+                Collections.<String>emptyList(), CONFIGURE, CONTACT_US);
         assertEquals("", none.toString());
     }
+
+    /**
+     * CountryCode and Region are only in the Pro and Bespoke Resource Keys,
+     * and Town and Latitude are in every paid one, so the note says which
+     * need which.
+     */
+    @Test
+    public void paidKeyNote_ProOrBespokeProperties_SaysWhichNeedThem() {
+        assertEquals("Region is not in the Resource Key in use. It needs a " +
+                "Pro or Bespoke Resource Key: create one that includes it " +
+                "at " + CONFIGURE + ", or contact us about which key you " +
+                "need at " + CONTACT_US,
+                DataFileHelper.paidKeyNote(Collections.singletonList(
+                        "Region"), CONFIGURE, CONTACT_US));
+        assertEquals("CountryCode, Region, Town, Latitude, and Longitude " +
+                "are not in the Resource Key in use. They need a paid " +
+                "Resource Key, and CountryCode and Region need a Pro or " +
+                "Bespoke one: create one that includes them at " +
+                CONFIGURE + ", or contact us about which key you need at " +
+                CONTACT_US,
+                DataFileHelper.paidKeyNote(
+                        Arrays.asList(DataFileHelper.PAID_PROPERTIES),
+                        CONFIGURE, CONTACT_US));
+        assertEquals("Asn and AsnName are not in the Resource Key in use. " +
+                "They need a Pro or Bespoke Resource Key: create one that " +
+                "includes them at " + CONFIGURE + ", or contact us about " +
+                "which key you need at " + CONTACT_US,
+                DataFileHelper.paidKeyNote(Arrays.asList("Asn", "AsnName"),
+                        CONFIGURE, CONTACT_US));
+    }
+
+    private static final String CONTACT_US =
+            FindOutMore.link("contact-us", "test-example", "paid-properties");
+
+    private static final String CONFIGURE =
+            FindOutMore.link("configure", "test-example", "create-key");
 
     private static ElementPropertyMetaData property(String name) {
         return new ElementPropertyMetaDataDefault(

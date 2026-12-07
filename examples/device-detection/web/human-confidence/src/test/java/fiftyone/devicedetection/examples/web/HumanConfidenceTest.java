@@ -402,6 +402,24 @@ public class HumanConfidenceTest {
                 TAGGED.matcher(HumanConfidence.CONTACT_URL).matches());
         assertTrue(page.contains(
                 HumanConfidence.CONTACT_URL.replace("&", "&amp;")));
+        assertTrue(HumanConfidence.CONFIGURE_URL,
+                HumanConfidence.CONFIGURE_URL.startsWith(
+                        "https://51degrees.com/configure?"));
+        assertTrue(HumanConfidence.CONFIGURE_URL,
+                TAGGED.matcher(HumanConfidence.CONFIGURE_URL).matches());
+        assertTrue(page, page.contains("HumanConfidence is not in the "
+                + "Resource Key in use. It needs a Pro or Bespoke Resource "
+                + "Key: <a href=\""
+                + HumanConfidence.CONFIGURE_URL.replace("&", "&amp;")
+                + "\">create one that includes it</a>, or <a href=\""
+                + HumanConfidence.CONTACT_URL.replace("&", "&amp;")
+                + "\">contact us</a> about which key you need."));
+        assertFalse(page, page.contains("to add it"));
+        assertEquals("HumanConfidence is not in the Resource Key in use. It "
+                + "needs a Pro or Bespoke Resource Key: create one that "
+                + "includes it at " + HumanConfidence.CONFIGURE_URL + ", or "
+                + "contact us about which key you need at "
+                + HumanConfidence.CONTACT_URL, HumanConfidence.NOT_IN_KEY);
     }
 
     @Test

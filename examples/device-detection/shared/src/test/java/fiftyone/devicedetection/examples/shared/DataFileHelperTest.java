@@ -36,6 +36,7 @@ import java.util.List;
 import java.util.function.Consumer;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -114,31 +115,45 @@ public class DataFileHelperTest {
 
     /**
      * The note names the missing properties, says they need a paid
-     * Resource Key, how to add them to a paid key, and ends with the link
-     * it is given.
+     * Resource Key, and gives the links to create one that includes them
+     * and to contact us. The properties of a Resource Key cannot be changed
+     * once it is created, so it never says to add them to a key.
      */
     @Test
     public void writePaidKeyNote_NamesThePropertiesAndLinks() {
-        assertEquals(System.lineSeparator() + "The Resource Key in use does " +
-                "not include PlatformName, PlatformVersion, BrowserName, " +
-                "BrowserVersion, HardwareVendor and HardwareName, which " +
-                "need a paid Resource Key. If yours is paid, add them " +
-                "on the configuration page. If it is free, contact us about " +
-                "a paid one at " + CONTACT_US + System.lineSeparator(),
-                write(output -> DataFileHelper.writePaidKeyNote(output,
-                        Arrays.asList(DataFileHelper.PAID_PROPERTIES),
-                        CONTACT_US)));
-        assertTrue(write(output -> DataFileHelper.writePaidKeyNote(output,
-                        Collections.singletonList("HardwareName"), CONTACT_US))
-                .contains("include HardwareName, which needs a paid Resource " +
-                        "Key. If yours is paid, add it on the configuration " +
-                        "page."));
+        String all = write(output -> DataFileHelper.writePaidKeyNote(output,
+                Arrays.asList(DataFileHelper.PAID_PROPERTIES),
+                CONFIGURE, CONTACT_US));
+        assertEquals(System.lineSeparator() + "PlatformName, " +
+                "PlatformVersion, BrowserName, BrowserVersion, " +
+                "HardwareVendor, and HardwareName are not in the Resource " +
+                "Key in use. They need a paid Resource Key: create one that " +
+                "includes them at " + CONFIGURE + ", or contact us about " +
+                "which key you need at " + CONTACT_US +
+                System.lineSeparator(), all);
+        String one = write(output -> DataFileHelper.writePaidKeyNote(output,
+                Collections.singletonList("HardwareVendor"), CONFIGURE,
+                CONTACT_US));
+        assertEquals(System.lineSeparator() + "HardwareVendor is not in " +
+                "the Resource Key in use. It needs a paid Resource Key: " +
+                "create one that includes it at " + CONFIGURE + ", or " +
+                "contact us about which key you need at " + CONTACT_US +
+                System.lineSeparator(), one);
+        for (String note : new String[]{all, one}) {
+            assertFalse(note, note.contains("configuration page"));
+            assertFalse(note, note.contains("add it"));
+            assertFalse(note, note.contains("add them"));
+        }
         assertEquals("", write(output -> DataFileHelper.writePaidKeyNote(
-                output, Collections.<String>emptyList(), CONTACT_US)));
+                output, Collections.<String>emptyList(), CONFIGURE,
+                CONTACT_US)));
     }
 
     private static final String CONTACT_US =
             FindOutMore.link("contact-us", "test-example", "paid-properties");
+
+    private static final String CONFIGURE =
+            FindOutMore.link("configure", "test-example", "create-key");
 
     private static ElementPropertyMetaData property(String name) {
         return new ElementPropertyMetaDataDefault(
