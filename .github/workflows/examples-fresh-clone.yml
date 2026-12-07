@@ -13,6 +13,9 @@ name: Examples from a fresh clone
 # file from the shared copy too, and nothing is kept in this repository's
 # Actions cache. The Ubuntu job also builds every example module, with its
 # tests compiled, against the published packages.
+# The published job runs every example's tests against the latest release on
+# Maven Central, from a checkout that holds the examples and not the
+# packages' source.
 
 on:
   pull_request:
@@ -21,6 +24,7 @@ on:
       - 'cxx'
       - '.github/workflows/examples-fresh-clone.yml'
       - 'ci/run-fresh-clone-example.ps1'
+      - 'ci/test-examples-against-published.ps1'
   push:
     branches:
       - main
@@ -28,6 +32,10 @@ on:
   schedule:
     - cron: '30 4 * * *'
   workflow_dispatch:
+  # Checks each release once Publish has put it on Maven Central.
+  workflow_run:
+    workflows: [Publish]
+    types: [completed]
 
 permissions:
   contents: read
@@ -169,3 +177,94 @@ jobs:
           ./ci/run-fresh-clone-example.ps1 -Product '${{ matrix.product }}'
           -Example '${{ matrix.example }}' -ExpectDownload:$false
           -Expect '${{ matrix.expect }}'
+
+  # The examples on rc can use code that is not released yet, so a pull
+  # request runs the published job only when it changes that job. Every other
+  # event that reaches the job runs it.
+  published-needed:
+    name: Whether the published job runs
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.changes.outputs.run }}
+    steps:
+      # The merge commit of the pull request and its first parent, the base.
+      - name: Check out the pull request's merge commit
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Look for a change to the published job
+        id: changes
+        shell: bash
+        run: |
+          run=true
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            changed=$(git diff --name-only HEAD^1 HEAD)
+            echo "Files the pull request changes:"
+            echo "$changed"
+            run=false
+            for file in .github/workflows/examples-fresh-clone.yml ci/test-examples-against-published.ps1; do
+              if grep -qxF "$file" <<< "$changed"; then run=true; fi
+            done
+          fi
+          echo "The published job runs: $run"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
+  published:
+    name: examples vs Maven Central
+    needs: published-needed
+    # A push can come before its packages are published, so pushes leave it
+    # out. After Publish, only a release that was published is checked.
+    if: >-
+      needs.published-needed.outputs.run == 'true' &&
+      github.event_name != 'push' &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    # A test that hangs fails the job in an hour, not the default six.
+    timeout-minutes: 60
+    steps:
+      # Only the examples and the files their build reads. The packages'
+      # source is left out, so the build can only take them from Maven
+      # Central, and the script fails if it is there.
+      - name: Check out the examples alone
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            examples
+            ci
+            .mvn
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # The free data files, from the one shared copy common-ci's fetch-assets
+      # step restores, so no test downloads one.
+      - name: Fetch the free data files
+        uses: 51Degrees/common-ci/actions/fetch-assets@main
+        with:
+          assets: |
+            51Degrees-LiteV4.1.hash
+            20000 Evidence Records.yml
+            51Degrees-LiteIpiV41.ipi
+            51Degrees-IPIV4AsnIpiV41.ipi
+            ip-intelligence-evidence.yml
+
+      # The script takes the latest release of each package from Maven
+      # Central's metadata and builds into an empty Maven repository. It fails
+      # on a 51Degrees artifact from anywhere else, a snapshot, a missing data
+      # file or key, a failed test, or no test run. A fork has no secrets, so
+      # there the cloud tests skip and the rest still run.
+      - name: Test every example against the latest release
+        shell: pwsh
+        env:
+          _51DEGREES_RESOURCE_KEY_BESPOKE: ${{ secrets._51DEGREES_RESOURCE_KEY_BESPOKE }}
+          _51DEGREES_CLOUD_ENDPOINT: ${{ vars._51DEGREES_CLOUD_ENDPOINT }}
+        run: >-
+          ./ci/test-examples-against-published.ps1
+          -LocalRepository '${{ runner.temp }}/m2'
+          ${{ github.event.pull_request.head.repo.fork == true && '-AllowMissingKey' || '' }}
