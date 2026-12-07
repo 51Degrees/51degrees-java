@@ -90,8 +90,8 @@ The tables below describe the examples available in this repository.
 
 ### Cloud
 
-Cloud examples require a resource key, supplied via the `_51DEGREES_RESOURCE_KEY`
-environment variable or system property, or a command line argument. Resource keys
+Cloud examples require a Resource Key, supplied via the `_51DEGREES_RESOURCE_KEY`
+environment variable or system property, or a command line argument. Resource Keys
 for IP Intelligence are not yet generally available, so these examples can also
 be pointed at a custom hosted cloud endpoint using the `_51DEGREES_CLOUD_ENDPOINT`
 environment variable or system property.
@@ -103,24 +103,31 @@ environment variable or system property.
 | GetAllPropertiesCloud    | How to iterate over all properties returned by the cloud IP intelligence service for a given IP address.                                     |
 | MetadataCloud            | How to access the meta-data that relates to the properties available from the cloud IP intelligence service.                                 |
 
-Cloud examples need a resource key. The key is read from the
+Cloud examples need a Resource Key. The key is read from the
 `_51DEGREES_RESOURCE_KEY` environment variable or system property, and no
 other name.
 
 The cloud property tiers changed in May 2026. The examples and this
 documentation now reflect what is free and what needs a paid subscription.
 
-- Free tier IP properties are Country, LocationConfidence, Ip and IpV6.
-- Paid IP properties used by the examples are CountryCode, CountryCode3,
-  Region, State, Town, TimeZoneOffset, RegisteredName, RegisteredOwner,
-  RegisteredCountry, IpRangeStart, IpRangeEnd, Latitude, Longitude, Areas
-  and AccuracyRadiusMin.
+The IP properties the examples use are in these tiers.
 
-A free resource key selecting the free tier properties can be created at
-https://51degrees.com/configure/Wkqxf3Bs?utm_source=github&utm_medium=readme&utm_campaign=51degrees-java&utm_content=readme.md&utm_term=cloud-coming-soon. A resource key that also includes
+- Free, and so every tier: Country, LocationConfidence, Ip, and IpV6.
+- Paid, from Essentials up: CountryCode3, Town, TimeZoneOffset, Latitude,
+  Longitude, and AccuracyRadiusMin.
+- Paid, Pro and Bespoke only: CountryCode, Region, State, Areas,
+  RegisteredName, RegisteredOwner, RegisteredCountry, IpRangeStart, and
+  IpRangeEnd.
+
+A free Resource Key that includes the free tier properties can be created at
+https://51degrees.com/configure/Wkqxf3Bs?utm_source=github&utm_medium=readme&utm_campaign=51degrees-java&utm_content=readme.md&utm_term=cloud-coming-soon. A Resource Key that also includes
 the paid properties used by the examples can be created at
-https://51degrees.com/configure/hYzn3TV3?utm_source=github&utm_medium=readme&utm_campaign=51degrees-java&utm_content=readme.md&utm_term=cloud-coming-soon. See https://51degrees.com/pricing?utm_source=github&utm_medium=readme&utm_campaign=51degrees-java&utm_content=readme.md&utm_term=cloud-coming-soon
-to get a paid subscription with more properties.
+https://51degrees.com/configure/hYzn3TV3?utm_source=github&utm_medium=readme&utm_campaign=51degrees-java&utm_content=readme.md&utm_term=cloud-coming-soon.
+Some of them are Pro and Bespoke only, so that key needs a Pro or Bespoke
+subscription. A Resource Key's properties can't be changed after it's created, so
+create one that includes every property you need. See
+https://51degrees.com/pricing?utm_source=github&utm_medium=readme&utm_campaign=51degrees-java&utm_content=readme.md&utm_term=cloud-coming-soon for the paid tiers, or
+[contact us](https://51degrees.com/contact-us?utm_source=github&utm_medium=readme&utm_campaign=51degrees-java&utm_content=readme.md&utm_term=cloud-coming-soon) about which one you need.
 
 ### On-Premise
 

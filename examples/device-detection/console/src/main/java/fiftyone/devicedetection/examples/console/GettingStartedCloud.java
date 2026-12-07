@@ -77,6 +77,14 @@ public class GettingStartedCloud {
             FindOutMore.link("contact-us", EXAMPLE_TAG, "paid-properties");
 
     /**
+     * The configuration page, tagged with this example, which creates a
+     * Resource Key with the properties this example uses.
+     */
+    static final String CONFIGURE =
+            FindOutMore.link(KeyHelper.FREE_PROPERTIES_CONFIGURATION,
+                    EXAMPLE_TAG, "create-key");
+
+    /**
      * The resource key can be supplied as an argument to this program, or
      * as an environment variable or Java system property called
      * "_51DEGREES_RESOURCE_KEY". With none,
@@ -133,7 +141,8 @@ public class GettingStartedCloud {
             }
             // Say which paid properties the key lacks, when that is known
             DataFileHelper.writePaidKeyNote(
-                    new PrintWriter(outputStream), missing, CONTACT_US);
+                    new PrintWriter(outputStream), missing, CONFIGURE,
+                    CONTACT_US);
 
             logger.info("All done");
         } finally {
@@ -184,11 +193,12 @@ public class GettingStartedCloud {
             result matching the "DeviceData" interface. */
             DeviceData device = data.get(DeviceData.class);
 
-            /* The cloud engine has the properties the resource key includes.
-            The platform, browser, and hardware properties need a paid
-            resource key, so a free key does not include them. If the key's
-            list of properties could not be loaded, which ones it has is not
-            known, and nothing is said about paid properties. */
+            /* The cloud engine has the properties the Resource Key includes.
+            The properties in PAID_PROPERTIES need a paid Resource Key, so a
+            free key does not include them. A free key has IsMobile and
+            DeviceType. If the key's list of properties could not be loaded,
+            which ones it has is not known, and nothing is said about paid
+            properties. */
             DeviceDetectionCloudEngine engine =
                     pipeline.getElement(DeviceDetectionCloudEngine.class);
             boolean loaded = engine.hasLoadedProperties();

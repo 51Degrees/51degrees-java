@@ -60,6 +60,14 @@ public class MetadataCloud {
             FindOutMore.link("contact-us", EXAMPLE_TAG, "paid-properties");
 
     /**
+     * The configuration page, tagged with this example, which creates a
+     * Resource Key with the properties the cloud examples use.
+     */
+    static final String CONFIGURE =
+            FindOutMore.link(KeyHelper.FREE_PROPERTIES_CONFIGURATION,
+                    EXAMPLE_TAG, "create-key");
+
+    /**
      * The resource key can be supplied as an argument to this program, or
      * as an environment variable or Java system property called
      * "_51DEGREES_RESOURCE_KEY". With none,
@@ -105,14 +113,14 @@ public class MetadataCloud {
             DeviceDetectionCloudEngine engine =
                     pipeline.getElement(DeviceDetectionCloudEngine.class);
             outputProperties(engine, writer);
-            // The platform, browser, and hardware properties need a paid
-            // resource key, so a free key's list does not have them. When
-            // the list could not be loaded, nothing is said about them.
+            // The properties in PAID_PROPERTIES need a paid Resource Key, so
+            // a free key's list does not have them. When the list could not
+            // be loaded, nothing is said about them.
             DataFileHelper.writePaidKeyNote(writer,
                     DataFileHelper.missingProperties(
                             engine.hasLoadedProperties(), engine.getProperties(),
                             DataFileHelper.PAID_PROPERTIES),
-                    CONTACT_US);
+                    CONFIGURE, CONTACT_US);
             writer.println();
             writer.flush();
 

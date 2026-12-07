@@ -102,6 +102,13 @@ public class MetadataCloud {
     static final String CONTACT_US =
             FindOutMore.link("contact-us", EXAMPLE_TAG, "paid-properties");
 
+    /**
+     * The configuration page, tagged with this example, where a Resource
+     * Key is created.
+     */
+    static final String CONFIGURE =
+            FindOutMore.link("configure", EXAMPLE_TAG, "create-key");
+
     public static void main(String[] args) throws Exception {
         configureLogback(getFilePath("logback.xml"));
 
@@ -152,14 +159,14 @@ public class MetadataCloud {
             IPIntelligenceCloudEngine engine =
                     pipeline.getElement(IPIntelligenceCloudEngine.class);
             outputProperties(engine, writer);
-            // The location properties need a paid resource key, so a free
-            // key's list does not have them. When the list could not be
-            // loaded, nothing is said about them.
+            // The properties in PAID_PROPERTIES need a paid Resource Key, so
+            // a free key's list does not have them. A free key has Country.
+            // When the list could not be loaded, nothing is said about them.
             DataFileHelper.writePaidKeyNote(writer,
                     DataFileHelper.missingProperties(
                             engine.hasLoadedProperties(), engine.getProperties(),
                             DataFileHelper.PAID_PROPERTIES),
-                    CONTACT_US);
+                    CONFIGURE, CONTACT_US);
             writer.println();
             writer.flush();
 

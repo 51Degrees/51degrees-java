@@ -345,7 +345,8 @@ public static class DatafileInfo {
 
     /**
      * Location properties that only the Enterprise data file or a paid
-     * resource key has, which the cloud examples look for.
+     * Resource Key has, which the cloud examples look for. A free key has
+     * Country, so it is not one of them.
      */
     public static final String[] PAID_PROPERTIES = {
             "CountryCode", "Region", "Town", "Latitude", "Longitude"
@@ -385,31 +386,83 @@ public static class DatafileInfo {
     }
 
     /**
+     * Location and network properties that only a Pro or Bespoke Resource
+     * Key has. The other paid ones, such as Town, Latitude, and Longitude, a
+     * paid Resource Key has from Essentials up.
+     */
+    public static final String[] PRO_OR_BESPOKE_PROPERTIES = {
+            "CountryCode", "Region", "State", "County", "Road",
+            "RegisteredName", "RegisteredOwner", "RegisteredCountry",
+            "IpRangeStart", "IpRangeEnd", "Asn", "AsnName"
+    };
+
+    /**
      * Writes, after a cloud example has asked for properties that the
-     * resource key in use does not include, which they are and that they
-     * need a paid resource key. The key may be free, or paid and set up
-     * without them, so it says how to add them to a paid key and where to
-     * ask about a paid one. Writes nothing when no property is missing.
+     * Resource Key in use does not include, which they are and that they
+     * need a paid Resource Key, or a Pro or Bespoke one for those in
+     * {@link #PRO_OR_BESPOKE_PROPERTIES}. The properties of a Resource Key
+     * are chosen when it is created and cannot be changed, so it says where
+     * to create one that includes them, and where to ask which key is
+     * needed. Writes nothing when no property is missing.
      * @param output where to write
      * @param missing the properties the key does not include, as
      *                {@link #missingProperties} gives them
+     * @param configure the link to the configuration page, tagged with the
+     *                  example's file
      * @param contactUs the link to the contact page, tagged with the
      *                  example's file so an enquiry can be traced to it
      */
     public static void writePaidKeyNote(PrintWriter output,
                                         List<String> missing,
+                                        String configure,
                                         String contactUs) {
         if (missing.isEmpty()) {
             return;
         }
         output.println();
-        boolean one = missing.size() == 1;
-        output.println("The Resource Key in use does not include " +
-                joinNames(missing) + (one ? ", which needs" : ", which need") +
-                " a paid Resource Key. If yours is paid, add " +
-                (one ? "it" : "them") + " on the configuration page. If it " +
-                "is free, contact us about a paid one at " + contactUs);
+        output.println(paidKeyNote(missing, configure, contactUs));
         output.flush();
+    }
+
+    /**
+     * The note {@link #writePaidKeyNote} writes, such as "Town is not in
+     * the Resource Key in use. It needs a paid Resource Key: create one
+     * that includes it at ..., or contact us about which key you need at
+     * ...". When only some of the properties need a Pro or Bespoke
+     * Resource Key, a key that includes them all needs to be one, and the
+     * note names those properties.
+     * @param missing the properties the key does not include, at least one
+     * @param configure the link to the configuration page
+     * @param contactUs the link to the contact page
+     * @return the note
+     */
+    public static String paidKeyNote(List<String> missing,
+                                     String configure,
+                                     String contactUs) {
+        List<String> pro = new ArrayList<>();
+        for (String name : missing) {
+            for (String proName : PRO_OR_BESPOKE_PROPERTIES) {
+                if (proName.equalsIgnoreCase(name)) {
+                    pro.add(name);
+                }
+            }
+        }
+        boolean one = missing.size() == 1;
+        String tier;
+        if (pro.size() == missing.size()) {
+            tier = "a Pro or Bespoke Resource Key";
+        } else if (pro.isEmpty()) {
+            tier = "a paid Resource Key";
+        } else {
+            tier = "a Pro or Bespoke Resource Key, because only those " +
+                    "have " + joinNames(pro);
+        }
+        return joinNames(missing) +
+                (one ? " is" : " are") + " not in the Resource Key in use. " +
+                (one ? "It needs " : "They need ") + tier + ": create one " +
+                "that includes " + (one ? "it" : "them") + " at " +
+                configure + ", or contact us about which key you need at " +
+                contactUs;
     }
 
     /**
@@ -438,14 +491,17 @@ public static class DatafileInfo {
     }
 
     /**
-     * Joins names as "A, B and C".
+     * The names as a list in a sentence, such as "A and B" or "A, B, and C".
      */
     private static String joinNames(List<String> names) {
         if (names.size() == 1) {
             return names.get(0);
         }
+        if (names.size() == 2) {
+            return names.get(0) + " and " + names.get(1);
+        }
         return String.join(", ", names.subList(0, names.size() - 1)) +
-                " and " + names.get(names.size() - 1);
+                ", and " + names.get(names.size() - 1);
     }
 
     public static void cantFindDataFile(String dataFile) {

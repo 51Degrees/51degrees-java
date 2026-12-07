@@ -69,7 +69,7 @@ public class PaidPropertiesStandInTest {
     private static final String RESOURCE_KEY = "standInResourceKey000000";
 
     private static final String NOTE =
-        "The Resource Key in use does not include ";
+        " not in the Resource Key in use. ";
 
     private volatile byte[] properties;
 
@@ -184,17 +184,26 @@ public class PaidPropertiesStandInTest {
             ".java", "paid-properties");
     }
 
+    private static String configure(Class<?> example) {
+        return FindOutMore.link(KeyHelper.FREE_PROPERTIES_CONFIGURATION,
+            "console-src-main-java-fiftyone-devicedetection-examples-" +
+            "console-" + example.getSimpleName().toLowerCase(Locale.ROOT) +
+            ".java", "create-key");
+    }
+
     /**
      * Checks that the output has the note naming the properties, with the
-     * example's contact link, before the Find out more section.
+     * example's configuration and contact links, before the Find out more
+     * section, and that it never says to add them to a key.
      */
     private static void requireNote(Class<?> example, String output,
                                     String properties, boolean one) {
-        String note = NOTE + properties + ", which " +
-            (one ? "needs" : "need") + " a paid Resource Key. If yours is " +
-            "paid, add " + (one ? "it" : "them") + " on the configuration " +
-            "page. If it is free, contact us about a paid one at " +
-            contactUs(example);
+        String note = properties + (one ? " is" : " are") + NOTE +
+            (one ? "It needs" : "They need") + " a paid Resource Key: " +
+            "create one that includes " + (one ? "it" : "them") + " at " +
+            configure(example) + ", or contact us about which key you need " +
+            "at " + contactUs(example);
+        assertFalse(output, output.contains("configuration page"));
         assertTrue("The output should hold the line\n" + note + "\n" +
             output, output.contains(note + System.lineSeparator()));
         assertTrue("The '" + FindOutMore.HEADING + "' section should " +
@@ -223,7 +232,7 @@ public class PaidPropertiesStandInTest {
             DataFileHelper.NEEDS_PAID_KEY));
         requireNote(GettingStartedCloud.class, output,
             "PlatformName, PlatformVersion, BrowserName, BrowserVersion, " +
-            "HardwareVendor and HardwareName", false);
+            "HardwareVendor, and HardwareName", false);
     }
 
     @Test
@@ -241,7 +250,7 @@ public class PaidPropertiesStandInTest {
         assertTrue(output, output.contains("Property - DeviceType"));
         requireNote(MetadataCloud.class, output,
             "PlatformName, PlatformVersion, BrowserName, BrowserVersion, " +
-            "HardwareVendor and HardwareName", false);
+            "HardwareVendor, and HardwareName", false);
     }
 
     @Test

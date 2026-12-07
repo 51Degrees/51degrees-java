@@ -392,7 +392,19 @@ public class HumanConfidenceTest {
 
     @Test
     public void missingPropertyLinksToContactUs() throws IOException {
-        String base = start(false);
+        PrintStream original = System.out;
+        ByteArrayOutputStream console = new ByteArrayOutputStream();
+        String base;
+        System.setOut(new PrintStream(console, true, "UTF-8"));
+        try {
+            base = start(false);
+        } finally {
+            System.setOut(original);
+        }
+        String printed = console.toString("UTF-8");
+        assertTrue(printed, printed.contains(
+                HumanConfidence.NOT_IN_KEY + System.lineSeparator()));
+        assertFalse(printed, printed.contains("add it"));
         assertFalse(example.hasHumanConfidence());
         String page = read(open(base));
         assertTrue(HumanConfidence.CONTACT_URL,
@@ -402,6 +414,24 @@ public class HumanConfidenceTest {
                 TAGGED.matcher(HumanConfidence.CONTACT_URL).matches());
         assertTrue(page.contains(
                 HumanConfidence.CONTACT_URL.replace("&", "&amp;")));
+        assertTrue(HumanConfidence.CONFIGURE_URL,
+                HumanConfidence.CONFIGURE_URL.startsWith(
+                        "https://51degrees.com/configure?"));
+        assertTrue(HumanConfidence.CONFIGURE_URL,
+                TAGGED.matcher(HumanConfidence.CONFIGURE_URL).matches());
+        assertTrue(page, page.contains("HumanConfidence is not in the "
+                + "Resource Key in use. It needs a Pro or Bespoke Resource "
+                + "Key: <a href=\""
+                + HumanConfidence.CONFIGURE_URL.replace("&", "&amp;")
+                + "\">create one that includes it</a>, or <a href=\""
+                + HumanConfidence.CONTACT_URL.replace("&", "&amp;")
+                + "\">contact us</a> about which key you need."));
+        assertFalse(page, page.contains("to add it"));
+        assertEquals("HumanConfidence is not in the Resource Key in use. It "
+                + "needs a Pro or Bespoke Resource Key: create one that "
+                + "includes it at " + HumanConfidence.CONFIGURE_URL + ", or "
+                + "contact us about which key you need at "
+                + HumanConfidence.CONTACT_URL, HumanConfidence.NOT_IN_KEY);
     }
 
     @Test
@@ -554,7 +584,8 @@ public class HumanConfidenceTest {
     /**
      * With no Resource Key the example says it needs one, names the
      * variable, links to where a key is created and, because
-     * HumanConfidence needs a paid license, to the contact page. It then
+     * HumanConfidence needs a Pro or Bespoke Resource Key, to the contact
+     * page, never saying that any paid license will do. It then
      * writes its Find out more section and ends with exit code 0, as the
      * other cloud examples do.
      */
@@ -578,8 +609,9 @@ public class HumanConfidenceTest {
         String contact = "https://51degrees.com/contact-us" + tags;
         assertTrue(output, output.contains("Create a resource key with the "
                 + "properties this example uses at " + configure));
-        assertTrue(output, output.contains("These properties need a paid "
-                + "license. Contact us about one at " + contact));
+        assertTrue(output, output.contains("HumanConfidence needs a Pro or "
+                + "Bespoke Resource Key. Contact us about one at " + contact));
+        assertFalse(output, output.contains("need a paid license"));
         assertTrue(output, TAGGED.matcher(configure).matches());
         assertTrue(output, TAGGED.matcher(contact).matches());
         assertTrue(output, output.contains("The Resource Key needs the "
