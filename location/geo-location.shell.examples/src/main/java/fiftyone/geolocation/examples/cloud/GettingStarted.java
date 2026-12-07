@@ -30,10 +30,10 @@ import fiftyone.geolocation.examples.ResourceKey;
 import fiftyone.pipeline.cloudrequestengine.data.CloudRequestData;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.flowelements.Pipeline;
-import fiftyone.pipeline.engines.data.AspectPropertyValue;
 import org.slf4j.ILoggerFactory;
 import org.slf4j.LoggerFactory;
 
+import java.io.PrintStream;
 
 import static fiftyone.geolocation.core.Constants.EVIDENCE_GEO_LAT_PARAM_KEY;
 import static fiftyone.geolocation.core.Constants.EVIDENCE_GEO_LON_PARAM_KEY;
@@ -84,6 +84,12 @@ public class GettingStarted {
     private static ILoggerFactory loggerFactory = LoggerFactory.getILoggerFactory();
 
     /**
+     * This example's tag in the links it gives.
+     */
+    static final String EXAMPLE_TAG =
+        "geo-location.shell.examples-gettingstarted.java";
+
+    /**
      * Run the example.
      *
      * @param args not used
@@ -115,18 +121,30 @@ public class GettingStarted {
                     .addEvidence(EVIDENCE_GEO_LON_PARAM_KEY, "-0.9822207999999999")
                     .process();
 
-                AspectPropertyValue<String> country = flowData.get(GeoData.class).getCountry();
-
                 System.out.println(flowData.get(CloudRequestData.class).getJsonResponse());
 
-                System.out.println("Country: " + country.toString());
-
-                System.out.println(flowData.get(GeoData.class).getRegion());
+                writeValues(System.out, flowData.get(GeoData.class));
             }
         }
         FindOutMore.write(
             System.out,
             "https://51degrees.com/documentation/_reverse_geocoding__examples__getting_started_51_degrees_cloud.html?utm_source=code&utm_medium=example&utm_campaign=51degrees-java&utm_content=geo-location.shell.examples-gettingstarted.java&utm_term=find-out-more",
             "https://51degrees.com/location?utm_source=code&utm_medium=example&utm_campaign=51degrees-java&utm_content=geo-location.shell.examples-gettingstarted.java&utm_term=find-out-more");
+    }
+
+    /**
+     * Writes the values the example looks up. A free Resource Key has
+     * Country, so a key without it was created without it, and the example
+     * says where to create a Resource Key that includes it. Region needs a
+     * Pro or Bespoke Resource Key. A property with no value is given as
+     * unknown, with the reason.
+     * @param output where to write
+     * @param geo the location results
+     */
+    static void writeValues(PrintStream output, GeoData geo) {
+        output.println("Country: " +
+            FindOutMore.valueOrNotInKey(geo::getCountry, EXAMPLE_TAG));
+        output.println("Region: " +
+            FindOutMore.valueOrPaid(geo::getRegion, "Region", EXAMPLE_TAG));
     }
 }

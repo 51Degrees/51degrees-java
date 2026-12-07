@@ -35,12 +35,13 @@ import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.core.flowelements.PipelineBuilder;
 import fiftyone.pipeline.engines.data.AspectPropertyMetaData;
-import fiftyone.pipeline.engines.data.AspectPropertyValue;
 import fiftyone.pipeline.engines.flowelements.AspectEngine;
 import fiftyone.pipeline.engines.services.HttpClient;
 import fiftyone.pipeline.engines.services.HttpClientDefault;
 import org.slf4j.ILoggerFactory;
 import org.slf4j.LoggerFactory;
+
+import java.io.PrintStream;
 
 import static fiftyone.geolocation.core.Constants.EVIDENCE_GEO_LAT_PARAM_KEY;
 import static fiftyone.geolocation.core.Constants.EVIDENCE_GEO_LON_PARAM_KEY;
@@ -122,6 +123,12 @@ public class CombiningServices {
 
     private static ILoggerFactory loggerFactory = LoggerFactory.getILoggerFactory();
 
+    /**
+     * This example's tag in the links it gives.
+     */
+    static final String EXAMPLE_TAG =
+        "geo-location.shell.examples-combiningservices.java";
+
     private static HttpClient httpClient = new HttpClientDefault();
 
     private static String mobileUserAgent =
@@ -180,17 +187,31 @@ public class CombiningServices {
                     .addEvidence(EVIDENCE_GEO_LON_PARAM_KEY, "-0.9822207999999999")
                     .process();
 
-                AspectPropertyValue<String> country = flowData.get(GeoData.class).getCountry();
-
-                AspectPropertyValue<Boolean> isMobile = flowData.get(DeviceData.class).getIsMobile();
-
-                System.out.println("Country: " + country.toString());
-                System.out.println("IsMobile: " + isMobile.toString());
+                writeValues(System.out, flowData.get(GeoData.class),
+                    flowData.get(DeviceData.class));
             }
         }
         FindOutMore.write(
             System.out,
             "https://51degrees.com/documentation/_reverse_geocoding__examples__combining_services.html?utm_source=code&utm_medium=example&utm_campaign=51degrees-java&utm_content=geo-location.shell.examples-combiningservices.java&utm_term=find-out-more",
             "https://51degrees.com/location?utm_source=code&utm_medium=example&utm_campaign=51degrees-java&utm_content=geo-location.shell.examples-combiningservices.java&utm_term=find-out-more");
+    }
+
+    /**
+     * Writes the values the example looks up. A free Resource Key has
+     * Country and IsMobile, so a key without one of them was created
+     * without it, and the example says where to create a Resource Key that
+     * includes it. A property with no value is given as unknown, with the
+     * reason.
+     * @param output where to write
+     * @param geo the location results
+     * @param device the device results
+     */
+    static void writeValues(PrintStream output, GeoData geo,
+        DeviceData device) {
+        output.println("Country: " +
+            FindOutMore.valueOrNotInKey(geo::getCountry, EXAMPLE_TAG));
+        output.println("IsMobile: " +
+            FindOutMore.valueOrNotInKey(device::getIsMobile, EXAMPLE_TAG));
     }
 }

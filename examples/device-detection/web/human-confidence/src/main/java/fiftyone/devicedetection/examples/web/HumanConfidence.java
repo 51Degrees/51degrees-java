@@ -24,6 +24,8 @@ package fiftyone.devicedetection.examples.web;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import fiftyone.devicedetection.examples.shared.FindOutMore;
+import fiftyone.devicedetection.examples.shared.KeyHelper;
 import fiftyone.pipeline.cloudrequestengine.flowelements.CloudRequestEngine;
 import fiftyone.pipeline.cloudrequestengine.flowelements.CloudRequestEngineBuilder;
 import fiftyone.pipeline.cloudrequestengine.flowelements.HumanConfidenceElement;
@@ -44,6 +46,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.PrintStream;
 import java.io.UnsupportedEncodingException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -88,7 +91,9 @@ import java.util.concurrent.Executors;
  * </ol>
  * Environment variables:
  * <ul>
- * <li>_51DEGREES_RESOURCE_KEY, the Resource Key, required</li>
+ * <li>_51DEGREES_RESOURCE_KEY, the Resource Key, required unless it is
+ * given as the first argument. With neither, the example says how to get
+ * one and ends</li>
  * <li>_51DEGREES_LICENSE_KEY, a License Key of the same account, needed to
  * redeem</li>
  * <li>_51DEGREES_CLOUD_ENDPOINT, the API base including /api/v4/, which
@@ -112,8 +117,35 @@ public class HumanConfidence {
     public static final String DEFAULT_ENDPOINT =
             "https://cloud.51degrees.com/api/v4/";
 
+    /**
+     * This example's tag in the links of its messages and of its "Find out
+     * more" section.
+     */
+    static final String EXAMPLE_TAG =
+            "web-human-confidence-src-main-java-fiftyone-devicedetection-examples-web-humanconfidence.java";
+
     /** Where to ask for a Resource Key that includes HumanConfidence. */
-    public static final String CONTACT_URL = "https://51degrees.com/contact-us?utm_source=code&utm_medium=example&utm_campaign=51degrees-java&utm_content=web-human-confidence-src-main-java-fiftyone-devicedetection-examples-web-humanconfidence.java&utm_term=contact-us";
+    public static final String CONTACT_URL =
+            FindOutMore.link("contact-us", EXAMPLE_TAG, "contact-us");
+
+    /**
+     * Where to create a Resource Key that includes HumanConfidence. The
+     * properties of a Resource Key cannot be changed once it is created.
+     */
+    public static final String CONFIGURE_URL =
+            FindOutMore.link("configure", EXAMPLE_TAG, "create-key");
+
+    /**
+     * What the console says when the Resource Key in use does not include
+     * HumanConfidence, which only a Pro or Bespoke Resource Key has.
+     */
+    public static final String NOT_IN_KEY = "HumanConfidence is not in the "
+            + "Resource Key in use. It needs a Pro or Bespoke Resource Key: "
+            + "create one that includes it at " + CONFIGURE_URL + ", or "
+            + "contact us about which key you need at " + CONTACT_URL;
+
+    /** The configuration page where a Resource Key is created. */
+    static final String CONFIGURATION = "configure";
 
     /** The properties the passive call reads, named in its request. */
     public static final String PASSIVE_VALUES =
@@ -130,6 +162,10 @@ public class HumanConfidence {
 
     private static final String PAGE = "/human-confidence/page.html";
     private static final String CSS = "/human-confidence/examples-main.min.css";
+
+    /** The "Find out more" section at the end of the page. */
+    private static final String FIND_OUT_MORE =
+            FindOutMore.html(EXAMPLE_TAG, FindOutMore.CLOUD_REPOSITORIES);
 
     private final String api;
     private final String resource;
@@ -151,17 +187,21 @@ public class HumanConfidence {
     }
 
     /**
-     * Runs the demo until the process is stopped.
-     * @param args not used
+     * Runs the demo until the process is stopped. With no Resource Key, it
+     * says how to get one and ends.
+     * @param args the Resource Key, optional, in place of
+     *             _51DEGREES_RESOURCE_KEY
      * @throws IOException when the server can't start
      */
     public static void main(String[] args) throws IOException {
         Map<String, String> env = System.getenv();
-        String resource = env.get("_51DEGREES_RESOURCE_KEY");
-        if (isBlank(resource)) {
-            System.err.println(
-                    "Set _51DEGREES_RESOURCE_KEY to the Resource Key of the page.");
-            System.exit(1);
+        String resource = KeyHelper.findResourceKey(
+                args.length > 0 ? args[0] : null,
+                KeyHelper.RESOURCE_KEY_VARIABLE);
+        if (resource == null) {
+            writeNoResourceKey(System.out);
+            FindOutMore.write(System.out, EXAMPLE_TAG,
+                    FindOutMore.CLOUD_REPOSITORIES);
             return;
         }
         String license = env.get("_51DEGREES_LICENSE_KEY");
@@ -177,8 +217,37 @@ public class HumanConfidence {
                 isBlank(endpoint) ? DEFAULT_ENDPOINT : endpoint,
                 resource, license);
         int port = example.start(port(env));
-        System.out.println("Human Confidence demo on http://localhost:"
-                + port + "/, using " + example.api);
+        example.writeStarted(System.out, port);
+    }
+
+    /**
+     * Writes where the demo is, then the "Find out more" section.
+     * @param output where to write
+     * @param port the port the server listens on
+     */
+    void writeStarted(PrintStream output, int port) {
+        output.println("Human Confidence demo on http://localhost:"
+                + port + "/, using " + api);
+        FindOutMore.write(output, EXAMPLE_TAG,
+                FindOutMore.CLOUD_REPOSITORIES);
+    }
+
+    /**
+     * Writes what the example needs when it has no Resource Key, being the
+     * variable to set, the page where a key is created, the properties the
+     * key needs and, because only a Pro or Bespoke Resource Key has them,
+     * where to ask about one.
+     * @param output where to write
+     */
+    static void writeNoResourceKey(PrintStream output) {
+        KeyHelper.writeNoResourceKey(output, EXAMPLE_TAG,
+                KeyHelper.RESOURCE_KEY_VARIABLE, CONFIGURATION, false);
+        output.println("The Resource Key needs the HumanConfidence and "
+                + "HumanConfidenceSource properties.");
+        output.println("HumanConfidence needs a Pro or Bespoke Resource "
+                + "Key. Contact us about one at " + FindOutMore.link(
+                        "contact-us", EXAMPLE_TAG, "no-resource-key"));
+        output.flush();
     }
 
     /**
@@ -293,8 +362,7 @@ public class HumanConfidence {
             }
         }
         if (hasHumanConfidence == false) {
-            System.out.println("This Resource Key doesn't include "
-                    + "HumanConfidence. Contact us to add it. " + CONTACT_URL);
+            System.out.println(NOT_IN_KEY);
         }
     }
 
@@ -331,12 +399,16 @@ public class HumanConfidence {
         HumanConfidencePage humanConfidencePage =
                 ((CloudRequestEngineDefault) engine).newHumanConfidencePage();
         String notice = hasHumanConfidence ? ""
-                : "  <p class=\"c-eg-page__lead\" id=\"notice\">This Resource "
-                  + "Key doesn't include HumanConfidence. <a href=\""
+                : "  <p class=\"c-eg-page__lead\" id=\"notice\">"
+                  + "HumanConfidence is not in the Resource Key in use. It "
+                  + "needs a Pro or Bespoke Resource Key: <a href=\""
+                  + CONFIGURE_URL.replace("&", "&amp;")
+                  + "\">create one that includes it</a>, or <a href=\""
                   + CONTACT_URL.replace("&", "&amp;")
-                  + "\">Contact us</a> to add it.</p>";
+                  + "\">contact us</a> about which key you need.</p>";
         String html = new String(resourceBytes(PAGE), StandardCharsets.UTF_8)
                 .replace("__NOTICE__", notice)
+                .replace("__FIND_OUT_MORE__", FIND_OUT_MORE)
                 .replace("__SCRIPT__", humanConfidencePage.scriptAddress(
                         api + resource + ".js"))
                 .replace("__PAGE__", humanConfidencePage.getId());

@@ -23,7 +23,10 @@
 package fiftyone.geolocation.web.examples.mvc.controller;
 
 import fiftyone.geolocation.core.data.GeoData;
+import fiftyone.geolocation.examples.FindOutMore;
+import fiftyone.geolocation.web.examples.mvc.ExampleLauncher;
 import fiftyone.pipeline.core.data.FlowData;
+import fiftyone.pipeline.engines.data.AspectPropertyValue;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.ModelMap;
@@ -32,6 +35,7 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import fiftyone.pipeline.web.mvc.components.FlowDataProvider;
 
 import javax.servlet.http.HttpServletRequest;
+import java.util.function.Supplier;
 
 /** Shows the location of the request on the example page. */
 @Controller
@@ -65,10 +69,30 @@ public class ExampleController {
         FlowData data = flowDataProvider.getFlowData(request);
         GeoData geo = data.get(GeoData.class);
 
-        model.addAttribute("town", geo.getTown());
-        model.addAttribute("county", geo.getCounty());
-        model.addAttribute("state", geo.getState());
-        model.addAttribute("country", geo.getCountry());
+        // The first request has no location evidence, so a property with
+        // no value is expected. Town needs a paid Resource Key, and County
+        // and State a Pro or Bespoke one, so when the key does not include
+        // one the page says so, with links to the configuration page and
+        // the contact page tagged with this example. A free key has
+        // Country, so when the key does not include it the page says where
+        // to create a Resource Key that includes it.
+        model.addAttribute("town", paidValue(geo::getTown, "Town"));
+        model.addAttribute("county", paidValue(geo::getCounty, "County"));
+        model.addAttribute("state", paidValue(geo::getState, "State"));
+        model.addAttribute("country", FindOutMore.htmlText(
+            FindOutMore.valueOrNotInKey(
+                geo::getCountry, ExampleLauncher.EXAMPLE_TAG)));
+        model.addAttribute("findOutMore", ExampleLauncher.findOutMoreHtml());
         return "example";
+    }
+
+    /**
+     * A value that needs a paid Resource Key, for the page, as HTML.
+     */
+    private static String paidValue(
+        Supplier<AspectPropertyValue<String>> value,
+        String property) {
+        return FindOutMore.htmlText(FindOutMore.valueOrPaid(
+            value, property, ExampleLauncher.EXAMPLE_TAG));
     }
 }

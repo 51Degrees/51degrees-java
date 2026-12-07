@@ -25,6 +25,7 @@ package fiftyone.devicedetection.examples.shared;
 import fiftyone.devicedetection.hash.engine.onpremise.flowelements.DeviceDetectionHashEngine;
 import fiftyone.devicedetection.hash.engine.onpremise.flowelements.DeviceDetectionHashEngineBuilder;
 import fiftyone.pipeline.core.configuration.PipelineOptions;
+import fiftyone.pipeline.core.data.ElementPropertyMetaData;
 import fiftyone.pipeline.engines.data.AspectEngineDataFile;
 import fiftyone.pipeline.engines.fiftyone.data.FiftyOneAspectPropertyMetaData;
 import fiftyone.pipeline.engines.fiftyone.data.FiftyOneDataFile;
@@ -219,6 +220,117 @@ public static class DatafileInfo {
                 "HardwareVendor, HardwareName and DeviceType. Contact us " +
                 "for a copy at " + contactUs);
         output.flush();
+    }
+
+    /**
+     * Shown in place of a value for a property that the resource key in
+     * use does not include, because only a paid resource key has it.
+     */
+    public static final String NEEDS_PAID_KEY = "needs a paid Resource Key";
+
+    /**
+     * Properties the cloud examples ask for that only a paid resource key
+     * has. A free key has IsMobile and DeviceType, and none of these.
+     */
+    public static final String[] PAID_PROPERTIES = {
+            "PlatformName", "PlatformVersion", "BrowserName",
+            "BrowserVersion", "HardwareVendor", "HardwareName"
+    };
+
+    /**
+     * The properties named that a cloud engine does not have, because the
+     * resource key in use does not include them. When the engine has not
+     * loaded the key's list of properties, such as after a request for the
+     * list failed, which properties the key has is not known, so none is
+     * given as missing and the example says nothing about paid properties.
+     * @param loaded whether the engine has loaded the key's list of
+     *               properties, from its hasLoadedProperties()
+     * @param properties the engine's properties, from its getProperties()
+     * @param names the properties to look for
+     * @return the names the engine does not have, in the order given, or
+     *         none when the list is not loaded
+     */
+    public static List<String> missingProperties(
+            boolean loaded,
+            Iterable<? extends ElementPropertyMetaData> properties,
+            String... names) {
+        List<String> missing = new ArrayList<>();
+        if (loaded == false) {
+            return missing;
+        }
+        for (String name : names) {
+            boolean found = false;
+            for (ElementPropertyMetaData property : properties) {
+                found |= property.getName().equalsIgnoreCase(name);
+            }
+            if (found == false) {
+                missing.add(name);
+            }
+        }
+        return missing;
+    }
+
+    /**
+     * Writes, after a cloud example has asked for properties that the
+     * Resource Key in use does not include, which they are and that they
+     * need a paid Resource Key. The properties of a Resource Key are chosen
+     * when it is created and cannot be changed, so it says where to create
+     * one that includes them, and where to ask which key is needed. Writes
+     * nothing when no property is missing.
+     * @param output where to write
+     * @param missing the properties the key does not include, as
+     *                {@link #missingProperties} gives them
+     * @param configure the link to the configuration page, tagged with the
+     *                  example's file
+     * @param contactUs the link to the contact page, tagged with the
+     *                  example's file so an enquiry can be traced to it
+     */
+    public static void writePaidKeyNote(PrintWriter output,
+                                        List<String> missing,
+                                        String configure,
+                                        String contactUs) {
+        if (missing.isEmpty()) {
+            return;
+        }
+        output.println();
+        output.println(paidKeyNote(missing, configure, contactUs));
+        output.flush();
+    }
+
+    /**
+     * The note {@link #writePaidKeyNote} writes, such as "HardwareVendor is
+     * not in the Resource Key in use. It needs a paid Resource Key: create
+     * one that includes it at ..., or contact us about which key you need
+     * at ...".
+     * @param missing the properties the key does not include, at least one
+     * @param configure the link to the configuration page
+     * @param contactUs the link to the contact page
+     * @return the note
+     */
+    public static String paidKeyNote(List<String> missing,
+                                     String configure,
+                                     String contactUs) {
+        boolean one = missing.size() == 1;
+        return joinNames(missing) +
+                (one ? " is" : " are") + " not in the Resource Key in use. " +
+                (one ? "It needs" : "They need") + " a paid Resource Key: " +
+                "create one that includes " + (one ? "it" : "them") + " at " +
+                configure + ", or contact us about which key you need at " +
+                contactUs;
+    }
+
+    /**
+     * The names as a list in a sentence, such as "A and B" or "A, B, and C".
+     */
+    private static String joinNames(List<String> names) {
+        if (names.size() == 1) {
+            return names.get(0);
+        }
+        if (names.size() == 2) {
+            return names.get(0) + " and " + names.get(1);
+        }
+        return String.join(", ", names.subList(0, names.size() - 1)) +
+                ", and " + names.get(names.size() - 1);
     }
 
     /**

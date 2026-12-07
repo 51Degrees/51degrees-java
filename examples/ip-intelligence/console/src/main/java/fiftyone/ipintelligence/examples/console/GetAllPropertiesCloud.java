@@ -49,6 +49,8 @@ package fiftyone.ipintelligence.examples.console;
 import fiftyone.ipintelligence.examples.shared.FindOutMore;
 import fiftyone.ipintelligence.IPIntelligenceCloudPipelineBuilder;
 import fiftyone.ipintelligence.IPIntelligencePipelineBuilder;
+import fiftyone.ipintelligence.cloud.flowelements.IPIntelligenceCloudEngine;
+import fiftyone.ipintelligence.examples.shared.DataFileHelper;
 import fiftyone.ipintelligence.examples.shared.KeyHelper;
 import fiftyone.ipintelligence.shared.IPIntelligenceData;
 import fiftyone.ipintelligence.shared.testhelpers.KeyUtils;
@@ -84,6 +86,20 @@ public class GetAllPropertiesCloud {
             "console-src-main-java-fiftyone-ipintelligence-examples-console-getallpropertiescloud.java";
 
     private static final Logger logger = LoggerFactory.getLogger(GetAllPropertiesCloud.class);
+
+    /**
+     * Where to ask about a resource key with the paid properties, tagged
+     * with this example.
+     */
+    static final String CONTACT_US =
+            FindOutMore.link("contact-us", EXAMPLE_TAG, "paid-properties");
+
+    /**
+     * The configuration page, tagged with this example, where a Resource
+     * Key is created.
+     */
+    static final String CONFIGURE =
+            FindOutMore.link("configure", EXAMPLE_TAG, "create-key");
 
     /**
      * The IP address that the example will look up the properties for.
@@ -137,6 +153,18 @@ public class GetAllPropertiesCloud {
         try {
             // Output details for the IP address
             analyzeEvidence(SOME_IP_ADDRESS, pipeline, outputStream);
+            // The properties in PAID_PROPERTIES need a paid Resource Key, so
+            // a free key's values do not have them. A free key has Country.
+            // When the key's list of properties could not be loaded,
+            // nothing is said about them.
+            IPIntelligenceCloudEngine engine =
+                    pipeline.getElement(IPIntelligenceCloudEngine.class);
+            DataFileHelper.writePaidKeyNote(new PrintWriter(outputStream),
+                    DataFileHelper.missingProperties(
+                            engine.hasLoadedProperties(),
+                            engine.getProperties(),
+                            DataFileHelper.PAID_PROPERTIES),
+                    CONFIGURE, CONTACT_US);
             logger.info("All done");
         } finally {
             pipeline.close();

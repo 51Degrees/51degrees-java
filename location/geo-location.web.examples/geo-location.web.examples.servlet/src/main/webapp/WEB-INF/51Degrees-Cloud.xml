@@ -33,8 +33,9 @@
                 https://51degrees.com/configure?utm_source=code&amp;utm_medium=example&amp;utm_campaign=51degrees-java&amp;utm_content=geo-location.web.examples-geo-location.web.examples.servlet-src-main-webapp-web-inf-51degrees-cloud.xml&amp;utm_term=buildparameters
                 Make sure to include the 'Country','State',
                 'County','Town' properties as they are used
-                by this example. -->
-                <ResourceKey>!!YOUR_RESOURCE_KEY!!</ResourceKey>
+                by this example. The key is read from the environment
+                variable or system property "_51DEGREES_RESOURCE_KEY". -->
+                <ResourceKey>${_51DEGREES_RESOURCE_KEY}</ResourceKey>
             </BuildParameters>
             <BuilderName>CloudRequestEngine</BuilderName>
         </Element>

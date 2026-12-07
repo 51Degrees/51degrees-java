@@ -94,9 +94,13 @@ gets every property, with `HumanConfidenceSource` set to `Passive`.
 
 - **A Resource Key** with the properties `HumanConfidence` and
   `HumanConfidenceSource`. At startup the server checks the key. If it
-  doesn't include `HumanConfidence`, the console and the page say so, with a
-  link to
-  [contact us](https://51degrees.com/contact-us?utm_source=github&utm_medium=readme&utm_campaign=51degrees-java&utm_content=web-human-confidence-readme.md&utm_term=what-you-need).
+  doesn't include `HumanConfidence`, the console and the page say so.
+  `HumanConfidence` needs a Pro or Bespoke Resource Key, and the properties
+  of a Resource Key can't be changed once it is created, so
+  [create a Resource Key](https://51degrees.com/configure?utm_source=github&utm_medium=readme&utm_campaign=51degrees-java&utm_content=web-human-confidence-readme.md&utm_term=what-you-need)
+  that includes it, or
+  [contact us](https://51degrees.com/contact-us?utm_source=github&utm_medium=readme&utm_campaign=51degrees-java&utm_content=web-human-confidence-readme.md&utm_term=what-you-need)
+  about which key you need.
 - **Leave the Resource Key's domain list empty,** or include `localhost`.
   The server calls the cloud with the same key, and a call from a server has
   no `Origin` header, so a key limited to domains is refused.
