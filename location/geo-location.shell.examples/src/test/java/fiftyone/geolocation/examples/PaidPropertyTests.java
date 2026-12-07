@@ -30,13 +30,14 @@ import org.junit.Test;
 import java.util.regex.Pattern;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Tests of the tagged links, the message for a property that needs a paid
- * Resource Key, and the HTML Find out more section that the Location
- * examples share.
+ * Tests of the tagged links, the messages for a property that needs a paid
+ * Resource Key and for a free property the key does not include, and the
+ * HTML Find out more section that the Location examples share.
  */
 public class PaidPropertyTests {
 
@@ -55,10 +56,34 @@ public class PaidPropertyTests {
         "&utm_medium=example&utm_campaign=51degrees-java" +
         "&utm_content=" + EXAMPLE + "&utm_term=paid-properties";
 
+    private static final String CONFIGURE =
+        "https://51degrees.com/configure?utm_source=code" +
+        "&utm_medium=example&utm_campaign=51degrees-java" +
+        "&utm_content=" + EXAMPLE + "&utm_term=create-key";
+
+    /** For a property a paid Resource Key has from Essentials up. */
     private static final String NEEDS_PAID_KEY =
-        "needs a paid Resource Key. If yours is paid, add it on the " +
-        "configuration page. If it is free, contact us about a paid one at " +
-        CONTACT_US;
+        "not in the Resource Key in use. It needs a paid Resource Key: " +
+        "create one that includes it at " + CONFIGURE + ", or contact us " +
+        "about which key you need at " + CONTACT_US;
+
+    /** For a property only a Pro or Bespoke Resource Key has. */
+    private static final String NEEDS_PRO_KEY =
+        "not in the Resource Key in use. It needs a Pro or Bespoke " +
+        "Resource Key: create one that includes it at " + CONFIGURE +
+        ", or contact us about which key you need at " + CONTACT_US;
+
+    /**
+     * The properties of a Resource Key cannot be changed once it is
+     * created, so no message may say to add a property to one.
+     * @param message the message
+     */
+    private static void assertNeverSaysToAddToAKey(String message) {
+        assertFalse(message, message.toLowerCase().contains("add it"));
+        assertFalse(message, message.toLowerCase().contains("add them"));
+        assertFalse(message,
+            message.toLowerCase().contains("on the configuration page"));
+    }
 
     @Test
     public void link_HasTheFiveParametersInOrder() {
@@ -72,16 +97,36 @@ public class PaidPropertyTests {
     }
 
     @Test
-    public void needsPaidKey_EndsWithTheContactLink() {
-        assertEquals(NEEDS_PAID_KEY, FindOutMore.needsPaidKey(EXAMPLE));
+    public void needsPaidKey_SaysToCreateAKeyOrContactUs() {
+        assertEquals(NEEDS_PAID_KEY, FindOutMore.needsPaidKey("Town", EXAMPLE));
         assertTrue(NEEDS_PAID_KEY.endsWith(CONTACT_US));
+        assertNeverSaysToAddToAKey(FindOutMore.needsPaidKey("Town", EXAMPLE));
+    }
+
+    /**
+     * Region, County, State, CountryCode, and Road are only in the Pro and
+     * Bespoke Resource Keys, so the message names those, not any paid key.
+     */
+    @Test
+    public void needsPaidKey_ProOrBespokeProperty_NamesThoseKeys() {
+        for (String property : new String[]{
+            "Region", "County", "State", "CountryCode", "Road"}) {
+            assertEquals(property, NEEDS_PRO_KEY,
+                FindOutMore.needsPaidKey(property, EXAMPLE));
+            assertNeverSaysToAddToAKey(
+                FindOutMore.needsPaidKey(property, EXAMPLE));
+        }
     }
 
     @Test
     public void valueOrPaid_PropertyTheKeyLacks_NeedsAPaidKey() {
         assertEquals(NEEDS_PAID_KEY, FindOutMore.<String>valueOrPaid(() -> {
             throw new PropertyMissingException(null, "Town", "Not in the key");
-        }, EXAMPLE));
+        }, "Town", EXAMPLE));
+        assertEquals(NEEDS_PRO_KEY, FindOutMore.<String>valueOrPaid(() -> {
+            throw new PropertyMissingException(null, "Region",
+                "Not in the key");
+        }, "Region", EXAMPLE));
     }
 
     /**
@@ -94,43 +139,56 @@ public class PaidPropertyTests {
         AspectPropertyValue<String> none = new AspectPropertyValueDefault<>();
         none.setNoValueMessage("No location evidence.");
         assertEquals("Unknown: No location evidence.",
-            FindOutMore.valueOrPaid(() -> none, EXAMPLE));
+            FindOutMore.valueOrPaid(() -> none, "Town", EXAMPLE));
     }
 
     @Test
     public void valueOrPaid_Value_IsTheValue() {
         assertEquals("United Kingdom", FindOutMore.valueOrPaid(
             () -> new AspectPropertyValueDefault<>("United Kingdom"),
-            EXAMPLE));
+            "Town", EXAMPLE));
+    }
+
+    @Test
+    public void notInKey_SaysToCreateAKeyThatIncludesIt() {
+        assertEquals("not in the Resource Key in use. Create a Resource Key " +
+            "that includes it at " + CONFIGURE,
+            FindOutMore.notInKey(EXAMPLE));
+        assertTrue(TAGGED.matcher(FindOutMore.configure(EXAMPLE)).matches());
+        assertNeverSaysToAddToAKey(FindOutMore.notInKey(EXAMPLE));
     }
 
     /**
-     * A free property, such as IsMobile, never gives the paid message,
-     * with no value or when the key lacks it.
+     * A property a free key has, such as Country or IsMobile, never gives
+     * the paid message, with no value or when the key lacks it.
      */
     @Test
-    public void valueOrUnknown_FreeProperty_NeverMentionsPaidKeys() {
-        AspectPropertyValue<Boolean> none = new AspectPropertyValueDefault<>();
-        none.setNoValueMessage("No User-Agent.");
-        assertEquals("Unknown: No User-Agent.",
-            FindOutMore.valueOrUnknown(() -> none));
-        String missing = FindOutMore.<Boolean>valueOrUnknown(() -> {
-            throw new PropertyMissingException(null, "IsMobile",
-                "IsMobile is not in the key.");
-        });
-        assertEquals("Unknown: IsMobile is not in the key.", missing);
+    public void valueOrNotInKey_FreeProperty_NeverMentionsPaidKeys() {
+        AspectPropertyValue<String> none = new AspectPropertyValueDefault<>();
+        none.setNoValueMessage("No location evidence.");
+        assertEquals("Unknown: No location evidence.",
+            FindOutMore.valueOrNotInKey(() -> none, EXAMPLE));
+        String missing = FindOutMore.<String>valueOrNotInKey(() -> {
+            throw new PropertyMissingException(null, "Country",
+                "Country is not in the key.");
+        }, EXAMPLE);
+        assertEquals(FindOutMore.notInKey(EXAMPLE), missing);
+        assertTrue(missing, missing.contains("paid") == false);
         assertTrue(missing, missing.contains("contact-us") == false);
-        assertEquals("true", FindOutMore.valueOrUnknown(
-            () -> new AspectPropertyValueDefault<>(true)));
+        assertEquals("United Kingdom", FindOutMore.valueOrNotInKey(
+            () -> new AspectPropertyValueDefault<>("United Kingdom"),
+            EXAMPLE));
     }
 
     @Test
-    public void htmlText_MakesTheLinkOneToFollow() {
-        String escaped = CONTACT_US.replace("&", "&amp;");
-        assertEquals("Town: needs a paid Resource Key. If yours is paid, " +
-                "add it on the configuration page. If it is free, contact " +
-                "us about a paid one at <a href=\"" + escaped + "\">" +
-                escaped + "</a>",
+    public void htmlText_MakesEachLinkOneToFollow() {
+        String configure = CONFIGURE.replace("&", "&amp;");
+        String contact = CONTACT_US.replace("&", "&amp;");
+        assertEquals("Town: not in the Resource Key in use. It needs a paid " +
+                "Resource Key: create one that includes it at <a href=\"" +
+                configure + "\">" + configure + "</a>, or contact us about " +
+                "which key you need at <a href=\"" + contact + "\">" +
+                contact + "</a>",
             FindOutMore.htmlText("Town: " + NEEDS_PAID_KEY));
         assertEquals("a &lt;b&gt; &amp; c",
             FindOutMore.htmlText("a <b> & c"));

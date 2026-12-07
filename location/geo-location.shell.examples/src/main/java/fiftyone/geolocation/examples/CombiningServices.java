@@ -41,6 +41,8 @@ import fiftyone.pipeline.engines.services.HttpClientDefault;
 import org.slf4j.ILoggerFactory;
 import org.slf4j.LoggerFactory;
 
+import java.io.PrintStream;
+
 import static fiftyone.geolocation.core.Constants.EVIDENCE_GEO_LAT_PARAM_KEY;
 import static fiftyone.geolocation.core.Constants.EVIDENCE_GEO_LON_PARAM_KEY;
 import static fiftyone.pipeline.core.Constants.EVIDENCE_HEADER_USERAGENT_KEY;
@@ -185,21 +187,31 @@ public class CombiningServices {
                     .addEvidence(EVIDENCE_GEO_LON_PARAM_KEY, "-0.9822207999999999")
                     .process();
 
-                GeoData geo = flowData.get(GeoData.class);
-                DeviceData device = flowData.get(DeviceData.class);
-
-                // Country needs a paid Resource Key when the key's list
-                // does not include it. IsMobile is free. A property with no
-                // value is given as unknown, with the reason.
-                System.out.println("Country: " +
-                    FindOutMore.valueOrPaid(geo::getCountry, EXAMPLE_TAG));
-                System.out.println("IsMobile: " +
-                    FindOutMore.valueOrUnknown(device::getIsMobile));
+                writeValues(System.out, flowData.get(GeoData.class),
+                    flowData.get(DeviceData.class));
             }
         }
         FindOutMore.write(
             System.out,
             "https://51degrees.com/documentation/_reverse_geocoding__examples__combining_services.html?utm_source=code&utm_medium=example&utm_campaign=51degrees-java&utm_content=geo-location.shell.examples-combiningservices.java&utm_term=find-out-more",
             "https://51degrees.com/location?utm_source=code&utm_medium=example&utm_campaign=51degrees-java&utm_content=geo-location.shell.examples-combiningservices.java&utm_term=find-out-more");
+    }
+
+    /**
+     * Writes the values the example looks up. A free Resource Key has
+     * Country and IsMobile, so a key without one of them was created
+     * without it, and the example says where to create a Resource Key that
+     * includes it. A property with no value is given as unknown, with the
+     * reason.
+     * @param output where to write
+     * @param geo the location results
+     * @param device the device results
+     */
+    static void writeValues(PrintStream output, GeoData geo,
+        DeviceData device) {
+        output.println("Country: " +
+            FindOutMore.valueOrNotInKey(geo::getCountry, EXAMPLE_TAG));
+        output.println("IsMobile: " +
+            FindOutMore.valueOrNotInKey(device::getIsMobile, EXAMPLE_TAG));
     }
 }
