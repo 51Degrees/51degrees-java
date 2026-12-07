@@ -137,8 +137,9 @@ public static class DatafileInfo {
 
         long daysOld = ChronoUnit.DAYS.between(fileDate.toInstant(), Instant.now());
         String displayDate = new SimpleDateFormat("yyyy-MM-dd hh:mm:ss").format(fileDate);
-        logger.info("Used a '{}' data file, created {}, {} days ago, from location '{}'",
-                dataTier, displayDate, daysOld, dataFileLocation);
+        logger.info("Used a '{}' data file, created {}, {} days ago, from location '{}'{}",
+                dataTier, displayDate, daysOld, dataFileLocation,
+                resolvedSuffix(dataFileLocation));
         if (daysOld > 28) {
             logger.warn("This example is using a data file that is more " +
                     "than {} days old. A more recent data file " +
@@ -150,6 +151,22 @@ public static class DatafileInfo {
                     "the latest 'Lite' data file. Contact us about the " +
                     "Enterprise data file, which includes automatic daily " +
                     "updates, at " + CONTACT_US);
+        }
+    }
+
+    /**
+     * Names the file a link leads to, so the log shows the real file. Empty
+     * when the path is not a link or cannot be resolved.
+     * @param path the path the engine opened
+     * @return text to add to the log line
+     */
+    private static String resolvedSuffix(String path) {
+        try {
+            String real = new File(path).getCanonicalPath();
+            return real.equals(new File(path).getAbsolutePath()) ? "" :
+                    ", which is the file '" + real + "'";
+        } catch (java.io.IOException | RuntimeException e) {
+            return "";
         }
     }
 
@@ -385,10 +402,18 @@ public static class DatafileInfo {
      * @return the path of the file, or null when there is none
      */
     private static String findHashFileName() {
-        for (String file : new String[]{
-                TAC_HASH_DATA_FILE_NAME,
+        return findFirstFile(TAC_HASH_DATA_FILE_NAME,
                 ENTERPRISE_HASH_DATA_FILE_NAME,
-                LITE_HASH_DATA_FILE_PATH}) {
+                LITE_HASH_DATA_FILE_PATH);
+    }
+
+    /**
+     * The first of the files that is found below the project root.
+     * @param files the names of the files, in order of preference
+     * @return the path of the file, or null when there is none
+     */
+    private static String findFirstFile(String... files) {
+        for (String file : files) {
             try {
                 return getFilePath(file).getPath();
             } catch (Exception e) {
@@ -396,6 +421,52 @@ public static class DatafileInfo {
             }
         }
         return null;
+    }
+
+    /**
+     * Tries to find the passed file for a performance benchmark, or if null
+     * the TAC file, then the Enterprise file. There is no fallback to the
+     * free Lite file, because a benchmark of a Lite file is not a result to
+     * publish.
+     * @param dataFilename a filename to find
+     * @return a full pathname
+     * @throws Exception if the file was not found, or no TAC or Enterprise
+     *         file was found when none was passed
+     */
+    public static String getPerformanceDataFileLocation(String dataFilename)
+            throws Exception {
+        if (Objects.isNull(dataFilename)) {
+            dataFilename = findFirstFile(TAC_HASH_DATA_FILE_NAME,
+                    ENTERPRISE_HASH_DATA_FILE_NAME);
+            if (Objects.isNull(dataFilename)) {
+                String message = "Could not find the TAC data file '" +
+                        TAC_HASH_DATA_FILE_NAME + "' or the Enterprise " +
+                        "data file '" + ENTERPRISE_HASH_DATA_FILE_NAME +
+                        "'. The performance benchmark needs one of them " +
+                        "and does not use the Lite data file.";
+                logger.error(message);
+                throw new IllegalStateException(message);
+            }
+        }
+        return getDataFileLocation(dataFilename);
+    }
+
+    /**
+     * Fails unless the tier is TAC or Enterprise, the only data files a
+     * performance benchmark is measured on.
+     * @param tier the tier the data file reports
+     * @param dataFileLocation where the data file is
+     * @throws IllegalStateException if the tier is another
+     */
+    public static void requireLicensedTier(String tier,
+                                           String dataFileLocation) {
+        if ("TAC".equals(tier) == false && "Enterprise".equals(tier) == false) {
+            String message = "The performance benchmark needs a TAC or " +
+                    "Enterprise data file, but '" + dataFileLocation +
+                    "' is a '" + tier + "' data file.";
+            logger.error(message);
+            throw new IllegalStateException(message);
+        }
     }
 
     /**

@@ -31,11 +31,29 @@ import java.io.PrintWriter;
 
 import static fiftyone.devicedetection.examples.console.PerformanceBenchmark.*;
 import static java.util.Arrays.stream;
+import static org.junit.Assume.assumeTrue;
 
 public class PerformanceBenchmarkTest {
 
+   /**
+    * The environment variable, or the system property where that is not set,
+    * that the performance step sets to true. The benchmark is measured and
+    * published only there, so without it the test is skipped.
+    */
+   private static final String PERFORMANCE_RUN = "_51DEGREES_PERFORMANCE_RUN";
+
+   private static boolean isPerformanceRun() {
+       String value = System.getenv(PERFORMANCE_RUN);
+       if (value == null || value.isEmpty()) {
+           value = System.getProperty(PERFORMANCE_RUN);
+       }
+       return "true".equalsIgnoreCase(value);
+   }
+
    @Test
    public void benchmarkTest() throws Exception {
+       assumeTrue("Skipping test, " + PERFORMANCE_RUN + " is not true",
+               isPerformanceRun());
        LogbackHelper.configureLogback(FileFinder.getFilePath("logback.xml"));
        new PerformanceBenchmark().runBenchmarks(
                // get only max performance for testing
@@ -45,6 +63,8 @@ public class PerformanceBenchmarkTest {
                null,
                null,
                DEFAULT_NUMBER_OF_THREADS,
-               new PrintWriter(System.out,true));
+               new PrintWriter(System.out,true),
+               // measure only the TAC or Enterprise data file
+               true);
    }
 }

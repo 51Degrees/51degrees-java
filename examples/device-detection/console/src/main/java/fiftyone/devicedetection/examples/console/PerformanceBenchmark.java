@@ -46,6 +46,7 @@ import java.util.*;
 import java.util.concurrent.*;
 
 import static fiftyone.devicedetection.examples.shared.DataFileHelper.getDataFileLocation;
+import static fiftyone.devicedetection.examples.shared.DataFileHelper.getPerformanceDataFileLocation;
 import static fiftyone.devicedetection.examples.shared.DataFileHelper.getEvidenceFile;
 import static fiftyone.devicedetection.examples.shared.DataFileHelper.LITE_HASH_DATA_FILE_PATH;
 import static fiftyone.pipeline.engines.Constants.PerformanceProfiles.*;
@@ -86,6 +87,8 @@ public class PerformanceBenchmark {
     private int numberOfThreads = DEFAULT_NUMBER_OF_THREADS;
     private List<Map<String, String>> evidence;
     private String dataFileLocation;
+    // true when only a TAC or Enterprise data file may be measured
+    private boolean licensedOnly;
     private PrintWriter writer;
 
     // a default set of configurations: (profile, allProperties, performanceGraph, predictiveGraph)
@@ -112,7 +115,8 @@ public class PerformanceBenchmark {
                 dataFilename,
                 evidenceFilename,
                 numberOfThreads,
-                new PrintWriter(System.out,true));
+                new PrintWriter(System.out,true),
+                false);
         FindOutMore.write(System.out, EXAMPLE_TAG,
                 FindOutMore.ON_PREMISE_REPOSITORIES);
     }
@@ -123,17 +127,31 @@ public class PerformanceBenchmark {
      * @param dataFilename     path to the 51Degrees device data file for testing
      * @param evidenceFilename path to a text file of evidence
      * @param numberOfThreads  number of concurrent threads
+     * @param licensedOnly     true to fail, rather than measure, unless the
+     *                         data file is the TAC or Enterprise file. When
+     *                         no data file is given, only the TAC file, then
+     *                         the Enterprise file, is looked for.
      * @throws Exception as a catch all
      */
     protected void runBenchmarks(PerformanceConfiguration[] performanceConfigurations,
                                  String dataFilename,
                                  String evidenceFilename,
                                  int numberOfThreads,
-                                 PrintWriter writer) throws Exception {
+                                 PrintWriter writer,
+                                 boolean licensedOnly) throws Exception {
 
         logger.info("Running Performance example");
 
-        this.dataFileLocation = getDataFileLocation(dataFilename);
+        this.licensedOnly = licensedOnly;
+        if (licensedOnly) {
+            this.dataFileLocation = getPerformanceDataFileLocation(dataFilename);
+            // Fail before the first benchmark rather than after it.
+            DataFileHelper.requireLicensedTier(
+                    DataFileHelper.getDatafileMetaData(dataFileLocation).getTier(),
+                    dataFileLocation);
+        } else {
+            this.dataFileLocation = getDataFileLocation(dataFilename);
+        }
 
         File evidenceFile = getEvidenceFile(evidenceFilename);
         this.evidence = Collections.unmodifiableList(
@@ -193,6 +211,11 @@ public class PerformanceBenchmark {
                 DeviceDetectionHashEngine engine =
                         pipeline.getElement(DeviceDetectionHashEngine.class);
                 DataFileHelper.logDataFileInfo(engine);
+                if (licensedOnly) {
+                    // The tier of the data file that was loaded
+                    DataFileHelper.requireLicensedTier(
+                            engine.getDataSourceTier(), dataFileLocation);
+                }
                 usedLiteDataFile = DataFileHelper.isLiteDataFile(engine);
             } else {
                 logger.info("Load memory from {}", dataFileLocation);
@@ -206,6 +229,16 @@ public class PerformanceBenchmark {
 
                 setPipelinePerformanceProperties(builder, config);
                 pipeline = builder.build();
+
+                if (licensedOnly) {
+                    // Name the data file, as the disk benchmark does
+                    DeviceDetectionHashEngine engine =
+                            pipeline.getElement(DeviceDetectionHashEngine.class);
+                    logger.info("Used a '{}' data file from location '{}'",
+                            engine.getDataSourceTier(), dataFileLocation);
+                    DataFileHelper.requireLicensedTier(
+                            engine.getDataSourceTier(), dataFileLocation);
+                }
             }
 
             // run the benchmarks twice, once to warm up the JVM

@@ -15,6 +15,7 @@ $ErrorActionPreference = "Stop"
 $PSNativeCommandUseErrorActionPreference = $false
 
 . "$PSScriptRoot/packages.ps1"
+. "$PSScriptRoot/benchmark-data-file.ps1"
 
 # The performance figures of the three products that measure any go in one
 # results file, because common-ci reads one file per configuration. Device
@@ -112,6 +113,7 @@ $benchmarks = @(
         Output = 'console/target/surefire-reports/fiftyone.devicedetection.examples.console.PerformanceBenchmarkTest-output.txt'
         ProfileHeader = "MaxPerformance AllProperties: (true|false), performanceGraph: (true|false), predictiveGraph (true|false)"
         ProfileName = 'MaxPerformance-false-true-false'
+        Tiers = 'TAC', 'Enterprise'
     }
     @{
         Product = 'IpIntelligence'
@@ -119,6 +121,8 @@ $benchmarks = @(
         Output = 'console/target/surefire-reports/fiftyone.ipintelligence.examples.console.PerformanceBenchmarkTest-output.txt'
         ProfileHeader = "MaxPerformance AllProperties: (true|false)"
         ProfileName = 'MaxPerformance-false'
+        # The Enterprise file reports its product name as its tier.
+        Tiers = 'IPIV4Enterprise', 'Enterprise'
         # Measured with the Enterprise data file, which common-ci fetches
         # with _51DEGREES_LICENSE_KEY.
     }
@@ -129,7 +133,7 @@ foreach ($benchmark in $benchmarks) {
     Push-Location "$RepoName/$($benchmark.Path)"
     try {
         Invoke-WithJavaHome $compileJavaHome {
-            mvn clean test @MavenOptions $testJvm @versionArgs -DfailIfNoTests=false "-Dsurefire.failIfNoSpecifiedTests=false" "-Dtest=*Performance*"
+            mvn clean test @MavenOptions $testJvm @versionArgs -DfailIfNoTests=false "-Dsurefire.failIfNoSpecifiedTests=false" "-Dtest=*Performance*" "-D_51DEGREES_PERFORMANCE_RUN=true"
         }
         if ($LASTEXITCODE -ne 0) { $failed += $benchmark.Product }
     } finally {
@@ -138,6 +142,9 @@ foreach ($benchmark in $benchmarks) {
     & "$PSScriptRoot/copy-test-results.ps1" -Path "$RepoName/$($benchmark.Path)" -Destination $results -Filter '*Performance*'
 
     $outputFile = "$RepoName/$($benchmark.Path)/$($benchmark.Output)"
+    if (-not (Write-BenchmarkDataFile -OutputFile $outputFile -Tiers $benchmark.Tiers)) {
+        $failed += "$($benchmark.Product) data file"
+    }
     $overall = if (Test-Path $outputFile) {
         (Read-Benchmark -OutputFile $outputFile -ProfileHeader $benchmark.ProfileHeader -ProfileName $benchmark.ProfileName).Overall
     }
