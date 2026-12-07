@@ -104,7 +104,7 @@ public class PaidPropertyTests {
     }
 
     /**
-     * Region, County, State, CountryCode and Road are only in the Pro and
+     * Region, County, State, CountryCode, and Road are only in the Pro and
      * Bespoke Resource Keys, so the message names those, not any paid key.
      */
     @Test

@@ -345,7 +345,7 @@ public static class DatafileInfo {
 
     /**
      * Location properties that only the Enterprise data file or a paid
-     * resource key has, which the cloud examples look for. A free key has
+     * Resource Key has, which the cloud examples look for. A free key has
      * Country, so it is not one of them.
      */
     public static final String[] PAID_PROPERTIES = {
@@ -387,7 +387,7 @@ public static class DatafileInfo {
 
     /**
      * Location and network properties that only a Pro or Bespoke Resource
-     * Key has. The other paid ones, such as Town, Latitude and Longitude, a
+     * Key has. The other paid ones, such as Town, Latitude, and Longitude, a
      * paid Resource Key has from Essentials up.
      */
     public static final String[] PRO_OR_BESPOKE_PROPERTIES = {
@@ -428,8 +428,9 @@ public static class DatafileInfo {
      * The note {@link #writePaidKeyNote} writes, such as "Town is not in
      * the Resource Key in use. It needs a paid Resource Key: create one
      * that includes it at ..., or contact us about which key you need at
-     * ...". When some of the properties need a Pro or Bespoke Resource Key,
-     * it names them.
+     * ...". When only some of the properties need a Pro or Bespoke
+     * Resource Key, a key that includes them all needs to be one, and the
+     * note names those properties.
      * @param missing the properties the key does not include, at least one
      * @param configure the link to the configuration page
      * @param contactUs the link to the contact page
@@ -453,9 +454,8 @@ public static class DatafileInfo {
         } else if (pro.isEmpty()) {
             tier = "a paid Resource Key";
         } else {
-            tier = "a paid Resource Key, and " + joinNames(pro) +
-                    (pro.size() == 1 ? " needs" : " need") +
-                    " a Pro or Bespoke one";
+            tier = "a Pro or Bespoke Resource Key, because only those " +
+                    "have " + joinNames(pro);
         }
         return joinNames(missing) +
                 (one ? " is" : " are") + " not in the Resource Key in use. " +
@@ -490,9 +490,6 @@ public static class DatafileInfo {
         return null;
     }
 
-    /**
-     * Joins names as "A, B and C".
-     */
     /**
      * The names as a list in a sentence, such as "A and B" or "A, B, and C".
      */

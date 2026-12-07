@@ -234,15 +234,19 @@ public class HumanConfidence {
 
     /**
      * Writes what the example needs when it has no Resource Key, being the
-     * variable to set, the page where a key is created and, because
-     * HumanConfidence needs a paid license, where to ask about one.
+     * variable to set, the page where a key is created, the properties the
+     * key needs and, because only a Pro or Bespoke Resource Key has them,
+     * where to ask about one.
      * @param output where to write
      */
     static void writeNoResourceKey(PrintStream output) {
         KeyHelper.writeNoResourceKey(output, EXAMPLE_TAG,
-                KeyHelper.RESOURCE_KEY_VARIABLE, CONFIGURATION, true);
+                KeyHelper.RESOURCE_KEY_VARIABLE, CONFIGURATION, false);
         output.println("The Resource Key needs the HumanConfidence and "
                 + "HumanConfidenceSource properties.");
+        output.println("HumanConfidence needs a Pro or Bespoke Resource "
+                + "Key. Contact us about one at " + FindOutMore.link(
+                        "contact-us", EXAMPLE_TAG, "no-resource-key"));
         output.flush();
     }
 

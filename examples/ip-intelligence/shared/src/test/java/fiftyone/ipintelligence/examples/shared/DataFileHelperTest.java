@@ -192,8 +192,8 @@ public class DataFileHelperTest {
 
     /**
      * CountryCode and Region are only in the Pro and Bespoke Resource Keys,
-     * and Town and Latitude are in every paid one, so the note says which
-     * need which.
+     * and Town and Latitude are in every paid one, so a key that includes
+     * them all needs to be Pro or Bespoke, and the note says why.
      */
     @Test
     public void paidKeyNote_ProOrBespokeProperties_SaysWhichNeedThem() {
@@ -204,9 +204,9 @@ public class DataFileHelperTest {
                 DataFileHelper.paidKeyNote(Collections.singletonList(
                         "Region"), CONFIGURE, CONTACT_US));
         assertEquals("CountryCode, Region, Town, Latitude, and Longitude " +
-                "are not in the Resource Key in use. They need a paid " +
-                "Resource Key, and CountryCode and Region need a Pro or " +
-                "Bespoke one: create one that includes them at " +
+                "are not in the Resource Key in use. They need a Pro or " +
+                "Bespoke Resource Key, because only those have CountryCode " +
+                "and Region: create one that includes them at " +
                 CONFIGURE + ", or contact us about which key you need at " +
                 CONTACT_US,
                 DataFileHelper.paidKeyNote(

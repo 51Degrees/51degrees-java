@@ -268,7 +268,7 @@ public class HtmlContentHelper {
      * page container. The variant is chosen from the engine in use:
      * <ul>
      *   <li>Cloud engine: the cloud variant is always shown, as a cloud
-     *   example cannot tell whether its resource key is free.</li>
+     *   example cannot tell whether its Resource Key is free.</li>
      *   <li>On-premise engine: the on-premise variant is shown only when the engine
      *   reports the free 'Lite' data tier.</li>
      * </ul>

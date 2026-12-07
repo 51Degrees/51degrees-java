@@ -187,9 +187,9 @@ public final class FindOutMore {
     }
 
     /**
-     * The value of a property that a free resource key has, such as
-     * Country or IsMobile, as text, or {@link #notInKey} when the resource
-     * key's list of properties does not include it. A property with no
+     * The value of a property that a free Resource Key has, such as
+     * Country or IsMobile, as text, or {@link #notInKey} when the Resource
+     * Key's list of properties does not include it. A property with no
      * value is given as unknown, with the reason.
      * @param value gets the value, such as geo::getCountry
      * @param example the example's tag

@@ -87,7 +87,7 @@ public class HtmlContentHelper {
 
     /**
      * Build the contact-us message banner shown at the bottom of the web example
-     * pages. A cloud example cannot tell whether its resource key is free,
+     * pages. A cloud example cannot tell whether its Resource Key is free,
      * so the cloud variant is always shown. On-premise examples only show
      * the banner when running against a free data file, so the {@code show} flag should be wired to
      * {@code DataFileHelper.isFreeDataFile(engine)}.

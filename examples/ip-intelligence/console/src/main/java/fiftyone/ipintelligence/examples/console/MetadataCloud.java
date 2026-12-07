@@ -159,7 +159,7 @@ public class MetadataCloud {
             IPIntelligenceCloudEngine engine =
                     pipeline.getElement(IPIntelligenceCloudEngine.class);
             outputProperties(engine, writer);
-            // The properties in PAID_PROPERTIES need a paid resource key, so
+            // The properties in PAID_PROPERTIES need a paid Resource Key, so
             // a free key's list does not have them. A free key has Country.
             // When the list could not be loaded, nothing is said about them.
             DataFileHelper.writePaidKeyNote(writer,

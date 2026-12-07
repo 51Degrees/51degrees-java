@@ -188,9 +188,9 @@ public class PaidPropertiesStandInTest {
             "console-src-main-java-fiftyone-ipintelligence-examples-console-" +
                 example.getSimpleName().toLowerCase(Locale.ROOT) + ".java";
         String note = "CountryCode, Region, Town, Latitude, and Longitude " +
-            "are" + NOTE + "They need a paid Resource Key, and CountryCode " +
-            "and Region need a Pro or Bespoke one: create one that includes " +
-            "them at " + FindOutMore.link("configure", tag, "create-key") +
+            "are" + NOTE + "They need a Pro or Bespoke Resource Key, " +
+            "because only those have CountryCode and Region: create one " +
+            "that includes them at " + FindOutMore.link("configure", tag, "create-key") +
             ", or contact us about which key you need at " +
             FindOutMore.link("contact-us", tag, "paid-properties");
         assertFalse(output, output.contains("configuration page"));

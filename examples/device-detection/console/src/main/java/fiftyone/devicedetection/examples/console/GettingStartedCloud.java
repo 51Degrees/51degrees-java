@@ -193,8 +193,8 @@ public class GettingStartedCloud {
             result matching the "DeviceData" interface. */
             DeviceData device = data.get(DeviceData.class);
 
-            /* The cloud engine has the properties the resource key includes.
-            The properties in PAID_PROPERTIES need a paid resource key, so a
+            /* The cloud engine has the properties the Resource Key includes.
+            The properties in PAID_PROPERTIES need a paid Resource Key, so a
             free key does not include them. A free key has IsMobile and
             DeviceType. If the key's list of properties could not be loaded,
             which ones it has is not known, and nothing is said about paid

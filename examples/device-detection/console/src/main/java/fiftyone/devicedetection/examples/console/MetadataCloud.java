@@ -113,7 +113,7 @@ public class MetadataCloud {
             DeviceDetectionCloudEngine engine =
                     pipeline.getElement(DeviceDetectionCloudEngine.class);
             outputProperties(engine, writer);
-            // The properties in PAID_PROPERTIES need a paid resource key, so
+            // The properties in PAID_PROPERTIES need a paid Resource Key, so
             // a free key's list does not have them. When the list could not
             // be loaded, nothing is said about them.
             DataFileHelper.writePaidKeyNote(writer,
