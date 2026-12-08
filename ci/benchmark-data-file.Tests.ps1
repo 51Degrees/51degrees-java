@@ -38,6 +38,12 @@ Describe 'Write-BenchmarkDataFile' {
             Should -BeFalse
     }
 
+    It 'names the tiers the product lists in its warning' {
+        $path = New-Output ($script:log -f 'TAC')
+        $warnings = Write-BenchmarkDataFile -OutputFile $path -Tiers 'IPIV4Enterprise', 'Enterprise' 6>$null 3>&1
+        ($warnings | Out-String) | Should -Match "only IPIV4Enterprise, Enterprise is measured"
+    }
+
     It 'fails a Lite data file' {
         $path = New-Output ($script:log -f 'Lite')
         Write-BenchmarkDataFile -OutputFile $path -Tiers $script:tiers 6>$null 3>$null | Should -BeFalse

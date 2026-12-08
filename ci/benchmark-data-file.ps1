@@ -22,7 +22,7 @@ function Write-BenchmarkDataFile {
         Write-Host $line.Line.Trim()
         # The tier is compared with its case, as the engine reports it.
         if ($line.Matches[0].Groups[1].Value -cnotin $Tiers) {
-            Write-Warning "The benchmark used a '$($line.Matches[0].Groups[1].Value)' data file, and only TAC or Enterprise is measured"
+            Write-Warning "The benchmark used a '$($line.Matches[0].Groups[1].Value)' data file, and only $($Tiers -join ', ') is measured"
             $licensed = $false
         }
     }

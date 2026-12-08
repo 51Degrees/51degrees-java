@@ -234,8 +234,7 @@ public class PerformanceBenchmark {
                     // Name the data file, as the disk benchmark does
                     DeviceDetectionHashEngine engine =
                             pipeline.getElement(DeviceDetectionHashEngine.class);
-                    logger.info("Used a '{}' data file from location '{}'",
-                            engine.getDataSourceTier(), dataFileLocation);
+                    DataFileHelper.logDataFileInfo(engine, dataFileLocation);
                     DataFileHelper.requireLicensedTier(
                             engine.getDataSourceTier(), dataFileLocation);
                 }

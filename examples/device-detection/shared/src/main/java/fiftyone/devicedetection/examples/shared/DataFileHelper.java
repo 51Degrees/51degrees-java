@@ -129,11 +129,21 @@ public static class DatafileInfo {
      * @param engine the engine whose data file is logged
      */
     public static void logDataFileInfo(DeviceDetectionHashEngine engine) {
+        logDataFileInfo(engine, engine.getDataFileMetaData().getDataFilePath());
+    }
+
+    /**
+     * Logs the data file in use, and a warning if it is old, for an engine
+     * that has no file path of its own, such as one built from a buffer.
+     * @param engine the engine whose data file is logged
+     * @param dataFileLocation the path of the file the engine was loaded from
+     */
+    public static void logDataFileInfo(DeviceDetectionHashEngine engine,
+                                       String dataFileLocation) {
         // Lite or Enterprise
         String dataTier = engine.getDataSourceTier();
         // date of creation
         Date fileDate = engine.getDataFilePublishedDate();
-        String dataFileLocation = engine.getDataFileMetaData().getDataFilePath();
 
         long daysOld = ChronoUnit.DAYS.between(fileDate.toInstant(), Instant.now());
         String displayDate = new SimpleDateFormat("yyyy-MM-dd hh:mm:ss").format(fileDate);
