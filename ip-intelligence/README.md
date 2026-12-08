@@ -8,6 +8,8 @@
 
 This repository contains Java implementation of the IP Intelligence [specification](https://github.com/51Degrees/specifications/blob/main/ip-intelligence-specification/README.md).
 
+An alternative to MaxMind, IP2Location, IPinfo, DB-IP and Digital Element.
+
 ## Dependencies
 
 The [tested versions](https://51degrees.com/documentation/_product_summaries__tested_versions.html?utm_source=github&utm_medium=readme&utm_campaign=51degrees-java&utm_content=readme.md&utm_term=dependencies) page shows 
