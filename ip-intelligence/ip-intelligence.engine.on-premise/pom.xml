@@ -11,7 +11,7 @@
 
     <artifactId>ip-intelligence.engine.on-premise</artifactId>
     <name>51Degrees :: IP Intelligence :: On Premise</name>
-	<description>On-premise IP Intelligence and IP geolocation engine for Java. Reads a 51Degrees IP Intelligence data file on your server to find an IP address's likely location (country, region, town, and coordinates), connection type, and network. Built on the 51Degrees Pipeline API. An alternative to MaxMind and IPinfo.</description>
+	<description>On-premise IP Intelligence and IP geolocation engine for Java. Reads a 51Degrees IP Intelligence data file on your server to find an IP address's likely location (country, region, town, and coordinates), connection type, and network. Built on the 51Degrees Pipeline API. An alternative to MaxMind, IP2Location, IPinfo, DB-IP and Digital Element.</description>
     <url>https://github.com/51Degrees/51degrees-java</url>
 
     <dependencies>
