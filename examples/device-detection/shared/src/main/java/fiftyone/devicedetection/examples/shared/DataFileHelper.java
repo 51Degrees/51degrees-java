@@ -165,8 +165,9 @@ public static class DatafileInfo {
     }
 
     /**
-     * Names the file a link leads to, so the log shows the real file. Empty
-     * when the path is not a link or cannot be resolved.
+     * Names the real file, when it differs from the path, so the log shows
+     * which file was read. Empty when the two are the same or the real file
+     * cannot be resolved.
      * @param path the path the engine opened
      * @return text to add to the log line
      */

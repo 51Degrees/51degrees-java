@@ -169,12 +169,14 @@ Both then end the same way, where `<tier>` is `Lite` for Device Detection and
 
 ```
 Some of these properties need the Enterprise data file. Contact us for a copy at <the tagged contact-us link>
-INFO  ... Used a '<tier>' data file, created <date>, <n> days ago, from location '<path>'
+INFO  ... Used a '<tier>' data file, created <date>, <n> days ago, from location '<path>'[, which is the file '<real path>']
 INFO  ... All done
 ```
 
 Then comes the "Find out more" section, between two rules, with the
-product's pages on 51degrees.com and the repositories. A warning that the
+product's pages on 51degrees.com and the repositories. The text in square
+brackets, which names the real file, appears only when it differs from the path,
+for example when the path is a link. A warning that the
 data file is more than 28 days old may come before `All done`, which is
 expected with the Lite file. The exit code is 0.
 
@@ -280,7 +282,9 @@ and for a list of properties that fails once or every time.
 Every name 51Degrees defines for an environment variable or a Java system
 property starts `_51DEGREES_`, each name holds one thing, and no name is
 filled from another. A name only CI uses, which no customer sets, has no
-prefix and says what it holds. A name the platform or a build tool defines
+prefix and says what it holds. A name CI sets that the READMEs also document for
+anyone running a benchmark, such as `_51DEGREES_PERFORMANCE_RUN`, keeps the
+prefix. A name the platform or a build tool defines
 keeps the name its owner gave it.
 [`ci/check-environment-variable-names.ps1`](ci/check-environment-variable-names.ps1)
 reads every tracked file and fails on a name read or set that is none of
