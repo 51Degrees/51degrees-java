@@ -103,7 +103,9 @@ class FlowDataDefault implements FlowData {
             data = new TypedKeyMapBuilder(false).build();
             errors = new LinkedList<>();
         }
-        logger.debug("FlowData '" + hashCode() + "' created.");
+        if (logger.isDebugEnabled()) {
+            logger.debug("FlowData '" + hashCode() + "' created.");
+        }
 
     }
 
