@@ -461,7 +461,11 @@ class PipelineDefault implements PipelineInternal {
 
     @Override
     public void process(FlowData data) {
-        logger.debug("Pipeline '" + hashCode() + "' started processing.");
+        // Log strings are built only when they will be written, as this
+        // runs for every request.
+        if (logger.isDebugEnabled()) {
+            logger.debug("Pipeline '" + hashCode() + "' started processing.");
+        }
 
         if (isClosed) {
 
@@ -490,7 +494,9 @@ class PipelineDefault implements PipelineInternal {
                 .collect(Collectors.toList()));
         }
 
-        logger.debug("Pipeline '" + hashCode() + "' finished processing.");
+        if (logger.isDebugEnabled()) {
+            logger.debug("Pipeline '" + hashCode() + "' finished processing.");
+        }
     }
 
     @Override

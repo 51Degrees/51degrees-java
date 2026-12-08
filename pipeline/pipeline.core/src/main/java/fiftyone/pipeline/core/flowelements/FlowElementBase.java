@@ -149,8 +149,11 @@ public abstract class FlowElementBase<
 
     @Override
     public void process(FlowData data) throws Exception {
+        // The clock is read and the log arguments made only when debug
+        // logging is on, as this runs for every request.
+        boolean debug = logger.isDebugEnabled();
         long startTime = 0;
-        if (data.isStopped() == false) {
+        if (debug && data.isStopped() == false) {
             logger.debug("FlowElement '{}-{}' started processing.", getClass().getSimpleName(), hashCode());
             startTime = System.currentTimeMillis();
         }
@@ -170,8 +173,10 @@ public abstract class FlowElementBase<
             }
         }
 
-        logger.debug("FlowElement '{}}-{}' finished processing. Elapsed time: {}ms",
-                getClass().getSimpleName(), hashCode(), (System.currentTimeMillis() - startTime));
+        if (debug) {
+            logger.debug("FlowElement '{}}-{}' finished processing. Elapsed time: {}ms",
+                    getClass().getSimpleName(), hashCode(), (System.currentTimeMillis() - startTime));
+        }
 
     }
 
