@@ -37,7 +37,6 @@ import java.io.OutputStream;
 import java.io.PrintStream;
 import java.net.HttpURLConnection;
 import java.net.InetSocketAddress;
-import java.net.Socket;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -53,7 +52,6 @@ import java.util.regex.Pattern;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -64,36 +62,6 @@ public class HumanConfidenceTest {
 
     private static final String RESOURCE = "test-resource-key";
     private static final String LICENSE = "test-license-key";
-    /** The JSON call's answer where the sealed value redeems. */
-    private static final String REDEEMED =
-            "{\"derived\":{"
-            + "\"humanconfidencesource\":\"Active\","
-            + "\"humanconfidence\":\"High\"}}";
-    /** The JSON call's answer where the sealed value was redeemed before. */
-    private static final String REPLAYED =
-            "{\"derived\":{"
-            + "\"humanconfidencesource\":null,"
-            + "\"humanconfidencesourcenullreason\":"
-            + "\"No value: the sealed result was replayed. Each one redeems once, so get a new one from the page.\","
-            + "\"humanconfidence\":\"Medium\"}}";
-    private static final String PASSIVE =
-            "{\"derived\":{"
-            + "\"humanconfidencesource\":\"Passive\","
-            + "\"humanconfidence\":\"Medium\"}}";
-    /**
-     * The answer to a request that doesn't name the source, for a key whose
-     * saved list holds HumanConfidence alone.
-     */
-    private static final String LEVEL_ONLY =
-            "{\"derived\":{\"humanconfidence\":\"Medium\"}}";
-    /** The answer for a key outside Bespoke, with no source and no level. */
-    private static final String NO_SOURCE =
-            "{\"derived\":{"
-            + "\"humanconfidence\":null,"
-            + "\"humanconfidencenullreason\":\"Not in this key.\","
-            + "\"humanconfidencesource\":null,"
-            + "\"humanconfidencesourcenullreason\":\"Not in this key.\"}}";
-
 
     /** A link to 51degrees.com, up to the character that ends it. */
     private static final Pattern LINK = Pattern.compile(
@@ -110,12 +78,16 @@ public class HumanConfidenceTest {
 
     private HttpServer cloud;
     private HumanConfidence example;
-    private volatile Map<String, String> passiveForm;
-    private final List<Map<String, String>> sealedForms =
+    /** Each hc/redeem call's form, with its License Key header. */
+    private final List<Map<String, String>> redeems =
             new CopyOnWriteArrayList<>();
-    private final AtomicInteger hcRedeemCalls = new AtomicInteger();
+    /** Every path the fake cloud was asked for, other than hc/redeem. */
+    private final List<String> otherCalls = new CopyOnWriteArrayList<>();
     private final AtomicInteger propertiesCalls = new AtomicInteger();
-    private volatile String passiveAnswer = PASSIVE;
+    /** The status and body hc/redeem answers with. */
+    private volatile int redeemStatus = 200;
+    private volatile String redeemAnswer =
+            "{\"status\":\"success\",\"humanConfidence\":\"High\"}";
 
     @After
     public void stop() {
@@ -132,10 +104,9 @@ public class HumanConfidenceTest {
     }
 
     /**
-     * Starts the fake cloud and the example that uses it. The fake cloud's
-     * JSON call redeems a sealed value the first time it is sent, and
-     * answers Medium after that. It counts any call to hc/redeem, which
-     * the example must never make.
+     * Starts the fake cloud and the example that uses it. hc/redeem
+     * records each form with the License Key header it came with, and
+     * answers with {@link #redeemStatus} and {@link #redeemAnswer}.
      * @param hasProperty whether the key's properties include
      *                    HumanConfidence
      * @param license the License Key the example is given, or null
@@ -144,9 +115,6 @@ public class HumanConfidenceTest {
     private String start(boolean hasProperty, String license)
             throws IOException {
         cloud = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        cloud.createContext("/api/v4/evidencekeys", exchange -> reply(
-                exchange, 200,
-                "[\"header.user-agent\",\"header.sec-ch-ua\",\"query.x\"]"));
         final String properties = hasProperty
                 ? "{\"Products\":{\"derived\":{\"DataTier\":\"Bespoke\","
                   + "\"Properties\":["
@@ -162,30 +130,17 @@ public class HumanConfidenceTest {
             propertiesCalls.incrementAndGet();
             reply(exchange, 200, properties);
         });
-        cloud.createContext("/api/v4/" + RESOURCE + ".json", exchange -> {
-            Map<String, String> form = HumanConfidence.parseForm(
-                    body(exchange));
-            String sealed = form.get("humanconfidence");
-            if (sealed != null) {
-                boolean first = true;
-                for (Map<String, String> earlier : sealedForms) {
-                    first &= sealed.equals(earlier.get("humanconfidence"))
-                            == false;
-                }
-                sealedForms.add(form);
-                reply(exchange, 200, first && form.containsKey("license")
-                        ? REDEEMED : REPLAYED);
-                return;
-            }
-            passiveForm = form;
-            String values = passiveForm.get("values");
-            reply(exchange, 200, values != null
-                    && values.contains("derived.humanconfidencesource")
-                    ? passiveAnswer : LEVEL_ONLY);
-        });
         cloud.createContext("/api/v4/hc/redeem", exchange -> {
-            hcRedeemCalls.incrementAndGet();
-            reply(exchange, 404, "Not found");
+            Map<String, String> form = new HashMap<>(
+                    HumanConfidence.parseForm(body(exchange)));
+            form.put("header", exchange.getRequestHeaders()
+                    .getFirst(HumanConfidence.LICENSE_HEADER));
+            redeems.add(form);
+            reply(exchange, redeemStatus, redeemAnswer);
+        });
+        cloud.createContext("/", exchange -> {
+            otherCalls.add(exchange.getRequestURI().getPath());
+            reply(exchange, 404, "{}");
         });
         cloud.start();
         String api = "http://127.0.0.1:" + cloud.getAddress().getPort()
@@ -212,140 +167,154 @@ public class HumanConfidenceTest {
         assertEquals(5151, HumanConfidence.port(env));
     }
 
+    /**
+     * The page carries the session's transaction in the script address,
+     * is never cached, and holds no License Key.
+     */
     @Test
-    public void pageHasScriptAndPageIdAndIsNotCached() throws IOException {
+    public void pageHasTheSessionsTransactionAndIsNotCached()
+            throws IOException {
         String base = start(true);
         HttpURLConnection connection = open(base);
         String page = read(connection);
         assertEquals(200, connection.getResponseCode());
         assertEquals("no-store", connection.getHeaderField("Cache-Control"));
-        assertTrue(page, page.contains(
-                "/api/v4/" + RESOURCE + ".js?transaction="));
-        assertFalse(pageId(page).isEmpty());
-        assertFalse("Each page gets its own id.",
-                pageId(page).equals(pageId(read(open(base)))));
+        assertFalse(transaction(page).isEmpty());
+        assertFalse("Each session gets its own transaction.",
+                transaction(page).equals(transaction(read(open(base)))));
         assertFalse(page.contains("__SCRIPT__"));
-        assertFalse(page.contains("__PAGE__"));
         assertFalse(page.contains("__FIND_OUT_MORE__"));
-        // The page ends with the Find out more section.
         String findOutMore = FindOutMore.html(HumanConfidence.EXAMPLE_TAG,
                 FindOutMore.CLOUD_REPOSITORIES);
         assertTrue(page, page.contains(findOutMore));
-        assertTrue(page, page.indexOf(findOutMore) > page.indexOf("id=\"note\""));
-        assertTrue(findOutMore, findOutMore.contains(
-                "<h2>" + FindOutMore.HEADING + "</h2>"));
+        assertTrue(page, page.indexOf(findOutMore)
+                > page.indexOf("href=\"protected\""));
         assertFalse(page.contains("contact-us"));
         assertFalse(page.contains(LICENSE));
     }
 
+    /**
+     * The server sends the sealed value as sealedResult, with the
+     * session's transaction and the License Key in its header, to
+     * hc/redeem, and nothing else. The page gets the answer and the
+     * decision the server made.
+     */
     @Test
-    public void passiveSendsOnlyCloudHeadersAndReadsDerived()
+    public void serverRedeemsAtHcRedeemWithTheSessionsTransaction()
             throws IOException {
         String base = start(true);
-        // A raw request, so every header arrives exactly as written.
-        String response = rawGet(base, "/passive",
-                "User-Agent: Test Agent",
-                "Sec-CH-UA: \"Test\";v=\"1\"",
-                "Authorization: Bearer test",
-                "X-Other: other");
-        JSONObject answer = new JSONObject(
-                response.substring(response.indexOf("\r\n\r\n") + 4));
-        assertEquals("Passive", answer.optString("source"));
-        assertEquals("Medium", answer.optString("humanConfidence"));
+        Session visitor = new Session(base);
+        String transaction = transaction(visitor.get(""));
+        JSONObject answer = new JSONObject(visitor.post("human-check",
+                "humanconfidence=sealed%2Bvalue"));
+        assertEquals("High", answer.getString("humanConfidence"));
+        assertEquals("Serve the page.", answer.getString("decision"));
 
-        assertEquals("derived.humanconfidence,derived.humanconfidencesource",
-                passiveForm.get("values"));
-        assertEquals("Test Agent", passiveForm.get("user-agent"));
-        assertEquals("\"Test\";v=\"1\"", passiveForm.get("sec-ch-ua"));
-        assertEquals("127.0.0.1", passiveForm.get("client-ip"));
-        assertNull(passiveForm.get("authorization"));
-        assertNull(passiveForm.get("x-other"));
-        assertNull(passiveForm.get("x"));
+        assertEquals(1, redeems.size());
+        Map<String, String> form = redeems.get(0);
+        assertEquals("sealed+value", form.get("sealedResult"));
+        assertEquals(transaction, form.get("transaction"));
+        assertEquals(LICENSE, form.get("header"));
+        assertEquals(3, form.size());
+        assertEquals(0, otherCalls.size());
     }
 
+    /** A status other than success counts as Medium. */
     @Test
-    public void passiveWithoutTheSourceReportsNone() throws IOException {
-        passiveAnswer = NO_SOURCE;
+    public void statusOtherThanSuccessIsMedium() throws IOException {
+        String[] answers = {
+            "{\"status\":\"expired\",\"humanConfidence\":\"High\"}",
+            "{\"status\":\"unreadable\"}",
+            "{\"humanConfidence\":\"High\"}",
+            "not JSON"
+        };
         String base = start(true);
-        String response = rawGet(base, "/passive", "User-Agent: Test Agent");
-        JSONObject answer = new JSONObject(
-                response.substring(response.indexOf("\r\n\r\n") + 4));
-        assertFalse(answer.toString(), answer.has("error"));
-        assertFalse("No source is made up: " + answer, answer.has("source"));
-        assertFalse("No level is made up: " + answer,
-                answer.has("humanConfidence"));
+        for (String text : answers) {
+            redeemAnswer = text;
+            Session visitor = new Session(base);
+            visitor.get("");
+            JSONObject answer = new JSONObject(visitor.post("human-check",
+                    "humanconfidence=sealed"));
+            assertEquals(text, "Medium", answer.getString("humanConfidence"));
+            assertEquals("Send a challenge.", answer.getString("decision"));
+        }
+        redeemStatus = 503;
+        redeemAnswer = "{\"status\":\"unconfirmed\"}";
+        Session visitor = new Session(base);
+        visitor.get("");
+        assertEquals("Medium", new JSONObject(visitor.post("human-check",
+                "humanconfidence=sealed")).getString("humanConfidence"));
     }
 
     /**
-     * The page sends the sealed value to the server as humanconfidence.
-     * The server adds it to the Evidence, and the Cloud Request Engine redeems it
-     * through the JSON call with the License Key. The server reads the two
-     * properties and makes no request to hc/redeem.
+     * A session with no transaction, an empty value and a missing License
+     * Key are never sent, each counting as Medium.
      */
     @Test
-    public void activeReadsThePropertiesTheCloudRequestEngineRedeemed()
-            throws IOException {
+    public void nothingToRedeemIsMediumWithoutACall() throws IOException {
         String base = start(true);
-        String id = pageId(read(open(base)));
-        HttpURLConnection connection = post(base + "active",
-                "humanconfidence=sealed%2Bvalue&humanconfidencepage=" + id);
-        assertEquals(200, connection.getResponseCode());
-        JSONObject answer = new JSONObject(read(connection));
-        assertEquals("Active", answer.optString("source"));
-        assertEquals("High", answer.optString("humanConfidence"));
+        Session unloaded = new Session(base);
+        assertEquals("Medium", new JSONObject(unloaded.post("human-check",
+                "humanconfidence=sealed")).getString("humanConfidence"));
+        assertEquals(0, redeems.size());
+        Session other = new Session(base);
+        other.get("");
+        assertEquals("Medium", new JSONObject(other.post("human-check",
+                "humanconfidence=")).getString("humanConfidence"));
+        assertEquals(0, redeems.size());
+        example.stop();
+        cloud.stop(0);
 
-        assertEquals(1, sealedForms.size());
-        Map<String, String> form = sealedForms.get(0);
-        assertEquals("sealed+value", form.get("humanconfidence"));
-        assertEquals(LICENSE, form.get("license"));
-        assertFalse(form.get("transaction").isEmpty());
-        assertFalse(form.containsKey("humanconfidencepage"));
-        assertFalse(form.containsKey("value"));
-        assertFalse(form.containsKey("sealedResult"));
-        assertEquals(0, hcRedeemCalls.get());
+        String unlicensed = start(true, null);
+        Session third = new Session(unlicensed);
+        third.get("");
+        assertEquals("Medium", new JSONObject(third.post("human-check",
+                "humanconfidence=sealed")).getString("humanConfidence"));
+        assertEquals(0, redeems.size());
     }
 
     /**
-     * A page's transaction is used once, so the same value sent again is
-     * not sent to the cloud, and the second answer is Medium with no source
-     * and a message that says why.
+     * A checked session with no transaction left keeps the answer it holds,
+     * with no call to the cloud.
      */
     @Test
-    public void activeSentTwiceIsMediumTheSecondTime() throws IOException {
+    public void checkedSessionKeepsItsAnswer() throws IOException {
         String base = start(true);
-        String form = "humanconfidence=v&humanconfidencepage="
-                + pageId(read(open(base)));
-        post(base + "active", form).getResponseCode();
-        JSONObject second = new JSONObject(read(post(base + "active", form)));
-        assertFalse(second.toString(), second.has("source"));
-        assertEquals(
-                "No value: no transaction is kept for this page. Send the sealed result once, with its page id, to the server that served the page.",
-                second.optString("sourceReason"));
-        assertEquals("Medium", second.optString("humanConfidence"));
-        assertEquals(1, sealedForms.size());
-        assertEquals(0, hcRedeemCalls.get());
-    }
-
-    /** Without a License Key the sealed value is not redeemed. */
-    @Test
-    public void activeWithoutALicenseKeyIsMedium() throws IOException {
-        String base = start(true, null);
-        JSONObject answer = new JSONObject(read(post(base + "active",
-                "humanconfidence=v&humanconfidencepage="
-                + pageId(read(open(base))))));
-        assertFalse(answer.toString(), answer.has("source"));
-        assertEquals(
-                "No value: the Cloud Request Engine has no License Key. Give it a License Key valid for Human Confidence.",
-                answer.optString("sourceReason"));
-        assertEquals("Medium", answer.optString("humanConfidence"));
-        assertEquals(0, hcRedeemCalls.get());
+        Session visitor = new Session(base);
+        visitor.get("");
+        visitor.post("human-check", "humanconfidence=sealed");
+        assertEquals(1, redeems.size());
+        redeemAnswer = "{\"status\":\"success\",\"humanConfidence\":\"Low\"}";
+        assertEquals("High", new JSONObject(visitor.post("human-check",
+                "humanconfidence=")).getString("humanConfidence"));
+        assertEquals(1, redeems.size());
+        assertEquals(200, visitor.status("protected"));
     }
 
     /**
-     * The page sends the sealed value to the server's active route as
-     * humanconfidence, and reads only the two properties the server
-     * answers with.
+     * The protected page follows the answer the server kept. High gets
+     * the page, anything else is refused, and an unchecked session goes
+     * back to the page that checks.
      */
+    @Test
+    public void protectedPageFollowsTheKeptAnswer() throws IOException {
+        String base = start(true);
+        Session visitor = new Session(base);
+        assertEquals(303, visitor.status("protected"));
+        visitor.get("");
+        visitor.post("human-check", "humanconfidence=sealed");
+        assertEquals(200, visitor.status("protected"));
+
+        redeemAnswer = "{\"status\":\"success\",\"humanConfidence\":\"Low\"}";
+        Session low = new Session(base);
+        low.get("");
+        assertEquals("Send the page about licensing the content.",
+                new JSONObject(low.post("human-check",
+                        "humanconfidence=sealed")).getString("decision"));
+        assertEquals(403, low.status("protected"));
+    }
+
+    /** The page sends the sealed value to its server and reads no level. */
     @Test
     public void pageSendsTheSealedValueToTheServer() throws IOException {
         String page;
@@ -353,38 +322,16 @@ public class HumanConfidenceTest {
                 "/human-confidence/page.html")) {
             page = readAll(in);
         }
-        assertTrue(page.contains("fetch(\"active\""));
-        assertTrue(page.contains("body.set(\"humanconfidence\", value)"));
-        assertTrue(page.contains("body.set(\"humanconfidencepage\", PAGE)"));
-        assertFalse(page.contains("fetch(\"redeem\""));
+        assertTrue(page.contains("fetch(\"human-check\""));
+        assertTrue(page.contains(
+                "new URLSearchParams({ humanconfidence: value })"));
         assertFalse(page.contains("sealedResult"));
-        assertFalse(page.contains("answer.status"));
-        // The page always sends the sealed value, and never reads the
-        // source to decide.
         assertFalse(page.contains("humanconfidencesource"));
-        assertFalse(page.contains("\"Active\""));
+        assertFalse(page.contains("hc/redeem"));
     }
 
-    /**
-     * A failed read gives the page a fixed text, never the exception's,
-     * which can quote the cloud's answer.
-     */
     @Test
-    public void failedReadGivesThePageAFixedText() throws IOException {
-        start(true);
-        JSONObject answer = example.failed(new IllegalStateException(
-                "The cloud said: key " + LICENSE + " is not valid."));
-        assertEquals(HumanConfidence.READ_FAILED, answer.getString("error"));
-        assertFalse(answer.toString(), answer.toString().contains("cloud said"));
-        assertFalse(answer.toString(), answer.toString().contains("-key"));
-    }
-
-    /**
-     * The example reads the properties the Cloud Request Engine found, so
-     * the only accessibleproperties call is the engine's own.
-     */
-    @Test
-    public void onlyTheEngineAsksForTheProperties() throws IOException {
+    public void onlyOnePropertiesCall() throws IOException {
         start(true);
         assertTrue(example.hasHumanConfidence());
         assertEquals(1, propertiesCalls.get());
@@ -508,45 +455,76 @@ public class HumanConfidenceTest {
         assertTrue("README cloud addresses found: " + count, count >= 1);
     }
 
-    private static String rawGet(String base, String path, String... headers)
-            throws IOException {
-        URL url = new URL(base);
-        try (Socket socket = new Socket(url.getHost(), url.getPort())) {
-            StringBuilder request = new StringBuilder("GET " + path
-                    + " HTTP/1.1\r\nHost: " + url.getHost() + "\r\n");
-            for (String header : headers) {
-                request.append(header).append("\r\n");
-            }
-            request.append("Connection: close\r\n\r\n");
-            socket.getOutputStream().write(
-                    request.toString().getBytes(StandardCharsets.UTF_8));
-            return readAll(socket.getInputStream());
-        }
+    /** The transaction the example put in a page's script address. */
+    private static String transaction(String page) {
+        Matcher value = Pattern.compile("[.]js[?]transaction=([0-9a-f]+)\"")
+                .matcher(page);
+        assertTrue(page, value.find());
+        return value.group(1);
     }
 
-    /** The page id the example put in a page. */
-    private static String pageId(String page) {
-        Matcher id = Pattern.compile("var PAGE = \"([^\"]*)\"")
-                .matcher(page);
-        assertTrue(page, id.find());
-        return id.group(1);
+    /** A visitor that keeps the example's session cookie. */
+    private static final class Session {
+        private final String base;
+        private String cookie;
+
+        Session(String base) {
+            this.base = base;
+        }
+
+        private HttpURLConnection connect(String path, String... headers)
+                throws IOException {
+            HttpURLConnection connection = open(base + path);
+            connection.setInstanceFollowRedirects(false);
+            if (cookie != null) {
+                connection.setRequestProperty("Cookie", cookie);
+            }
+            for (String header : headers) {
+                String[] parts = header.split(": ", 2);
+                connection.setRequestProperty(parts[0], parts[1]);
+            }
+            return connection;
+        }
+
+        private void keep(HttpURLConnection connection) {
+            String set = connection.getHeaderField("Set-Cookie");
+            if (set != null) {
+                cookie = set.split(";", 2)[0];
+            }
+        }
+
+        String get(String path) throws IOException {
+            HttpURLConnection connection = connect(path);
+            String text = read(connection);
+            keep(connection);
+            return text;
+        }
+
+        int status(String path) throws IOException {
+            HttpURLConnection connection = connect(path);
+            int status = connection.getResponseCode();
+            keep(connection);
+            return status;
+        }
+
+        String post(String path, String form, String... headers)
+                throws IOException {
+            HttpURLConnection connection = connect(path, headers);
+            connection.setRequestMethod("POST");
+            connection.setDoOutput(true);
+            connection.setRequestProperty("Content-Type",
+                    "application/x-www-form-urlencoded");
+            try (OutputStream out = connection.getOutputStream()) {
+                out.write(form.getBytes(StandardCharsets.UTF_8));
+            }
+            String text = read(connection);
+            keep(connection);
+            return text;
+        }
     }
 
     private static HttpURLConnection open(String url) throws IOException {
         return (HttpURLConnection) new URL(url).openConnection();
-    }
-
-    private static HttpURLConnection post(String url, String form)
-            throws IOException {
-        HttpURLConnection connection = open(url);
-        connection.setRequestMethod("POST");
-        connection.setDoOutput(true);
-        connection.setRequestProperty("Content-Type",
-                "application/x-www-form-urlencoded");
-        try (OutputStream out = connection.getOutputStream()) {
-            out.write(form.getBytes(StandardCharsets.UTF_8));
-        }
-        return connection;
     }
 
     private static String read(HttpURLConnection connection)
