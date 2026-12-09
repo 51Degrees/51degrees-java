@@ -38,19 +38,23 @@ is a web page and a server. The flow against the cloud has three steps:
 
 Steps 1 and 2 run in the visitor's browser, so the cloud observes the
 browser's live connection, and the page relays the encrypted result to
-your server. Step 3 runs on your server, which is the party holding
-the licence key. A single-use `transaction` value issued by the server
-per page load is bound through both steps by the cloud. `transaction`
-replaces the obsolete name `challenge`, and `sealedResult` replaces the
-obsolete name `result`. The cloud still accepts and returns the obsolete
-names. The page sends the transaction value under both names to
-`verify-full`, so a service that reads only `challenge` still binds it.
-The page reads `sealedResult` from the answer, and reads `result` only
-where the answer has no `sealedResult` member. The demo's `/redeem`
-route works the same way. It reads `sealedResult` and `transaction`
-wherever the request holds them, even empty, and reads `result` and
-`challenge` only where the current names are not there. So a page that
-sends only the obsolete names still redeems.
+your server. Step 3 runs on your server, which is the party holding the
+License Key. The server makes a random `transaction` value for each
+session and keeps it. The page sends it in the 51Degrees client script
+request and in `verify-full`, and the cloud binds the sealed result to
+it. The server redeems with its own value, and never with one the page
+sends. The value stays the same for the whole session, as the 51Degrees
+client script keeps what it learned for the browser's session too.
+`transaction` replaces the obsolete name `challenge`, and `sealedResult`
+replaces the obsolete name `result`. The cloud still accepts and returns
+the obsolete names. The page sends the transaction value under both
+names to `verify-full`, so a service that reads only `challenge` still
+binds it. The page reads `sealedResult` from the answer, and reads
+`result` only where the answer has no `sealedResult` member. The demo's
+`/redeem` route works the same way. It reads `sealedResult` wherever the
+request holds it, even empty, and reads `result` only where
+`sealedResult` is not there. So a page that sends only the obsolete name
+still redeems.
 
 The demo server uses the web server that ships with the JDK, the
 `pipeline.did` package from this repository for the 51Did handling, and
@@ -63,8 +67,9 @@ the licence key the browser never sees. The `redeem` method in
 `CreatorContextDemoServer.java` is that call, and these are its
 essential lines. `DidClient` is built once at start-up from the
 resource key and the licence key (it reads `_51DEGREES_CLOUD_ENDPOINT` itself
-and falls back to the public cloud), and `did`, `sealedResult` and
-`transaction` are what the page passed on from `verify-full`:
+and falls back to the public cloud). `did` and `sealedResult` are what
+the page passed on from `verify-full`, and `transaction` is the value
+the server kept for the session:
 
 ```java
 DidClient client = new DidClient(resourceKey, licenseKey);
@@ -94,14 +99,18 @@ added, `serverSignature`, being the offline check. `status` is
 License Key valid for Human Confidence, the typed result also carries the
 Human Confidence Value the 51Did carries, `High`, `Medium`, `Low` or
 `Absent`. That Value is for your server to act on, so the handler never
-sends it, or the reason it is missing, to the page. A failure the client
-reports arrives at the demo's `failed` method as the cause of a
-`CompletionException` and is mapped there. A malformed 51Did
-answers 400, a host without the creator context answers 404 with a
-text body, and an unreachable cloud answers 502 with `{ "error": ... }`.
-A production server would also remember the transaction value it issued and
-reject a redemption carrying any other, which the demo keeps out of
-scope.
+sends it, or the reason it is missing, to the page. The demo's
+`humanConfidence` method gives the Value the server acts on, and a
+status other than `success`, or a success without High, Medium or Low,
+counts as Medium. So does a redemption that fails or is never made. The
+demo's `act` method writes the Value to the server's console before the
+page is answered, where your server would decide what the visitor
+gets. A failure the client reports arrives at the demo's `failed`
+method as the cause of a `CompletionException` and is mapped there.
+A malformed 51Did answers 400, a host without the creator context
+answers 404 with a text body, and an unreachable cloud answers 502
+with `{ "error": ... }`. A request whose session holds no transaction
+value answers 400, and the cloud is not asked.
 
 ### Environment variables
 
@@ -149,12 +158,12 @@ keys it holds run out or a signature fails, at most once a minute.
 
 ### The web demo, and the copy-and-paste proof
 
-The demo server serves `page.html`, injecting a fresh transaction value
-per page load, and holds the licence key. The browser creates the 51Did
-and calls `verify-full`, the first verification step, so the cloud
-observes the browser's live connection, then the page hands the
-encrypted result to its own server, which redeems it with the licence
-key as the second step.
+The demo server serves `page.html` with `Cache-Control: no-store`,
+injecting the session's transaction value, and holds the License Key.
+The browser creates the 51Did and calls `verify-full`, the first
+verification step, so the cloud observes the browser's live connection,
+then the page hands the encrypted result to its own server, which
+redeems it with the License Key as the second step.
 
 The creation call requests every 51Did identifier in one request, and
 the page shows all six in a table: the probabilistic pair
