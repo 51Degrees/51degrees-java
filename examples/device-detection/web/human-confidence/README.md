@@ -8,6 +8,8 @@ console program, because the browser tests only run in a browser.
 | Example | Description |
 | --- | --- |
 | `HumanConfidence` | A demo web server that serves `page.html`, redeems the sealed value the page sends at the cloud's `hc/redeem`, and decides what a protected page sends. It uses the JDK's own HTTP server and `org.json`, and no 51Degrees package. |
+| `HumanConfidenceGate` | A Human Confidence gate in front of product pages and a price API. An unchecked session gets a holding page that loads the 51Degrees script with the session's transaction value, and the server redeems the sealed value it posts at `hc/redeem`. One file, using the JDK's own HTTP server and `org.json`. |
+| `HumanConfidenceJa4Gate` | The same gate for a host whose TLS terminator or load balancer reports the visitor's JA4 and HTTP/2 settings in request headers. There is no holding page. The server sends what it measures to the cloud's `json` endpoint and gets Human Confidence straight back. One file, using the JDK's own HTTP server and `org.json`. |
 
 ## The flow
 
@@ -158,13 +160,46 @@ process is stopped. To use another cloud address, also set
 Results vary by browser and device. A sealed value sent more than ten
 seconds after it was made gives `Medium`.
 
+## The two gates
+
+`HumanConfidenceGate` and `HumanConfidenceJa4Gate` each serve
+`/products/1`, a page for people, and `/api/prices/1`, a price API. `High`
+gets the page and the prices, `Low` goes to `/automated-access`, and
+anything else to `/challenge`, and the API refuses both. The answer is kept
+for 30 minutes, for the IP address it was given for, and in the JA4 gate
+also for the JA4 and HTTP/2 settings. Each call to the cloud has a 2 second
+limit, and a cloud that can't be reached gives `Medium`.
+
+`HumanConfidenceGate` needs `_51DEGREES_RESOURCE_KEY` and
+`_51DEGREES_LICENSE_KEY`. `HumanConfidenceJa4Gate` needs
+`_51DEGREES_LICENSE_KEY`, and `_51DEGREES_JA4_HEADER` and
+`_51DEGREES_H2_HEADER` naming the request headers that hold the JA4 and
+HTTP/2 settings. Each file runs on its own with JDK 11 or later and the
+`org.json` jar, from the folder that holds them.
+
+```
+java -cp json-20231013.jar HumanConfidenceGate.java
+java -cp json-20231013.jar HumanConfidenceJa4Gate.java
+```
+
+They are also built with this module, and run from its jar.
+
+```
+java -cp web/human-confidence/target/device-detection-java-examples.web.human-confidence-4.5.127-SNAPSHOT-jar-with-dependencies.jar fiftyone.devicedetection.examples.web.HumanConfidenceGate
+```
+
+Then open `http://localhost:5151/products/1`.
+
 ## Tests
 
 `HumanConfidenceTest` runs the server against a fake cloud on the local
 machine, so it needs no keys and no network. It checks what the server
 sends to `hc/redeem`, and that a status other than `success` counts as
-`Medium`. It runs with the other example
-tests, or by itself from `examples/device-detection`.
+`Medium`. `HumanConfidenceGatesTest` starts
+`HumanConfidenceGate` and `HumanConfidenceJa4Gate` each as its own process,
+with `_51DEGREES_CLOUD_ENDPOINT` naming a stand-in for the cloud on the
+local machine, so it also needs no keys and no network. The tests run with
+the other example tests, or by themselves from `examples/device-detection`.
 
 ```
 ../../mvnw -pl web/human-confidence -am test

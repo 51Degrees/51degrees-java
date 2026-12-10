@@ -136,7 +136,10 @@ environment variable, and otherwise uses the free Lite file in
 missing.
 
 The [Human Confidence](web/human-confidence/README.md) web example is a small server
-and page for the cloud's Human Confidence. Its README gives the steps to run it.
+and page for the cloud's Human Confidence. Beside it are two gates, each one file:
+`HumanConfidenceGate`, which puts Human Confidence in front of product pages and a
+price API, and `HumanConfidenceJa4Gate`, which does the same with the JA4 and HTTP/2
+settings a TLS terminator reports. Its README gives the steps to run them.
 
 ### Native library access
 
