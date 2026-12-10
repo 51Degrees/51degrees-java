@@ -43,8 +43,8 @@ script. The redeem carries only the sealed value and the transaction value.
 The server never sends an empty value, a value larger than 16384 bytes,
 or a value from a session with no transaction value. Each of those counts
 as `Medium`. When the cloud can't be reached, or takes more than 2 seconds
-to answer, the server lets the visitor through for one page and checks
-again on the next.
+to answer, the answer is `Medium` with no source too, and the visitor gets
+the challenge.
 
 ## The page code
 

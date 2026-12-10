@@ -247,6 +247,28 @@ public class HumanConfidenceTest {
     }
 
     /**
+     * A cloud that can't be reached gives Medium with no source, so the
+     * visitor gets the challenge and never the protected page.
+     */
+    @Test
+    public void unreachableCloudIsMedium() throws IOException {
+        int closed;
+        try (java.net.ServerSocket probe = new java.net.ServerSocket(0)) {
+            closed = probe.getLocalPort();
+        }
+        example = new HumanConfidence(
+                "http://127.0.0.1:" + closed + "/api/v4/", RESOURCE, LICENSE);
+        String base = "http://127.0.0.1:" + example.start(0) + "/";
+        Session visitor = new Session(base);
+        visitor.get("");
+        JSONObject answer = new JSONObject(visitor.post("human-check",
+                "humanconfidence=sealed"));
+        assertEquals("Medium", answer.getString("humanConfidence"));
+        assertEquals("Send a challenge.", answer.getString("decision"));
+        assertEquals(403, visitor.status("protected"));
+    }
+
+    /**
      * A session with no transaction, an empty value and a missing License
      * Key are never sent, each counting as Medium.
      */

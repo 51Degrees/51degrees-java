@@ -180,8 +180,6 @@ public class HumanConfidence {
         volatile long until;
         /** The visitor's address the answer was given for. */
         volatile String address;
-        /** Set when the cloud couldn't be reached, for one page. */
-        volatile boolean letThroughOnce;
     }
 
     /** The sessions, kept in memory for the demo, by session id. */
@@ -434,15 +432,11 @@ public class HumanConfidence {
         try {
             humanConfidence = redeem(sealed, transaction);
         } catch (IOException e) {
-            // The cloud couldn't be reached in time. This one page is let
-            // through, and the next request checks again.
+            // The cloud couldn't be reached in time, so the value is Medium
+            // with no source.
             System.out.println("Couldn't reach the cloud to redeem. "
                     + e.getClass().getSimpleName());
-            session.letThroughOnce = true;
-            result.put("decision", decision(null));
-            reply(exchange, 200, "application/json",
-                    bytes(result.toString()));
-            return;
+            humanConfidence = MEDIUM;
         }
         session.humanConfidence = humanConfidence;
         session.until = System.currentTimeMillis() + KEEP_MS;
@@ -486,15 +480,10 @@ public class HumanConfidence {
 
     /**
      * What the server does for a protected page with this answer.
-     * @param humanConfidence High, Medium, Low, or null when the cloud
-     *                        couldn't be reached
+     * @param humanConfidence High, Medium or Low
      * @return the decision, in words for the demo page
      */
     static String decision(String humanConfidence) {
-        if (humanConfidence == null) {
-            return "Let through for this one page. The next request checks "
-                    + "again.";
-        }
         switch (humanConfidence) {
             case "High":
                 return "Serve the page.";
@@ -516,11 +505,7 @@ public class HumanConfidence {
                 && address(exchange).equals(session.address)
                 ? session.humanConfidence : null;
         exchange.getResponseHeaders().set("Cache-Control", "no-store");
-        if (humanConfidence == null && session.letThroughOnce) {
-            session.letThroughOnce = false;
-            reply(exchange, 200, "text/plain",
-                    bytes("The protected content."));
-        } else if (humanConfidence == null) {
+        if (humanConfidence == null) {
             // Unchecked, so back to the page that checks.
             exchange.getResponseHeaders().set("Location", "/");
             reply(exchange, 303, "text/plain", new byte[0]);
