@@ -66,6 +66,8 @@ public class HumanConfidenceGatesTest {
     private static final String LICENSE = "AQTestLicenseKey";
     private static final String RESOURCE = "AQTestResourceKey";
     private static final String SEALED = "sealedResultNotReal_0123456789";
+    private static final String GA4_ID = "G-TEST123";
+    private static final String GA4_SECRET = "NotARealGa4ApiSecret";
     private static final String JA4 = "t13d1516h2_8daaf6152771_02713d6af862";
     private static final String H2 = "1:65536;2:0;4:6291456;6:262144|15663105|0|m,a,s,p";
     /** A closed port, so the cloud can't be reached. */
@@ -90,13 +92,18 @@ public class HumanConfidenceGatesTest {
         final String method;
         final String path;
         final String license;
+        final String contentType;
+        final String body;
         final List<String[]> form;
 
-        Call(String method, String path, String license, List<String[]> form) {
+        Call(String method, String path, String license, String contentType,
+                String body) throws UnsupportedEncodingException {
             this.method = method;
             this.path = path;
             this.license = license;
-            this.form = form;
+            this.contentType = contentType;
+            this.body = body;
+            this.form = parseForm(body);
         }
 
         String get(String name) {
@@ -172,7 +179,8 @@ public class HumanConfidenceGatesTest {
             Call call = new Call(exchange.getRequestMethod(),
                     exchange.getRequestURI().toString(),
                     exchange.getRequestHeaders().getFirst("X-51D-License-Key"),
-                    parseForm(readAll(exchange.getRequestBody())));
+                    exchange.getRequestHeaders().getFirst("Content-Type"),
+                    readAll(exchange.getRequestBody()));
             calls.add(call);
             Reply reply = answer.apply(call);
             try {
@@ -183,7 +191,8 @@ public class HumanConfidenceGatesTest {
                 byte[] bytes = reply.body.getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().set("Content-Type",
                         "application/json");
-                exchange.sendResponseHeaders(reply.status, bytes.length);
+                exchange.sendResponseHeaders(reply.status,
+                        bytes.length == 0 ? -1 : bytes.length);
                 try (OutputStream out = exchange.getResponseBody()) {
                     out.write(bytes);
                 }
@@ -202,6 +211,13 @@ public class HumanConfidenceGatesTest {
     private static Reply redeemed(String level) {
         return new Reply(200, "{\"status\":\"success\",\"humanConfidence\":\""
                 + level + "\"}");
+    }
+
+    /** Answers GA4's collect with no body, and anything else with the reply. */
+    private static Function<Call, Reply> ga4Cloud(Reply reply) {
+        return call -> call.path.startsWith("/mp/collect")
+                ? new Reply(204, "")
+                : reply;
     }
 
     /** Answers evidencekeys with the list, and json with the reply. */
@@ -508,6 +524,114 @@ public class HumanConfidenceGatesTest {
             assertTrue(link.group(), TAGGED.matcher(link.group()).matches());
         }
         assertEquals(3, count);
+    }
+
+    /**
+     * Starts the step 1 gate with its GA4 settings pointing it at the
+     * stand-in's /mp/collect.
+     */
+    private void startWithGa4(Function<Call, Reply> answer) throws Exception {
+        String endpoint = standIn(answer);
+        start(HumanConfidenceGate.class, endpoint,
+                "_51DEGREES_GA4_MEASUREMENT_ID", GA4_ID,
+                "_51DEGREES_GA4_API_SECRET", GA4_SECRET,
+                "_51DEGREES_GA4_ENDPOINT",
+                endpoint.replace("/api/v4/", "/mp/collect"));
+    }
+
+    /** The calls that reached the stand-in for GA4. */
+    private List<Call> ga4Calls() {
+        List<Call> sent = new ArrayList<>();
+        for (Call call : calls) {
+            if (call.path.startsWith("/mp/collect")) {
+                sent.add(call);
+            }
+        }
+        return sent;
+    }
+
+    /** A value from a call's query string. */
+    private static String query(Call call, String name)
+            throws UnsupportedEncodingException {
+        for (String[] pair : parseForm(
+                call.path.substring(call.path.indexOf('?') + 1))) {
+            if (pair[0].equals(name)) {
+                return pair[1];
+            }
+        }
+        return null;
+    }
+
+    private void gateSendsToGa4(Reply redeem, String level) throws Exception {
+        startWithGa4(ga4Cloud(redeem));
+        Answer page = visit("/products/1");
+        assertTrue(page.body, page.body.contains(
+                "googletagmanager.com/gtag/js?id=" + GA4_ID));
+        assertTrue(page.body, page.body.contains("send_page_view: false"));
+        assertFalse(page.body.contains(GA4_SECRET));
+        assertEquals(204, visit("/human-check", "humanconfidence=" + SEALED
+                + "&ga_client_id=1234567890.1765380000"
+                + "&ga_session_id=1765380000").status);
+        List<Call> sent = ga4Calls();
+        assertEquals(1, sent.size());
+        Call call = sent.get(0);
+        assertEquals("POST", call.method);
+        assertEquals(GA4_ID, query(call, "measurement_id"));
+        assertEquals(GA4_SECRET, query(call, "api_secret"));
+        assertEquals("application/json", call.contentType);
+        assertEquals("{\"client_id\":\"1234567890.1765380000\",\"events\":"
+                + "[{\"name\":\"fod\",\"params\":{\"derived_humanconfidence\":\""
+                + level + "\",\"session_id\":1765380000}}]}", call.body);
+        assertFalse(output.toString() + errors,
+                (output.toString() + errors).contains(GA4_SECRET));
+        assertNoUnhandledError();
+    }
+
+    @Test
+    public void gate_Ga4_SendsHighAsThePageEventWithItsClientAndSessionIds()
+            throws Exception {
+        gateSendsToGa4(redeemed("High"), "High");
+    }
+
+    @Test
+    public void gate_Ga4_SendsMediumWhenTheCloudDoesNotAnswer()
+            throws Exception {
+        gateSendsToGa4(new Reply(200, null), "Medium");
+    }
+
+    private void gateSendsNothingToGa4(boolean ga4, String extra)
+            throws Exception {
+        if (ga4) {
+            startWithGa4(ga4Cloud(redeemed("High")));
+        } else {
+            start(HumanConfidenceGate.class, standIn(ga4Cloud(redeemed("High"))));
+        }
+        Answer page = visit("/products/1");
+        if (ga4 == false) {
+            assertFalse(page.body, page.body.contains("googletagmanager"));
+        }
+        assertEquals(204, visit("/human-check",
+                "humanconfidence=" + SEALED + extra).status);
+        assertEquals(0, ga4Calls().size());
+        assertEquals(200, visit("/products/1").status);
+        assertNoUnhandledError();
+    }
+
+    @Test
+    public void gate_Ga4_SendsNothingWithoutTheGa4Settings() throws Exception {
+        gateSendsNothingToGa4(false, "&ga_client_id=1.2");
+    }
+
+    @Test
+    public void gate_Ga4_SendsNothingWithoutAClientId() throws Exception {
+        gateSendsNothingToGa4(true, "");
+    }
+
+    @Test
+    public void gate_Ga4_SendsNothingWithAClientIdThatIsNotOne()
+            throws Exception {
+        gateSendsNothingToGa4(true, "&ga_client_id="
+                + HumanConfidenceGate.encode("x\"><script>"));
     }
 
     // The JA4 gate.

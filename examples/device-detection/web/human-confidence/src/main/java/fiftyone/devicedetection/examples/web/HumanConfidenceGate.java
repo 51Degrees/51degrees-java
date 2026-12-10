@@ -32,6 +32,11 @@
 //   _51DEGREES_LICENSE_KEY         stays on the server, and redeems
 //   _51DEGREES_CLOUD_ENDPOINT      the API base, ending /api/v4/
 //   _51DEGREES_EXAMPLE_HTTP_PORTS  the port, 5151 unless set
+//   _51DEGREES_GA4_MEASUREMENT_ID  your GA4 measurement ID, G-..., to send
+//                                  Human Confidence to Google Analytics
+//   _51DEGREES_GA4_API_SECRET      a Measurement Protocol API secret for
+//                                  that stream, which stays on the server
+//   _51DEGREES_GA4_ENDPOINT        GA4's collect address, unless set
 package fiftyone.devicedetection.examples.web;
 
 import com.sun.net.httpserver.HttpExchange;
@@ -72,6 +77,13 @@ public class HumanConfidenceGate {
     static final long KEEP_MS = 30L * 60 * 1000; // check again after 30 minutes
     static final int TIMEOUT_MS = 2000; // a slow cloud can't hold up the website longer
     static final int MAX_SEALED = 16384; // larger than any sealed value, never sent
+    static final String GA4_ID = env("_51DEGREES_GA4_MEASUREMENT_ID", "");
+    static final String GA4_SECRET =
+            env("_51DEGREES_GA4_API_SECRET", ""); // server only
+    // Google's validation server, /debug/mp/collect, answers with what is wrong
+    // with an event and collects nothing.
+    static final String GA4_ENDPOINT = env("_51DEGREES_GA4_ENDPOINT",
+            "https://www.google-analytics.com/mp/collect");
 
     /**
      * Redeems a sealed value with the cloud, for the session's transaction.
@@ -133,28 +145,110 @@ public class HumanConfidenceGate {
     }
 
     /**
+     * Sends the level to GA4 as the page's own event, fod, through the
+     * Measurement Protocol, so it joins the visitor's visit. It sends only when
+     * both GA4 settings are set and the page sent its GA4 client ID.
+     *
+     * @param answer High, Medium or Low
+     * @param clientId the page's GA4 client ID, or null
+     * @param sessionId the page's GA4 session ID, or null
+     */
+    static void sendToGa4(String answer, String clientId, String sessionId) {
+        if (GA4_ID.isEmpty() || GA4_SECRET.isEmpty() || clientId == null
+                || clientId.matches("[A-Za-z0-9_.-]{1,100}") == false) {
+            return;
+        }
+        String params = "{\"derived_humanconfidence\":" + JSONObject.quote(answer);
+        // The session ID joins the event to the visit the page's tag started.
+        if (sessionId != null && sessionId.matches("[0-9]{1,15}")) {
+            params += ",\"session_id\":" + Long.parseLong(sessionId);
+        }
+        String body = "{\"client_id\":" + JSONObject.quote(clientId)
+                + ",\"events\":[{\"name\":\"fod\",\"params\":" + params + "}}]}";
+        try {
+            HttpURLConnection connection = (HttpURLConnection) URI.create(
+                    GA4_ENDPOINT
+                    + "?measurement_id=" + encode(GA4_ID)
+                    + "&api_secret=" + encode(GA4_SECRET)).toURL().openConnection();
+            connection.setConnectTimeout(TIMEOUT_MS);
+            connection.setReadTimeout(TIMEOUT_MS);
+            connection.setRequestMethod("POST");
+            connection.setDoOutput(true);
+            connection.setRequestProperty("Content-Type", "application/json");
+            try (OutputStream out = connection.getOutputStream()) {
+                out.write(body.getBytes(StandardCharsets.UTF_8));
+            }
+            int status = connection.getResponseCode();
+            InputStream in = status / 100 == 2
+                    ? connection.getInputStream()
+                    : connection.getErrorStream();
+            // GA4 answers with no body. Its validation server answers with what is
+            // wrong with the event, if anything.
+            String text = in == null ? "" : readAll(in);
+            if (status / 100 != 2 || text.isEmpty() == false) {
+                System.out.println("GA4: " + status + " " + text);
+            }
+        } catch (IOException | IllegalArgumentException e) {
+            // The error's text can hold the URL, and so the API secret, so only
+            // its kind is logged.
+            System.err.println("GA4: " + e.getClass().getSimpleName());
+        }
+    }
+
+    /**
      * The page an unchecked session gets. It loads the 51Degrees script with
      * the Resource Key and the session's transaction value, posts the sealed
-     * value to /human-check, and reloads.
+     * value to /human-check, with the page's GA4 client ID and session ID when
+     * GA4 is set up, and reloads.
      *
      * @param transaction the session's transaction value
      * @return the page
      */
     static String holdingPage(String transaction) {
+        // Your Google tag, with no page view for this holding page.
+        String tag = GA4_ID.isEmpty() ? "" :
+                "<script async src=\"https://www.googletagmanager.com/gtag/js?id=" + encode(GA4_ID) + "\"></script>\n"
+                + "<script>\n"
+                + "window.dataLayer = window.dataLayer || [];\n"
+                + "function gtag() { dataLayer.push(arguments); }\n"
+                + "gtag('js', new Date());\n"
+                + "gtag('config', " + JSONObject.quote(GA4_ID) + ", { send_page_view: false });\n"
+                + "</script>\n";
         return "<!doctype html>\n"
                 + "<html lang=\"en\"><head><meta charset=\"utf-8\"><title>One moment</title></head>\n"
                 + "<body><p>One moment, please.</p>\n"
-                + "<script src=\"" + CLOUD + encode(RESOURCE) + ".js?transaction=" + encode(transaction) + "\"></script>\n"
+                + tag + "<script src=\"" + CLOUD + encode(RESOURCE) + ".js?transaction=" + encode(transaction) + "\"></script>\n"
                 + "<script>\n"
+                + "var GA4 = " + JSONObject.quote(GA4_ID) + ";\n"
                 + "var sent = false;\n"
                 + "function send(value) {\n"
                 + "  if (sent) return;\n"
                 + "  sent = true;\n"
-                + "  fetch('/human-check', {\n"
-                + "    method: 'POST',\n"
-                + "    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },\n"
-                + "    body: 'humanconfidence=' + encodeURIComponent(value || '')\n"
-                + "  }).finally(function () { location.reload(); });\n"
+                + "  var body = 'humanconfidence=' + encodeURIComponent(value || '');\n"
+                + "  var posted = false;\n"
+                + "  function post() {\n"
+                + "    if (posted) return;\n"
+                + "    posted = true;\n"
+                + "    fetch('/human-check', {\n"
+                + "      method: 'POST',\n"
+                + "      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },\n"
+                + "      body: body\n"
+                + "    }).finally(function () { location.reload(); });\n"
+                + "  }\n"
+                + "  if (!GA4 || typeof gtag === 'undefined') return post();\n"
+                + "  // The GA4 client ID and session ID go with the sealed value, so the\n"
+                + "  // server's event joins this visit. A blocked tag never answers, so the\n"
+                + "  // page posts without them after a second.\n"
+                + "  var asked = 0;\n"
+                + "  function got(name) {\n"
+                + "    return function (id) {\n"
+                + "      if (id) body += '&' + name + '=' + encodeURIComponent(id);\n"
+                + "      if (++asked === 2) post();\n"
+                + "    };\n"
+                + "  }\n"
+                + "  gtag('get', GA4, 'client_id', got('ga_client_id'));\n"
+                + "  gtag('get', GA4, 'session_id', got('ga_session_id'));\n"
+                + "  setTimeout(post, 1000);\n"
                 + "}\n"
                 + "// If the script hasn't completed after 10 seconds, carry on without it.\n"
                 + "setTimeout(function () { send(''); }, 10000);\n"
@@ -378,7 +472,8 @@ public class HumanConfidenceGate {
 
         // The holding page posts the sealed value here.
         if (method.equals("POST") && path.equals("/human-check")) {
-            String sealed = formOf(exchange).getOrDefault("humanconfidence", "");
+            Map<String, String> form = formOf(exchange);
+            String sealed = form.getOrDefault("humanconfidence", "");
             // Take the transaction value out of the session, so it's used once.
             String transaction;
             synchronized (session) {
@@ -392,6 +487,7 @@ public class HumanConfidenceGate {
             }
             session.human = new Human(answer,
                     System.currentTimeMillis() + KEEP_MS, ipOf(exchange));
+            sendToGa4(answer, form.get("ga_client_id"), form.get("ga_session_id"));
             send(exchange, 204, "");
             return;
         }

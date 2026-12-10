@@ -177,6 +177,17 @@ limit, and a cloud that can't be reached gives `Medium`.
 HTTP/2 settings. Each file runs on its own with JDK 11 or later and the
 `org.json` jar, from the folder that holds them.
 
+With `_51DEGREES_GA4_MEASUREMENT_ID`, your GA4 measurement ID, and
+`_51DEGREES_GA4_API_SECRET`, a Measurement Protocol API secret for that
+stream, set, `HumanConfidenceGate`'s holding page sends its GA4 client ID
+and session ID with the sealed value, and the server sends the level to
+GA4 as `derived_humanconfidence` on the page's `fod` event, through the
+Measurement Protocol. The API secret stays on the server.
+`_51DEGREES_GA4_ENDPOINT` sets GA4's collect address, which defaults to
+`https://www.google-analytics.com/mp/collect`. Google's validation server,
+`https://www.google-analytics.com/debug/mp/collect`, answers with what is
+wrong with an event and collects nothing.
+
 ```
 java -cp json-20231013.jar HumanConfidenceGate.java
 java -cp json-20231013.jar HumanConfidenceJa4Gate.java
@@ -198,7 +209,8 @@ sends to `hc/redeem`, and that a status other than `success` counts as
 `Medium`. `HumanConfidenceGatesTest` starts
 `HumanConfidenceGate` and `HumanConfidenceJa4Gate` each as its own process,
 with `_51DEGREES_CLOUD_ENDPOINT` naming a stand-in for the cloud on the
-local machine, so it also needs no keys and no network. The tests run with
+local machine, so it also needs no keys and no network. The stand-in also
+answers for GA4, with `_51DEGREES_GA4_ENDPOINT` naming it. The tests run with
 the other example tests, or by themselves from `examples/device-detection`.
 
 ```
