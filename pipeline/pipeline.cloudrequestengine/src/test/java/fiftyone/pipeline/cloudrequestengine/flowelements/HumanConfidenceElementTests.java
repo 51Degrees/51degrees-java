@@ -773,6 +773,8 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
      */
     @Test
     public void sealedCallHoldsNoTransactionFromTheRequest() throws Exception {
+        // The cloud service lists query.transaction as Evidence it accepts.
+        evidenceKeysResponse = "['query.User-Agent','query.transaction']";
         answer = "{'derived':{'humanconfidence':'High',"
             + "'humanconfidencesource':'Active'}}";
         answerJsonCalls();

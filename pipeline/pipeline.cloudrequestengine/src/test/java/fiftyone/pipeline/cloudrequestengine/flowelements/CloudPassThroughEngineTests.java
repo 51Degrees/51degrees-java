@@ -127,6 +127,13 @@ public class CloudPassThroughEngineTests extends CloudRequestEngineTestsBase {
     @Test
     public void process_PostsTheAnswersAndTheSuppliedValues()
             throws Exception {
+        // The session id and the sequence are accepted by the Sequence
+        // Element in a web Pipeline. The cloud service's list stands in for
+        // it here.
+        evidenceKeysResponse = new JSONArray(Arrays.asList(
+            "query.User-Agent", "query.ja4", "query.h2", "query.client-ip",
+            "cookie.51D_ProfileIds", "query.session-id", "query.sequence"))
+            .toString();
         configureMockedClient();
         CloudRequestEngine engine =
             new CloudRequestEngineBuilder(loggerFactory, httpClient)

@@ -643,6 +643,9 @@ public class HumanConfidenceTransactionTests
     @ValueSource(strings = { "", " ", "\t ", "   \u0085" })
     public void form_EmptyHumanConfidenceChangesNothing(String empty)
         throws Exception {
+        // The cloud service lists query.transaction as Evidence it accepts.
+        evidenceKeysResponse =
+            "['query.User-Agent','header.user-agent','query.transaction']";
         try (Pipeline pipeline = pipeline()) {
             try (FlowData data = pipeline.createFlowData()) {
                 data.addEvidence("query.humanconfidence", empty);
