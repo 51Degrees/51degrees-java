@@ -766,6 +766,65 @@ public class CloudRequestEngineTests extends CloudRequestEngineTestsBase {
     }
 
     /**
+     * The request carries id.email and id.salt, as the whole key or after
+     * a '.', only where a Flow Element in the Pipeline accepts the key.
+     * Here no Flow Element accepts them, so none is sent.
+     * See the Processing section of the cloud request engine specification.
+     */
+    @Test
+    public void process_IdEmailAndIdSaltGoOnlyWhereAccepted_NoneAccepted()
+        throws Exception {
+        acceptEvidence(Arrays.asList("query.User-Agent"));
+        Map<String, Object> evidence = new HashMap<>();
+        evidence.put("query.User-Agent", "iPhone");
+        evidence.put("id.email", "someone@example.com");
+        evidence.put("ID.Salt", "salt");
+        evidence.put("query.id.email", "someone@example.com");
+        evidence.put("header.id.email", "someone@example.com");
+        evidence.put("header.ID.SALT", "salt");
+        evidence.put("server.id.salt", "salt");
+
+        List<String> items = postedItems(null, evidence);
+
+        assertEquals(
+            new HashSet<>(Arrays.asList(
+                "resource=resourcekey",
+                "User-Agent=iPhone")),
+            new HashSet<>(items),
+            "The request carried id.email or id.salt that no Flow " +
+                "Element accepts: " + items);
+    }
+
+    /**
+     * The request carries id.email and id.salt, as the whole key or after
+     * a '.', where a Flow Element in the Pipeline accepts the key, in any
+     * letter case. Here the cloud service lists them.
+     * See the Processing section of the cloud request engine specification.
+     */
+    @Test
+    public void process_IdEmailAndIdSaltGoOnlyWhereAccepted_Accepted()
+        throws Exception {
+        acceptEvidence(Arrays.asList(
+            "query.id.email", "header.id.salt", "id.email"));
+        Map<String, Object> evidence = new HashMap<>();
+        evidence.put("Query.ID.Email", "query-value");
+        evidence.put("header.id.salt", "header-value");
+        evidence.put("ID.EMAIL", "whole-value");
+
+        List<String> items = postedItems(null, evidence);
+
+        assertEquals(
+            new HashSet<>(Arrays.asList(
+                "resource=resourcekey",
+                "ID.Email=query-value",
+                "id.salt=header-value",
+                "EMAIL=whole-value")),
+            new HashSet<>(items),
+            "The request did not carry the accepted id.email and id.salt: " +
+                items);
+    }
+
+    /**
      * Evidence whose key has no prefix is sent under its whole key, unless
      * the key is a reserved name in any letter case. Keys only usually
      * carry a prefix, as the Overview of the Evidence specification says.

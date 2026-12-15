@@ -113,6 +113,18 @@ public class CloudRequestEngineDefault
     };
 
     /**
+     * Evidence keys sent only where a Flow Element in the Pipeline accepts
+     * the key, matched without regard to case as the whole key or after a
+     * '.'. The cloud service needs them to create a 51Did from a hashed
+     * email. See the Processing section of the cloud request engine
+     * specification.
+     */
+    private static final String[] ACCEPTED_ONLY_KEYS = {
+        "id.email",
+        "id.salt"
+    };
+
+    /**
      * The Evidence that carries a sealed Human Confidence result. See the
      * Human Confidence specification, "When HumanConfidence arrives
      * sealed".
@@ -1805,7 +1817,8 @@ public class CloudRequestEngineDefault
     /**
      * Whether usage sharing can share the Evidence, by the rules that hold
      * whatever its configuration. A key in {@link #NEVER_SHARED_KEYS} never
-     * is. A cookie is only when its name starts 51D_, and a query value
+     * is, and a key in {@link #ACCEPTED_ONLY_KEYS} is only when a Flow
+     * Element in the Pipeline accepts it. A cookie is only when its name starts 51D_, and a query value
      * only when its name starts 51D_ or a Flow Element in the Pipeline
      * accepts it. Every other key, headers other than Cookie included, is.
      * See the Shared Evidence section of the usage sharing element
@@ -1819,8 +1832,13 @@ public class CloudRequestEngineDefault
         EvidenceKeyFilter accepted) {
         String lowerKey = key.toLowerCase(Locale.ROOT);
         for (String neverShared : NEVER_SHARED_KEYS) {
-            if (lowerKey.equals(neverShared) || lowerKey.endsWith(
-                Constants.EVIDENCE_SEPERATOR + neverShared)) {
+            if (matchesKey(lowerKey, neverShared)) {
+                return false;
+            }
+        }
+        for (String acceptedOnly : ACCEPTED_ONLY_KEYS) {
+            if (matchesKey(lowerKey, acceptedOnly) &&
+                accepted.include(key) == false) {
                 return false;
             }
         }
@@ -1840,6 +1858,18 @@ public class CloudRequestEngineDefault
             return named51D || accepted.include(key);
         }
         return true;
+    }
+
+    /**
+     * Whether a lower case Evidence key is the name given, as the whole key
+     * or after a '.'.
+     * @param lowerKey the Evidence key in lower case
+     * @param name the name in lower case
+     * @return true if the key is the name
+     */
+    private static boolean matchesKey(String lowerKey, String name) {
+        return lowerKey.equals(name) ||
+            lowerKey.endsWith(Constants.EVIDENCE_SEPERATOR + name);
     }
 
     /**
