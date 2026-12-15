@@ -101,6 +101,30 @@ public class CloudRequestEngineDefault
             Arrays.asList("resource", "license", "licence", "values")));
 
     /**
+     * Evidence keys that usage sharing never shares, whatever its
+     * configuration, matched without regard to case as the whole key or
+     * after a '.'. See the Shared Evidence section of the usage sharing
+     * element specification.
+     */
+    private static final String[] NEVER_SHARED_KEYS = {
+        "header.cookie",
+        "request-query",
+        "request-path"
+    };
+
+    /**
+     * Evidence keys sent only where a Flow Element in the Pipeline accepts
+     * the key, matched without regard to case as the whole key or after a
+     * '.'. The cloud service needs them to create a 51Did from a hashed
+     * email. See the Processing section of the cloud request engine
+     * specification.
+     */
+    private static final String[] ACCEPTED_ONLY_KEYS = {
+        "id.email",
+        "id.salt"
+    };
+
+    /**
      * The Evidence that carries a sealed Human Confidence result. See the
      * Human Confidence specification, "When HumanConfidence arrives
      * sealed".
@@ -1703,11 +1727,11 @@ public class CloudRequestEngineDefault
 
     /**
      * The Evidence to send, keyed by the name the cloud service expects.
-     * Only Evidence that {@link #isSent(String)} allows is included. Keys
-     * ignore letter case, so one name under two prefixes is one field,
-     * sent with the name and value of the key that wins by the precedence
-     * in evidence.md, being query, header, cookie, server, fiftyone and
-     * location, then any other prefix alphabetically.
+     * Only Evidence that {@link #isSent(String, EvidenceKeyFilter)} allows
+     * is included. Keys ignore letter case, so one name under two
+     * prefixes is one field, sent with the name and value of the key that
+     * wins by the precedence in evidence.md, being query, header, cookie,
+     * server, fiftyone and location, then any other prefix alphabetically.
      * Evidence with no prefix ranks with the other prefixes, unless the
      * whole key is query, header or cookie, as {@link #keyPrefix(String)}
      * gives the whole key as its prefix.
@@ -1735,11 +1759,12 @@ public class CloudRequestEngineDefault
         // any other key is not.
         boolean sealed = holdsHumanConfidence(flowData);
         boolean sealedInQuery = carriesSealedResult(flowData);
+        EvidenceKeyFilter accepted = flowData.getEvidenceKeyFilter();
         Map<String, Object> evidence = new HashMap<>();
         for (Map.Entry<String, Object> entry :
             flowData.getEvidence().asKeyMap().entrySet()) {
             String key = entry.getKey();
-            if (isSent(key) &&
+            if (isSent(key, accepted) &&
                 (sealed == false || TRANSACTION_FIELDS.contains(
                     keySuffix(key).toLowerCase(Locale.ROOT)) == false) &&
                 (isHumanConfidence(key) == false || (sealedInQuery &&
@@ -1769,20 +1794,82 @@ public class CloudRequestEngineDefault
     }
 
     /**
-     * Whether Evidence is sent to the cloud service. Every key is sent,
-     * including keys the service does not list as accepted and keys with no
-     * prefix, apart from the web request and a key whose
-     * {@link #keySuffix(String)} is {@link #HUMAN_CONFIDENCE_PAGE_FIELD} or
-     * in {@link #ENGINE_FIELDS}, compared without regard to case.
+     * Whether Evidence is sent to the cloud service. Keys the service does
+     * not list as accepted and keys with no prefix are sent, apart from the
+     * web request, a key whose {@link #keySuffix(String)} is
+     * {@link #HUMAN_CONFIDENCE_PAGE_FIELD} or in {@link #ENGINE_FIELDS}, and
+     * a key that usage sharing never shares, as
+     * {@link #isShareable(String, EvidenceKeyFilter)} decides, compared
+     * without regard to case.
      * @param key the Evidence key
+     * @param accepted the Evidence key filter of the Pipeline
      * @return true if the Evidence is sent
      */
-    private boolean isSent(String key) {
+    private boolean isSent(String key, EvidenceKeyFilter accepted) {
         return HTTP_REQUEST_KEY.equalsIgnoreCase(key) == false &&
             HUMAN_CONFIDENCE_PAGE_FIELD.equalsIgnoreCase(
                 keySuffix(key)) == false &&
             ENGINE_FIELDS.contains(
-                keySuffix(key).toLowerCase(Locale.ROOT)) == false;
+                keySuffix(key).toLowerCase(Locale.ROOT)) == false &&
+            isShareable(key, accepted);
+    }
+
+    /**
+     * Whether usage sharing can share the Evidence, by the rules that hold
+     * whatever its configuration. A key in {@link #NEVER_SHARED_KEYS} never
+     * is, and a key in {@link #ACCEPTED_ONLY_KEYS} is only when a Flow
+     * Element in the Pipeline accepts it. A cookie is only when its name starts 51D_, and a query value
+     * only when its name starts 51D_ or a Flow Element in the Pipeline
+     * accepts it. Every other key, headers other than Cookie included, is.
+     * See the Shared Evidence section of the usage sharing element
+     * specification.
+     * @param key the Evidence key
+     * @param accepted the Evidence key filter of the Pipeline
+     * @return true if usage sharing can share the Evidence
+     */
+    private static boolean isShareable(
+        String key,
+        EvidenceKeyFilter accepted) {
+        String lowerKey = key.toLowerCase(Locale.ROOT);
+        for (String neverShared : NEVER_SHARED_KEYS) {
+            if (matchesKey(lowerKey, neverShared)) {
+                return false;
+            }
+        }
+        for (String acceptedOnly : ACCEPTED_ONLY_KEYS) {
+            if (matchesKey(lowerKey, acceptedOnly) &&
+                accepted.include(key) == false) {
+                return false;
+            }
+        }
+        int separator = lowerKey.indexOf(Constants.EVIDENCE_SEPERATOR);
+        if (separator <= 0) {
+            return true;
+        }
+        String prefix = lowerKey.substring(0, separator);
+        boolean named51D = lowerKey.startsWith(
+            CloudEvidenceKeyFilter.BROWSER_ANSWER_PREFIX.toLowerCase(
+                Locale.ROOT),
+            separator + Constants.EVIDENCE_SEPERATOR.length());
+        if (Constants.EVIDENCE_COOKIE_PREFIX.equals(prefix)) {
+            return named51D;
+        }
+        if (Constants.EVIDENCE_QUERY_PREFIX.equals(prefix)) {
+            return named51D || accepted.include(key);
+        }
+        return true;
+    }
+
+    /**
+     * Whether a lower case Evidence key is the name given, as the whole key
+     * or after a '.'.
+     * @param lowerKey the Evidence key in lower case
+     * @param name the name in lower case
+     * @return true if the key is the name
+     */
+    private static boolean matchesKey(String lowerKey, String name) {
+        return lowerKey.equals(name) ||
+            lowerKey.endsWith(Constants.EVIDENCE_SEPERATOR + name);
     }
 
     /**
