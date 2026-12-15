@@ -271,6 +271,19 @@ public interface DeviceData extends AspectData
 	 */
 	AspectPropertyValue<Double> getCPUMaximumFrequency();
 	/**
+	 * A list of logos associated with the Crawler. The string contains the caption, followed by the full image URL separated with a tab character.
+	 *
+	 * @return the value of the CrawlerLogos property
+	 */
+	default AspectPropertyValue<List<String>> getCrawlerLogos() {
+		// A default, so a class that implements this interface directly
+		// still compiles without the getter.
+		return AspectPropertyValues.checkedList(
+			"crawlerlogos",
+			get("crawlerlogos"),
+			String.class);
+	}
+	/**
 	 * Indicates the crawler name when applicable. Returns NotCrawler when the device is not a crawler.
 	 *
 	 * @return the value of the CrawlerName property

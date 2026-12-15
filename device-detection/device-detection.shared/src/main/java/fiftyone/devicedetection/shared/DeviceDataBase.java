@@ -328,6 +328,13 @@ public abstract class DeviceDataBase extends AspectDataBase implements DeviceDat
 	@Override
 	public AspectPropertyValue<Double> getCPUMaximumFrequency() { return getValue("cpumaximumfrequency", Double.class); }
 	/**
+	 * A list of logos associated with the Crawler. The string contains the caption, followed by the full image URL separated with a tab character.
+	 *
+	 * @return the value of the CrawlerLogos property
+	 */
+	@Override
+	public AspectPropertyValue<List<String>> getCrawlerLogos() { return getList("crawlerlogos", String.class); }
+	/**
 	 * Indicates the crawler name when applicable. Returns NotCrawler when the device is not a crawler.
 	 *
 	 * @return the value of the CrawlerName property

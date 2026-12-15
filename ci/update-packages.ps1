@@ -10,9 +10,12 @@ $PSNativeCommandUseErrorActionPreference = $true
 # Updates the dependency versions of each tree to their latest patch. The
 # examples may take snapshots, as they did in their own repositories.
 #
-# pipeline.version is left alone. The libraries set it to ${project.version}
-# so that they build against the Pipeline API in this repository, and it must
-# not be replaced by the latest published version.
+# pipeline.version and devicedetection.version are left alone. The libraries
+# set pipeline.version to ${project.version} so that they build against the
+# Pipeline API in this repository. The location tree sets
+# devicedetection.version to ${project.version}, as Device Detection is built
+# in the same reactor and released with the pipeline. Neither must be
+# replaced by the latest published version.
 foreach ($package in $Trees) {
     $allowSnapshots = (-not $package.Publish).ToString().ToLower()
     Write-Host "Updating dependencies of '$($package.Path)'. Patch version only. Snapshots allowed: $allowSnapshots."
@@ -21,7 +24,7 @@ foreach ($package in $Trees) {
         mvn versions:update-properties @MavenOptions `
             "-DallowMinorUpdates=false" `
             "-DallowSnapshots=$allowSnapshots" `
-            "-DexcludeProperties=pipeline.version" `
+            "-DexcludeProperties=pipeline.version,devicedetection.version" `
             "-DgenerateBackupPoms=false"
     } finally {
         Pop-Location

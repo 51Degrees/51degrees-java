@@ -30,16 +30,21 @@ import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * {@link DeviceData#getServiceWorkers()} is a default method, so a class
- * that implements the interface directly, rather than through
- * {@link DeviceDataBase}, still compiles and can read the value.
+ * {@link DeviceData#getServiceWorkers()} and
+ * {@link DeviceData#getCrawlerLogos()} are default methods, so a class that
+ * implements the interface directly, rather than through
+ * {@link DeviceDataBase}, still compiles and can read the values.
  */
 public class DeviceDataDefaultGetterTests {
 
@@ -77,12 +82,59 @@ public class DeviceDataDefaultGetterTests {
         assertNull(direct(null).getServiceWorkers());
     }
 
+    @Test
+    public void CrawlerLogos_IsDefault() throws NoSuchMethodException {
+        assertTrue(
+            DeviceData.class.getMethod("getCrawlerLogos").isDefault());
+    }
+
+    @Test
+    public void CrawlerLogos_ReadsACopyOfTheStoredList() {
+        List<String> logos = new ArrayList<>(
+            Arrays.asList("Logo\thttps://example.com/logo.png"));
+        DeviceData data = direct(
+            "crawlerlogos",
+            new AspectPropertyValueDefault<>(logos));
+
+        AspectPropertyValue<List<String>> value = data.getCrawlerLogos();
+
+        assertTrue(value.hasValue());
+        assertEquals(logos, value.getValue());
+        assertNotSame(logos, value.getValue());
+    }
+
+    @Test
+    public void CrawlerLogos_KeepsTheNoValueMessage() {
+        AspectPropertyValueDefault<List<String>> stored =
+            new AspectPropertyValueDefault<>();
+        stored.setNoValueMessage("No matching profiles");
+        DeviceData data = direct("crawlerlogos", stored);
+
+        AspectPropertyValue<List<String>> value = data.getCrawlerLogos();
+
+        assertFalse(value.hasValue());
+        assertEquals("No matching profiles", value.getNoValueMessage());
+    }
+
+    @Test
+    public void CrawlerLogos_NullWhenNotStored() {
+        assertNull(direct("crawlerlogos", null).getCrawlerLogos());
+    }
+
     /**
-     * A {@link DeviceData} that implements the interface directly. Its get
-     * method returns the stored value for "serviceworkers", its default
-     * methods run as declared, and anything else is not expected.
+     * A {@link DeviceData} that implements the interface directly and
+     * stores a value for "serviceworkers".
      */
     private static DeviceData direct(Object stored) {
+        return direct("serviceworkers", stored);
+    }
+
+    /**
+     * A {@link DeviceData} that implements the interface directly. Its get
+     * method returns the stored value for the key, its default methods run
+     * as declared, and anything else is not expected.
+     */
+    private static DeviceData direct(String key, Object stored) {
         return (DeviceData) Proxy.newProxyInstance(
             DeviceData.class.getClassLoader(),
             new Class<?>[] { DeviceData.class },
@@ -91,7 +143,7 @@ public class DeviceDataDefaultGetterTests {
                     return callDefault(proxy, method, args);
                 }
                 if (method.getName().equals("get") &&
-                    "serviceworkers".equals(args[0])) {
+                    key.equals(args[0])) {
                     return stored;
                 }
                 throw new UnsupportedOperationException(method.getName());
