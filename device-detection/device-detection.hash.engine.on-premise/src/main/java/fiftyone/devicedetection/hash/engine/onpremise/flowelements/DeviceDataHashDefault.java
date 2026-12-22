@@ -284,6 +284,13 @@ public class DeviceDataHashDefault
     @Override
     public AspectPropertyValue<List<String>> getValues(String propertyName) {
         checkState();
+        // A value a Flow Element that shares this instance set, such as
+        // IsCrawler for a request with a Web Bot Auth signature, comes
+        // before the value in the results.
+        AspectPropertyValue<List<String>> set = getSetValues(propertyName);
+        if (set != null) {
+            return set;
+        }
         AspectPropertyValue<List<String>> result =
             new AspectPropertyValueDefault<>();
         ResultsHashSwig results = getSingleResults(propertyName);
