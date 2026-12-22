@@ -108,7 +108,13 @@ public abstract class DeviceDataBaseOnPremise extends DeviceDataBase
     @Override
     public void put(String key, Object value) {
         super.put(key, value);
-        setKeys.add(key);
+        // Only a value in the form the results give is read in their
+        // place. Anything else is kept as before and read from the results.
+        if (value instanceof AspectPropertyValue) {
+            setKeys.add(key);
+        } else {
+            setKeys.remove(key);
+        }
     }
 
     @Override
@@ -353,10 +359,12 @@ public abstract class DeviceDataBaseOnPremise extends DeviceDataBase
             // it is asked for.
             Object obj = super.asKeyMap().get(key);
             if (type.equals(AspectPropertyValue.class) &&
-                parameterizedTypes.length > 0 &&
-                parameterizedTypes[0].equals(String.class) &&
-                obj instanceof AspectPropertyValue) {
-                obj = asStoredString((AspectPropertyValue<?>) obj);
+                parameterizedTypes.length > 0) {
+                if (parameterizedTypes[0].equals(String.class)) {
+                    obj = asStoredString((AspectPropertyValue<?>) obj);
+                } else if (parameterizedTypes[0].equals(List.class)) {
+                    obj = getSetValues(key);
+                }
             }
             try {
                 result.setValue(type.cast(obj));
