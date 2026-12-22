@@ -62,7 +62,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * gives, which is what a desktop Chrome browser that has run the JavaScript
  * gets, so the built-in Human Confidence script gives High for the request
  * without a signature.
- * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/agent-signature-element.md#setting-iscrawler">Setting IsCrawler</a>
+ * @see <a href="https://github.com/51Degrees/specifications/blob/7934146/pipeline-specification/pipeline-elements/agent-signature-element.md#setting-iscrawler">Setting IsCrawler</a>
  */
 public class IsCrawlerTests {
 
