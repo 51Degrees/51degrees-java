@@ -1,0 +1,150 @@
+/* *********************************************************************
+ * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
+ * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
+ *
+ * This Original Work is licensed under the European Union Public Licence
+ * (EUPL) v.1.2 and is subject to its terms as set out below.
+ *
+ * If a copy of the EUPL was not distributed with this file, You can obtain
+ * one at https://opensource.org/licenses/EUPL-1.2.
+ *
+ * The 'Compatible Licences' set out in the Appendix to the EUPL (as may be
+ * amended by the European Commission) shall be deemed incompatible for
+ * the purposes of the Work and the provisions of the compatibility
+ * clause in Article 5 of the EUPL shall not apply.
+ *
+ * If using the Work as, or as part of, a network application, by
+ * including the attribution notice(s) required under Article 5 of the EUPL
+ * in the end user terms of the application under an appropriate heading,
+ * such notice(s) shall fulfill the requirements of that article.
+ * ********************************************************************* */
+
+package fiftyone.pipeline.agentsignature.flowelements;
+
+import fiftyone.pipeline.agentsignature.Constants;
+import fiftyone.pipeline.engines.services.HttpClient;
+import org.slf4j.Logger;
+
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.Supplier;
+
+/**
+ * The settings the element runs with. The builder fills one in, checking
+ * each setting as it is given, and hands it to the element.
+ */
+final class AgentSignatureConfiguration {
+
+    /** The client to fetch with, or null for one the element owns. */
+    HttpClient httpClient;
+    int cacheSize = Constants.DEFAULT_CACHE_SIZE;
+    long cacheLifetimeMillis = Constants.DEFAULT_CACHE_LIFETIME_MILLIS;
+    long negativeCacheLifetimeMillis =
+        Constants.DEFAULT_NEGATIVE_CACHE_LIFETIME_MILLIS;
+    long waitBudgetMillis = Constants.DEFAULT_WAIT_BUDGET_MILLIS;
+    /** The time limit on one fetch, where zero is no limit. */
+    long fetchTimeoutMillis = Constants.DEFAULT_FETCH_TIMEOUT_MILLIS;
+    long clockSkewMillis = Constants.DEFAULT_CLOCK_SKEW_MILLIS;
+    /** The longest a signature may be valid for, where zero is no limit. */
+    long maxLifetimeMillis = Constants.DEFAULT_MAX_LIFETIME_MILLIS;
+    boolean allowLegacySignatureAgent =
+        Constants.DEFAULT_ALLOW_LEGACY_SIGNATURE_AGENT;
+    boolean trustForwardedEvidence =
+        Constants.DEFAULT_TRUST_FORWARDED_EVIDENCE;
+    boolean allowInlineDirectory = Constants.DEFAULT_ALLOW_INLINE_DIRECTORY;
+    int maxResponseBytes = Constants.DEFAULT_MAX_RESPONSE_BYTES;
+    /** A key directory to fetch once at start up, or null for none. */
+    String reachabilityCheckUrl;
+    final List<String> registries = new ArrayList<>();
+    int concurrency = Runtime.getRuntime().availableProcessors();
+    /**
+     * The source of the current time. The tests replace it so that
+     * signatures whose times are fixed can be checked whatever the date.
+     */
+    Supplier<Instant> clock = Instant::now;
+
+    /**
+     * Refuse a period the element cannot work with, being a negative one
+     * or one longer than a year, so that a bad setting fails where it is
+     * given and not on the first request that reads it.
+     * @param millis the period in milliseconds
+     * @param name the setting, for the message
+     * @return the period
+     */
+    static long checkPeriod(long millis, String name) {
+        if (millis < 0 || millis > Constants.MAXIMUM_PERIOD_MILLIS) {
+            throw new IllegalArgumentException(name + ": " + String.format(
+                Locale.ROOT,
+                Messages.EXCEPTION_PERIOD_OUT_OF_RANGE,
+                Constants.MAXIMUM_PERIOD_MILLIS + " milliseconds"));
+        }
+        return millis;
+    }
+
+    /**
+     * The registry addresses the element reads, being every one that is
+     * HTTPS, carries no user information and is not written as a private
+     * address, as every address the element fetches must be. Any other is
+     * ignored with one warning, so the element is still built and works as
+     * it does with no registry.
+     * @param logger the logger to warn through
+     * @return the addresses to read, in the order given
+     */
+    List<String> registriesToRead(Logger logger) {
+        List<String> result = new ArrayList<>();
+        for (String registry : registries) {
+            if (DirectoryFetcher.isSafeUrl(registry)) {
+                result.add(registry);
+            } else {
+                logger.warn(String.format(
+                    Locale.ROOT,
+                    Messages.LOG_REGISTRY_IGNORED,
+                    shownAddress(registry)));
+            }
+        }
+        return Collections.unmodifiableList(result);
+    }
+
+    /**
+     * The address as it is shown in a log, without any user information,
+     * query or fragment, which can hold credentials.
+     * @param url the address as configured
+     * @return the address to show
+     */
+    static String shownAddress(String url) {
+        if (url == null) {
+            return "";
+        }
+        try {
+            URI uri = new URI(url);
+            if (uri.isAbsolute() && uri.getHost() != null) {
+                return uri.getScheme() + "://" + uri.getHost() +
+                    (uri.getPort() < 0 ? "" : ":" + uri.getPort()) +
+                    (uri.getRawPath() == null ? "" : uri.getRawPath());
+            }
+        } catch (URISyntaxException e) {
+            // Cut as text below.
+        }
+        // Text that is not an address is cut the same way, at the last '@'
+        // of the authority and at the first '?' or '#'.
+        int query = url.indexOf('?');
+        int fragment = url.indexOf('#');
+        int end = query < 0 ? fragment :
+            fragment < 0 ? query : Math.min(query, fragment);
+        String shown = end < 0 ? url : url.substring(0, end);
+        int authority = shown.indexOf("://");
+        int start = authority < 0 ? 0 : authority + 3;
+        int path = shown.indexOf('/', start);
+        int at = shown.lastIndexOf('@', path < 0 ? shown.length() - 1 : path);
+        if (at >= start) {
+            shown = shown.substring(0, start) + shown.substring(at + 1);
+        }
+        return shown;
+    }
+}
