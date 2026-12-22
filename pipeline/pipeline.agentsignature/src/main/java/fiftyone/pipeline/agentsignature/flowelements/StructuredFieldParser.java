@@ -25,7 +25,9 @@ package fiftyone.pipeline.agentsignature.flowelements;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * A parser for the part of RFC 8941, Structured Field Values for HTTP, that
@@ -244,6 +246,9 @@ final class StructuredFieldParser {
 
     private List<SfParameter> parseParameters() {
         List<SfParameter> list = new ArrayList<>();
+        // Where each name is in the list, so a repeated name is found in
+        // the same time however many parameters there are.
+        Map<String, Integer> positions = new HashMap<>();
         while (position < input.length() && input.charAt(position) == ';') {
             position++;
             skipSpaces();
@@ -265,16 +270,11 @@ final class StructuredFieldParser {
             // leave this element reading a different tag, expiry or agent
             // from every other verifier, because callers take the first
             // match.
-            int existing = -1;
-            for (int i = 0; i < list.size(); i++) {
-                if (list.get(i).getName().equals(name)) {
-                    existing = i;
-                    break;
-                }
-            }
-            if (existing >= 0) {
+            Integer existing = positions.get(name);
+            if (existing != null) {
                 list.set(existing, new SfParameter(name, value));
             } else {
+                positions.put(name, list.size());
                 list.add(new SfParameter(name, value));
             }
         }

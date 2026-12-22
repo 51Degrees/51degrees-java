@@ -25,6 +25,7 @@ package fiftyone.pipeline.agentsignature.flowelements;
 import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -36,6 +37,12 @@ final class SfDictionary {
 
     private final List<Map.Entry<String, SfMember>> members =
         new ArrayList<>();
+
+    /**
+     * Where each key is in the members, so adding and finding a member
+     * takes the same time however many members the header has.
+     */
+    private final Map<String, Integer> positions = new HashMap<>();
 
     /**
      * @return the members in the order they were written
@@ -58,14 +65,14 @@ final class SfDictionary {
      * @param member the member value
      */
     void add(String key, SfMember member) {
-        for (int i = 0; i < members.size(); i++) {
-            if (members.get(i).getKey().equals(key)) {
-                members.set(
-                    i,
-                    new AbstractMap.SimpleImmutableEntry<>(key, member));
-                return;
-            }
+        Integer at = positions.get(key);
+        if (at != null) {
+            members.set(
+                at,
+                new AbstractMap.SimpleImmutableEntry<>(key, member));
+            return;
         }
+        positions.put(key, members.size());
         members.add(new AbstractMap.SimpleImmutableEntry<>(key, member));
     }
 
@@ -75,11 +82,7 @@ final class SfDictionary {
      * @return the member, or null when no member has that key
      */
     SfMember get(String key) {
-        for (Map.Entry<String, SfMember> entry : members) {
-            if (entry.getKey().equals(key)) {
-                return entry.getValue();
-            }
-        }
-        return null;
+        Integer at = positions.get(key);
+        return at == null ? null : members.get(at).getValue();
     }
 }
