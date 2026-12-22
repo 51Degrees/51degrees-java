@@ -520,7 +520,8 @@ public final class AgentSignatureElement
      * because RFC 9421 section 4.1 has each member be the covered
      * components serialized as an Inner List with the signature parameters,
      * tag among them, as its parameters. A bare item carrying the tag, such
-     * as sig1=?1;tag="web-bot-auth", is not a signature.
+     * as sig1=?1;tag="web-bot-auth", is not a signature. Nor is a Signature
+     * member that is not a Byte Sequence, as RFC 9421 section 4.2 has it.
      * @see <a href="https://www.rfc-editor.org/rfc/rfc9421#section-4.1">RFC 9421 section 4.1</a>
      */
     private static boolean carriesWebBotAuth(
@@ -530,11 +531,23 @@ public final class AgentSignatureElement
             if (entry.getValue().isInnerList() &&
                 Constants.TAG_WEB_BOT_AUTH.equals(
                     entry.getValue().getStringParameter("tag")) &&
-                signature.get(entry.getKey()) != null) {
+                isByteSequence(signature.get(entry.getKey()))) {
                 return true;
             }
         }
         return false;
+    }
+
+    /**
+     * Whether a Signature member is a Byte Sequence, which RFC 9421 section
+     * 4.2 makes the value of a signature. Any other value, such as ?1 or a
+     * token, is not a signature for its label.
+     * @see <a href="https://www.rfc-editor.org/rfc/rfc9421#section-4.2">RFC 9421 section 4.2</a>
+     */
+    private static boolean isByteSequence(SfMember member) {
+        return member != null &&
+            member.isInnerList() == false &&
+            member.getItem().getValue() instanceof byte[];
     }
 
     /**
