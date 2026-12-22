@@ -1,0 +1,993 @@
+/* *********************************************************************
+ * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
+ * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
+ *
+ * This Original Work is licensed under the European Union Public Licence
+ * (EUPL) v.1.2 and is subject to its terms as set out below.
+ *
+ * If a copy of the EUPL was not distributed with this file, You can obtain
+ * one at https://opensource.org/licenses/EUPL-1.2.
+ *
+ * The 'Compatible Licences' set out in the Appendix to the EUPL (as may be
+ * amended by the European Commission) shall be deemed incompatible for
+ * the purposes of the Work and the provisions of the compatibility
+ * clause in Article 5 of the EUPL shall not apply.
+ *
+ * If using the Work as, or as part of, a network application, by
+ * including the attribution notice(s) required under Article 5 of the EUPL
+ * in the end user terms of the application under an appropriate heading,
+ * such notice(s) shall fulfill the requirements of that article.
+ * ********************************************************************* */
+
+package fiftyone.pipeline.agentsignature.flowelements;
+
+import fiftyone.pipeline.agentsignature.Constants;
+import fiftyone.pipeline.engines.services.HttpClient;
+import org.slf4j.Logger;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.Inet4Address;
+import java.net.Inet6Address;
+import java.net.InetAddress;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.net.URL;
+import java.net.UnknownHostException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
+
+/**
+ * Fetches an agent's key directory, agent card or card registry over HTTPS.
+ * <p>
+ * Every failure the fetcher expects, being a network failure, a time limit
+ * reached or a document it cannot read, comes back as a failed
+ * {@link DirectoryEntry} rather than as an exception. The
+ * {@link DirectoryCache} catches anything else, so nothing an agent sends
+ * can throw into the Pipeline.
+ */
+final class DirectoryFetcher {
+
+    private final HttpClient httpClient;
+    private final Logger logger;
+    private final Supplier<Instant> clock;
+    private final int maxResponseBytes;
+    private final ScheduledExecutorService timer;
+    private final String userAgent;
+
+    /**
+     * Construct a fetcher.
+     * @param httpClient the client to open connections with
+     * @param logger the logger, or null
+     * @param clock the source of the current time, which the tests replace
+     * @param maxResponseBytes the number of bytes read from a response
+     *                         before it is abandoned
+     * @param timer closes a connection whose time limit has passed, as a
+     *              connection's own time limits apply to each read rather
+     *              than to the whole fetch
+     */
+    DirectoryFetcher(
+        HttpClient httpClient,
+        Logger logger,
+        Supplier<Instant> clock,
+        int maxResponseBytes,
+        ScheduledExecutorService timer) {
+        this.httpClient = httpClient;
+        this.logger = logger;
+        this.clock = clock;
+        this.maxResponseBytes = maxResponseBytes;
+        this.timer = timer;
+        String version = DirectoryFetcher.class.getPackage() == null ?
+            null :
+            DirectoryFetcher.class.getPackage().getImplementationVersion();
+        this.userAgent = "51Degrees-Pipeline-AgentSignature/" +
+            (version == null ? "0.0.0" : version);
+    }
+
+    /**
+     * The time by which a fetch, and every request it makes, must finish.
+     */
+    static final class Deadline {
+        private final long endNanos;
+        private final boolean unlimited;
+
+        private Deadline(long endNanos, boolean unlimited) {
+            this.endNanos = endNanos;
+            this.unlimited = unlimited;
+        }
+
+        /**
+         * A deadline the given time from now.
+         * @param millis the time limit, where zero or less is no limit
+         * @return the deadline
+         */
+        static Deadline in(long millis) {
+            return millis <= 0 ?
+                new Deadline(0, true) :
+                new Deadline(System.nanoTime() +
+                    TimeUnit.MILLISECONDS.toNanos(millis), false);
+        }
+
+        /** @return the milliseconds left, at least 1, or 0 for no limit */
+        long remainingMillis() {
+            if (unlimited) {
+                return 0;
+            }
+            long left = TimeUnit.NANOSECONDS.toMillis(
+                endNanos - System.nanoTime());
+            return Math.max(1, left);
+        }
+
+        /** @return true once the time is up */
+        boolean passed() {
+            return unlimited == false && endNanos - System.nanoTime() <= 0;
+        }
+    }
+
+    /**
+     * A response whose status and headers have arrived and whose body has
+     * not been read.
+     */
+    private final class Response implements AutoCloseable {
+        private final HttpURLConnection connection;
+        private final ScheduledFuture<?> watchdog;
+        private final int status;
+
+        Response(HttpURLConnection connection, ScheduledFuture<?> watchdog)
+            throws IOException {
+            this.connection = connection;
+            this.watchdog = watchdog;
+            this.status = connection.getResponseCode();
+        }
+
+        int getStatus() {
+            return status;
+        }
+
+        URL getFinalUrl() {
+            return connection.getURL();
+        }
+
+        /**
+         * Read one header, joining the values of a header sent more than
+         * once with a comma and a space.
+         */
+        String getHeader(String name) {
+            Map<String, List<String>> fields = connection.getHeaderFields();
+            if (fields == null) {
+                return null;
+            }
+            List<String> values = null;
+            for (Map.Entry<String, List<String>> field : fields.entrySet()) {
+                if (field.getKey() != null &&
+                    field.getKey().equalsIgnoreCase(name)) {
+                    if (values == null) {
+                        values = new ArrayList<>();
+                    }
+                    values.addAll(field.getValue());
+                }
+            }
+            return values == null ? null : join(values);
+        }
+
+        /** @return the media type, without parameters, or null */
+        String getMediaType() {
+            String type = connection.getContentType();
+            if (type == null) {
+                return null;
+            }
+            int end = type.indexOf(';');
+            return (end < 0 ? type : type.substring(0, end)).trim();
+        }
+
+        /**
+         * Read the body, giving up once more bytes have arrived than the
+         * limit allows. The address fetched is chosen by whoever sent the
+         * request, so the body cannot be read into memory whole on the
+         * promise that a well behaved server sends a small one.
+         * @return the bytes, or null when the body is longer than the limit
+         */
+        byte[] readBody() throws IOException {
+            // A declared length over the limit is refused before anything
+            // is read, and the read below still counts the bytes, because a
+            // response may declare no length or one it then exceeds.
+            long declared = connection.getContentLengthLong();
+            if (declared > maxResponseBytes) {
+                return null;
+            }
+            try (InputStream stream = connection.getInputStream()) {
+                ByteArrayOutputStream held = new ByteArrayOutputStream();
+                byte[] buffer = new byte[8192];
+                int total = 0;
+                while (true) {
+                    int read = stream.read(buffer, 0, buffer.length);
+                    if (read < 0) {
+                        break;
+                    }
+                    total += read;
+                    if (total > maxResponseBytes) {
+                        return null;
+                    }
+                    held.write(buffer, 0, read);
+                }
+                return held.toByteArray();
+            }
+        }
+
+        @Override
+        public void close() {
+            if (watchdog != null) {
+                watchdog.cancel(false);
+            }
+            if (status != HttpURLConnection.HTTP_OK) {
+                // The body of a response that is not used is not read,
+                // and the connection is not kept for another request.
+                connection.disconnect();
+                return;
+            }
+            try {
+                connection.getInputStream().close();
+            } catch (IOException | RuntimeException e) {
+                connection.disconnect();
+            }
+        }
+    }
+
+    /**
+     * Obtain the keys the given address leads to.
+     * @param url the key address that the Signature-Agent member resolved to
+     * @param type the member type, which decides what the address leads to
+     * @param timeoutMillis the time limit on the whole fetch, where zero is
+     *                      no limit
+     * @return the keys, or an entry describing why they could not be had
+     */
+    DirectoryEntry fetch(String url, String type, long timeoutMillis) {
+        Deadline deadline = Deadline.in(timeoutMillis);
+        try {
+            if (isSafeUrl(url) == false) {
+                return failed(url, "the address may not be fetched");
+            }
+            if (Constants.AGENT_TYPE_CIMD.equals(type)) {
+                return fetchCardAndKeys(url, deadline);
+            }
+            return fetchDirectory(url, type, null, deadline);
+        } catch (IOException | RuntimeException exception) {
+            if (isNetworkFailure(exception)) {
+                return failed(url, describe(exception, deadline));
+            }
+            throw exception instanceof RuntimeException ?
+                (RuntimeException) exception :
+                new IllegalStateException(exception);
+        }
+    }
+
+    /**
+     * Read a key directory that was carried inline in a data: URI, so that
+     * no request is made at all.
+     * @param url the data: URI, used only in the failure message
+     * @param content the bytes the URI carried
+     * @return the keys, or a failure entry
+     */
+    DirectoryEntry readInline(String url, byte[] content) {
+        String json = new String(content, StandardCharsets.UTF_8);
+        KeyDirectory directory = KeyDirectory.tryParse(json);
+        if (directory == null) {
+            return failed(url, "the directory could not be read");
+        }
+        reportMillisecondTimes(url, directory);
+        return DirectoryEntry.succeeded(directory, null, clock.get(), null);
+    }
+
+    /**
+     * Fetch one agent card.
+     * @param url the card address
+     * @param deadline when the fetch must finish
+     * @return the card, or null when it could not be read
+     */
+    AgentCard fetchCard(String url, Deadline deadline) {
+        try (Response response = send(
+            url, Constants.JSON_MEDIA_TYPE, deadline)) {
+            if (response.getStatus() != HttpURLConnection.HTTP_OK) {
+                logCardFailure(url, "the response status was " +
+                    response.getStatus());
+                return null;
+            }
+            // The registry draft says a card is returned directly with a
+            // 200, so a card reached through a redirect is not the card
+            // that was asked for.
+            if (wasRedirected(response, url)) {
+                logCardFailure(url, "the request was redirected");
+                return null;
+            }
+            byte[] bytes = response.readBody();
+            if (bytes == null) {
+                logCardFailure(url, "the card was too long to read");
+                return null;
+            }
+            AgentCard card = AgentCard.tryParse(
+                new String(bytes, StandardCharsets.UTF_8), url);
+            if (card == null) {
+                logCardFailure(url, "the card could not be read");
+                return null;
+            }
+            return card;
+        } catch (IOException | RuntimeException exception) {
+            if (isNetworkFailure(exception)) {
+                logCardFailure(url, describe(exception, deadline));
+                return null;
+            }
+            throw exception instanceof RuntimeException ?
+                (RuntimeException) exception :
+                new IllegalStateException(exception);
+        }
+    }
+
+    /**
+     * Fetch the text of a registry, being a list of agent card addresses
+     * with one address per line.
+     * @param url the registry address
+     * @param deadline when the fetch must finish
+     * @return the card addresses the registry lists, which is empty when
+     * the registry could not be read
+     */
+    List<String> fetchRegistry(String url, Deadline deadline) {
+        if (isSafeUrl(url) == false) {
+            logRegistryFailure(url, "the address may not be fetched");
+            return new ArrayList<>();
+        }
+        try (Response response = send(url, "text/plain", deadline)) {
+            if (response.getStatus() != HttpURLConnection.HTTP_OK) {
+                logRegistryFailure(url, "the response status was " +
+                    response.getStatus());
+                return new ArrayList<>();
+            }
+            byte[] bytes = response.readBody();
+            if (bytes == null) {
+                logRegistryFailure(url, "the registry was too long to read");
+                return new ArrayList<>();
+            }
+            return parseRegistry(new String(bytes, StandardCharsets.UTF_8));
+        } catch (IOException | RuntimeException exception) {
+            if (isNetworkFailure(exception)) {
+                logRegistryFailure(url, describe(exception, deadline));
+                return new ArrayList<>();
+            }
+            throw exception instanceof RuntimeException ?
+                (RuntimeException) exception :
+                new IllegalStateException(exception);
+        }
+    }
+
+    /**
+     * Read the text of a registry into the card addresses it lists. Blank
+     * lines are skipped and everything after a '#' on a line is a comment.
+     * Each address is checked the same way as an address from a header,
+     * because although the registry's own address is configured by the
+     * operator, the lines are whatever the registry served, so a registry
+     * that has been tampered with must not be able to point this element at
+     * an address inside the network.
+     * @param text the registry text
+     * @return the card addresses
+     */
+    static List<String> parseRegistry(String text) {
+        List<String> result = new ArrayList<>();
+        if (text == null || text.isEmpty()) {
+            return result;
+        }
+        for (String rawLine : text.split("\n", -1)) {
+            String line = rawLine;
+            int comment = line.indexOf('#');
+            if (comment >= 0) {
+                line = line.substring(0, comment);
+            }
+            line = line.trim();
+            if (line.isEmpty()) {
+                continue;
+            }
+            if (isSafeUrl(line)) {
+                result.add(line);
+            }
+        }
+        return result;
+    }
+
+    private DirectoryEntry fetchCardAndKeys(String url, Deadline deadline)
+        throws IOException {
+        AgentCard card = fetchCard(url, deadline);
+        if (card == null) {
+            return failed(url, "the agent card could not be read");
+        }
+        if (card.getJwks() != null) {
+            return DirectoryEntry.succeeded(
+                card.getJwks(), card, clock.get(), null);
+        }
+        if (card.getJwksUri() == null || card.getJwksUri().isEmpty()) {
+            return failed(url, "the agent card names no keys");
+        }
+        // The card was fetched because of a header the sender wrote, so the
+        // address it names is checked in the same way as the header's own.
+        if (isSafeUrl(card.getJwksUri()) == false) {
+            return failed(url, "the agent card names an address that may " +
+                "not be fetched");
+        }
+        return fetchDirectory(
+            card.getJwksUri(), Constants.AGENT_TYPE_JWKS_URI, card, deadline);
+    }
+
+    private DirectoryEntry fetchDirectory(
+        String url,
+        String type,
+        AgentCard card,
+        Deadline deadline) throws IOException {
+        try (Response response = send(
+            url, Constants.DIRECTORY_MEDIA_TYPE, deadline)) {
+            if (response.getStatus() != HttpURLConnection.HTTP_OK) {
+                return failed(url, "the response status was " +
+                    response.getStatus());
+            }
+            // The well known path is what ties a key set to a domain, so a
+            // response that arrived from somewhere else is not the document
+            // that was asked for. The protocol draft says a verifier must
+            // not follow a redirect here.
+            if (wasRedirected(response, url)) {
+                return failed(url, "the request was redirected");
+            }
+            String mediaType = response.getMediaType();
+            if (isAcceptableMediaType(mediaType, type) == false) {
+                return failed(url, "the media type was '" +
+                    (mediaType == null ? "absent" : mediaType) + "'");
+            }
+            byte[] body = response.readBody();
+            if (body == null) {
+                return failed(url, "the document was too long to read");
+            }
+            KeyDirectory directory = KeyDirectory.tryParse(
+                new String(body, StandardCharsets.UTF_8));
+            if (directory == null) {
+                return failed(url, "the directory could not be read");
+            }
+            reportMillisecondTimes(url, directory);
+            String failure = verifyResponseSignature(
+                url,
+                response::getHeader,
+                body,
+                directory);
+            if (failure != null) {
+                return failed(url, failure);
+            }
+            return DirectoryEntry.succeeded(
+                directory,
+                card,
+                clock.get(),
+                maxAgeMillis(response.getHeader("cache-control")));
+        }
+    }
+
+    private static boolean isAcceptableMediaType(
+        String mediaType,
+        String type) {
+        if (Constants.DIRECTORY_MEDIA_TYPE.equalsIgnoreCase(mediaType)) {
+            return true;
+        }
+        // A key set the agent names directly is an ordinary JSON document,
+        // so plain JSON is accepted for it.
+        return Constants.AGENT_TYPE_JWKS_URI.equals(type) &&
+            Constants.JSON_MEDIA_TYPE.equalsIgnoreCase(mediaType);
+    }
+
+    /**
+     * Make a request and wait for its status and headers. A watchdog
+     * closes the connection when the deadline passes, as a connection's
+     * own time limits apply to connecting and to each read rather than to
+     * the whole exchange.
+     */
+    private Response send(String url, String accept, Deadline deadline)
+        throws IOException {
+        if (deadline.passed()) {
+            throw new FetchTimeoutException();
+        }
+        HttpURLConnection connection = httpClient.connect(new URL(url));
+        long remaining = deadline.remainingMillis();
+        int limit = (int) Math.min(remaining, Integer.MAX_VALUE);
+        connection.setConnectTimeout(limit);
+        connection.setReadTimeout(limit);
+        connection.setRequestMethod("GET");
+        connection.setRequestProperty("Accept", accept);
+        connection.setRequestProperty("User-Agent", userAgent);
+        ScheduledFuture<?> watchdog = remaining > 0 && timer != null ?
+            timer.schedule(
+                connection::disconnect, remaining, TimeUnit.MILLISECONDS) :
+            null;
+        try {
+            return new Response(connection, watchdog);
+        } catch (IOException | RuntimeException e) {
+            if (watchdog != null) {
+                watchdog.cancel(false);
+            }
+            connection.disconnect();
+            throw e;
+        }
+    }
+
+    /**
+     * Whether the response came from somewhere other than the address that
+     * was asked for. The two are compared after the scheme and host are
+     * lower cased and a default port is removed, because those are the
+     * differences making the request takes out.
+     */
+    private static boolean wasRedirected(Response response, String url) {
+        URL finalUrl = response.getFinalUrl();
+        if (finalUrl == null) {
+            return false;
+        }
+        String asked = normalize(url);
+        String reached = normalize(finalUrl.toString());
+        return asked == null || asked.equals(reached) == false;
+    }
+
+    private static String normalize(String url) {
+        try {
+            URI uri = new URI(url);
+            if (uri.getScheme() == null || uri.getHost() == null) {
+                return null;
+            }
+            String scheme = uri.getScheme().toLowerCase(Locale.ROOT);
+            int port = uri.getPort();
+            if (("https".equals(scheme) && port == 443) ||
+                ("http".equals(scheme) && port == 80)) {
+                port = -1;
+            }
+            String path = uri.getRawPath() == null || uri.getRawPath().isEmpty() ?
+                "/" : uri.getRawPath();
+            return scheme + "://" + uri.getHost().toLowerCase(Locale.ROOT) +
+                (port < 0 ? "" : ":" + port) + path +
+                (uri.getRawQuery() == null ? "" : "?" + uri.getRawQuery());
+        } catch (URISyntaxException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Whether an address is one this element is willing to fetch. The
+     * address comes from a header the sender wrote, or from a document
+     * fetched because of one, so it is checked before a request is made
+     * rather than trusted.
+     * <p>
+     * The check refuses anything that is not HTTPS or that carries user
+     * information, and refuses an address written as an IP address in a
+     * range that only appears inside a network, which is what is reached
+     * for when trying to make a server fetch its own internal services. It
+     * cannot refuse a name that resolves to such an address, because the
+     * name is resolved later when the connection is made. Where the element
+     * faces the public internet, route its fetches through an outbound
+     * proxy that enforces an allow list as well.
+     * @param url the address
+     * @return true when the address may be fetched
+     */
+    static boolean isSafeUrl(String url) {
+        if (url == null) {
+            return false;
+        }
+        URI uri;
+        try {
+            uri = new URI(url);
+        } catch (URISyntaxException e) {
+            return false;
+        }
+        if (uri.isAbsolute() == false ||
+            "https".equalsIgnoreCase(uri.getScheme()) == false ||
+            uri.getHost() == null) {
+            return false;
+        }
+        // Anything before an '@' in the authority names a user rather than
+        // a host, and is a well worn way of writing an address that reads
+        // as one host and connects to another.
+        if (uri.getRawUserInfo() != null) {
+            return false;
+        }
+        InetAddress address = parseLiteral(uri.getHost());
+        return address == null || isPrivateAddress(address) == false;
+    }
+
+    /**
+     * Read a host written as an IP address, without ever looking a name
+     * up. Java reads the shortened IPv4 forms, such as 127.1 or a single
+     * decimal number, as addresses when it connects, so they are read as
+     * addresses here too.
+     * @param host the host as the address gives it
+     * @return the address, or null when the host is a name
+     */
+    static InetAddress parseLiteral(String host) {
+        try {
+            if (host.startsWith("[") && host.endsWith("]")) {
+                // Java reads a bracketed literal itself and never looks it
+                // up, throwing where it is not a valid address.
+                return InetAddress.getByName(host);
+            }
+            if (host.isEmpty() || host.endsWith(".")) {
+                return null;
+            }
+            String[] parts = host.split("\\.", -1);
+            if (parts.length > 4) {
+                return null;
+            }
+            long[] values = new long[parts.length];
+            for (int i = 0; i < parts.length; i++) {
+                String part = parts[i];
+                if (part.isEmpty() || part.length() > 10) {
+                    return null;
+                }
+                for (int c = 0; c < part.length(); c++) {
+                    if (part.charAt(c) < '0' || part.charAt(c) > '9') {
+                        return null;
+                    }
+                }
+                values[i] = Long.parseLong(part);
+            }
+            // The last part fills the bytes the earlier parts leave.
+            long last = values[values.length - 1];
+            int lastBytes = 4 - (values.length - 1);
+            if (last >= (1L << (8 * lastBytes))) {
+                return null;
+            }
+            byte[] bytes = new byte[4];
+            for (int i = 0; i < values.length - 1; i++) {
+                if (values[i] > 255) {
+                    return null;
+                }
+                bytes[i] = (byte) values[i];
+            }
+            for (int i = 3; i >= values.length - 1; i--) {
+                bytes[i] = (byte) (last & 0xFF);
+                last >>= 8;
+            }
+            return InetAddress.getByAddress(bytes);
+        } catch (UnknownHostException e) {
+            // A bracketed host that is not an address cannot be connected
+            // to, and is refused as though it were a private one.
+            return unspecified();
+        }
+    }
+
+    private static InetAddress unspecified() {
+        try {
+            return InetAddress.getByAddress(new byte[4]);
+        } catch (UnknownHostException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Whether an address is one that only appears inside a network,
+     * covering loopback, link local (which carries the address cloud
+     * providers answer machine credentials on), the private ranges, the
+     * carrier grade range, the IPv6 unique local range and the unspecified
+     * address.
+     * @param address the address
+     * @return true when the address is not a public one
+     */
+    static boolean isPrivateAddress(InetAddress address) {
+        if (address.isLoopbackAddress() || address.isAnyLocalAddress()) {
+            return true;
+        }
+        if (address instanceof Inet4Address) {
+            byte[] octets = address.getAddress();
+            int a = octets[0] & 0xFF;
+            int b = octets[1] & 0xFF;
+            return a == 10 ||
+                a == 127 ||
+                (a == 172 && b >= 16 && b <= 31) ||
+                (a == 192 && b == 168) ||
+                (a == 169 && b == 254) ||
+                (a == 100 && b >= 64 && b <= 127);
+        }
+        if (address instanceof Inet6Address) {
+            if (address.isLinkLocalAddress() || address.isSiteLocalAddress()) {
+                return true;
+            }
+            byte[] bytes = address.getAddress();
+            // fc00::/7 is the range held back for use inside one network.
+            if ((bytes[0] & 0xFE) == 0xFC) {
+                return true;
+            }
+            // An IPv4 address mapped into IPv6 is checked as the IPv4
+            // address it carries. Java gives most such literals back as
+            // IPv4 addresses already, which the branch above checks.
+            boolean mapped = true;
+            for (int i = 0; i < 10; i++) {
+                mapped &= bytes[i] == 0;
+            }
+            mapped &= (bytes[10] & 0xFF) == 0xFF && (bytes[11] & 0xFF) == 0xFF;
+            if (mapped) {
+                try {
+                    return isPrivateAddress(InetAddress.getByAddress(
+                        new byte[]{bytes[12], bytes[13], bytes[14], bytes[15]}));
+                } catch (UnknownHostException e) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * A source of response header values by name.
+     */
+    interface HeaderSource {
+        /**
+         * @param name the header name
+         * @return the value, with values sent more than once joined, or
+         * null when the header was not sent
+         */
+        String get(String name);
+    }
+
+    /**
+     * Check the signature a key directory response carries over itself,
+     * which the directory draft says a server SHOULD send. A response that
+     * carries no such signature is accepted, because the agents signing
+     * today do not all send one.
+     * @return null where the response may be used, or why it may not
+     */
+    String verifyResponseSignature(
+        String url,
+        HeaderSource headers,
+        byte[] body,
+        KeyDirectory directory) {
+        String signatureHeader = headers.get("signature");
+        String inputHeader = headers.get("signature-input");
+        if (signatureHeader == null && inputHeader == null) {
+            return null;
+        }
+        if (signatureHeader == null || inputHeader == null) {
+            return "the response signature headers were incomplete";
+        }
+        SfDictionary input = StructuredFieldParser.tryParseDictionary(
+            inputHeader);
+        SfDictionary signature = input == null ? null :
+            StructuredFieldParser.tryParseDictionary(signatureHeader);
+        List<SignatureCandidate> candidates = signature == null ? null :
+            SignatureCandidate.tryBuild(input, signature);
+        if (candidates == null) {
+            return "the response signature headers could not be read";
+        }
+        SignatureCandidate candidate = null;
+        for (SignatureCandidate possible : candidates) {
+            if (Constants.TAG_DIRECTORY.equals(possible.getTag())) {
+                candidate = possible;
+                break;
+            }
+        }
+        if (candidate == null) {
+            // The response is signed for some other purpose, which says
+            // nothing about this directory either way.
+            return null;
+        }
+        String digestHeader = headers.get("content-digest");
+        if (digestHeader != null && digestMatches(digestHeader, body) == false) {
+            return "the content digest did not match the body";
+        }
+        String signatureBase = SignatureBase.tryBuild(
+            candidate.getCoveredComponents(),
+            candidate.getSignatureParams(),
+            new ResponseComponentResolver(url, headers));
+        if (signatureBase == null) {
+            return "a covered component of the response signature could " +
+                "not be rebuilt";
+        }
+        JsonWebKey key = directory.findKey(candidate.getKeyId());
+        if (key == null) {
+            return "the response signature named a key the directory does " +
+                "not hold";
+        }
+        AlgorithmResolution algorithm = SignatureVerifier.resolveAlgorithm(
+            key, candidate.getAlgorithm());
+        if (algorithm.isSupported() == false ||
+            SignatureVerifier.verify(
+                algorithm.getName(),
+                key,
+                signatureBase.getBytes(StandardCharsets.US_ASCII),
+                candidate.getSignature()) == false) {
+            return "the response signature did not check out";
+        }
+        return null;
+    }
+
+    private static boolean digestMatches(String header, byte[] body) {
+        SfDictionary dictionary =
+            StructuredFieldParser.tryParseDictionary(header);
+        if (dictionary == null) {
+            return false;
+        }
+        SfMember member = dictionary.get("sha-256");
+        if (member == null ||
+            member.isInnerList() ||
+            member.getItem().getValue() instanceof byte[] == false) {
+            // Only SHA-256 is checked, because that is what the directory
+            // draft uses. A digest this element cannot check is not
+            // evidence against the response.
+            return true;
+        }
+        byte[] expected = (byte[]) member.getItem().getValue();
+        try {
+            byte[] actual = MessageDigest.getInstance("SHA-256").digest(body);
+            return MessageDigest.isEqual(actual, expected);
+        } catch (NoSuchAlgorithmException e) {
+            // Every Java platform has SHA-256, so this is not reached.
+            return false;
+        }
+    }
+
+    /**
+     * Read the max-age directive of a Cache-Control header.
+     * @param header the header, or null
+     * @return the max-age in milliseconds, or null when there is none
+     */
+    static Long maxAgeMillis(String header) {
+        if (header == null) {
+            return null;
+        }
+        for (String directive : header.split(",")) {
+            String trimmed = directive.trim();
+            int equals = trimmed.indexOf('=');
+            if (equals < 0 ||
+                trimmed.substring(0, equals).trim()
+                    .equalsIgnoreCase("max-age") == false) {
+                continue;
+            }
+            String value = trimmed.substring(equals + 1).trim();
+            if (value.length() >= 2 &&
+                value.startsWith("\"") && value.endsWith("\"")) {
+                value = value.substring(1, value.length() - 1);
+            }
+            if (value.isEmpty() || value.length() > 12) {
+                return null;
+            }
+            for (int i = 0; i < value.length(); i++) {
+                if (value.charAt(i) < '0' || value.charAt(i) > '9') {
+                    return null;
+                }
+            }
+            return Long.parseLong(value) * 1000L;
+        }
+        return null;
+    }
+
+    private DirectoryEntry failed(String url, String reason) {
+        if (logger != null && logger.isWarnEnabled()) {
+            logger.warn(String.format(
+                Locale.ROOT, Messages.LOG_DIRECTORY_FETCH_FAILED, url, reason));
+        }
+        return DirectoryEntry.failed(clock.get(), reason);
+    }
+
+    private void logCardFailure(String url, String reason) {
+        if (logger != null && logger.isWarnEnabled()) {
+            logger.warn(String.format(
+                Locale.ROOT, Messages.LOG_CARD_FETCH_FAILED, url, reason));
+        }
+    }
+
+    private void logRegistryFailure(String url, String reason) {
+        if (logger != null && logger.isWarnEnabled()) {
+            logger.warn(String.format(
+                Locale.ROOT, Messages.LOG_REGISTRY_FETCH_FAILED, url, reason));
+        }
+    }
+
+    private void reportMillisecondTimes(String url, KeyDirectory directory) {
+        if (directory.timesWereInMilliseconds() &&
+            logger != null &&
+            logger.isDebugEnabled()) {
+            logger.debug(String.format(
+                Locale.ROOT, Messages.LOG_MILLISECOND_KEY_TIMES, url));
+        }
+    }
+
+    /**
+     * Thrown where a fetch has run out of time before a request is made.
+     */
+    static final class FetchTimeoutException extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        FetchTimeoutException() {
+            super("the fetch took longer than the time limit");
+        }
+    }
+
+    private static String describe(Exception exception, Deadline deadline) {
+        if (deadline.passed()) {
+            return "the fetch took longer than the time limit";
+        }
+        return exception.getMessage() == null ?
+            exception.getClass().getSimpleName() :
+            exception.getMessage();
+    }
+
+    /**
+     * Whether an exception is one a fetch is expected to meet. Anything
+     * else is left to the cache, which turns it into a failed entry too.
+     */
+    private static boolean isNetworkFailure(Exception exception) {
+        return exception instanceof IOException ||
+            exception instanceof IllegalStateException ||
+            exception instanceof IllegalArgumentException ||
+            exception instanceof SecurityException ||
+            exception instanceof UnsupportedOperationException;
+    }
+
+    private static String join(List<String> values) {
+        StringBuilder builder = new StringBuilder();
+        for (String value : values) {
+            if (builder.length() > 0) {
+                builder.append(", ");
+            }
+            builder.append(value);
+        }
+        return builder.toString();
+    }
+
+    /**
+     * Resolves the covered components of the signature a key directory
+     * response carries over itself. The '@authority;req' component refers
+     * to the request this element sent, and the other components are
+     * response headers.
+     */
+    private static final class ResponseComponentResolver
+        implements ComponentResolver {
+        private final String authority;
+        private final HeaderSource headers;
+
+        ResponseComponentResolver(String url, HeaderSource headers) {
+            String value = null;
+            try {
+                URI uri = new URI(url);
+                if (uri.getHost() != null) {
+                    value = SignatureBase.buildAuthority(
+                        uri.getHost() + (uri.getPort() < 0 ? "" :
+                            ":" + uri.getPort()),
+                        uri.getScheme());
+                }
+            } catch (URISyntaxException e) {
+                value = null;
+            }
+            this.authority = value;
+            this.headers = headers;
+        }
+
+        @Override
+        public String tryResolve(String name, SfItem component) {
+            if ("@authority".equals(name)) {
+                // The directory draft has the response signature cover the
+                // authority of the request, written ';req'.
+                if (component.tryGetParameter("req") == null) {
+                    return null;
+                }
+                return authority;
+            }
+            if (name.length() > 0 && name.charAt(0) == '@') {
+                return null;
+            }
+            if (component.tryGetParameter("req") != null) {
+                // A request header, which this element does not carry back
+                // from the request it sent.
+                return null;
+            }
+            String value = headers.get(name);
+            return value == null ? null : value.trim();
+        }
+    }
+}

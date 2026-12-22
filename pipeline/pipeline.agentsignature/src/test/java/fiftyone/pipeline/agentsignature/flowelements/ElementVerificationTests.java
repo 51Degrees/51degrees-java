@@ -1,0 +1,451 @@
+/* *********************************************************************
+ * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
+ * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
+ *
+ * This Original Work is licensed under the European Union Public Licence
+ * (EUPL) v.1.2 and is subject to its terms as set out below.
+ *
+ * If a copy of the EUPL was not distributed with this file, You can obtain
+ * one at https://opensource.org/licenses/EUPL-1.2.
+ *
+ * The 'Compatible Licences' set out in the Appendix to the EUPL (as may be
+ * amended by the European Commission) shall be deemed incompatible for
+ * the purposes of the Work and the provisions of the compatibility
+ * clause in Article 5 of the EUPL shall not apply.
+ *
+ * If using the Work as, or as part of, a network application, by
+ * including the attribution notice(s) required under Article 5 of the EUPL
+ * in the end user terms of the application under an appropriate heading,
+ * such notice(s) shall fulfill the requirements of that article.
+ * ********************************************************************* */
+
+package fiftyone.pipeline.agentsignature.flowelements;
+
+import fiftyone.pipeline.agentsignature.Constants;
+import fiftyone.pipeline.agentsignature.data.IAgentSignatureData;
+import fiftyone.pipeline.core.data.FlowData;
+import fiftyone.pipeline.core.flowelements.Pipeline;
+import fiftyone.pipeline.core.flowelements.PipelineBuilder;
+import fiftyone.pipeline.engines.data.AspectPropertyValue;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.slf4j.ILoggerFactory;
+import org.slf4j.LoggerFactory;
+
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * The element's own verification, run through a Pipeline with the key
+ * directory served from the test: a request signed with the RFC 9421
+ * Ed25519 test key, and each way such a request can fail to verify.
+ */
+public class ElementVerificationTests {
+
+    private static final ILoggerFactory LOGGERS =
+        LoggerFactory.getILoggerFactory();
+
+    /** A minute and forty seconds after the signatures were made. */
+    private static final Instant NOW = Instant.ofEpochSecond(1735689700L);
+
+    private final FakeHttpClient http = new FakeHttpClient();
+    // Requests run on several threads at once in the burst test.
+    private final List<AutoCloseable> closeables =
+        new CopyOnWriteArrayList<>();
+    private AgentSignatureElement element;
+
+    @AfterEach
+    public void close() throws Exception {
+        http.release();
+        for (AutoCloseable closeable : closeables) {
+            closeable.close();
+        }
+    }
+
+    private Pipeline pipeline(AgentSignatureElementBuilder builder)
+        throws Exception {
+        element = builder.build();
+        Pipeline pipeline = new PipelineBuilder(LOGGERS)
+            .addFlowElement(element)
+            .setAutoCloseElements(true)
+            .build();
+        closeables.add(pipeline);
+        return pipeline;
+    }
+
+    private AgentSignatureElementBuilder builder() {
+        return new AgentSignatureElementBuilder(LOGGERS)
+            .setHttpClient(http)
+            .setClock(() -> NOW)
+            .setWaitBudget(5000);
+    }
+
+    private FlowData process(Pipeline pipeline, Map<String, Object> evidence)
+        throws Exception {
+        // The test reads the result after this returns, so the Flow Data
+        // is closed after the test, or here where processing fails.
+        FlowData data = pipeline.createFlowData();
+        boolean kept = false;
+        try {
+            for (Map.Entry<String, Object> entry : evidence.entrySet()) {
+                data.addEvidence(entry.getKey(), entry.getValue());
+            }
+            data.process();
+            closeables.add(0, data);
+            kept = true;
+            return data;
+        } finally {
+            if (kept == false) {
+                data.close();
+            }
+        }
+    }
+
+    private static Map<String, Object> signed(RequestSigner.Options options) {
+        RequestSigner.Signed signed = RequestSigner.sign(options);
+        Map<String, Object> evidence = new LinkedHashMap<>();
+        evidence.put("header.host", "example.com");
+        evidence.put("header.protocol", "https");
+        evidence.put("header.signature", signed.signature);
+        evidence.put("header.signature-input", signed.signatureInput);
+        if (signed.signatureAgent != null) {
+            evidence.put("header.signature-agent", signed.signatureAgent);
+        }
+        return evidence;
+    }
+
+    private static IAgentSignatureData result(FlowData data) {
+        return data.get(IAgentSignatureData.class);
+    }
+
+    private static void assertOutcome(
+        FlowData data,
+        String status,
+        String reason) {
+        assertEquals(status, result(data).getAgentSignature().getValue());
+        assertEquals(reason, result(data).getAgentSignatureReason().getValue());
+    }
+
+    private void serveKey() {
+        http.addDirectory(
+            RequestSigner.SIGNATURE_AGENT_DIRECTORY_URL,
+            RequestSigner.ED25519_PUBLIC_JWK);
+    }
+
+    @Test
+    public void ed25519SignatureVerifies() throws Exception {
+        serveKey();
+        RequestSigner.Options options = new RequestSigner.Options();
+        options.nonce = "abc";
+        FlowData data = process(pipeline(builder()), signed(options));
+        assertOutcome(data, Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+        IAgentSignatureData result = result(data);
+        assertEquals(RequestSigner.SIGNATURE_AGENT_ORIGIN,
+            result.getAgentSignatureAgent().getValue());
+        assertEquals(RequestSigner.ED25519_THUMBPRINT,
+            result.getAgentSignatureKeyId().getValue());
+        assertEquals("ed25519", result.getAgentSignatureAlgorithm().getValue());
+        assertEquals(OffsetDateTime.ofInstant(
+                Instant.ofEpochSecond(RequestSigner.CREATED), ZoneOffset.UTC),
+            result.getAgentSignatureCreated().getValue());
+        assertEquals(OffsetDateTime.ofInstant(
+                Instant.ofEpochSecond(RequestSigner.EXPIRES), ZoneOffset.UTC),
+            result.getAgentSignatureExpires().getValue());
+        assertEquals("abc", result.getAgentSignatureNonce().getValue());
+        assertFalse(result.getAgentSignaturePurpose().hasValue());
+        assertEquals(Messages.NO_VALUE_PURPOSE_NOT_STATED,
+            result.getAgentSignaturePurpose().getNoValueMessage());
+        assertEquals(Messages.NO_VALUE_NO_CARD,
+            result.getAgentSignatureName().getNoValueMessage());
+    }
+
+    @Test
+    public void noSignatureIsAbsent() throws Exception {
+        Map<String, Object> evidence = new LinkedHashMap<>();
+        evidence.put("header.user-agent", "Mozilla/5.0");
+        FlowData data = process(pipeline(builder()), evidence);
+        assertOutcome(data, Constants.STATUS_ABSENT, Constants.REASON_NO_SIGNATURE);
+        AspectPropertyValue<String> agent = result(data).getAgentSignatureAgent();
+        assertFalse(agent.hasValue());
+        assertEquals(Messages.NO_VALUE_DETAIL_ABSENT, agent.getNoValueMessage());
+        assertEquals(0, http.getRequestCount());
+        // The values shared by every request with no signature refuse a
+        // change, so one caller cannot alter another request's answer.
+        assertThrows(UnsupportedOperationException.class,
+            () -> result(data).getAgentSignature().setValue("Verified"));
+    }
+
+    @Test
+    public void expiredSignatureIsInvalid() throws Exception {
+        serveKey();
+        RequestSigner.Options options = new RequestSigner.Options();
+        options.expires = options.created + 10;
+        FlowData data = process(pipeline(builder()), signed(options));
+        assertOutcome(data, Constants.STATUS_INVALID, Constants.REASON_EXPIRED);
+    }
+
+    @Test
+    public void futureSignatureIsNotYetValid() throws Exception {
+        serveKey();
+        RequestSigner.Options options = new RequestSigner.Options();
+        options.created = NOW.getEpochSecond() + 3600;
+        FlowData data = process(pipeline(builder()), signed(options));
+        assertOutcome(data, Constants.STATUS_INVALID, Constants.REASON_NOT_YET_VALID);
+    }
+
+    @Test
+    public void signatureLongerThanTheMaximumLifetimeIsExpired()
+        throws Exception {
+        serveKey();
+        FlowData data = process(
+            pipeline(builder().setMaxLifetime(24L * 60 * 60 * 1000)),
+            signed(new RequestSigner.Options()));
+        assertOutcome(data, Constants.STATUS_INVALID, Constants.REASON_EXPIRED);
+    }
+
+    @Test
+    public void createdBeyondWhatJavaHoldsIsMalformed() throws Exception {
+        serveKey();
+        Map<String, Object> evidence = signed(new RequestSigner.Options());
+        evidence.put("header.signature-input",
+            ((String) evidence.get("header.signature-input")).replace(
+                "created=" + RequestSigner.CREATED,
+                "created=999999999999999"));
+        FlowData data = process(pipeline(builder()), evidence);
+        assertOutcome(data, Constants.STATUS_INVALID, Constants.REASON_MALFORMED);
+    }
+
+    @Test
+    public void missingKeyIdIsMissingParameter() throws Exception {
+        serveKey();
+        RequestSigner.Options options = new RequestSigner.Options();
+        options.omitKeyId = true;
+        FlowData data = process(pipeline(builder()), signed(options));
+        assertOutcome(data, Constants.STATUS_INVALID,
+            Constants.REASON_MISSING_PARAMETER);
+    }
+
+    @Test
+    public void anotherTagIsTagMismatch() throws Exception {
+        serveKey();
+        RequestSigner.Options options = new RequestSigner.Options();
+        options.tag = "other";
+        FlowData data = process(pipeline(builder()), signed(options));
+        assertOutcome(data, Constants.STATUS_INVALID, Constants.REASON_TAG_MISMATCH);
+    }
+
+    @Test
+    public void noSignatureAgentIsNoAgent() throws Exception {
+        serveKey();
+        RequestSigner.Options options = new RequestSigner.Options();
+        options.signatureAgent = null;
+        FlowData data = process(pipeline(builder()), signed(options));
+        assertOutcome(data, Constants.STATUS_UNVERIFIED, Constants.REASON_NO_AGENT);
+    }
+
+    @Test
+    public void signatureCoveringNoAuthorityIsUnbound() throws Exception {
+        serveKey();
+        RequestSigner.Options options = new RequestSigner.Options();
+        options.coverAuthority = false;
+        FlowData data = process(pipeline(builder()), signed(options));
+        assertOutcome(data, Constants.STATUS_INVALID,
+            Constants.REASON_UNBOUND_SIGNATURE);
+    }
+
+    @Test
+    public void missingHostIsComponentUnavailable() throws Exception {
+        serveKey();
+        Map<String, Object> evidence = signed(new RequestSigner.Options());
+        evidence.remove("header.host");
+        FlowData data = process(pipeline(builder()), evidence);
+        assertOutcome(data, Constants.STATUS_UNVERIFIED,
+            Constants.REASON_COMPONENT_UNAVAILABLE);
+    }
+
+    @Test
+    public void tamperedSignatureIsSignatureMismatch() throws Exception {
+        serveKey();
+        Map<String, Object> evidence = signed(new RequestSigner.Options());
+        evidence.put("header.host", "example.org");
+        FlowData data = process(pipeline(builder()), evidence);
+        assertOutcome(data, Constants.STATUS_INVALID,
+            Constants.REASON_SIGNATURE_MISMATCH);
+    }
+
+    @Test
+    public void keyTheDirectoryDoesNotHoldIsUnknownKey() throws Exception {
+        serveKey();
+        RequestSigner.Options options = new RequestSigner.Options();
+        options.keyId = "not-a-key";
+        FlowData data = process(pipeline(builder()), signed(options));
+        assertOutcome(data, Constants.STATUS_INVALID, Constants.REASON_UNKNOWN_KEY);
+    }
+
+    @Test
+    public void directoryThatFailsIsUnverified() throws Exception {
+        http.addStatus(RequestSigner.SIGNATURE_AGENT_DIRECTORY_URL, 500);
+        FlowData data = process(
+            pipeline(builder()), signed(new RequestSigner.Options()));
+        assertOutcome(data, Constants.STATUS_UNVERIFIED,
+            Constants.REASON_DIRECTORY_UNAVAILABLE);
+    }
+
+    @Test
+    public void directoryWithTheWrongMediaTypeIsUnverified() throws Exception {
+        http.add(RequestSigner.SIGNATURE_AGENT_DIRECTORY_URL,
+            new FakeHttpClient.Answer(200, "text/html",
+                "{\"keys\":[" + RequestSigner.ED25519_PUBLIC_JWK + "]}"));
+        FlowData data = process(
+            pipeline(builder()), signed(new RequestSigner.Options()));
+        assertOutcome(data, Constants.STATUS_UNVERIFIED,
+            Constants.REASON_DIRECTORY_UNAVAILABLE);
+    }
+
+    @Test
+    public void directoryLongerThanTheLimitIsUnverified() throws Exception {
+        serveKey();
+        FlowData data = process(
+            pipeline(builder().setMaxResponseBytes(16)),
+            signed(new RequestSigner.Options()));
+        assertOutcome(data, Constants.STATUS_UNVERIFIED,
+            Constants.REASON_DIRECTORY_UNAVAILABLE);
+    }
+
+    @Test
+    public void slowDirectoryIsTimeoutAndALaterRequestFindsTheKeys()
+        throws Exception {
+        serveKey();
+        http.hold();
+        Pipeline pipeline = pipeline(builder().setWaitBudget(200));
+        FlowData first = process(pipeline, signed(new RequestSigner.Options()));
+        assertOutcome(first, Constants.STATUS_TIMEOUT,
+            Constants.REASON_DIRECTORY_PENDING);
+        http.release();
+        // The fetch was left running, so it finishes without being asked
+        // again, and the next request finds its result.
+        FlowData second = null;
+        for (int i = 0; i < 50; i++) {
+            second = process(pipeline, signed(new RequestSigner.Options()));
+            if (Constants.STATUS_VERIFIED.equals(
+                result(second).getAgentSignature().getValue())) {
+                break;
+            }
+        }
+        assertOutcome(second, Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+        assertEquals(1, element.getFetchCount());
+    }
+
+    @Test
+    public void slowDirectoryPastTheFetchTimeoutIsUnverified() throws Exception {
+        serveKey();
+        http.hold();
+        Pipeline pipeline = pipeline(builder()
+            .setWaitBudget(5000)
+            .setFetchTimeout(200));
+        FlowData data = process(pipeline, signed(new RequestSigner.Options()));
+        assertOutcome(data, Constants.STATUS_UNVERIFIED,
+            Constants.REASON_DIRECTORY_UNAVAILABLE);
+    }
+
+    @Test
+    public void burstOfFirstRequestsCausesOneFetch() throws Exception {
+        serveKey();
+        http.hold();
+        final Pipeline pipeline = pipeline(builder().setWaitBudget(10000));
+        ExecutorService threads = Executors.newFixedThreadPool(20);
+        try {
+            List<Future<FlowData>> results = new ArrayList<>();
+            for (int i = 0; i < 20; i++) {
+                results.add(threads.submit((Callable<FlowData>) () ->
+                    process(pipeline, signed(new RequestSigner.Options()))));
+            }
+            Thread.sleep(300);
+            http.release();
+            for (Future<FlowData> future : results) {
+                assertOutcome(future.get(), Constants.STATUS_VERIFIED,
+                    Constants.REASON_VERIFIED);
+            }
+        } finally {
+            threads.shutdownNow();
+        }
+        assertEquals(1, element.getFetchCount());
+        assertEquals(1, http.getRequestCount());
+    }
+
+    @Test
+    public void inlineDirectoryIsRefusedByDefault() throws Exception {
+        String directory = "{\"keys\":[" + RequestSigner.ED25519_PUBLIC_JWK + "]}";
+        RequestSigner.Options options = new RequestSigner.Options();
+        options.signatureAgent = "data:application/http-message-signatures-directory+json;base64," +
+            java.util.Base64.getEncoder().encodeToString(
+                directory.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        FlowData data = process(pipeline(builder()), signed(options));
+        assertOutcome(data, Constants.STATUS_UNVERIFIED,
+            Constants.REASON_INLINE_DIRECTORY);
+        assertEquals(0, http.getRequestCount());
+    }
+
+    @Test
+    public void privateAddressesAreNotFetched() {
+        assertFalse(DirectoryFetcher.isSafeUrl("https://127.0.0.1/"));
+        assertFalse(DirectoryFetcher.isSafeUrl("https://127.1/"));
+        assertFalse(DirectoryFetcher.isSafeUrl("https://2130706433/"));
+        assertFalse(DirectoryFetcher.isSafeUrl("https://10.1.2.3/"));
+        assertFalse(DirectoryFetcher.isSafeUrl("https://169.254.169.254/"));
+        assertFalse(DirectoryFetcher.isSafeUrl("https://100.64.0.1/"));
+        assertFalse(DirectoryFetcher.isSafeUrl("https://[::1]/"));
+        assertFalse(DirectoryFetcher.isSafeUrl("https://[fd00::1]/"));
+        assertFalse(DirectoryFetcher.isSafeUrl("https://[fe80::1]/"));
+        assertFalse(DirectoryFetcher.isSafeUrl("https://[::ffff:10.0.0.1]/"));
+        assertFalse(DirectoryFetcher.isSafeUrl("https://0.0.0.0/"));
+        assertFalse(DirectoryFetcher.isSafeUrl("http://example.com/"));
+        assertFalse(DirectoryFetcher.isSafeUrl("https://user@example.com/"));
+        assertTrue(DirectoryFetcher.isSafeUrl("https://example.com/"));
+        assertTrue(DirectoryFetcher.isSafeUrl("https://8.8.8.8/"));
+    }
+
+    @Test
+    public void periodsOutOfRangeAreRefusedWhenSet() {
+        assertThrows(IllegalArgumentException.class,
+            () -> builder().setWaitBudget(-1));
+        assertThrows(IllegalArgumentException.class,
+            () -> builder().setCacheLifetime(366L * 24 * 60 * 60 * 1000));
+        assertThrows(IllegalArgumentException.class,
+            () -> builder().setCacheSize(0));
+        assertThrows(IllegalArgumentException.class,
+            () -> builder().setMaxResponseBytes(0));
+    }
+
+    @Test
+    public void forwardedKeysAreAcceptedOnlyWhenTrusted() throws Exception {
+        AgentSignatureElement untrusted = builder().build();
+        AgentSignatureElement trusted =
+            builder().setTrustForwardedEvidence(true).build();
+        closeables.add(untrusted);
+        closeables.add(trusted);
+        assertTrue(untrusted.getEvidenceKeyFilter().include("header.signature"));
+        assertTrue(untrusted.getEvidenceKeyFilter().include("server.request-path"));
+        assertFalse(untrusted.getEvidenceKeyFilter().include("query.signature"));
+        assertTrue(trusted.getEvidenceKeyFilter().include("query.signature"));
+        assertTrue(trusted.getEvidenceKeyFilter().include("query.request-path"));
+        assertFalse(trusted.getEvidenceKeyFilter().include("query.other"));
+        assertFalse(trusted.getEvidenceKeyFilter().include("header.user-agent"));
+    }
+}

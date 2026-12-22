@@ -1,0 +1,151 @@
+/* *********************************************************************
+ * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
+ * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
+ *
+ * This Original Work is licensed under the European Union Public Licence
+ * (EUPL) v.1.2 and is subject to its terms as set out below.
+ *
+ * If a copy of the EUPL was not distributed with this file, You can obtain
+ * one at https://opensource.org/licenses/EUPL-1.2.
+ *
+ * The 'Compatible Licences' set out in the Appendix to the EUPL (as may be
+ * amended by the European Commission) shall be deemed incompatible for
+ * the purposes of the Work and the provisions of the compatibility
+ * clause in Article 5 of the EUPL shall not apply.
+ *
+ * If using the Work as, or as part of, a network application, by
+ * including the attribution notice(s) required under Article 5 of the EUPL
+ * in the end user terms of the application under an appropriate heading,
+ * such notice(s) shall fulfill the requirements of that article.
+ * ********************************************************************* */
+
+package fiftyone.pipeline.agentsignature.flowelements;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+/**
+ * Checks the signature base builder on its own, apart from any Evidence:
+ * the shape of the text RFC 9421 section 2.5 defines, the refusal of a
+ * component that cannot be rebuilt or is not a string, and the
+ * '@authority' rules of RFC 9421 section 2.2.3.
+ */
+public class SignatureBaseTests {
+
+    /**
+     * The host is lower cased and only the default port for the scheme is
+     * removed, and a port inside the brackets of an IPv6 host is never
+     * taken for the port.
+     */
+    @ParameterizedTest(name = "{0} over {1} is {2}")
+    @CsvSource({
+        "Example.COM, https, example.com",
+        "example.com:443, https, example.com",
+        "example.com:443, , example.com",
+        "example.com:80, http, example.com",
+        "example.com:443, http, example.com:443",
+        "example.com:80, https, example.com:80",
+        "example.com:8443, https, example.com:8443",
+        "'  example.com  ', https, example.com",
+        "[::1]:443, https, [::1]",
+        "[::1], https, [::1]",
+        "[2001:db8::1]:8080, https, [2001:db8::1]:8080",
+    })
+    public void authorityFollowsTheRules(
+        String host,
+        String scheme,
+        String expected) {
+        assertEquals(expected, SignatureBase.buildAuthority(host, scheme));
+    }
+
+    /**
+     * With no host there is no authority to build.
+     */
+    @Test
+    public void noHostGivesNoAuthority() {
+        assertNull(SignatureBase.buildAuthority(null, "https"));
+        assertNull(SignatureBase.buildAuthority("", "https"));
+    }
+
+    /**
+     * Each covered component gives one line, in the order the signer listed
+     * them, written as the strict serialization of its identifier, and the
+     * last line carries the signature parameters with no newline after it.
+     */
+    @Test
+    public void baseHasOneLinePerComponentThenTheParameters() {
+        SfDictionary input = StructuredFieldParser.tryParseDictionary(
+            "sig1=(\"@authority\" \"signature-agent\";key=\"agent1\");" +
+            "created=1;expires=2;keyid=\"k\";tag=\"web-bot-auth\"");
+        assertNotNull(input);
+        SfMember member = input.get("sig1");
+        final Map<String, String> values = new HashMap<>();
+        values.put("@authority", "example.com");
+        values.put("signature-agent", "\"https://agent.test\"");
+        String base = SignatureBase.tryBuild(
+            member.getInnerList(),
+            StructuredFieldSerializer.serialize(member),
+            new ComponentResolver() {
+                @Override
+                public String tryResolve(String name, SfItem component) {
+                    return values.get(name);
+                }
+            });
+        assertEquals(
+            "\"@authority\": example.com\n" +
+            "\"signature-agent\";key=\"agent1\": \"https://agent.test\"\n" +
+            "\"@signature-params\": (\"@authority\" " +
+            "\"signature-agent\";key=\"agent1\");created=1;expires=2;" +
+            "keyid=\"k\";tag=\"web-bot-auth\"",
+            base);
+    }
+
+    /**
+     * A component the resolver cannot rebuild makes the whole base
+     * unbuildable.
+     */
+    @Test
+    public void unresolvableComponentGivesNoBase() {
+        SfDictionary input = StructuredFieldParser.tryParseDictionary(
+            "sig1=(\"@authority\" \"content-type\");created=1");
+        assertNotNull(input);
+        SfMember member = input.get("sig1");
+        assertNull(SignatureBase.tryBuild(
+            member.getInnerList(),
+            StructuredFieldSerializer.serialize(member),
+            new ComponentResolver() {
+                @Override
+                public String tryResolve(String name, SfItem component) {
+                    return "@authority".equals(name) ? "example.com" : null;
+                }
+            }));
+    }
+
+    /**
+     * RFC 9421 section 2.1 requires every component identifier to be a
+     * string, so a token in the list of covered components makes the base
+     * unbuildable.
+     */
+    @Test
+    public void componentThatIsNotAStringGivesNoBase() {
+        SfDictionary input = StructuredFieldParser.tryParseDictionary(
+            "sig1=(\"@authority\" host);created=1");
+        assertNotNull(input);
+        SfMember member = input.get("sig1");
+        List<SfItem> components = member.getInnerList();
+        assertNull(SignatureBase.tryBuild(
+            components,
+            StructuredFieldSerializer.serialize(member),
+            new StructuredFieldSerializationTests.FixedResolver()));
+    }
+}

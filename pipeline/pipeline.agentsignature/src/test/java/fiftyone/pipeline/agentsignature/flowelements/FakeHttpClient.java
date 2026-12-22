@@ -1,0 +1,221 @@
+/* *********************************************************************
+ * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
+ * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
+ *
+ * This Original Work is licensed under the European Union Public Licence
+ * (EUPL) v.1.2 and is subject to its terms as set out below.
+ *
+ * If a copy of the EUPL was not distributed with this file, You can obtain
+ * one at https://opensource.org/licenses/EUPL-1.2.
+ *
+ * The 'Compatible Licences' set out in the Appendix to the EUPL (as may be
+ * amended by the European Commission) shall be deemed incompatible for
+ * the purposes of the Work and the provisions of the compatibility
+ * clause in Article 5 of the EUPL shall not apply.
+ *
+ * If using the Work as, or as part of, a network application, by
+ * including the attribution notice(s) required under Article 5 of the EUPL
+ * in the end user terms of the application under an appropriate heading,
+ * such notice(s) shall fulfill the requirements of that article.
+ * ********************************************************************* */
+
+package fiftyone.pipeline.agentsignature.flowelements;
+
+import fiftyone.pipeline.engines.services.HttpClient;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.SocketException;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/**
+ * A stand-in for the network, serving key directories from the test. Each
+ * address answers with what the test set for it, and every other address
+ * answers 404. A held client answers nothing until it is released, as a
+ * directory that is too slow would.
+ */
+final class FakeHttpClient implements HttpClient {
+
+    /** One canned response. */
+    static final class Answer {
+        final int status;
+        final String contentType;
+        final byte[] body;
+        final Map<String, List<String>> headers = new LinkedHashMap<>();
+
+        Answer(int status, String contentType, String body) {
+            this.status = status;
+            this.contentType = contentType;
+            this.body = body == null ?
+                new byte[0] : body.getBytes(StandardCharsets.UTF_8);
+        }
+
+        Answer header(String name, String value) {
+            headers.put(name, Collections.singletonList(value));
+            return this;
+        }
+    }
+
+    private final Map<String, Answer> answers = new ConcurrentHashMap<>();
+    private final AtomicInteger requests = new AtomicInteger();
+    private volatile CountDownLatch held = new CountDownLatch(0);
+
+    /**
+     * Serve a key directory holding the given public keys.
+     * @param url the address
+     * @param keysJson the keys, each a JSON object
+     */
+    FakeHttpClient addDirectory(String url, String... keysJson) {
+        StringBuilder body = new StringBuilder("{\"keys\":[");
+        for (int i = 0; i < keysJson.length; i++) {
+            if (i > 0) {
+                body.append(',');
+            }
+            body.append(keysJson[i]);
+        }
+        body.append("]}");
+        return add(url, new Answer(
+            200,
+            "application/http-message-signatures-directory+json",
+            body.toString()));
+    }
+
+    /** Answer the address with a status and no body. */
+    FakeHttpClient addStatus(String url, int status) {
+        return add(url, new Answer(status, "text/plain", ""));
+    }
+
+    FakeHttpClient add(String url, Answer answer) {
+        answers.put(url, answer);
+        return this;
+    }
+
+    /** Hold every response until {@link #release()}. */
+    void hold() {
+        held = new CountDownLatch(1);
+    }
+
+    void release() {
+        held.countDown();
+    }
+
+    /** @return the number of requests made */
+    int getRequestCount() {
+        return requests.get();
+    }
+
+    @Override
+    public HttpURLConnection connect(URL url) {
+        return new Connection(url);
+    }
+
+    @Override
+    public String postData(
+        HttpURLConnection connection,
+        Map<String, String> headers,
+        byte[] data) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public String getResponseString(HttpURLConnection connection) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public String getResponseString(
+        HttpURLConnection connection,
+        Map<String, String> headers) {
+        throw new UnsupportedOperationException();
+    }
+
+    private final class Connection extends HttpURLConnection {
+        private Answer answer;
+        private volatile boolean disconnected = false;
+
+        Connection(URL url) {
+            super(url);
+        }
+
+        private Answer answer() throws IOException {
+            if (answer == null) {
+                requests.incrementAndGet();
+                try {
+                    // Wait as a slow server would, until released or until
+                    // the fetcher gives up and disconnects.
+                    while (held.await(10, TimeUnit.MILLISECONDS) == false) {
+                        if (disconnected) {
+                            throw new SocketException("Socket closed");
+                        }
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new SocketException("interrupted");
+                }
+                Answer found = answers.get(url.toString());
+                answer = found == null ?
+                    new Answer(404, "text/plain", "") : found;
+            }
+            return answer;
+        }
+
+        @Override
+        public void connect() {
+            connected = true;
+        }
+
+        @Override
+        public void disconnect() {
+            disconnected = true;
+        }
+
+        @Override
+        public boolean usingProxy() {
+            return false;
+        }
+
+        @Override
+        public int getResponseCode() throws IOException {
+            return answer().status;
+        }
+
+        @Override
+        public String getContentType() {
+            return answer == null ? null : answer.contentType;
+        }
+
+        @Override
+        public long getContentLengthLong() {
+            return answer == null ? -1 : answer.body.length;
+        }
+
+        @Override
+        public Map<String, List<String>> getHeaderFields() {
+            Map<String, List<String>> fields = new LinkedHashMap<>();
+            if (answer != null) {
+                fields.put("Content-Type", new ArrayList<>(
+                    Collections.singletonList(answer.contentType)));
+                fields.putAll(answer.headers);
+            }
+            return fields;
+        }
+
+        @Override
+        public InputStream getInputStream() throws IOException {
+            return new ByteArrayInputStream(answer().body);
+        }
+    }
+}

@@ -1,0 +1,1179 @@
+/* *********************************************************************
+ * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
+ * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
+ *
+ * This Original Work is licensed under the European Union Public Licence
+ * (EUPL) v.1.2 and is subject to its terms as set out below.
+ *
+ * If a copy of the EUPL was not distributed with this file, You can obtain
+ * one at https://opensource.org/licenses/EUPL-1.2.
+ *
+ * The 'Compatible Licences' set out in the Appendix to the EUPL (as may be
+ * amended by the European Commission) shall be deemed incompatible for
+ * the purposes of the Work and the provisions of the compatibility
+ * clause in Article 5 of the EUPL shall not apply.
+ *
+ * If using the Work as, or as part of, a network application, by
+ * including the attribution notice(s) required under Article 5 of the EUPL
+ * in the end user terms of the application under an appropriate heading,
+ * such notice(s) shall fulfill the requirements of that article.
+ * ********************************************************************* */
+
+package fiftyone.pipeline.agentsignature.flowelements;
+
+import fiftyone.pipeline.agentsignature.Constants;
+import fiftyone.pipeline.agentsignature.data.AgentSignatureData;
+import fiftyone.pipeline.agentsignature.data.IAgentSignatureData;
+import fiftyone.pipeline.core.data.ElementPropertyMetaData;
+import fiftyone.pipeline.core.data.ElementPropertyMetaDataDefault;
+import fiftyone.pipeline.core.data.EvidenceKeyFilter;
+import fiftyone.pipeline.core.data.FlowData;
+import fiftyone.pipeline.core.data.TryGetResult;
+import fiftyone.pipeline.core.data.factories.ElementDataFactory;
+import fiftyone.pipeline.core.flowelements.FlowElementBase;
+import fiftyone.pipeline.core.typed.TypedKey;
+import fiftyone.pipeline.core.typed.TypedKeyDefault;
+import fiftyone.pipeline.engines.data.AspectPropertyValue;
+import fiftyone.pipeline.engines.data.AspectPropertyValueDefault;
+import fiftyone.pipeline.engines.services.HttpClient;
+import fiftyone.pipeline.engines.services.HttpClientDefault;
+import org.slf4j.Logger;
+
+import java.io.IOException;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
+
+import static fiftyone.pipeline.core.Constants.EVIDENCE_HTTPHEADER_PREFIX;
+import static fiftyone.pipeline.core.Constants.EVIDENCE_QUERY_PREFIX;
+import static fiftyone.pipeline.core.Constants.EVIDENCE_SEPERATOR;
+import static fiftyone.pipeline.core.Constants.EVIDENCE_SERVER_PREFIX;
+
+/**
+ * Reads the three HTTP headers an automated agent sends when it signs its
+ * request under the IETF Web Bot Auth protocol, checks the signature against
+ * the public key the agent publishes, and reports what the signature proves.
+ * <p>
+ * A request with no signature reports the Absent status, which is the
+ * normal case, because only a handful of agents sign today. An absent
+ * signature is never evidence against a request.
+ * <p>
+ * Build one with {@link AgentSignatureElementBuilder}.
+ * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/agent-signature-element.md">Specification</a>
+ */
+public final class AgentSignatureElement
+    extends FlowElementBase<IAgentSignatureData, ElementPropertyMetaData> {
+
+    /**
+     * The number of key ids, and of directories, remembered for the once
+     * only warnings, after which no more are remembered or written.
+     */
+    private static final int MAXIMUM_LOGGED_KEYS = 1000;
+
+    /**
+     * The number of signatures carrying the Web Bot Auth tag that one
+     * request checks. The protocol draft's reverse proxy case sends two, so
+     * three leaves room for a longer chain whilst holding the worst case,
+     * one directory wait per signature, to a few wait budgets.
+     */
+    private static final int MAXIMUM_SIGNATURES_CHECKED = 3;
+
+    private static final TypedKey<IAgentSignatureData> DATA_KEY =
+        new TypedKeyDefault<>(
+            Constants.DEFAULT_ELEMENT_DATA_KEY, IAgentSignatureData.class);
+
+    // The keys of the two signature headers under each prefix, built once
+    // because they are read whether or not a request carries a signature.
+    private static final String HEADER_SIGNATURE_KEY =
+        Constants.EVIDENCE_SIGNATURE_KEY;
+    private static final String HEADER_SIGNATURE_INPUT_KEY =
+        Constants.EVIDENCE_SIGNATURE_INPUT_KEY;
+    private static final String QUERY_SIGNATURE_KEY =
+        EVIDENCE_QUERY_PREFIX + EVIDENCE_SEPERATOR +
+        Constants.EVIDENCE_SIGNATURE_NAME;
+    private static final String QUERY_SIGNATURE_INPUT_KEY =
+        EVIDENCE_QUERY_PREFIX + EVIDENCE_SEPERATOR +
+        Constants.EVIDENCE_SIGNATURE_INPUT_NAME;
+
+    // The values a request with no signature is answered with, made once.
+    private static final AspectPropertyValue<String> STATUS_ABSENT =
+        FixedValue.of(Constants.STATUS_ABSENT);
+    private static final AspectPropertyValue<String> REASON_NO_SIGNATURE =
+        FixedValue.of(Constants.REASON_NO_SIGNATURE);
+    private static final AspectPropertyValue<String> ABSENT_TEXT =
+        FixedValue.none(Messages.NO_VALUE_DETAIL_ABSENT);
+    private static final AspectPropertyValue<OffsetDateTime> ABSENT_TIME =
+        FixedValue.none(Messages.NO_VALUE_DETAIL_ABSENT);
+    private static final AspectPropertyValue<String> PURPOSE_NOT_READ =
+        FixedValue.none(Messages.NO_VALUE_PURPOSE_NOT_READ);
+    private static final AspectPropertyValue<String> PURPOSE_NOT_STATED =
+        FixedValue.none(Messages.NO_VALUE_PURPOSE_NOT_STATED);
+    private static final AspectPropertyValue<String> NO_CARD =
+        FixedValue.none(Messages.NO_VALUE_NO_CARD);
+
+    private final EvidenceKeyFilter evidenceKeyFilter;
+    private final List<ElementPropertyMetaData> properties;
+    private final boolean trustForwardedEvidence;
+    private final boolean allowLegacySignatureAgent;
+    private final boolean allowInlineDirectory;
+    private final long waitBudgetMillis;
+    private final long fetchTimeoutMillis;
+    private final long clockSkewMillis;
+    private final long maxLifetimeMillis;
+    private final String reachabilityCheckUrl;
+    private final Supplier<Instant> clock;
+    private final List<String> registries;
+    private final ExecutorService executor;
+    private final ScheduledThreadPoolExecutor timer;
+    private final DirectoryFetcher fetcher;
+    private final DirectoryCache cache;
+    private final Set<String> sharedSecretKeysLogged =
+        Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
+    private final Set<String> pendingDirectoriesLogged =
+        Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
+    private volatile CompletableFuture<Map<String, AgentCard>> cardsByKeyUrl;
+    private volatile boolean closing = false;
+
+    /**
+     * Construct the element. Use {@link AgentSignatureElementBuilder}.
+     * @param logger used for logging
+     * @param dataFactory makes the Element Data
+     * @param configuration the settings, already checked by the builder
+     */
+    AgentSignatureElement(
+        Logger logger,
+        ElementDataFactory<IAgentSignatureData> dataFactory,
+        AgentSignatureConfiguration configuration) {
+        super(logger, dataFactory);
+        trustForwardedEvidence = configuration.trustForwardedEvidence;
+        allowLegacySignatureAgent = configuration.allowLegacySignatureAgent;
+        allowInlineDirectory = configuration.allowInlineDirectory;
+        waitBudgetMillis = configuration.waitBudgetMillis;
+        fetchTimeoutMillis = configuration.fetchTimeoutMillis;
+        clockSkewMillis = configuration.clockSkewMillis;
+        maxLifetimeMillis = configuration.maxLifetimeMillis;
+        reachabilityCheckUrl = configuration.reachabilityCheckUrl;
+        clock = configuration.clock;
+        registries = configuration.registriesToRead(logger);
+        evidenceKeyFilter = new AgentSignatureEvidenceKeyFilter(
+            trustForwardedEvidence);
+
+        List<ElementPropertyMetaData> list = new ArrayList<>();
+        list.add(text(Constants.PROPERTY_STATUS));
+        list.add(text(Constants.PROPERTY_REASON));
+        list.add(text(Constants.PROPERTY_AGENT));
+        list.add(text(Constants.PROPERTY_KEY_ID));
+        list.add(text(Constants.PROPERTY_ALGORITHM));
+        list.add(time(Constants.PROPERTY_CREATED));
+        list.add(time(Constants.PROPERTY_EXPIRES));
+        list.add(text(Constants.PROPERTY_NONCE));
+        list.add(text(Constants.PROPERTY_PURPOSE));
+        list.add(text(Constants.PROPERTY_NAME));
+        list.add(text(Constants.PROPERTY_PRODUCT_TOKEN));
+        list.add(text(Constants.PROPERTY_CARD_URL));
+        properties = Collections.unmodifiableList(list);
+
+        // A client the element makes for itself does not follow redirects,
+        // because the address fetched is chosen by whoever sent the request
+        // and a redirect would move the fetch somewhere the checks made
+        // before the request never saw. A client given to the builder is
+        // used as it was given and never closed here.
+        HttpClient httpClient = configuration.httpClient == null ?
+            new OwnedHttpClient() :
+            configuration.httpClient;
+        executor = Executors.newCachedThreadPool(
+            daemonThreads("agent-signature-fetch"));
+        timer = new ScheduledThreadPoolExecutor(
+            1, daemonThreads("agent-signature-timer"));
+        timer.setRemoveOnCancelPolicy(true);
+        fetcher = new DirectoryFetcher(
+            httpClient,
+            logger,
+            clock,
+            configuration.maxResponseBytes,
+            timer);
+        cache = new DirectoryCache(
+            fetcher,
+            clock,
+            configuration.cacheSize,
+            configuration.cacheLifetimeMillis,
+            configuration.negativeCacheLifetimeMillis,
+            waitBudgetMillis,
+            fetchTimeoutMillis,
+            configuration.concurrency,
+            executor);
+        startReachabilityCheck();
+    }
+
+    private static ThreadFactory daemonThreads(final String name) {
+        final AtomicInteger count = new AtomicInteger();
+        return runnable -> {
+            Thread thread = new Thread(
+                runnable, name + "-" + count.incrementAndGet());
+            thread.setDaemon(true);
+            return thread;
+        };
+    }
+
+    /**
+     * The client the element makes for itself, which does not follow
+     * redirects.
+     */
+    private static final class OwnedHttpClient extends HttpClientDefault {
+        @Override
+        public HttpURLConnection connect(URL url) throws IOException {
+            HttpURLConnection connection =
+                (HttpURLConnection) url.openConnection();
+            connection.setInstanceFollowRedirects(false);
+            return connection;
+        }
+    }
+
+    /**
+     * Where an address to check has been configured, fetch it once in the
+     * background and say in the log whether this deployment can reach an
+     * agent's keys at all. A deployment with no outbound access answers
+     * every signed request Unverified, one request at a time, which looks
+     * like agents behaving oddly rather than a deployment that cannot do
+     * the work. Nothing waits for the check and its outcome changes
+     * nothing, because an element that reached the network whilst being
+     * built would stop a site starting when the network was down.
+     */
+    private void startReachabilityCheck() {
+        if (reachabilityCheckUrl == null || reachabilityCheckUrl.isEmpty()) {
+            return;
+        }
+        final String url = reachabilityCheckUrl;
+        try {
+            executor.execute(() -> {
+                try {
+                    DirectoryEntry entry = fetcher.fetch(
+                        url, Constants.AGENT_TYPE_DIRECTORY, fetchTimeoutMillis);
+                    if (entry.isSuccess()) {
+                        logger.info(String.format(
+                            Locale.ROOT, Messages.LOG_REACHABILITY_GOOD, url));
+                    } else if (closing == false) {
+                        // A close whilst the check runs is an ordinary
+                        // shutdown, not a deployment that cannot reach keys.
+                        logger.error(String.format(
+                            Locale.ROOT,
+                            Messages.LOG_REACHABILITY_BAD,
+                            url,
+                            entry.getFailureReason() == null ?
+                                "no reason was given" :
+                                entry.getFailureReason()));
+                    }
+                } catch (RuntimeException exception) {
+                    // Nothing waits on this thread, so anything escaping it
+                    // would be lost rather than read by an operator.
+                    if (closing == false) {
+                        logger.error(String.format(
+                            Locale.ROOT,
+                            Messages.LOG_REACHABILITY_BAD,
+                            url,
+                            exception.getMessage()));
+                    }
+                }
+            });
+        } catch (RuntimeException e) {
+            logger.error(String.format(
+                Locale.ROOT, Messages.LOG_REACHABILITY_BAD, url, e.getMessage()));
+        }
+    }
+
+    @Override
+    public String getElementDataKey() {
+        return Constants.DEFAULT_ELEMENT_DATA_KEY;
+    }
+
+    @Override
+    public TypedKey<IAgentSignatureData> getTypedDataKey() {
+        return DATA_KEY;
+    }
+
+    @Override
+    protected Class<IAgentSignatureData> getDataType() {
+        return IAgentSignatureData.class;
+    }
+
+    @Override
+    public EvidenceKeyFilter getEvidenceKeyFilter() {
+        return evidenceKeyFilter;
+    }
+
+    @Override
+    public List<ElementPropertyMetaData> getProperties() {
+        return properties;
+    }
+
+    /**
+     * The number of key directory fetches started, so the tests can check
+     * that a burst of requests from one agent causes one fetch.
+     * @return the number of fetches
+     */
+    int getFetchCount() {
+        return cache.getFetchCount();
+    }
+
+    @Override
+    protected void processInternal(FlowData data) {
+        // Nearly every request has no signature at all, so test for the
+        // headers before anything is parsed or allocated, with keys built
+        // once. That case is answered from values that never change.
+        boolean fromQuery = findSource(data);
+        boolean hasSignature = hasSignatureHeaders(data, fromQuery);
+
+        IAgentSignatureData added = data.getOrAdd(DATA_KEY, getDataFactory());
+        if (added instanceof AgentSignatureData == false) {
+            return;
+        }
+        AgentSignatureData elementData = (AgentSignatureData) added;
+        if (hasSignature == false) {
+            applyAbsent(elementData);
+            return;
+        }
+
+        // Where the signature came from decides where everything else comes
+        // from. A caller's own Pipeline forwards its Evidence with the
+        // prefix taken off, so a forwarded signature sits under query.
+        // whilst header. holds the call to this server, and mixing the two
+        // would check part of one request against part of another.
+        String source = fromQuery ?
+            EVIDENCE_QUERY_PREFIX : EVIDENCE_HTTPHEADER_PREFIX;
+        String signatureValue = getBySource(
+            data, source, Constants.EVIDENCE_SIGNATURE_NAME);
+        String inputValue = getBySource(
+            data, source, Constants.EVIDENCE_SIGNATURE_INPUT_NAME);
+
+        AgentSignatureOutcome outcome = evaluate(
+            data, source, signatureValue, inputValue);
+        apply(outcome, elementData);
+    }
+    /**
+     * Decide which prefix this request's signature arrived under, so that
+     * every part of the request is read from the same place. Without the
+     * option, a visitor could put a signature, a host and a path in the
+     * address of an ordinary page and have them checked in place of the
+     * request that arrived, so a captured signature could be replayed.
+     * @return true to read the query prefix, false the header prefix
+     */
+    private boolean findSource(FlowData data) {
+        return trustForwardedEvidence &&
+            (hasValue(data, QUERY_SIGNATURE_KEY) ||
+                hasValue(data, QUERY_SIGNATURE_INPUT_KEY));
+    }
+
+    private static boolean hasSignatureHeaders(FlowData data, boolean fromQuery) {
+        return hasValue(data, fromQuery ?
+                QUERY_SIGNATURE_KEY : HEADER_SIGNATURE_KEY) ||
+            hasValue(data, fromQuery ?
+                QUERY_SIGNATURE_INPUT_KEY : HEADER_SIGNATURE_INPUT_KEY);
+    }
+
+    private static boolean hasValue(FlowData data, String key) {
+        TryGetResult<Object> result = data.tryGetEvidence(key, Object.class);
+        return result != null && result.hasValue() && result.getValue() != null;
+    }
+
+    /**
+     * Read a value by name from the prefix the signature came from.
+     * @return the value, or null where that prefix did not carry the name
+     */
+    private static String getBySource(
+        FlowData data,
+        String source,
+        String name) {
+        return getEvidence(data, source + EVIDENCE_SEPERATOR + name);
+    }
+
+    private static String getEvidence(FlowData data, String key) {
+        TryGetResult<Object> result = data.tryGetEvidence(key, Object.class);
+        if (result == null ||
+            result.hasValue() == false ||
+            result.getValue() == null) {
+            return null;
+        }
+        return result.getValue().toString();
+    }
+
+    @Override
+    protected void managedResourcesCleanup() {
+        // Read by the start up check, which would otherwise report an
+        // ordinary shutdown as a deployment that cannot reach the keys.
+        closing = true;
+        try {
+            cache.close();
+        } catch (IOException e) {
+            logger.debug("The key directory cache did not close cleanly.", e);
+        }
+        executor.shutdownNow();
+        timer.shutdownNow();
+    }
+
+    @Override
+    protected void unmanagedResourcesCleanup() {
+    }
+
+    private AgentSignatureOutcome evaluate(
+        FlowData data,
+        String source,
+        String signatureHeader,
+        String inputHeader) {
+        AgentSignatureOutcome outcome = new AgentSignatureOutcome();
+        outcome.missingDetailMessage = Messages.NO_VALUE_DETAIL_NOT_SENT;
+
+        SfDictionary input = signatureHeader == null || inputHeader == null ?
+            null : StructuredFieldParser.tryParseDictionary(inputHeader);
+        SfDictionary signature = input == null ?
+            null : StructuredFieldParser.tryParseDictionary(signatureHeader);
+        if (signature == null) {
+            return fail(outcome, Constants.STATUS_INVALID,
+                Constants.REASON_MALFORMED, Messages.NO_VALUE_DETAIL_MALFORMED);
+        }
+        List<SignatureCandidate> candidates =
+            SignatureCandidate.tryBuild(input, signature);
+        if (candidates == null) {
+            return fail(outcome, Constants.STATUS_INVALID,
+                Constants.REASON_MALFORMED, Messages.NO_VALUE_DETAIL_MALFORMED);
+        }
+
+        List<SignatureAgentEntry> agents = null;
+        String agentValue = getBySource(
+            data, source, Constants.EVIDENCE_SIGNATURE_AGENT_NAME);
+        if (agentValue != null) {
+            agents = SignatureAgentEntry.tryParse(
+                agentValue, allowLegacySignatureAgent);
+            if (agents == null) {
+                return fail(outcome, Constants.STATUS_INVALID,
+                    Constants.REASON_MALFORMED,
+                    Messages.NO_VALUE_DETAIL_MALFORMED);
+            }
+            if (agents.isEmpty() == false) {
+                outcome.agent = agents.get(0).getValue();
+            }
+        }
+
+        // Every signature carrying the Web Bot Auth tag is checked, because
+        // the protocol draft has a verifier check each one independently and
+        // its reverse proxy case sends two. The first that verifies answers
+        // the request, and where none does the first tagged signature's
+        // outcome is reported. The number checked is bounded, because each
+        // can cost a directory wait and the header is written by the sender.
+        AgentSignatureOutcome firstTagged = null;
+        int checked = 0;
+        for (SignatureCandidate possible : candidates) {
+            if (Constants.TAG_WEB_BOT_AUTH.equals(possible.getTag()) == false) {
+                continue;
+            }
+            if (checked >= MAXIMUM_SIGNATURES_CHECKED) {
+                break;
+            }
+            checked++;
+            AgentSignatureOutcome attempt = new AgentSignatureOutcome();
+            attempt.missingDetailMessage = Messages.NO_VALUE_DETAIL_NOT_SENT;
+            attempt.agent = outcome.agent;
+            AgentSignatureOutcome result = evaluateCandidate(
+                data, source, possible, agents, attempt);
+            if (Constants.STATUS_VERIFIED.equals(result.status)) {
+                return result;
+            }
+            if (firstTagged == null) {
+                firstTagged = result;
+            }
+        }
+        if (firstTagged != null) {
+            return firstTagged;
+        }
+        return fail(outcome, Constants.STATUS_INVALID,
+            Constants.REASON_TAG_MISMATCH, Messages.NO_VALUE_DETAIL_WRONG_TAG);
+    }
+
+    /**
+     * Take one signature through the checks of the specification's
+     * process, from its parameters to the check against the key the agent
+     * publishes.
+     */
+    private AgentSignatureOutcome evaluateCandidate(
+        FlowData data,
+        String source,
+        SignatureCandidate candidate,
+        List<SignatureAgentEntry> agents,
+        AgentSignatureOutcome outcome) {
+        outcome.keyId = candidate.getKeyId();
+        outcome.nonce = candidate.getNonce();
+        outcome.algorithm = candidate.getAlgorithm();
+        // A created or expires outside the range of times the element holds
+        // is not a time at all. Carrying it forward as the nearest time there
+        // is would make a created far in the future read as one long ago,
+        // and the signature would then pass the time check.
+        if (candidate.getCreated() != null) {
+            outcome.created = fromUnixSeconds(candidate.getCreated());
+            if (outcome.created == null) {
+                return fail(outcome, Constants.STATUS_INVALID,
+                    Constants.REASON_MALFORMED,
+                    Messages.NO_VALUE_DETAIL_MALFORMED);
+            }
+        }
+        if (candidate.getExpires() != null) {
+            outcome.expires = fromUnixSeconds(candidate.getExpires());
+            if (outcome.expires == null) {
+                return fail(outcome, Constants.STATUS_INVALID,
+                    Constants.REASON_MALFORMED,
+                    Messages.NO_VALUE_DETAIL_MALFORMED);
+            }
+        }
+
+        if (candidate.getCreated() == null ||
+            candidate.getExpires() == null ||
+            candidate.getKeyId() == null ||
+            candidate.getKeyId().isEmpty()) {
+            return fail(outcome, Constants.STATUS_INVALID,
+                Constants.REASON_MISSING_PARAMETER,
+                Messages.NO_VALUE_DETAIL_NOT_SENT);
+        }
+
+        String timeFailure = checkTimes(outcome);
+        if (timeFailure != null) {
+            return fail(outcome, Constants.STATUS_INVALID, timeFailure,
+                Messages.NO_VALUE_DETAIL_NOT_SENT);
+        }
+
+        SignatureAgentEntry agent = findAgent(candidate, agents);
+        if (agent == null) {
+            return fail(outcome, Constants.STATUS_UNVERIFIED,
+                Constants.REASON_NO_AGENT, Messages.NO_VALUE_DETAIL_NO_AGENT);
+        }
+        outcome.agent = agent.getValue();
+
+        // A key set carried in the header is chosen by whoever sent the
+        // request, so a signature that checks out against it shows only
+        // that the sender holds the matching private key.
+        if (agent.getInlineDirectory() != null &&
+            allowInlineDirectory == false) {
+            return fail(outcome, Constants.STATUS_UNVERIFIED,
+                Constants.REASON_INLINE_DIRECTORY,
+                Messages.NO_VALUE_DETAIL_INLINE_DIRECTORY);
+        }
+
+        // A signature covering neither '@authority' nor '@target-uri' would
+        // check out just as well against a request to any other site, so
+        // one captured anywhere could be replayed here.
+        if (coversTheRequest(candidate) == false) {
+            return fail(outcome, Constants.STATUS_INVALID,
+                Constants.REASON_UNBOUND_SIGNATURE,
+                Messages.NO_VALUE_DETAIL_UNBOUND);
+        }
+
+        String signatureBase = SignatureBase.tryBuild(
+            candidate.getCoveredComponents(),
+            candidate.getSignatureParams(),
+            new FlowDataComponentResolver(data, source));
+        if (signatureBase == null) {
+            return fail(outcome, Constants.STATUS_UNVERIFIED,
+                Constants.REASON_COMPONENT_UNAVAILABLE,
+                Messages.NO_VALUE_DETAIL_NOT_SENT);
+        }
+
+        DirectoryCache.Result lookup = cache.lookup(agent, data::isStopped);
+        if (lookup.getOutcome() == DirectoryCache.Outcome.PENDING) {
+            logDirectoryPending(agent.getKeyUrl());
+            return fail(outcome, Constants.STATUS_TIMEOUT,
+                Constants.REASON_DIRECTORY_PENDING,
+                Messages.NO_VALUE_DETAIL_NOT_SENT);
+        }
+        DirectoryEntry entry = lookup.getEntry();
+        if (entry.isSuccess() == false) {
+            return fail(outcome, Constants.STATUS_UNVERIFIED,
+                Constants.REASON_DIRECTORY_UNAVAILABLE,
+                Messages.NO_VALUE_DETAIL_NOT_SENT);
+        }
+
+        outcome.directoryWasRead = true;
+        outcome.purpose = entry.getDirectory().getPurpose();
+        applyCard(outcome, entry, agent, data);
+
+        JsonWebKey key = entry.getDirectory().findKey(candidate.getKeyId());
+        if (key == null) {
+            return fail(outcome, Constants.STATUS_INVALID,
+                Constants.REASON_UNKNOWN_KEY, Messages.NO_VALUE_DETAIL_NOT_SENT);
+        }
+        if (key.isValidAt(outcome.created) == false) {
+            return fail(outcome, Constants.STATUS_INVALID,
+                Constants.REASON_KEY_EXPIRED, Messages.NO_VALUE_DETAIL_NOT_SENT);
+        }
+
+        AlgorithmResolution algorithm = SignatureVerifier.resolveAlgorithm(
+            key, candidate.getAlgorithm());
+        outcome.algorithm = algorithm.getName();
+        if (algorithm.isSupported() == false) {
+            reportUnsupportedAlgorithm(algorithm.getName(), candidate.getKeyId());
+            return fail(outcome, Constants.STATUS_UNVERIFIED,
+                Constants.REASON_UNSUPPORTED_ALGORITHM,
+                Messages.NO_VALUE_DETAIL_NOT_SENT);
+        }
+
+        if (SignatureVerifier.verify(
+            algorithm.getName(),
+            key,
+            signatureBase.getBytes(StandardCharsets.US_ASCII),
+            candidate.getSignature()) == false) {
+            return fail(outcome, Constants.STATUS_INVALID,
+                Constants.REASON_SIGNATURE_MISMATCH,
+                Messages.NO_VALUE_DETAIL_NOT_SENT);
+        }
+
+        outcome.status = Constants.STATUS_VERIFIED;
+        outcome.reason = Constants.REASON_VERIFIED;
+        return outcome;
+    }
+
+    /**
+     * Check created and expires against now, allowing the clock skew, and
+     * the signature's lifetime against the configured maximum. The
+     * arithmetic is in milliseconds held to the range of a long, because a
+     * signature may name a time near either end of what Java holds.
+     * @return null where the times pass, or the reason code
+     */
+    private String checkTimes(AgentSignatureOutcome outcome) {
+        long now = clock.get().toEpochMilli();
+        long created = toEpochMillis(outcome.created);
+        long expires = toEpochMillis(outcome.expires);
+        if (saturatedSubtract(created, clockSkewMillis) > now) {
+            return Constants.REASON_NOT_YET_VALID;
+        }
+        if (saturatedAdd(expires, clockSkewMillis) < now) {
+            return Constants.REASON_EXPIRED;
+        }
+        if (maxLifetimeMillis > 0 &&
+            saturatedSubtract(expires, created) > maxLifetimeMillis) {
+            return Constants.REASON_EXPIRED;
+        }
+        return null;
+    }
+
+    private static long toEpochMillis(Instant instant) {
+        try {
+            return instant.toEpochMilli();
+        } catch (ArithmeticException e) {
+            return instant.getEpochSecond() < 0 ? Long.MIN_VALUE : Long.MAX_VALUE;
+        }
+    }
+
+    private static long saturatedAdd(long a, long b) {
+        long result = a + b;
+        if (((a ^ result) & (b ^ result)) < 0) {
+            return a < 0 ? Long.MIN_VALUE : Long.MAX_VALUE;
+        }
+        return result;
+    }
+
+    private static long saturatedSubtract(long a, long b) {
+        long result = a - b;
+        if (((a ^ b) & (a ^ result)) < 0) {
+            return a < 0 ? Long.MIN_VALUE : Long.MAX_VALUE;
+        }
+        return result;
+    }
+
+    /**
+     * Read a signature time, given as a count of seconds since the start of
+     * 1970.
+     * @return the time, or null where the count names a time outside the
+     * range Java holds
+     */
+    private static Instant fromUnixSeconds(long seconds) {
+        if (seconds < EARLIEST_SECONDS || seconds > LATEST_SECONDS) {
+            return null;
+        }
+        return Instant.ofEpochSecond(seconds);
+    }
+
+    /**
+     * The earliest and latest times a signature may name, being the start
+     * of the year 1 and the end of the year 9999 in UTC. These are the
+     * limits of the .NET element, so both read the same signature the same
+     * way, and every time inside them can be written as an ISO 8601 date.
+     */
+    private static final long EARLIEST_SECONDS = -62135596800L;
+    private static final long LATEST_SECONDS = 253402300799L;
+
+    /**
+     * Whether the signature covers '@authority' or '@target-uri', which tie
+     * it to the request it arrived on.
+     */
+    private static boolean coversTheRequest(SignatureCandidate candidate) {
+        for (SfItem component : candidate.getCoveredComponents()) {
+            Object name = component.getValue();
+            if ("@authority".equals(name) || "@target-uri".equals(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Find the Signature-Agent member that the signature covers. A member
+     * the signature does not cover says nothing about the agent, because
+     * anyone can add a header to a request, so a signature that covers none
+     * is treated as naming no agent at all.
+     */
+    private static SignatureAgentEntry findAgent(
+        SignatureCandidate candidate,
+        List<SignatureAgentEntry> agents) {
+        if (agents == null || agents.isEmpty()) {
+            return null;
+        }
+        for (SfItem component : candidate.getCoveredComponents()) {
+            if ("signature-agent".equals(component.getValue()) == false) {
+                continue;
+            }
+            String label = component.getStringParameter("key");
+            if (label == null) {
+                // The whole header is covered, so it has to name one agent
+                // for there to be no doubt which one signed.
+                return agents.size() == 1 ? agents.get(0) : null;
+            }
+            for (SignatureAgentEntry agent : agents) {
+                if (label.equals(agent.getLabel())) {
+                    return agent;
+                }
+            }
+            return null;
+        }
+        return null;
+    }
+
+    private void applyCard(
+        AgentSignatureOutcome outcome,
+        DirectoryEntry entry,
+        SignatureAgentEntry agent,
+        FlowData data) {
+        AgentCard card = entry.getCard() != null ?
+            entry.getCard() :
+            findCardInRegistries(agent.getKeyUrl(), data);
+        if (card == null) {
+            return;
+        }
+        outcome.name = card.getClientName();
+        outcome.productToken = card.getProductToken();
+        outcome.cardUrl = card.getClientId();
+        if (outcome.purpose == null || outcome.purpose.isEmpty()) {
+            outcome.purpose = card.getPurpose();
+        }
+    }
+
+    /**
+     * Find the agent card indexed under a key address. The registries are
+     * read once, in the background, started by the first request that needs
+     * them. A request that arrives before that finishes gets no card,
+     * because a card never changes whether a signature is valid.
+     */
+    private AgentCard findCardInRegistries(String keyUrl, FlowData data) {
+        if (registries.isEmpty() || keyUrl == null) {
+            return null;
+        }
+        try {
+            CompletableFuture<Map<String, AgentCard>> cards = cardsByKeyUrl;
+            if (cards == null) {
+                synchronized (this) {
+                    cards = cardsByKeyUrl;
+                    if (cards == null) {
+                        cards = CompletableFuture.supplyAsync(
+                            this::loadCards, executor);
+                        cardsByKeyUrl = cards;
+                    }
+                }
+            }
+            long end = System.nanoTime() +
+                TimeUnit.MILLISECONDS.toNanos(waitBudgetMillis);
+            while (cards.isDone() == false) {
+                long left = TimeUnit.NANOSECONDS.toMillis(
+                    end - System.nanoTime());
+                if (left <= 0 || data.isStopped()) {
+                    return null;
+                }
+                try {
+                    cards.get(Math.min(left, 20), TimeUnit.MILLISECONDS);
+                } catch (TimeoutException e) {
+                    // Not read yet, so check the stop and wait on.
+                }
+            }
+            Map<String, AgentCard> found = cards.getNow(null);
+            return found == null ? null : found.get(keyUrl);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return null;
+        } catch (ExecutionException | RuntimeException e) {
+            // An agent card only adds description to a result that is
+            // already decided, so nothing here is worth failing a request
+            // for.
+            return null;
+        }
+    }
+
+    private Map<String, AgentCard> loadCards() {
+        Map<String, AgentCard> result = new HashMap<>();
+        try {
+            // The whole load shares one time limit, and the cards are
+            // fetched one after another, so both loops stop once it runs out.
+            DirectoryFetcher.Deadline deadline =
+                DirectoryFetcher.Deadline.in(fetchTimeoutMillis);
+            for (String registry : registries) {
+                if (deadline.passed()) {
+                    break;
+                }
+                for (String cardUrl : fetcher.fetchRegistry(registry, deadline)) {
+                    if (deadline.passed()) {
+                        break;
+                    }
+                    AgentCard card = fetcher.fetchCard(cardUrl, deadline);
+                    if (card != null &&
+                        card.getJwksUri() != null &&
+                        card.getJwksUri().isEmpty() == false) {
+                        result.put(card.getJwksUri(), card);
+                    }
+                }
+            }
+        } catch (RuntimeException exception) {
+            // A registry that cannot be read costs a request nothing more
+            // than the card Properties.
+            logger.warn(String.format(
+                Locale.ROOT,
+                Messages.LOG_REGISTRY_FETCH_FAILED,
+                String.join(", ", registries),
+                exception.getMessage()));
+        }
+        return result;
+    }
+
+    private static AgentSignatureOutcome fail(
+        AgentSignatureOutcome outcome,
+        String status,
+        String reason,
+        String missingDetailMessage) {
+        outcome.status = status;
+        outcome.reason = reason;
+        outcome.missingDetailMessage = missingDetailMessage;
+        return outcome;
+    }
+
+    private void reportUnsupportedAlgorithm(String algorithm, String keyId) {
+        // Logging is asked about first, so a key id is not marked as logged
+        // when nothing was written. The count is bounded because the key id
+        // is chosen by whoever holds the directory.
+        if (Constants.ALGORITHM_HMAC_SHA256.equals(algorithm) &&
+            logger.isWarnEnabled() &&
+            sharedSecretKeysLogged.size() < MAXIMUM_LOGGED_KEYS &&
+            sharedSecretKeysLogged.add(keyId == null ? "" : keyId)) {
+            // A shared secret from an agent points at a misconfigured
+            // agent, worth an operator's eye once for each key.
+            logger.warn(String.format(
+                Locale.ROOT, Messages.LOG_SHARED_SECRET_ALGORITHM,
+                algorithm, keyId));
+        }
+    }
+
+    private void logDirectoryPending(String keyUrl) {
+        // The first Timeout for each directory is a warning, so a slow or
+        // unreachable directory shows in production logs. Every one after
+        // that is debug, because one line per request would drown the log.
+        if (logger.isWarnEnabled() &&
+            pendingDirectoriesLogged.size() < MAXIMUM_LOGGED_KEYS &&
+            pendingDirectoriesLogged.add(keyUrl == null ? "" : keyUrl)) {
+            logger.warn(String.format(
+                Locale.ROOT, Messages.LOG_DIRECTORY_PENDING,
+                keyUrl, waitBudgetMillis));
+            return;
+        }
+        if (logger.isDebugEnabled()) {
+            logger.debug(String.format(
+                Locale.ROOT, Messages.LOG_DIRECTORY_PENDING,
+                keyUrl, waitBudgetMillis));
+        }
+    }
+
+    private static void applyAbsent(AgentSignatureData elementData) {
+        elementData.setAgentSignature(STATUS_ABSENT);
+        elementData.setAgentSignatureReason(REASON_NO_SIGNATURE);
+        elementData.setAgentSignatureAgent(ABSENT_TEXT);
+        elementData.setAgentSignatureKeyId(ABSENT_TEXT);
+        elementData.setAgentSignatureAlgorithm(ABSENT_TEXT);
+        elementData.setAgentSignatureCreated(ABSENT_TIME);
+        elementData.setAgentSignatureExpires(ABSENT_TIME);
+        elementData.setAgentSignatureNonce(ABSENT_TEXT);
+        elementData.setAgentSignaturePurpose(PURPOSE_NOT_READ);
+        elementData.setAgentSignatureName(NO_CARD);
+        elementData.setAgentSignatureProductToken(NO_CARD);
+        elementData.setAgentSignatureCardUrl(NO_CARD);
+    }
+
+    private static void apply(
+        AgentSignatureOutcome outcome,
+        AgentSignatureData elementData) {
+        String missing = outcome.missingDetailMessage;
+        elementData.setAgentSignature(
+            new AspectPropertyValueDefault<>(outcome.status));
+        elementData.setAgentSignatureReason(
+            new AspectPropertyValueDefault<>(outcome.reason));
+        elementData.setAgentSignatureAgent(text(outcome.agent, missing));
+        elementData.setAgentSignatureKeyId(text(outcome.keyId, missing));
+        elementData.setAgentSignatureAlgorithm(text(outcome.algorithm, missing));
+        elementData.setAgentSignatureCreated(time(outcome.created, missing));
+        elementData.setAgentSignatureExpires(time(outcome.expires, missing));
+        elementData.setAgentSignatureNonce(text(outcome.nonce, missing));
+        elementData.setAgentSignaturePurpose(
+            outcome.purpose == null || outcome.purpose.isEmpty() ?
+                (outcome.directoryWasRead ?
+                    PURPOSE_NOT_STATED : PURPOSE_NOT_READ) :
+                new AspectPropertyValueDefault<>(outcome.purpose));
+        elementData.setAgentSignatureName(card(outcome.name));
+        elementData.setAgentSignatureProductToken(card(outcome.productToken));
+        elementData.setAgentSignatureCardUrl(card(outcome.cardUrl));
+    }
+
+    private static AspectPropertyValue<String> text(
+        String value,
+        String missingMessage) {
+        if (value == null || value.isEmpty()) {
+            AspectPropertyValue<String> none = new AspectPropertyValueDefault<>();
+            none.setNoValueMessage(missingMessage);
+            return none;
+        }
+        return new AspectPropertyValueDefault<>(value);
+    }
+
+    private static AspectPropertyValue<OffsetDateTime> time(
+        Instant value,
+        String missingMessage) {
+        if (value == null) {
+            AspectPropertyValue<OffsetDateTime> none =
+                new AspectPropertyValueDefault<>();
+            none.setNoValueMessage(missingMessage);
+            return none;
+        }
+        return new AspectPropertyValueDefault<>(
+            OffsetDateTime.ofInstant(value, ZoneOffset.UTC));
+    }
+
+    private static AspectPropertyValue<String> card(String value) {
+        return value == null || value.isEmpty() ?
+            NO_CARD :
+            new AspectPropertyValueDefault<>(value);
+    }
+
+    private ElementPropertyMetaData text(String name) {
+        return new ElementPropertyMetaDataDefault(
+            name, this, "Agent Signature", String.class, true);
+    }
+
+    private ElementPropertyMetaData time(String name) {
+        return new ElementPropertyMetaDataDefault(
+            name, this, "Agent Signature", OffsetDateTime.class, true);
+    }
+
+    /**
+     * Rebuilds the covered components of a request signature from the
+     * Evidence the Pipeline holds.
+     * <p>
+     * A header the element accepts is read from the Evidence. A signature
+     * covering any other header cannot be rebuilt, and that header is not
+     * read from other Evidence or from the web request, because a header
+     * outside the accepted Evidence is outside the cache keys, the ETag and
+     * the Vary header. The derived components are built from the accepted
+     * headers and from the request line. Every value is read from the
+     * prefix the signature came from and from no other, because a forwarded
+     * signature describes the request that reached the caller and the
+     * header. keys the call the caller then made here.
+     * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/agent-signature-element.md#rebuilding-the-signature-base">Specification</a>
+     */
+    private static final class FlowDataComponentResolver
+        implements ComponentResolver {
+
+        /** The header names among the eight accepted keys. */
+        private static final String[] ACCEPTED_HEADER_NAMES = {
+            Constants.EVIDENCE_SIGNATURE_NAME,
+            Constants.EVIDENCE_SIGNATURE_INPUT_NAME,
+            Constants.EVIDENCE_SIGNATURE_AGENT_NAME,
+            Constants.EVIDENCE_HOST_NAME,
+            Constants.EVIDENCE_PROTOCOL_NAME,
+        };
+
+        private final FlowData data;
+        private final String source;
+
+        FlowDataComponentResolver(FlowData data, String source) {
+            this.data = data;
+            this.source = source;
+        }
+
+        @Override
+        public String tryResolve(String name, SfItem component) {
+            if (name.isEmpty()) {
+                return null;
+            }
+            if (name.charAt(0) == '@') {
+                return resolveDerived(name, component);
+            }
+            // A component of a related request rather than of this one,
+            // which only makes sense when signing a response.
+            if (component.tryGetParameter("req") != null) {
+                return null;
+            }
+            String header = isAcceptedHeader(name) ? getHeader(name) : null;
+            if (header == null) {
+                return null;
+            }
+            String label = component.getStringParameter("key");
+            if (label != null) {
+                return resolveDictionaryMember(header, label);
+            }
+            // The strict and byte sequence forms would need the header
+            // serialized again, which this element does not do.
+            if ((component.tryGetParameter("sf") != null) ||
+                (component.tryGetParameter("bs") != null) ||
+                (component.tryGetParameter("tr") != null)) {
+                return null;
+            }
+            return header.trim();
+        }
+
+        private String resolveDerived(String name, SfItem component) {
+            if (component.tryGetParameter("req") != null) {
+                return null;
+            }
+            switch (name) {
+                case "@authority": {
+                    String host = getHeader(Constants.EVIDENCE_HOST_NAME);
+                    if (host == null) {
+                        return null;
+                    }
+                    String scheme = getHeader(Constants.EVIDENCE_PROTOCOL_NAME);
+                    return SignatureBase.buildAuthority(
+                        host,
+                        scheme == null ?
+                            null : scheme.trim().toLowerCase(Locale.ROOT));
+                }
+                case "@scheme": {
+                    String protocol = getHeader(Constants.EVIDENCE_PROTOCOL_NAME);
+                    return protocol == null ?
+                        null : protocol.trim().toLowerCase(Locale.ROOT);
+                }
+                case "@method": {
+                    // RFC 9421 section 2.2.1 takes the method as the request
+                    // carried it, with no change to its case.
+                    String method = getRequestLineValue(
+                        Constants.EVIDENCE_REQUEST_METHOD_NAME);
+                    return method == null || method.isEmpty() ? null : method;
+                }
+                case "@path": {
+                    // RFC 9421 section 2.2.6. An empty path is a single slash.
+                    String path = getRequestLineValue(
+                        Constants.EVIDENCE_REQUEST_PATH_NAME);
+                    return path == null ? null : path.isEmpty() ? "/" : path;
+                }
+                case "@query": {
+                    // RFC 9421 section 2.2.7. The query carries its leading
+                    // question mark, and no query at all is the question
+                    // mark on its own.
+                    String query = getRequestLineValue(
+                        Constants.EVIDENCE_REQUEST_QUERY_NAME);
+                    return query == null ? null : "?" + query;
+                }
+                case "@target-uri":
+                    return resolveTargetUri();
+                default:
+                    return null;
+            }
+        }
+
+        /**
+         * Build '@target-uri' from the scheme, the authority, the path and
+         * the query. Every part has to be there, because a target missing
+         * its path or its query is a different address. A request with no
+         * query and one with an empty query both arrive with an empty
+         * query value, and the far more common first case is what is built.
+         */
+        private String resolveTargetUri() {
+            String scheme = getHeader(Constants.EVIDENCE_PROTOCOL_NAME);
+            String host = getHeader(Constants.EVIDENCE_HOST_NAME);
+            String path = getRequestLineValue(
+                Constants.EVIDENCE_REQUEST_PATH_NAME);
+            String query = getRequestLineValue(
+                Constants.EVIDENCE_REQUEST_QUERY_NAME);
+            if (scheme == null || host == null || path == null || query == null) {
+                return null;
+            }
+            String lower = scheme.trim().toLowerCase(Locale.ROOT);
+            String authority = SignatureBase.buildAuthority(host, lower);
+            if (authority == null) {
+                return null;
+            }
+            return lower + "://" + authority +
+                (path.isEmpty() ? "/" : path) +
+                (query.isEmpty() ? "" : "?" + query);
+        }
+
+        private static String resolveDictionaryMember(
+            String header,
+            String label) {
+            SfDictionary dictionary =
+                StructuredFieldParser.tryParseDictionary(header);
+            if (dictionary == null) {
+                return null;
+            }
+            SfMember member = dictionary.get(label);
+            if (member == null) {
+                return null;
+            }
+            // RFC 9421 section 2.1.2 puts the strict serialization of the
+            // member value on the line, not the text as the sender wrote it.
+            return StructuredFieldSerializer.serialize(member);
+        }
+
+        private static boolean isAcceptedHeader(String name) {
+            for (String accepted : ACCEPTED_HEADER_NAMES) {
+                if (accepted.equalsIgnoreCase(name)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private String getHeader(String name) {
+            return getEvidence(data, source + EVIDENCE_SEPERATOR + name);
+        }
+
+        /**
+         * Read a request line value. A request that arrived here directly
+         * carries it under the server. prefix, and a forwarded one under
+         * query. with the server. prefix taken off.
+         */
+        private String getRequestLineValue(String name) {
+            String prefix = EVIDENCE_HTTPHEADER_PREFIX.equals(source) ?
+                EVIDENCE_SERVER_PREFIX : source;
+            return getEvidence(data, prefix + EVIDENCE_SEPERATOR + name);
+        }
+    }
+}
