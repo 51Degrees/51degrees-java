@@ -29,7 +29,7 @@ but additional caution should be applied.
 - pipeline.engines.fiftyone - Functionality that is specific to 51Degrees engines.
 - pipeline.cloudrequestengine - An engine that is used to retrieve data from 51Degrees' cloud API.
 - pipeline.derivedproperty - The Derived Property Element, which produces new properties from the properties other elements produce, following rules written in a script. Every Derived Property Element in a Pipeline writes into the same Element Data, so two of them must not be members of the same parallel group.
-- pipeline.agentsignature - The Agent Signature Element, which checks the Web Bot Auth signature an automated agent sends with its request against the key the agent publishes,. The agent card registries it is given are read once for the life of the process, so a registry or card that cannot be fetched then is not tried again until the process restarts.
+- pipeline.agentsignature - The Agent Signature Element, which checks the Web Bot Auth signature an automated agent sends with its request against the key the agent publishes, and sets IsCrawler to true in Device Detection's Element Data for a request that carries one, whether or not it verifies. Add it after Device Detection and outside any parallel group. The agent card registries it is given are read once for the life of the process, so a registry or card that cannot be fetched then is not tried again until the process restarts.
 
 ## Installation
 

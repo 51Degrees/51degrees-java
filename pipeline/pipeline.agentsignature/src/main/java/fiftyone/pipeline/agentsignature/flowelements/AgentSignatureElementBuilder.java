@@ -41,6 +41,10 @@ import java.util.function.Supplier;
  * A configuration file names this builder as {@code AgentSignatureElement}
  * and can set every option except the HTTP client, which cannot be written
  * as text.
+ * <p>
+ * The element sets IsCrawler in Device Detection's Element Data for a
+ * request that carries a Web Bot Auth signature, so add it to the Pipeline
+ * after Device Detection and outside any parallel group.
  * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/agent-signature-element.md#configuration-options">Specification</a>
  */
 @ElementBuilder

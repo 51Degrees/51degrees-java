@@ -25,6 +25,8 @@ package fiftyone.pipeline.agentsignature.flowelements;
 import fiftyone.pipeline.agentsignature.Constants;
 import fiftyone.pipeline.agentsignature.data.AgentSignatureData;
 import fiftyone.pipeline.agentsignature.data.IAgentSignatureData;
+import fiftyone.pipeline.core.data.ElementData;
+import fiftyone.pipeline.core.data.ElementDataBase;
 import fiftyone.pipeline.core.data.ElementPropertyMetaData;
 import fiftyone.pipeline.core.data.ElementPropertyMetaDataDefault;
 import fiftyone.pipeline.core.data.EvidenceKeyFilter;
@@ -80,7 +82,10 @@ import static fiftyone.pipeline.core.Constants.EVIDENCE_SERVER_PREFIX;
  * normal case, because only a handful of agents sign today. An absent
  * signature is never evidence against a request.
  * <p>
- * Build one with {@link AgentSignatureElementBuilder}.
+ * A request that carries a Web Bot Auth signature, verified or not, also
+ * has IsCrawler set to true in Device Detection's Element Data, so the
+ * element is added to the Pipeline after Device Detection and outside any
+ * parallel group. Build one with {@link AgentSignatureElementBuilder}.
  * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/agent-signature-element.md">Specification</a>
  */
 public final class AgentSignatureElement
@@ -103,6 +108,10 @@ public final class AgentSignatureElement
     private static final TypedKey<IAgentSignatureData> DATA_KEY =
         new TypedKeyDefault<>(
             Constants.DEFAULT_ELEMENT_DATA_KEY, IAgentSignatureData.class);
+
+    private static final TypedKey<ElementData> DEVICE_KEY =
+        new TypedKeyDefault<>(
+            Constants.DEVICE_ELEMENT_DATA_KEY, ElementData.class);
 
     // The keys of the two signature headers under each prefix, built once
     // because they are read whether or not a request carries a signature.
@@ -367,10 +376,88 @@ public final class AgentSignatureElement
         String inputValue = getBySource(
             data, source, Constants.EVIDENCE_SIGNATURE_INPUT_NAME);
 
+        boolean[] webBotAuth = new boolean[1];
         AgentSignatureOutcome outcome = evaluate(
-            data, source, signatureValue, inputValue);
+            data, source, signatureValue, inputValue, webBotAuth);
         apply(outcome, elementData);
+
+        // A request that carries a Web Bot Auth signature says it comes from
+        // an agent, whether or not the signature checks out, and an agent
+        // that sends an ordinary browser's User-Agent is not found by Device
+        // Detection. Setting IsCrawler where Device Detection put it lets
+        // every Flow Element after this one, Human Confidence among them,
+        // see that.
+        if (webBotAuth[0]) {
+            setIsCrawler(data);
+        }
     }
+
+    /**
+     * Set IsCrawler to true in Device Detection's Element Data. Where the
+     * Pipeline has no Device Detection there is nothing to set, and that is
+     * not an error.
+     * <p>
+     * The element runs after Device Detection and outside any parallel
+     * group, so Device Detection has finished with the instance and nothing
+     * else writes it now. Device Detection closed it to writes when it
+     * finished, so the element opens it again, as a Flow Element that shares
+     * an instance does, writes the one Property its specification names,
+     * and closes it again.
+     * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/thread-safety.md#element-data">Thread safety</a>
+     */
+    private static void setIsCrawler(FlowData data) {
+        TryGetResult<ElementData> result = data.tryGetValue(DEVICE_KEY);
+        if (result == null ||
+            result.hasValue() == false ||
+            result.getValue() == null) {
+            return;
+        }
+        ElementData device = result.getValue();
+        ElementDataBase shared = device instanceof ElementDataBase ?
+            (ElementDataBase) device : null;
+        boolean reopened = shared != null && shared.isFinishedWriting();
+        if (reopened) {
+            shared.startWriting();
+        }
+        try {
+            device.put(
+                Constants.PROPERTY_IS_CRAWLER,
+                new AspectPropertyValueDefault<>(true));
+        } finally {
+            if (reopened) {
+                shared.finishWriting();
+            }
+        }
+    }
+
+    /**
+     * Whether the two headers carry a Web Bot Auth signature, being a
+     * Signature-Input member tagged web-bot-auth whose label is also a
+     * member of Signature, as section 5.2 of
+     * draft-ietf-webbotauth-httpsig-protocol-01 has it. Whether that
+     * signature checks out does not matter.
+     * <p>
+     * Only a member whose value is an Inner List is a signature's input,
+     * because RFC 9421 section 4.1 has each member be the covered
+     * components serialized as an Inner List with the signature parameters,
+     * tag among them, as its parameters. A bare item carrying the tag, such
+     * as sig1=?1;tag="web-bot-auth", is not a signature.
+     * @see <a href="https://www.rfc-editor.org/rfc/rfc9421#section-4.1">RFC 9421 section 4.1</a>
+     */
+    private static boolean carriesWebBotAuth(
+        SfDictionary input,
+        SfDictionary signature) {
+        for (Map.Entry<String, SfMember> entry : input.members()) {
+            if (entry.getValue().isInnerList() &&
+                Constants.TAG_WEB_BOT_AUTH.equals(
+                    entry.getValue().getStringParameter("tag")) &&
+                signature.get(entry.getKey()) != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * Decide which prefix this request's signature arrived under, so that
      * every part of the request is read from the same place. Without the
@@ -440,9 +527,11 @@ public final class AgentSignatureElement
         FlowData data,
         String source,
         String signatureHeader,
-        String inputHeader) {
+        String inputHeader,
+        boolean[] webBotAuth) {
         AgentSignatureOutcome outcome = new AgentSignatureOutcome();
         outcome.missingDetailMessage = Messages.NO_VALUE_DETAIL_NOT_SENT;
+        webBotAuth[0] = false;
 
         SfDictionary input = signatureHeader == null || inputHeader == null ?
             null : StructuredFieldParser.tryParseDictionary(inputHeader);
@@ -452,6 +541,7 @@ public final class AgentSignatureElement
             return fail(outcome, Constants.STATUS_INVALID,
                 Constants.REASON_MALFORMED, Messages.NO_VALUE_DETAIL_MALFORMED);
         }
+        webBotAuth[0] = carriesWebBotAuth(input, signature);
         List<SignatureCandidate> candidates =
             SignatureCandidate.tryBuild(input, signature);
         if (candidates == null) {

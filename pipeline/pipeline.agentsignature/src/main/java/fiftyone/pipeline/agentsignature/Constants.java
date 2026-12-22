@@ -178,6 +178,10 @@ public final class Constants {
 
     /** The tag a Web Bot Auth signature carries. */
     public static final String TAG_WEB_BOT_AUTH = "web-bot-auth";
+    /** The Element Data key of Device Detection. */
+    public static final String DEVICE_ELEMENT_DATA_KEY = "device";
+    /** The Device Detection Property the element sets. */
+    public static final String PROPERTY_IS_CRAWLER = "IsCrawler";
     /** The tag a signed key directory response carries. */
     public static final String TAG_DIRECTORY =
         "http-message-signatures-directory";
