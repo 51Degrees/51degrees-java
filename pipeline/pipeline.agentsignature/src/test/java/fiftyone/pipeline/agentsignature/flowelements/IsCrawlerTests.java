@@ -184,6 +184,45 @@ public class IsCrawlerTests {
         }
     }
 
+    /**
+     * Only a Signature member that is a Byte Sequence is a signature,
+     * because RFC 9421 section 4.2 has each member's value be a Byte
+     * Sequence holding the signature value for its label. A tagged Inner
+     * List in Signature-Input whose Signature member is another kind of
+     * value is not a signature and does not count.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "byte sequence",
+        "boolean",
+        "token"})
+    public void onlyAByteSequenceSignatureCounts(String name)
+        throws Exception {
+        try (Fixture fixture = new Fixture(Outcome.Verified, true, true, false)) {
+            Map<String, Object> evidence = signed(new RequestSigner.Options());
+            boolean counts = false;
+            switch (name) {
+                case "byte sequence":
+                    counts = true;
+                    break;
+                case "boolean":
+                    evidence.put("header.signature", "sig1=?1");
+                    break;
+                default:
+                    evidence.put("header.signature", "sig1=abc");
+                    break;
+            }
+            FlowData data = fixture.process(evidence);
+            if (counts) {
+                assertCrawler(data, true);
+                assertEquals("Low", humanConfidence(data));
+            } else {
+                assertUnchanged(data, fixture);
+                assertEquals("High", humanConfidence(data));
+            }
+        }
+    }
+
     @Test
     public void unreadableSignatureAgentIsCrawler() throws Exception {
         try (Fixture fixture = new Fixture(Outcome.Verified, true, true, false)) {
