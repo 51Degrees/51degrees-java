@@ -89,7 +89,7 @@ final class DirectoryCache implements AutoCloseable {
      * @param negativeLifetimeMillis how long a failed fetch is remembered
      * @param waitBudgetMillis how long a request waits for a fetch
      * @param fetchTimeoutMillis the time limit on a single fetch, where zero
-     *                           is no limit
+     *                           fails at once
      * @param concurrency the number of threads the cache is built to serve
      *                    at once
      * @param executor runs the fetches, so that no request thread makes a
@@ -211,17 +211,28 @@ final class DirectoryCache implements AutoCloseable {
      * thread that asked for it only waits.
      */
     private CompletableFuture<DirectoryEntry> start(String url, String type) {
-        fetchCount.incrementAndGet();
+        CompletableFuture<DirectoryEntry> started;
         try {
-            return CompletableFuture.supplyAsync(
+            started = CompletableFuture.supplyAsync(
                 () -> load(url, type), executor);
-        } catch (RuntimeException e) {
-            // The executor refuses work once the element is closed.
+        } catch (RuntimeException | OutOfMemoryError e) {
+            // The executor refuses a fetch once as many are running as it
+            // allows, or once the element is closed, and a thread that
+            // can't be started throws an error. Either way the request
+            // reports Unverified, as one whose fetch fails does, and
+            // nothing reaches the Pipeline. The entry is dated at the start
+            // of 1970, so it counts as old at once and is not remembered:
+            // the next request for this agent tries again.
             CompletableFuture<DirectoryEntry> failed = new CompletableFuture<>();
             failed.complete(DirectoryEntry.failed(
-                clock.get(), "the element has been closed"));
+                Instant.EPOCH,
+                closed ?
+                    "the element has been closed" :
+                    "too many key directory fetches are running"));
             return failed;
         }
+        fetchCount.incrementAndGet();
+        return started;
     }
 
     private DirectoryEntry load(String url, String type) {

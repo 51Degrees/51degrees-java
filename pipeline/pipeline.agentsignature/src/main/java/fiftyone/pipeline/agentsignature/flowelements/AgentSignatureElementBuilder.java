@@ -137,7 +137,10 @@ public class AgentSignatureElementBuilder {
     }
 
     /**
-     * Set the time limit on a single fetch. Zero sets no limit.
+     * Set the time limit on a single fetch, which covers finding the host,
+     * connecting and reading. Zero is no time at all, so every fetch fails
+     * and a signed request reports Unverified, as it does in the .NET
+     * element. There is no setting for no limit.
      * @param millis the period in milliseconds
      * @return this builder
      */
@@ -262,6 +265,16 @@ public class AgentSignatureElementBuilder {
                 Messages.EXCEPTION_MAX_RESPONSE_BYTES_TOO_SMALL);
         }
         configuration.maxResponseBytes = bytes;
+        return this;
+    }
+
+    /**
+     * Lower the number of fetches that run at once, for the tests.
+     * @param maximum the number
+     * @return this builder
+     */
+    AgentSignatureElementBuilder setMaximumFetches(int maximum) {
+        configuration.maximumFetches = maximum;
         return this;
     }
 
