@@ -28,7 +28,7 @@
   {"Name": "pipeline.developerexamples.fodid", "Path": "pipeline/pipeline.developer-examples/pipeline.developer-examples.fodid", "Publish": false},
   {"Name": "pipeline.developerexamples.derivedproperty", "Path": "pipeline/pipeline.developer-examples/pipeline.developer-examples.derivedproperty", "Publish": false},
   {"Name": "pipeline.device-detection", "Path": "device-detection/pom.xml", "DependsOn": ["pipeline-aggregate"], "Publish": true},
-  {"Name": "device-detection.shared", "Path": "device-detection/device-detection.shared", "DependsOn": ["pipeline.device-detection", "pipeline.engines.fiftyone"], "Publish": true},
+  {"Name": "device-detection.shared", "Path": "device-detection/device-detection.shared", "DependsOn": ["pipeline.device-detection", "pipeline.engines.fiftyone", "pipeline.agentsignature", "pipeline.derivedproperty", "pipeline.jsonbuilder"], "Publish": true},
   {"Name": "device-detection.hash.engine.on-premise", "Path": "device-detection/device-detection.hash.engine.on-premise", "ExtraPaths": ["cxx"], "DependsOn": ["pipeline.device-detection", "device-detection.shared"], "Publish": true},
   {"Name": "device-detection.cloud", "Path": "device-detection/device-detection.cloud", "DependsOn": ["pipeline.device-detection", "device-detection.shared", "pipeline.cloudrequestengine"], "Publish": true},
   {"Name": "device-detection", "Path": "device-detection/device-detection", "DependsOn": ["pipeline.device-detection", "device-detection.hash.engine.on-premise", "device-detection.cloud", "pipeline-aggregate", "device-detection.shared"], "Publish": true},
