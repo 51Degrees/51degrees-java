@@ -119,6 +119,26 @@ public class DeviceDataBaseOnPremiseSetValueTests {
     }
 
     @Test
+    public void SetValue_IsAListWhereAListIsAskedFor() {
+        Stub data = new Stub();
+        data.put("IsCrawler", new AspectPropertyValueDefault<>(true));
+
+        AspectPropertyValue<?> value = data.read("IsCrawler", List.class);
+
+        assertEquals(Collections.singletonList("True"), value.getValue());
+    }
+
+    @Test
+    public void PutOfAnotherKind_IsNotReadInPlaceOfTheResults() {
+        Stub data = new Stub();
+        data.put("IsCrawler", "not a value");
+
+        assertFalse(data.getIsCrawler().getValue());
+        assertEquals("False",
+            data.getStoredValueAsString("IsCrawler").getValue());
+    }
+
+    @Test
     public void NoSetValue_ReadsTheResults() {
         Stub data = new Stub();
 
@@ -141,6 +161,11 @@ public class DeviceDataBaseOnPremiseSetValueTests {
                 flowData(),
                 engine(),
                 null);
+        }
+
+        /** A typed read, as a caller asking for another form makes one. */
+        AspectPropertyValue<?> read(String name, Class<?> innerType) {
+            return getAs(name, AspectPropertyValue.class, innerType);
         }
 
         @Override
