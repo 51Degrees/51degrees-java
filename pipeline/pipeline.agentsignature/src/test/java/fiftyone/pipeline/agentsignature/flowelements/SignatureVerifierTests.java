@@ -283,6 +283,76 @@ public class SignatureVerifierTests {
      * Sign with the RSA-PSS test key, skipping the test on a Java version
      * that has no RSA-PSS.
      */
+    @Test
+    public void rsaPss_KeyLongerThan8192Bits_IsRefused() throws Exception {
+        // A genuine signature by a key of about 8200 bits, made here from
+        // two primes, so only the key's length can refuse it.
+        java.util.Random random = new java.util.Random(8200);
+        BigInteger p = BigInteger.probablePrime(4100, random);
+        BigInteger q = BigInteger.probablePrime(4100, random);
+        assertRsaRefused(p, q, BigInteger.valueOf(65537));
+    }
+
+    @Test
+    public void rsaPss_ExponentLongerThan33Bits_IsRefused() throws Exception {
+        java.util.Random random = new java.util.Random(34);
+        BigInteger p = BigInteger.probablePrime(1024, random);
+        BigInteger q = BigInteger.probablePrime(1024, random);
+        // A prime of 34 bits, so it shares no factor with (p-1)(q-1)
+        // unless it divides it, which the loop rules out.
+        BigInteger e = BigInteger.ONE.shiftLeft(33).nextProbablePrime();
+        BigInteger phi = p.subtract(BigInteger.ONE)
+            .multiply(q.subtract(BigInteger.ONE));
+        while (phi.mod(e).signum() == 0) {
+            e = e.nextProbablePrime();
+        }
+        assertRsaRefused(p, q, e);
+    }
+
+    /**
+     * Sign with the key the primes and exponent make, and check that the
+     * signature checks out by the JDK yet is refused here.
+     */
+    private static void assertRsaRefused(BigInteger p, BigInteger q, BigInteger e)
+        throws GeneralSecurityException {
+        Signature signer;
+        try {
+            signer = Signature.getInstance("RSASSA-PSS");
+        } catch (NoSuchAlgorithmException noPss) {
+            assumeTrue(false, "This Java version has no RSA-PSS.");
+            return;
+        }
+        BigInteger n = p.multiply(q);
+        BigInteger d = e.modInverse(p.subtract(BigInteger.ONE)
+            .multiply(q.subtract(BigInteger.ONE)));
+        PSSParameterSpec pss = new PSSParameterSpec(
+            "SHA-512", "MGF1", MGF1ParameterSpec.SHA512, 64, 1);
+        signer.setParameter(pss);
+        signer.initSign(KeyFactory.getInstance("RSA").generatePrivate(
+            new RSAPrivateKeySpec(n, d)));
+        signer.update(DATA);
+        byte[] signature = signer.sign();
+        Signature check = Signature.getInstance("RSASSA-PSS");
+        check.setParameter(pss);
+        check.initVerify(KeyFactory.getInstance("RSA").generatePublic(
+            new java.security.spec.RSAPublicKeySpec(n, e)));
+        check.update(DATA);
+        assertTrue(check.verify(signature),
+            "The signature should be genuine, so only the key's length " +
+                "refuses it.");
+        JsonWebKey key = key("{\"kty\":\"RSA\",\"alg\":\"PS512\"," +
+            "\"n\":\"" + Base64Url.encode(unsigned(n)) + "\"," +
+            "\"e\":\"" + Base64Url.encode(unsigned(e)) + "\"}");
+        assertFalse(SignatureVerifier.verify(
+            "rsa-pss-sha512", key, DATA, signature));
+    }
+
+    /** A positive number's bytes with no leading zero byte. */
+    private static byte[] unsigned(BigInteger value) {
+        byte[] bytes = value.toByteArray();
+        return bytes[0] == 0 ? Arrays.copyOfRange(bytes, 1, bytes.length) : bytes;
+    }
+
     private static byte[] signRsaPss(byte[] data)
         throws GeneralSecurityException {
         Signature signer;

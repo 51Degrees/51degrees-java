@@ -286,6 +286,12 @@ final class SignatureVerifier {
         return Ed25519Verifier.verify(publicKey, signatureBase, signature);
     }
 
+    /** The longest RSA modulus checked, in bits. */
+    static final int MAXIMUM_RSA_MODULUS_BITS = 8192;
+
+    /** The longest RSA public exponent checked, in bits. */
+    static final int MAXIMUM_RSA_EXPONENT_BITS = 33;
+
     private static boolean verifyRsaPss(
         JsonWebKey key,
         byte[] signatureBase,
@@ -295,10 +301,20 @@ final class SignatureVerifier {
         if (modulus == null || exponent == null) {
             return false;
         }
+        BigInteger n = new BigInteger(1, modulus);
+        BigInteger e = new BigInteger(1, exponent);
+        // The key comes from a directory the sender chooses, and checking a
+        // signature costs more the longer the key, so a key longer than the
+        // RSA keys Web Bot Auth agents use is refused before any check, and
+        // counts as a signature that did not check out. The limits are
+        // those of the Rust element: a modulus of at most 8192 bits and a
+        // public exponent of at most 33 bits.
+        if (n.bitLength() > MAXIMUM_RSA_MODULUS_BITS ||
+            e.bitLength() > MAXIMUM_RSA_EXPONENT_BITS) {
+            return false;
+        }
         PublicKey publicKey = KeyFactory.getInstance("RSA").generatePublic(
-            new RSAPublicKeySpec(
-                new BigInteger(1, modulus),
-                new BigInteger(1, exponent)));
+            new RSAPublicKeySpec(n, e));
         Signature verifier = Signature.getInstance("RSASSA-PSS");
         verifier.setParameter(PSS_SHA512);
         verifier.initVerify(publicKey);
