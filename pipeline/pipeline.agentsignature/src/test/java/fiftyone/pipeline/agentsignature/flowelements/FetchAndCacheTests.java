@@ -1,0 +1,477 @@
+/* *********************************************************************
+ * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
+ * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
+ *
+ * This Original Work is licensed under the European Union Public Licence
+ * (EUPL) v.1.2 and is subject to its terms as set out below.
+ *
+ * If a copy of the EUPL was not distributed with this file, You can obtain
+ * one at https://opensource.org/licenses/EUPL-1.2.
+ *
+ * The 'Compatible Licences' set out in the Appendix to the EUPL (as may be
+ * amended by the European Commission) shall be deemed incompatible for
+ * the purposes of the Work and the provisions of the compatibility
+ * clause in Article 5 of the EUPL shall not apply.
+ *
+ * If using the Work as, or as part of, a network application, by
+ * including the attribution notice(s) required under Article 5 of the EUPL
+ * in the end user terms of the application under an appropriate heading,
+ * such notice(s) shall fulfill the requirements of that article.
+ * ********************************************************************* */
+
+package fiftyone.pipeline.agentsignature.flowelements;
+
+import fiftyone.pipeline.agentsignature.Constants;
+import fiftyone.pipeline.agentsignature.data.IAgentSignatureData;
+import fiftyone.pipeline.core.data.FlowData;
+import fiftyone.pipeline.core.flowelements.Pipeline;
+import fiftyone.pipeline.core.flowelements.PipelineBuilder;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.slf4j.ILoggerFactory;
+import org.slf4j.LoggerFactory;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * How key directories are fetched and held: redirects, Cache-Control
+ * max-age, the negative lifetime, a stale directory answering while it is
+ * fetched again, the limit of one further lifetime, the agent card
+ * registries, the signature a directory response carries over itself and
+ * its Content-Digest, the bound on fetches running at once, and a fetch
+ * timeout of zero. The key directory is served from the test and the clock
+ * is the test's own.
+ */
+public class FetchAndCacheTests {
+
+    private static final ILoggerFactory LOGGERS =
+        LoggerFactory.getILoggerFactory();
+
+    private static final String DIRECTORY =
+        RequestSigner.SIGNATURE_AGENT_DIRECTORY_URL;
+
+    private static final String DIRECTORY_JSON =
+        "{\"keys\":[" + RequestSigner.ED25519_PUBLIC_JWK + "]}";
+
+    private static final long LIFETIME = Duration.ofHours(1).toMillis();
+    private static final long NEGATIVE_LIFETIME =
+        Duration.ofMinutes(5).toMillis();
+
+    private final FakeHttpClient http = new FakeHttpClient();
+    private final AtomicReference<Instant> now =
+        new AtomicReference<>(Instant.ofEpochSecond(1735689700L));
+    private final List<AutoCloseable> closeables = new ArrayList<>();
+    private AgentSignatureElement element;
+
+    @AfterEach
+    public void close() throws Exception {
+        http.release();
+        for (AutoCloseable closeable : closeables) {
+            closeable.close();
+        }
+    }
+
+    private AgentSignatureElementBuilder builder() {
+        return new AgentSignatureElementBuilder(LOGGERS)
+            .setHttpClient(http)
+            .setClock(now::get)
+            .setWaitBudget(5000)
+            .setCacheLifetime(LIFETIME)
+            .setNegativeCacheLifetime(NEGATIVE_LIFETIME);
+    }
+
+    private Pipeline pipeline(AgentSignatureElementBuilder builder)
+        throws Exception {
+        element = builder.build();
+        Pipeline pipeline = new PipelineBuilder(LOGGERS)
+            .addFlowElement(element)
+            .setAutoCloseElements(true)
+            .build();
+        closeables.add(pipeline);
+        return pipeline;
+    }
+
+    private IAgentSignatureData process(Pipeline pipeline) throws Exception {
+        return process(pipeline, new RequestSigner.Options());
+    }
+
+    private IAgentSignatureData process(
+        Pipeline pipeline,
+        RequestSigner.Options options) throws Exception {
+        RequestSigner.Signed signed = RequestSigner.sign(options);
+        // The test reads the result after this returns, so the Flow Data
+        // is closed after the test, or here where processing fails.
+        FlowData data = pipeline.createFlowData();
+        boolean kept = false;
+        try {
+            data.addEvidence("header.host", "example.com");
+            data.addEvidence("header.protocol", "https");
+            data.addEvidence("header.signature", signed.signature);
+            data.addEvidence("header.signature-input", signed.signatureInput);
+            data.addEvidence("header.signature-agent", signed.signatureAgent);
+            data.process();
+            closeables.add(0, data);
+            kept = true;
+            return data.get(IAgentSignatureData.class);
+        } finally {
+            if (kept == false) {
+                data.close();
+            }
+        }
+    }
+
+    private static void assertOutcome(
+        IAgentSignatureData result,
+        String status,
+        String reason) {
+        assertEquals(status, result.getAgentSignature().getValue());
+        assertEquals(reason, result.getAgentSignatureReason().getValue());
+    }
+
+    private void advance(long millis) {
+        now.set(now.get().plusMillis(millis));
+    }
+
+    private static FakeHttpClient.Answer directory(String body) {
+        return new FakeHttpClient.Answer(
+            200, Constants.DIRECTORY_MEDIA_TYPE, body);
+    }
+
+    // Redirects.
+
+    @Test
+    public void directoryReachedThroughARedirectIsUnverified() throws Exception {
+        // A client given to the builder may follow redirects. The response
+        // came from another address, so it is not the directory asked for.
+        http.add(DIRECTORY, directory(DIRECTORY_JSON)
+            .redirectedTo("https://elsewhere.test" + Constants.DIRECTORY_PATH));
+        assertOutcome(process(pipeline(builder())),
+            Constants.STATUS_UNVERIFIED, Constants.REASON_DIRECTORY_UNAVAILABLE);
+    }
+
+    @Test
+    public void redirectThatIsNotFollowedIsUnverified() throws Exception {
+        // The element's own client does not follow redirects, so a redirect
+        // arrives as its status.
+        http.add(DIRECTORY, new FakeHttpClient.Answer(302, "text/plain", "")
+            .header("Location", "https://elsewhere.test/"));
+        assertOutcome(process(pipeline(builder())),
+            Constants.STATUS_UNVERIFIED, Constants.REASON_DIRECTORY_UNAVAILABLE);
+    }
+
+    @Test
+    public void ownClientDoesNotFollowRedirects() throws Exception {
+        AgentSignatureElement own = new AgentSignatureElementBuilder(LOGGERS)
+            .build();
+        closeables.add(own);
+        java.lang.reflect.Field field =
+            AgentSignatureElement.class.getDeclaredField("fetcher");
+        field.setAccessible(true);
+        DirectoryFetcher fetcher = (DirectoryFetcher) field.get(own);
+        java.lang.reflect.Field client =
+            DirectoryFetcher.class.getDeclaredField("httpClient");
+        client.setAccessible(true);
+        java.net.HttpURLConnection connection =
+            ((fiftyone.pipeline.engines.services.HttpClient) client.get(fetcher))
+                .connect(new java.net.URL(DIRECTORY));
+        assertFalse(connection.getInstanceFollowRedirects());
+    }
+
+    // Lifetimes.
+
+    @Test
+    public void maxAgeShorterThanTheLifetimeIsUsed() throws Exception {
+        http.add(DIRECTORY, directory(DIRECTORY_JSON)
+            .header("Cache-Control", "public, max-age=60"));
+        Pipeline pipeline = pipeline(builder());
+        assertOutcome(process(pipeline),
+            Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+        advance(59_000);
+        process(pipeline);
+        assertEquals(1, element.getFetchCount());
+        advance(2_000);
+        assertOutcome(process(pipeline),
+            Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+        waitForFetches(2);
+    }
+
+    @Test
+    public void maxAgeLongerThanTheLifetimeIsNotUsed() throws Exception {
+        http.add(DIRECTORY, directory(DIRECTORY_JSON)
+            .header("Cache-Control", "max-age=86400"));
+        Pipeline pipeline = pipeline(builder());
+        process(pipeline);
+        advance(LIFETIME + 1);
+        process(pipeline);
+        waitForFetches(2);
+    }
+
+    @Test
+    public void failureIsRememberedForTheNegativeLifetime() throws Exception {
+        http.addStatus(DIRECTORY, 500);
+        Pipeline pipeline = pipeline(builder());
+        assertOutcome(process(pipeline),
+            Constants.STATUS_UNVERIFIED, Constants.REASON_DIRECTORY_UNAVAILABLE);
+        advance(NEGATIVE_LIFETIME - 1);
+        assertOutcome(process(pipeline),
+            Constants.STATUS_UNVERIFIED, Constants.REASON_DIRECTORY_UNAVAILABLE);
+        assertEquals(1, http.getRequestCount(DIRECTORY));
+        http.add(DIRECTORY, directory(DIRECTORY_JSON));
+        advance(2);
+        assertOutcome(process(pipeline),
+            Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+        assertEquals(2, http.getRequestCount(DIRECTORY));
+    }
+
+    @Test
+    public void staleKeysAnswerWhileTheyAreFetchedAgain() throws Exception {
+        http.add(DIRECTORY, directory(DIRECTORY_JSON));
+        Pipeline pipeline = pipeline(builder());
+        process(pipeline);
+        // The directory now answers late. The keys held answer at once
+        // while the fresh copy is fetched.
+        http.hold();
+        advance(LIFETIME + 1);
+        long started = System.nanoTime();
+        assertOutcome(process(pipeline),
+            Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+        assertOutcome(process(pipeline),
+            Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+        assertTrue(System.nanoTime() - started < 4_000_000_000L,
+            "The held keys should answer without waiting for the fetch.");
+        assertEquals(2, element.getFetchCount());
+    }
+
+    @Test
+    public void keysAnswerForOneFurtherLifetimeAndNoLonger() throws Exception {
+        http.add(DIRECTORY, directory(DIRECTORY_JSON));
+        Pipeline pipeline = pipeline(builder());
+        process(pipeline);
+        // The directory goes offline, as it does when an agent withdraws a
+        // stolen key.
+        http.addStatus(DIRECTORY, 503);
+        advance(LIFETIME + 1);
+        assertOutcome(process(pipeline),
+            Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+        waitForFetches(2);
+        advance(LIFETIME / 2);
+        assertOutcome(process(pipeline),
+            Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+        // Past two lifetimes from the last success, and past the negative
+        // lifetime of the last failure.
+        advance(LIFETIME);
+        assertOutcome(process(pipeline),
+            Constants.STATUS_UNVERIFIED, Constants.REASON_DIRECTORY_UNAVAILABLE);
+    }
+
+    private void waitForFetches(int expected) throws InterruptedException {
+        for (int i = 0; i < 200 && element.getFetchCount() < expected; i++) {
+            Thread.sleep(10);
+        }
+        assertEquals(expected, element.getFetchCount());
+    }
+
+    // The signature over a directory response, and its Content-Digest.
+
+    private static JSONObject responseVector() {
+        return new JSONArray(KeyFixtures.readText(
+            "web_bot_auth_directory_response_v1.json")).getJSONObject(0)
+            .getJSONObject("response");
+    }
+
+    private static FakeHttpClient.Answer signedResponse(
+        String body,
+        String digest) {
+        JSONObject response = responseVector();
+        JSONObject headers = response.getJSONObject("headers");
+        FakeHttpClient.Answer answer = directory(body)
+            .header("Signature", headers.getString("Signature"))
+            .header("Signature-Input", headers.getString("Signature-Input"));
+        if (digest != null) {
+            answer.header("Content-Digest", digest);
+        }
+        return answer;
+    }
+
+    @Test
+    public void signedDirectoryResponseIsAccepted() throws Exception {
+        JSONObject response = responseVector();
+        http.add(DIRECTORY, signedResponse(
+            response.getString("body"),
+            response.getJSONObject("headers").getString("content-digest")));
+        assertOutcome(process(pipeline(builder())),
+            Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+    }
+
+    @Test
+    public void directoryResponseWhoseSignatureFailsIsUnverified()
+        throws Exception {
+        JSONObject response = responseVector();
+        JSONObject headers = response.getJSONObject("headers");
+        // The body and its digest are the published ones, and one byte of
+        // the signature is changed, so only the signature fails.
+        String signature = headers.getString("Signature");
+        int at = signature.indexOf(":") + 1;
+        char changed = signature.charAt(at) == 'A' ? 'B' : 'A';
+        http.add(DIRECTORY, directory(response.getString("body"))
+            .header("Signature", signature.substring(0, at) + changed +
+                signature.substring(at + 1))
+            .header("Signature-Input", headers.getString("Signature-Input"))
+            .header("Content-Digest", headers.getString("content-digest")));
+        assertOutcome(process(pipeline(builder())),
+            Constants.STATUS_UNVERIFIED, Constants.REASON_DIRECTORY_UNAVAILABLE);
+    }
+
+    @Test
+    public void directoryResponseWhoseDigestDoesNotMatchIsUnverified()
+        throws Exception {
+        JSONObject response = responseVector();
+        // The digest and the signature are the published ones, and the
+        // body is another, so the digest does not match it.
+        String body = response.getString("body").replace("\"use\":\"sig\"",
+            "\"use\":\"sig\",\"alg\":\"EdDSA\"");
+        http.add(DIRECTORY, signedResponse(body,
+            response.getJSONObject("headers").getString("content-digest")));
+        assertOutcome(process(pipeline(builder())),
+            Constants.STATUS_UNVERIFIED, Constants.REASON_DIRECTORY_UNAVAILABLE);
+    }
+
+    @Test
+    public void directoryResponseSignedForAnotherPurposeIsAccepted()
+        throws Exception {
+        JSONObject headers = responseVector().getJSONObject("headers");
+        http.add(DIRECTORY, directory(DIRECTORY_JSON)
+            .header("Signature", headers.getString("Signature"))
+            .header("Signature-Input", headers.getString("Signature-Input")
+                .replace("http-message-signatures-directory", "other")));
+        assertOutcome(process(pipeline(builder())),
+            Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+    }
+
+    // Registries of agent cards.
+
+    @Test
+    public void registryLines() {
+        JSONArray vectors = new JSONArray(
+            KeyFixtures.readText("web_bot_auth_registry_v1.json"));
+        for (int i = 0; i < vectors.length(); i++) {
+            JSONObject vector = vectors.getJSONObject(i);
+            List<String> expected = new ArrayList<>();
+            JSONArray cards = vector.getJSONArray("signature_agent_cards");
+            for (int c = 0; c < cards.length(); c++) {
+                expected.add(cards.getString(c));
+            }
+            assertEquals(expected,
+                DirectoryFetcher.parseRegistry(vector.getString("registry_txt")),
+                vector.getString("name"));
+        }
+        assertEquals(new ArrayList<String>(), DirectoryFetcher.parseRegistry(
+            "https://127.0.0.1/card\nhttp://example.com/card\n"));
+    }
+
+    @Test
+    public void cardFromARegistryDescribesTheAgent() throws Exception {
+        JSONArray vectors = new JSONArray(
+            KeyFixtures.readText("web_bot_auth_registry_v1.json"));
+        String registry = "https://registry.test/registry.txt";
+        http.add(registry, new FakeHttpClient.Answer(200, "text/plain",
+            vectors.getJSONObject(0).getString("registry_txt")));
+        JSONObject card = new JSONArray(KeyFixtures.readText(
+            "web_bot_auth_signature_agent_card_v1.json")).getJSONObject(0);
+        http.add(card.getString("url"), new FakeHttpClient.Answer(
+            200, Constants.JSON_MEDIA_TYPE,
+            card.getJSONObject("card").toString()));
+        String jwksUri = card.getJSONObject("card").getString("jwks_uri");
+        http.add(jwksUri, directory(DIRECTORY_JSON));
+        RequestSigner.Options options = new RequestSigner.Options();
+        options.signatureAgent = "https://example.com";
+        IAgentSignatureData result = process(
+            pipeline(builder().setRegistry(registry)), options);
+        assertOutcome(result, Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+        assertEquals("Example Bot", result.getAgentSignatureName().getValue());
+        assertEquals("ExampleBot",
+            result.getAgentSignatureProductToken().getValue());
+        assertEquals("https://example.com/bot",
+            result.getAgentSignatureCardUrl().getValue());
+        assertEquals("tdm", result.getAgentSignaturePurpose().getValue());
+        assertEquals(1, http.getRequestCount(registry));
+    }
+
+    @Test
+    public void registryThatFailsCostsOnlyTheCard() throws Exception {
+        http.add(DIRECTORY, directory(DIRECTORY_JSON));
+        String registry = "https://registry.test/registry.txt";
+        http.addStatus(registry, 500);
+        IAgentSignatureData result = process(
+            pipeline(builder().setRegistry(registry)));
+        assertOutcome(result, Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+        assertFalse(result.getAgentSignatureName().hasValue());
+    }
+
+    // Bounds.
+
+    @Test
+    public void fetchesPastTheBoundStartNoThreadAndReportUnverified()
+        throws Exception {
+        http.hold();
+        Pipeline pipeline = pipeline(builder()
+            .setWaitBudget(100)
+            .setMaximumFetches(2));
+        Map<String, IAgentSignatureData> results = new LinkedHashMap<>();
+        for (int i = 1; i <= 4; i++) {
+            RequestSigner.Options options = new RequestSigner.Options();
+            options.signatureAgent = "https://agent" + i + ".test";
+            results.put(options.signatureAgent, process(pipeline, options));
+        }
+        int i = 0;
+        for (IAgentSignatureData result : results.values()) {
+            if (i++ < 2) {
+                assertOutcome(result,
+                    Constants.STATUS_TIMEOUT, Constants.REASON_DIRECTORY_PENDING);
+            } else {
+                assertOutcome(result, Constants.STATUS_UNVERIFIED,
+                    Constants.REASON_DIRECTORY_UNAVAILABLE);
+            }
+        }
+        assertEquals(2, element.getLargestFetchThreads());
+        assertEquals(2, element.getFetchCount());
+        // Once the fetches finish, a refused agent is fetched again on its
+        // next request rather than being held to the negative lifetime.
+        http.add(DIRECTORY.replace("signature-agent", "agent3"),
+            directory(DIRECTORY_JSON));
+        http.release();
+        RequestSigner.Options options = new RequestSigner.Options();
+        options.signatureAgent = "https://agent3.test";
+        IAgentSignatureData again = null;
+        for (int attempt = 0; attempt < 50; attempt++) {
+            again = process(pipeline, options);
+            if (Constants.STATUS_VERIFIED.equals(
+                again.getAgentSignature().getValue())) {
+                break;
+            }
+            Thread.sleep(20);
+        }
+        assertOutcome(again, Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+    }
+
+    @Test
+    public void fetchTimeoutOfZeroFailsWithoutAFetch() throws Exception {
+        http.add(DIRECTORY, directory(DIRECTORY_JSON));
+        assertOutcome(process(pipeline(builder().setFetchTimeout(0))),
+            Constants.STATUS_UNVERIFIED, Constants.REASON_DIRECTORY_UNAVAILABLE);
+        assertEquals(0, http.getRequestCount());
+    }
+}

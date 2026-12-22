@@ -55,6 +55,8 @@ final class FakeHttpClient implements HttpClient {
         final String contentType;
         final byte[] body;
         final Map<String, List<String>> headers = new LinkedHashMap<>();
+        /** Where a client that followed a redirect ended up, or null. */
+        String finalUrl;
 
         Answer(int status, String contentType, String body) {
             this.status = status;
@@ -67,10 +69,17 @@ final class FakeHttpClient implements HttpClient {
             headers.put(name, Collections.singletonList(value));
             return this;
         }
+
+        Answer redirectedTo(String url) {
+            finalUrl = url;
+            return this;
+        }
     }
 
     private final Map<String, Answer> answers = new ConcurrentHashMap<>();
     private final AtomicInteger requests = new AtomicInteger();
+    private final Map<String, AtomicInteger> requestsTo =
+        new ConcurrentHashMap<>();
     private volatile CountDownLatch held = new CountDownLatch(0);
 
     /**
@@ -117,6 +126,12 @@ final class FakeHttpClient implements HttpClient {
         return requests.get();
     }
 
+    /** @return the number of requests made to the address */
+    int getRequestCount(String url) {
+        AtomicInteger count = requestsTo.get(url);
+        return count == null ? 0 : count.get();
+    }
+
     @Override
     public HttpURLConnection connect(URL url) {
         return new Connection(url);
@@ -153,6 +168,8 @@ final class FakeHttpClient implements HttpClient {
         private Answer answer() throws IOException {
             if (answer == null) {
                 requests.incrementAndGet();
+                requestsTo.computeIfAbsent(
+                    url.toString(), k -> new AtomicInteger()).incrementAndGet();
                 try {
                     // Wait as a slow server would, until released or until
                     // the fetcher gives up and disconnects.
@@ -170,6 +187,18 @@ final class FakeHttpClient implements HttpClient {
                     new Answer(404, "text/plain", "") : found;
             }
             return answer;
+        }
+
+        @Override
+        public URL getURL() {
+            if (answer != null && answer.finalUrl != null) {
+                try {
+                    return new URL(answer.finalUrl);
+                } catch (java.net.MalformedURLException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+            return super.getURL();
         }
 
         @Override
