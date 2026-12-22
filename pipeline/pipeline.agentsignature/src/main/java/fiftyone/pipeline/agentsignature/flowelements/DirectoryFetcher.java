@@ -272,6 +272,16 @@ final class DirectoryFetcher {
                 return fetchCardAndKeys(url, deadline);
             }
             return fetchDirectory(url, type, null, deadline);
+        } catch (NotStartedException exception) {
+            // The fetch was never made, because a bound on the threads was
+            // full or a host name lookup didn't finish in time. The entry
+            // is dated at the start of 1970, as a fetch the cache refused
+            // is, so it counts as old at once and is not remembered: the
+            // agent's next request tries again, and one sender holding the
+            // bounds can't keep a genuine agent Unverified for the negative
+            // lifetime.
+            logFailure(url, exception.getMessage());
+            return DirectoryEntry.failed(Instant.EPOCH, exception.getMessage());
         } catch (IOException | RuntimeException exception) {
             if (isNetworkFailure(exception)) {
                 return failed(url, describe(exception, deadline));
@@ -306,6 +316,21 @@ final class DirectoryFetcher {
      * @return the card, or null when it could not be read
      */
     AgentCard fetchCard(String url, Deadline deadline) {
+        try {
+            return fetchCardOrNotStarted(url, deadline);
+        } catch (NotStartedException exception) {
+            logCardFailure(url, exception.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Fetch one agent card, as {@link #fetchCard(String, Deadline)} does,
+     * except that a fetch never made is thrown rather than read as a card
+     * that can't be read.
+     */
+    private AgentCard fetchCardOrNotStarted(String url, Deadline deadline)
+        throws NotStartedException {
         try (Response response = send(
             url, Constants.JSON_MEDIA_TYPE, deadline)) {
             if (response.getStatus() != HttpURLConnection.HTTP_OK) {
@@ -332,6 +357,8 @@ final class DirectoryFetcher {
                 return null;
             }
             return card;
+        } catch (NotStartedException exception) {
+            throw exception;
         } catch (IOException | RuntimeException exception) {
             if (isNetworkFailure(exception)) {
                 logCardFailure(url, describe(exception, deadline));
@@ -414,7 +441,7 @@ final class DirectoryFetcher {
 
     private DirectoryEntry fetchCardAndKeys(String url, Deadline deadline)
         throws IOException {
-        AgentCard card = fetchCard(url, deadline);
+        AgentCard card = fetchCardOrNotStarted(url, deadline);
         if (card == null) {
             return failed(url, "the agent card could not be read");
         }
@@ -554,13 +581,15 @@ final class DirectoryFetcher {
         try {
             lookup = resolver.submit(() -> InetAddress.getAllByName(host));
         } catch (RuntimeException | OutOfMemoryError e) {
-            throw new IOException("too many host names are being looked up");
+            throw new NotStartedException(
+                "too many host names are being looked up");
         }
         try {
             lookup.get(deadline.remainingMillis(), TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
             lookup.cancel(true);
-            throw new FetchTimeoutException();
+            throw new NotStartedException(
+                "the host name lookup took longer than the time limit");
         } catch (ExecutionException e) {
             throw new UnknownHostException(host);
         } catch (InterruptedException e) {
@@ -914,11 +943,15 @@ final class DirectoryFetcher {
     }
 
     private DirectoryEntry failed(String url, String reason) {
+        logFailure(url, reason);
+        return DirectoryEntry.failed(clock.get(), reason);
+    }
+
+    private void logFailure(String url, String reason) {
         if (logger != null && logger.isWarnEnabled()) {
             logger.warn(String.format(
                 Locale.ROOT, Messages.LOG_DIRECTORY_FETCH_FAILED, url, reason));
         }
-        return DirectoryEntry.failed(clock.get(), reason);
     }
 
     private void logCardFailure(String url, String reason) {
@@ -941,6 +974,18 @@ final class DirectoryFetcher {
             logger.isDebugEnabled()) {
             logger.debug(String.format(
                 Locale.ROOT, Messages.LOG_MILLISECOND_KEY_TIMES, url));
+        }
+    }
+
+    /**
+     * Thrown where a fetch is never made, because a bound on the threads it
+     * needs is full or its host name lookup didn't finish in time.
+     */
+    static final class NotStartedException extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        NotStartedException(String message) {
+            super(message);
         }
     }
 
