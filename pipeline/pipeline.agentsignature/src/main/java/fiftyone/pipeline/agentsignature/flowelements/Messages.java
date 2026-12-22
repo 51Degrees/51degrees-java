@@ -92,6 +92,12 @@ final class Messages {
         "registry only at an HTTPS address that carries no user " +
         "information and is not written as a private address. The " +
         "signature status is unaffected.";
+    static final String LOG_IS_CRAWLER_POSITION =
+        "The agent signature element sets IsCrawler in Device Detection's " +
+        "data, so it has to come after Device Detection and outside any " +
+        "parallel group. In this Pipeline Device Detection comes after it, " +
+        "so a signed request keeps the IsCrawler value Device Detection " +
+        "gives it.";
     static final String EXCEPTION_PERIOD_OUT_OF_RANGE =
         "The period must not be negative and must not be longer than %s.";
     static final String EXCEPTION_CACHE_SIZE_TOO_SMALL =

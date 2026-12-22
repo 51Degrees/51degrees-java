@@ -33,7 +33,9 @@ import fiftyone.pipeline.core.data.EvidenceKeyFilter;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.data.TryGetResult;
 import fiftyone.pipeline.core.data.factories.ElementDataFactory;
+import fiftyone.pipeline.core.flowelements.FlowElement;
 import fiftyone.pipeline.core.flowelements.FlowElementBase;
+import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.core.typed.TypedKey;
 import fiftyone.pipeline.core.typed.TypedKeyDefault;
 import fiftyone.pipeline.engines.data.AspectPropertyValue;
@@ -383,6 +385,44 @@ public final class AgentSignatureElement
      */
     int getLargestFetchThreads() {
         return executor.getLargestPoolSize();
+    }
+
+    /**
+     * Write one warning where Device Detection comes after this element,
+     * because Device Detection then writes IsCrawler after the element and
+     * a signed request keeps the value Device Detection gives it. The
+     * Pipeline is still built.
+     * @see <a href="https://github.com/51Degrees/specifications/blob/cebc6b6/pipeline-specification/pipeline-elements/agent-signature-element.md#where-the-element-goes-in-the-pipeline">Specification</a>
+     * @param pipeline the Pipeline the element is added to
+     */
+    @Override
+    public void addPipeline(Pipeline pipeline) {
+        super.addPipeline(pipeline);
+        if (pipeline != null &&
+            pipeline.isConcurrent() == false &&
+            pipeline.getFlowElements() != null &&
+            hasDeviceDetectionAfter(pipeline.getFlowElements())) {
+            logger.warn(Messages.LOG_IS_CRAWLER_POSITION);
+        }
+    }
+
+    /**
+     * Whether Device Detection comes after this element.
+     * @param elements the Pipeline's Flow Elements, in the order they run
+     * @return true where the element can't set IsCrawler
+     */
+    private boolean hasDeviceDetectionAfter(List<FlowElement<?, ?>> elements) {
+        boolean seen = false;
+        for (FlowElement<?, ?> element : elements) {
+            if (element == this) {
+                seen = true;
+            } else if (seen &&
+                Constants.DEVICE_ELEMENT_DATA_KEY.equalsIgnoreCase(
+                    element.getElementDataKey())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
