@@ -48,7 +48,7 @@ final class AgentSignatureConfiguration {
     long negativeCacheLifetimeMillis =
         Constants.DEFAULT_NEGATIVE_CACHE_LIFETIME_MILLIS;
     long waitBudgetMillis = Constants.DEFAULT_WAIT_BUDGET_MILLIS;
-    /** The time limit on one fetch, where zero is no limit. */
+    /** The time limit on one fetch, where zero fails at once. */
     long fetchTimeoutMillis = Constants.DEFAULT_FETCH_TIMEOUT_MILLIS;
     long clockSkewMillis = Constants.DEFAULT_CLOCK_SKEW_MILLIS;
     /** The longest a signature may be valid for, where zero is no limit. */
@@ -63,6 +63,24 @@ final class AgentSignatureConfiguration {
     String reachabilityCheckUrl;
     final List<String> registries = new ArrayList<>();
     int concurrency = Runtime.getRuntime().availableProcessors();
+    /**
+     * The most key directory, agent card and registry fetches that run at
+     * once, each on a thread of its own. A request that would start one
+     * more reports Unverified with reason DirectoryUnavailable, as a
+     * request whose fetch fails does. The tests lower it.
+     */
+    int maximumFetches = MAXIMUM_FETCHES;
+    /**
+     * The most host name lookups that run at once for the element's own
+     * client. A lookup can't be stopped, so the threads that wait on one
+     * are bounded as the fetches are.
+     */
+    int maximumLookups = MAXIMUM_LOOKUPS;
+
+    /** The default for {@link #maximumFetches}. */
+    static final int MAXIMUM_FETCHES = 64;
+    /** The default for {@link #maximumLookups}. */
+    static final int MAXIMUM_LOOKUPS = 16;
     /**
      * The source of the current time. The tests replace it so that
      * signatures whose times are fixed can be checked whatever the date.

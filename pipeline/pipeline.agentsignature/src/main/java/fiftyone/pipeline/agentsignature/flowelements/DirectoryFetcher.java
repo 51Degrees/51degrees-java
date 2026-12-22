@@ -45,9 +45,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 
 /**
@@ -66,6 +70,7 @@ final class DirectoryFetcher {
     private final Supplier<Instant> clock;
     private final int maxResponseBytes;
     private final ScheduledExecutorService timer;
+    private final ExecutorService resolver;
     private final String userAgent;
 
     /**
@@ -78,18 +83,23 @@ final class DirectoryFetcher {
      * @param timer closes a connection whose time limit has passed, as a
      *              connection's own time limits apply to each read rather
      *              than to the whole fetch
+     * @param resolver looks host names up before a connection is made, so
+     *                 a lookup falls under the fetch's time limit, or null
+     *                 where the client makes its own connections
      */
     DirectoryFetcher(
         HttpClient httpClient,
         Logger logger,
         Supplier<Instant> clock,
         int maxResponseBytes,
-        ScheduledExecutorService timer) {
+        ScheduledExecutorService timer,
+        ExecutorService resolver) {
         this.httpClient = httpClient;
         this.logger = logger;
         this.clock = clock;
         this.maxResponseBytes = maxResponseBytes;
         this.timer = timer;
+        this.resolver = resolver;
         String version = DirectoryFetcher.class.getPackage() == null ?
             null :
             DirectoryFetcher.class.getPackage().getImplementationVersion();
@@ -102,30 +112,28 @@ final class DirectoryFetcher {
      */
     static final class Deadline {
         private final long endNanos;
-        private final boolean unlimited;
 
-        private Deadline(long endNanos, boolean unlimited) {
+        private Deadline(long endNanos) {
             this.endNanos = endNanos;
-            this.unlimited = unlimited;
         }
 
         /**
-         * A deadline the given time from now.
-         * @param millis the time limit, where zero or less is no limit
+         * A deadline the given time from now. A time limit of zero has
+         * passed already, so a fetch given it fails before any request is
+         * made, as a .NET fetch given a zero time limit is cancelled at
+         * once. Zero never means no limit, because a fetch with no limit
+         * could hold its thread and its cache entry for the life of the
+         * process.
+         * @param millis the time limit, zero or more
          * @return the deadline
          */
         static Deadline in(long millis) {
-            return millis <= 0 ?
-                new Deadline(0, true) :
-                new Deadline(System.nanoTime() +
-                    TimeUnit.MILLISECONDS.toNanos(millis), false);
+            return new Deadline(System.nanoTime() +
+                TimeUnit.MILLISECONDS.toNanos(Math.max(0, millis)));
         }
 
-        /** @return the milliseconds left, at least 1, or 0 for no limit */
+        /** @return the milliseconds left, at least 1 */
         long remainingMillis() {
-            if (unlimited) {
-                return 0;
-            }
             long left = TimeUnit.NANOSECONDS.toMillis(
                 endNanos - System.nanoTime());
             return Math.max(1, left);
@@ -133,7 +141,7 @@ final class DirectoryFetcher {
 
         /** @return true once the time is up */
         boolean passed() {
-            return unlimited == false && endNanos - System.nanoTime() <= 0;
+            return endNanos - System.nanoTime() <= 0;
         }
     }
 
@@ -250,8 +258,8 @@ final class DirectoryFetcher {
      * Obtain the keys the given address leads to.
      * @param url the key address that the Signature-Agent member resolved to
      * @param type the member type, which decides what the address leads to
-     * @param timeoutMillis the time limit on the whole fetch, where zero is
-     *                      no limit
+     * @param timeoutMillis the time limit on the whole fetch, where zero
+     *                      fails at once
      * @return the keys, or an entry describing why they could not be had
      */
     DirectoryEntry fetch(String url, String type, long timeoutMillis) {
@@ -499,7 +507,9 @@ final class DirectoryFetcher {
         if (deadline.passed()) {
             throw new FetchTimeoutException();
         }
-        HttpURLConnection connection = httpClient.connect(new URL(url));
+        URL address = new URL(url);
+        lookUp(address.getHost(), deadline);
+        HttpURLConnection connection = httpClient.connect(address);
         long remaining = deadline.remainingMillis();
         int limit = (int) Math.min(remaining, Integer.MAX_VALUE);
         connection.setConnectTimeout(limit);
@@ -519,6 +529,43 @@ final class DirectoryFetcher {
             }
             connection.disconnect();
             throw e;
+        }
+    }
+
+    /**
+     * Look a host name up within the fetch's time limit. Java's lookup can't
+     * be stopped or given a time limit, and the connection's own time limits
+     * don't cover it, so it runs on a thread of its own and the fetch stops
+     * waiting at its deadline. The connection made after it finds the name
+     * in Java's cache of lookups. Nothing is looked up where the client
+     * makes its own connections, or for an address written as an IP
+     * address.
+     * @param host the host
+     * @param deadline when the fetch must finish
+     * @throws IOException where the lookup fails or doesn't finish in time
+     */
+    private void lookUp(final String host, Deadline deadline)
+        throws IOException {
+        if (resolver == null || host == null || host.isEmpty() ||
+            parseLiteral(host) != null) {
+            return;
+        }
+        Future<InetAddress[]> lookup;
+        try {
+            lookup = resolver.submit(() -> InetAddress.getAllByName(host));
+        } catch (RuntimeException | OutOfMemoryError e) {
+            throw new IOException("too many host names are being looked up");
+        }
+        try {
+            lookup.get(deadline.remainingMillis(), TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            lookup.cancel(true);
+            throw new FetchTimeoutException();
+        } catch (ExecutionException e) {
+            throw new UnknownHostException(host);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("the fetch was interrupted");
         }
     }
 

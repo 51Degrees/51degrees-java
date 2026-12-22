@@ -59,10 +59,10 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -154,7 +154,8 @@ public final class AgentSignatureElement
     private final String reachabilityCheckUrl;
     private final Supplier<Instant> clock;
     private final List<String> registries;
-    private final ExecutorService executor;
+    private final ThreadPoolExecutor executor;
+    private final ThreadPoolExecutor resolver;
     private final ScheduledThreadPoolExecutor timer;
     private final DirectoryFetcher fetcher;
     private final DirectoryCache cache;
@@ -212,8 +213,19 @@ public final class AgentSignatureElement
         HttpClient httpClient = configuration.httpClient == null ?
             new OwnedHttpClient() :
             configuration.httpClient;
-        executor = Executors.newCachedThreadPool(
-            daemonThreads("agent-signature-fetch"));
+        // Each fetch holds a thread for up to the fetch timeout, and the
+        // addresses fetched are chosen by whoever sends the requests, so
+        // the threads are bounded. A fetch past the bound isn't queued. It
+        // fails at once, and its request reports Unverified.
+        executor = bounded(
+            configuration.maximumFetches, "agent-signature-fetch");
+        // A host name lookup can't be stopped once it starts, so the
+        // element's own client looks names up on threads of their own,
+        // bounded too, and a fetch stops waiting at its time limit. A
+        // client given to the builder makes its own connections.
+        resolver = configuration.httpClient == null ?
+            bounded(configuration.maximumLookups, "agent-signature-lookup") :
+            null;
         timer = new ScheduledThreadPoolExecutor(
             1, daemonThreads("agent-signature-timer"));
         timer.setRemoveOnCancelPolicy(true);
@@ -222,7 +234,8 @@ public final class AgentSignatureElement
             logger,
             clock,
             configuration.maxResponseBytes,
-            timer);
+            timer,
+            resolver);
         cache = new DirectoryCache(
             fetcher,
             clock,
@@ -234,6 +247,22 @@ public final class AgentSignatureElement
             configuration.concurrency,
             executor);
         startReachabilityCheck();
+    }
+
+    /**
+     * A pool that starts a thread for each task up to the given number, and
+     * refuses a task past it rather than queuing it.
+     */
+    private static ThreadPoolExecutor bounded(int maximum, String name) {
+        ThreadPoolExecutor pool = new ThreadPoolExecutor(
+            0,
+            Math.max(1, maximum),
+            30,
+            TimeUnit.SECONDS,
+            new SynchronousQueue<Runnable>(),
+            daemonThreads(name),
+            new ThreadPoolExecutor.AbortPolicy());
+        return pool;
     }
 
     private static ThreadFactory daemonThreads(final String name) {
@@ -306,7 +335,8 @@ public final class AgentSignatureElement
                     }
                 }
             });
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | OutOfMemoryError e) {
+            // The pool refused the check or a thread couldn't be started.
             logger.error(String.format(
                 Locale.ROOT, Messages.LOG_REACHABILITY_BAD, url, e.getMessage()));
         }
@@ -344,6 +374,15 @@ public final class AgentSignatureElement
      */
     int getFetchCount() {
         return cache.getFetchCount();
+    }
+
+    /**
+     * The most fetch threads that have been running at once, so the tests
+     * can check the bound holds.
+     * @return the number of threads
+     */
+    int getLargestFetchThreads() {
+        return executor.getLargestPoolSize();
     }
 
     @Override
@@ -516,6 +555,9 @@ public final class AgentSignatureElement
             logger.debug("The key directory cache did not close cleanly.", e);
         }
         executor.shutdownNow();
+        if (resolver != null) {
+            resolver.shutdownNow();
+        }
         timer.shutdownNow();
     }
 
@@ -915,10 +957,10 @@ public final class AgentSignatureElement
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return null;
-        } catch (ExecutionException | RuntimeException e) {
+        } catch (ExecutionException | RuntimeException | OutOfMemoryError e) {
             // An agent card only adds description to a result that is
-            // already decided, so nothing here is worth failing a request
-            // for.
+            // already decided, so nothing here, a refused or failed thread
+            // start among them, is worth failing a request for.
             return null;
         }
     }
