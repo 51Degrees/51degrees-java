@@ -35,6 +35,7 @@ import fiftyone.pipeline.core.data.TryGetResult;
 import fiftyone.pipeline.core.data.factories.ElementDataFactory;
 import fiftyone.pipeline.core.flowelements.FlowElement;
 import fiftyone.pipeline.core.flowelements.FlowElementBase;
+import fiftyone.pipeline.core.flowelements.ParallelElements;
 import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.core.typed.TypedKey;
 import fiftyone.pipeline.core.typed.TypedKeyDefault;
@@ -392,37 +393,87 @@ public final class AgentSignatureElement
      * because Device Detection then writes IsCrawler after the element and
      * a signed request keeps the value Device Detection gives it. The
      * Pipeline is still built.
-     * @see <a href="https://github.com/51Degrees/specifications/blob/cebc6b6/pipeline-specification/pipeline-elements/agent-signature-element.md#where-the-element-goes-in-the-pipeline">Specification</a>
+     * @see <a href="https://github.com/51Degrees/specifications/blob/7934146/pipeline-specification/pipeline-elements/agent-signature-element.md#where-the-element-goes-in-the-pipeline">Specification</a>
      * @param pipeline the Pipeline the element is added to
      */
     @Override
     public void addPipeline(Pipeline pipeline) {
         super.addPipeline(pipeline);
-        if (pipeline != null &&
-            pipeline.isConcurrent() == false &&
-            pipeline.getFlowElements() != null &&
-            hasDeviceDetectionAfter(pipeline.getFlowElements())) {
+        if (pipeline == null || pipeline.getFlowElements() == null) {
+            return;
+        }
+        // The check only ever warns. Whatever a Pipeline holds, it is still
+        // built, as the specification says.
+        boolean after;
+        try {
+            after = hasDeviceDetectionAfter(pipeline.getFlowElements());
+        } catch (RuntimeException e) {
+            after = false;
+        }
+        if (after) {
             logger.warn(Messages.LOG_IS_CRAWLER_POSITION);
         }
     }
 
     /**
-     * Whether Device Detection comes after this element.
+     * Whether Device Detection comes after this element. The Pipeline's
+     * Flow Elements run in order, and the members of a parallel group run
+     * together at the group's place, so Device Detection comes after the
+     * element where it, or a group holding it, is later in the order than
+     * the element, or than the group holding the element. Device Detection
+     * beside the element in one group is not after it.
      * @param elements the Pipeline's Flow Elements, in the order they run
      * @return true where the element can't set IsCrawler
      */
     private boolean hasDeviceDetectionAfter(List<FlowElement<?, ?>> elements) {
         boolean seen = false;
         for (FlowElement<?, ?> element : elements) {
-            if (element == this) {
-                seen = true;
-            } else if (seen &&
-                Constants.DEVICE_ELEMENT_DATA_KEY.equalsIgnoreCase(
-                    element.getElementDataKey())) {
+            if (seen && isOrHoldsDeviceDetection(element)) {
                 return true;
+            }
+            if (isOrHolds(element, this)) {
+                seen = true;
             }
         }
         return false;
+    }
+
+    private static boolean isOrHolds(
+        FlowElement<?, ?> element,
+        FlowElement<?, ?> wanted) {
+        if (element == wanted) {
+            return true;
+        }
+        if (element instanceof ParallelElements) {
+            for (FlowElement<?, ?> member :
+                ((ParallelElements) element).getFlowElements()) {
+                if (isOrHolds(member, wanted)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean isOrHoldsDeviceDetection(FlowElement<?, ?> element) {
+        if (element instanceof ParallelElements) {
+            for (FlowElement<?, ?> member :
+                ((ParallelElements) element).getFlowElements()) {
+                if (isOrHoldsDeviceDetection(member)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        // A group's own key can't be read, which the branch above keeps
+        // from being asked, and any other element that can't give one is
+        // not Device Detection.
+        try {
+            return Constants.DEVICE_ELEMENT_DATA_KEY.equalsIgnoreCase(
+                element.getElementDataKey());
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     @Override

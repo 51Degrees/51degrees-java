@@ -22,6 +22,7 @@
 
 package fiftyone.pipeline.agentsignature.flowelements;
 
+import fiftyone.pipeline.core.flowelements.FlowElement;
 import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.core.flowelements.PipelineBuilder;
 import fiftyone.pipeline.engines.data.AspectPropertyValue;
@@ -45,7 +46,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * Device Detection comes after it, building the Pipeline writes one
  * warning, and the Pipeline is still built. Where Device Detection comes
  * before it, or there is none, nothing is written.
- * @see <a href="https://github.com/51Degrees/specifications/blob/cebc6b6/pipeline-specification/pipeline-elements/agent-signature-element.md#where-the-element-goes-in-the-pipeline">Specification</a>
+ * @see <a href="https://github.com/51Degrees/specifications/blob/7934146/pipeline-specification/pipeline-elements/agent-signature-element.md#where-the-element-goes-in-the-pipeline">Specification</a>
  */
 public class PlacementWarningTests {
 
@@ -84,6 +85,12 @@ public class PlacementWarningTests {
         return new SourceElement("device", values);
     }
 
+    private SourceElement other(String key) {
+        Map<String, AspectPropertyValue<?>> values = new LinkedHashMap<>();
+        values.put("Value", new AspectPropertyValueDefault<>(1));
+        return new SourceElement(key, values);
+    }
+
     private AgentSignatureElement element() {
         return new AgentSignatureElementBuilder(loggers).build();
     }
@@ -91,8 +98,17 @@ public class PlacementWarningTests {
     private int warningsOnBuilding(Object... elements) throws Exception {
         PipelineBuilder builder = new PipelineBuilder(loggers);
         for (Object element : elements) {
-            builder.addFlowElement(
-                (fiftyone.pipeline.core.flowelements.FlowElement<?, ?>) element);
+            if (element instanceof Object[]) {
+                // An array is a parallel group.
+                Object[] group = (Object[]) element;
+                FlowElement<?, ?>[] members = new FlowElement<?, ?>[group.length];
+                for (int i = 0; i < group.length; i++) {
+                    members[i] = (FlowElement<?, ?>) group[i];
+                }
+                builder.addFlowElementsParallel(members);
+            } else {
+                builder.addFlowElement((FlowElement<?, ?>) element);
+            }
         }
         Pipeline pipeline = builder.setAutoCloseElements(true).build();
         try {
@@ -113,6 +129,26 @@ public class PlacementWarningTests {
     public void deviceDetectionBeforeTheElementWritesNoWarning()
         throws Exception {
         assertEquals(0, warningsOnBuilding(device(), element()));
+    }
+
+    @Test
+    public void groupAfterTheElementBuildsWithNoWarning() throws Exception {
+        assertEquals(0, warningsOnBuilding(device(), element(),
+            new Object[]{other("one"), other("two")}));
+    }
+
+    @Test
+    public void deviceDetectionInALaterGroupWritesOneWarning()
+        throws Exception {
+        assertEquals(1, warningsOnBuilding(element(),
+            new Object[]{device(), other("ip")}));
+    }
+
+    @Test
+    public void elementBesideDeviceDetectionInAGroupBuildsWithNoWarning()
+        throws Exception {
+        assertEquals(0, warningsOnBuilding(
+            new Object[]{device(), element()}, other("after")));
     }
 
     @Test
