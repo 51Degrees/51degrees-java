@@ -62,7 +62,11 @@ public abstract class AspectEngineBase<
     /** Explains why a property has no value. */
     protected MissingPropertyService missingPropertyService;
 
-    /** Caches results, or null when there is no cache. */
+    /**
+     * Caches results, or null when there is no cache. The cache is checked
+     * against the Pipeline each time it is used, so one a subclass sets
+     * here directly is checked too.
+     */
     protected FlowCache cache = null;
 
     /**
@@ -88,7 +92,8 @@ public abstract class AspectEngineBase<
      * Pipeline where another Flow Element writes the engine's Element Data,
      * because that Flow Element would write into a cached instance that
      * other requests are reading. Building such a Pipeline with the cache
-     * already set fails in the same way.
+     * already set fails in the same way, and so does processing a request
+     * where the cache would be used.
      * @param cache the cache
      * @throws PipelineConfigurationException if a Pipeline the engine is in
      * has another Flow Element that writes its Element Data
@@ -127,7 +132,8 @@ public abstract class AspectEngineBase<
      * engine's Element Data as an {@link ElementDataSharer}.
      */
     private void refuseSharedCache(Pipeline pipeline) {
-        if (writtenByAnother(pipeline.getFlowElements())) {
+        if (pipeline != null &&
+            writtenByAnother(pipeline.getFlowElements())) {
             throw new PipelineConfigurationException(String.format(
                 "The engine '%s' has a results cache, so another Flow " +
                     "Element must not write its Element Data, and one in " +
@@ -274,6 +280,10 @@ public abstract class AspectEngineBase<
         boolean cacheUsed = cache != null && isCacheUsed(flowData);
 
         if (cacheUsed) {
+            // Checked here as well as when the cache is set and when the
+            // engine is added to a Pipeline, because the cache and the keys
+            // other Flow Elements write can change after those checks.
+            refuseSharedCache(flowData.getPipeline());
             Object cacheResultsObject = cache.get(flowData);
             Class<TData> type = getTypedDataKey().getType();
             if (type.isInstance(cacheResultsObject)) {

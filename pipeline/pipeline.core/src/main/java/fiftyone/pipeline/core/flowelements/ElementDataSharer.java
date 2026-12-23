@@ -37,7 +37,9 @@ public interface ElementDataSharer {
 
     /**
      * The keys of the Element Data of other Flow Elements that this Flow
-     * Element writes into, such as "device".
+     * Element writes into, such as "device". They are read when the
+     * Pipeline is built, and again each time an engine with a results cache
+     * processes, so a change is seen.
      * @return the keys, never null
      */
     List<String> getSharedElementDataKeys();
