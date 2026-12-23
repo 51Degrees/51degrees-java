@@ -223,6 +223,74 @@ public class IsCrawlerTests {
         }
     }
 
+    /**
+     * Evidence whose Signature-Input lists the given covered components,
+     * tagged web-bot-auth, with a Byte Sequence in Signature. The
+     * signature is never checked, so its bytes are any.
+     */
+    private static Map<String, Object> listing(String components) {
+        Map<String, Object> evidence = plain();
+        evidence.put("header.signature-input", "sig1=(" + components + ")" +
+            ";created=" + RequestSigner.CREATED +
+            ";expires=" + RequestSigner.EXPIRES +
+            ";keyid=\"" + RequestSigner.ED25519_THUMBPRINT + "\"" +
+            ";alg=\"ed25519\";tag=\"web-bot-auth\"");
+        evidence.put("header.signature", "sig1=:AAAA:");
+        evidence.put("header.signature-agent",
+            "agent1=\"" + RequestSigner.SIGNATURE_AGENT_ORIGIN + "\"");
+        return evidence;
+    }
+
+    /**
+     * RFC 9421 section 2.1 has each component identifier occur only once in
+     * the list, so a repeated one fails before any base is built or key
+     * fetched, with the outcome a base that can't be rebuilt gives. The
+     * request still carries a Web Bot Auth signature.
+     */
+    @Test
+    public void repeatedComponentIsNotVerifiedAndStillCounts()
+        throws Exception {
+        try (Fixture fixture = new Fixture(Outcome.Verified, true, true, false)) {
+            FlowData data = fixture.process(listing(
+                "\"@authority\" \"signature-agent\";key=\"agent1\" " +
+                    "\"@authority\""));
+            assertEquals(Constants.STATUS_UNVERIFIED, status(data));
+            assertEquals(Constants.REASON_COMPONENT_UNAVAILABLE,
+                data.get(IAgentSignatureData.class)
+                    .getAgentSignatureReason().getValue());
+            assertEquals(0, fixture.http.getRequestCount());
+            assertCrawler(data, true);
+            assertEquals("Low", humanConfidence(data));
+        }
+    }
+
+    /**
+     * A list of distinct components whose base would be longer than the
+     * limit is not built or checked, and reports Invalid with reason
+     * Malformed. The request still carries a Web Bot Auth signature.
+     */
+    @Test
+    public void baseLongerThanTheLimitIsNotVerifiedAndStillCounts()
+        throws Exception {
+        StringBuilder components = new StringBuilder(
+            "\"@authority\" \"signature-agent\";key=\"agent1\"");
+        int count = 0;
+        while (components.length() <= SignatureBase.MAXIMUM_BASE_BYTES) {
+            components.append(" \"signature-agent\";key=\"a")
+                .append(count++).append('"');
+        }
+        try (Fixture fixture = new Fixture(Outcome.Verified, true, true, false)) {
+            FlowData data = fixture.process(listing(components.toString()));
+            assertEquals(Constants.STATUS_INVALID, status(data));
+            assertEquals(Constants.REASON_MALFORMED,
+                data.get(IAgentSignatureData.class)
+                    .getAgentSignatureReason().getValue());
+            assertEquals(0, fixture.http.getRequestCount());
+            assertCrawler(data, true);
+            assertEquals("Low", humanConfidence(data));
+        }
+    }
+
     @Test
     public void unreadableSignatureAgentIsCrawler() throws Exception {
         try (Fixture fixture = new Fixture(Outcome.Verified, true, true, false)) {

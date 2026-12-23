@@ -822,10 +822,22 @@ public final class AgentSignatureElement
                 Messages.NO_VALUE_DETAIL_UNBOUND);
         }
 
+        // A base longer than the limit is not built or checked. The
+        // signature can't be verified, as one whose parameters can't be
+        // read can't, so it reports Invalid with reason Malformed. Whether
+        // the request carries a Web Bot Auth signature, and so IsCrawler,
+        // is decided before this and is not changed by it.
+        boolean[] tooLong = new boolean[1];
         String signatureBase = SignatureBase.tryBuild(
             candidate.getCoveredComponents(),
             candidate.getSignatureParams(),
-            new FlowDataComponentResolver(data, source));
+            new FlowDataComponentResolver(data, source),
+            tooLong);
+        if (signatureBase == null && tooLong[0]) {
+            return fail(outcome, Constants.STATUS_INVALID,
+                Constants.REASON_MALFORMED,
+                Messages.NO_VALUE_DETAIL_MALFORMED);
+        }
         if (signatureBase == null) {
             return fail(outcome, Constants.STATUS_UNVERIFIED,
                 Constants.REASON_COMPONENT_UNAVAILABLE,
