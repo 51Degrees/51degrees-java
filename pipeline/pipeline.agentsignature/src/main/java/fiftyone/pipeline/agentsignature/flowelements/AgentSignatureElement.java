@@ -33,6 +33,7 @@ import fiftyone.pipeline.core.data.EvidenceKeyFilter;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.data.TryGetResult;
 import fiftyone.pipeline.core.data.factories.ElementDataFactory;
+import fiftyone.pipeline.core.flowelements.ElementDataSharer;
 import fiftyone.pipeline.core.flowelements.FlowElement;
 import fiftyone.pipeline.core.flowelements.FlowElementBase;
 import fiftyone.pipeline.core.flowelements.ParallelElements;
@@ -92,7 +93,8 @@ import static fiftyone.pipeline.core.Constants.EVIDENCE_SERVER_PREFIX;
  * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/pipeline-elements/agent-signature-element.md">Specification</a>
  */
 public final class AgentSignatureElement
-    extends FlowElementBase<IAgentSignatureData, ElementPropertyMetaData> {
+    extends FlowElementBase<IAgentSignatureData, ElementPropertyMetaData>
+    implements ElementDataSharer {
 
     /**
      * The number of key ids, and of directories, remembered for the once
@@ -115,6 +117,9 @@ public final class AgentSignatureElement
     private static final TypedKey<ElementData> DEVICE_KEY =
         new TypedKeyDefault<>(
             Constants.DEVICE_ELEMENT_DATA_KEY, ElementData.class);
+
+    private static final List<String> SHARED_KEYS =
+        Collections.singletonList(Constants.DEVICE_ELEMENT_DATA_KEY);
 
     // The keys of the two signature headers under each prefix, built once
     // because they are read whether or not a request carries a signature.
@@ -355,6 +360,16 @@ public final class AgentSignatureElement
     @Override
     public TypedKey<IAgentSignatureData> getTypedDataKey() {
         return DATA_KEY;
+    }
+
+    /**
+     * Device Detection's key, because the element writes IsCrawler into its
+     * Element Data, so a Pipeline refuses a results cache on that engine.
+     * @return the device key
+     */
+    @Override
+    public List<String> getSharedElementDataKeys() {
+        return SHARED_KEYS;
     }
 
     @Override

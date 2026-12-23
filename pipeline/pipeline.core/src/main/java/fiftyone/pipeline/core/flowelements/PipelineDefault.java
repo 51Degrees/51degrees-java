@@ -158,7 +158,12 @@ class PipelineDefault implements PipelineInternal {
         this.autoDisposeElements = autoDisposeElements;
         this.suppressProcessExceptions = suppressProcessExceptions;
 
-        addElementsByType(flowElements);
+        try {
+            addElementsByType(flowElements);
+        } catch (RuntimeException e) {
+            removeFromElements(flowElements);
+            throw e;
+        }
 
         isConcurrent = false;
         for (FlowElement<?, ?> element : this.flowElements) {
@@ -295,6 +300,23 @@ class PipelineDefault implements PipelineInternal {
             }
         }
 
+    }
+
+    /**
+     * Take this Pipeline out of the elements, and the members of their
+     * groups, after a Flow Element refused to be added to it.
+     * @param elements the {@link FlowElement}s to take it out of
+     */
+    private void removeFromElements(List<FlowElement<?, ?>> elements) {
+        for (FlowElement<?, ?> element : elements) {
+            if (element instanceof FlowElementBase) {
+                ((FlowElementBase<?, ?>) element).removePipeline(this);
+            }
+            if (element instanceof ParallelElements) {
+                removeFromElements(
+                    ((ParallelElements) element).getFlowElements());
+            }
+        }
     }
 
     /**

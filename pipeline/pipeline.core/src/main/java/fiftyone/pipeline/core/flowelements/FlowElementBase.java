@@ -91,6 +91,15 @@ public abstract class FlowElementBase<
     }
 
     /**
+     * Undo {@link #addPipeline(Pipeline)} for a Pipeline that failed to
+     * build, so the element is not left in a Pipeline that does not exist.
+     * @param pipeline the Pipeline that failed to build
+     */
+    void removePipeline(Pipeline pipeline) {
+        pipelines.remove(pipeline);
+    }
+
+    /**
      * Get a unmodifiable list of the {@link Pipeline}s that this element has
      * been added to.
      *
