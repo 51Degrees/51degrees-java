@@ -62,6 +62,30 @@ final class SignatureBase {
     }
 
     /**
+     * Whether a list of covered components names one component identifier
+     * more than once, which RFC 9421 section 2.1 does not allow. Two
+     * identifiers are the same when their strict serializations are, so
+     * two legal spellings of one identifier are the same identifier, and
+     * identifiers whose parameters differ are not. A component that is not
+     * a string is not an identifier, and is left for
+     * {@link #check(List, String)} to refuse.
+     * @param components the covered components
+     * @return true where an identifier occurs more than once
+     * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L366-L374">Specification</a>
+     */
+    static boolean repeatsAnIdentifier(List<SfItem> components) {
+        Set<String> seen = new HashSet<>();
+        for (SfItem component : components) {
+            if (component.getValue() instanceof String &&
+                seen.add(StructuredFieldSerializer.serialize(component)) ==
+                    false) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Check a list of covered components before anything is built or any
      * value read. RFC 9421 section 2.1 has every identifier be a string and
      * occur only once in the list, where two identifiers are the same when

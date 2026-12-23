@@ -242,25 +242,93 @@ public class IsCrawlerTests {
     }
 
     /**
+     * Evidence as {@link #listing(String)} gives, with the given signature
+     * parameters in place of the usual ones.
+     */
+    private static Map<String, Object> listing(
+        String components,
+        String parameters) {
+        Map<String, Object> evidence = listing(components);
+        evidence.put("header.signature-input",
+            "sig1=(" + components + ")" + parameters);
+        return evidence;
+    }
+
+    /**
      * RFC 9421 section 2.1 has each component identifier occur only once in
-     * the list, so a repeated one fails before any base is built or key
-     * fetched, with the outcome a base that can't be rebuilt gives. The
-     * request still carries a Web Bot Auth signature.
+     * the list, so a repeated one reports Invalid with reason Malformed,
+     * before any base is built or key fetched. The key id and the agent are
+     * still reported. The request still carries a Web Bot Auth signature.
      */
     @Test
-    public void repeatedComponentIsNotVerifiedAndStillCounts()
+    public void repeatedComponentIsMalformedAndStillCounts()
         throws Exception {
         try (Fixture fixture = new Fixture(Outcome.Verified, true, true, false)) {
             FlowData data = fixture.process(listing(
                 "\"@authority\" \"signature-agent\";key=\"agent1\" " +
                     "\"@authority\""));
-            assertEquals(Constants.STATUS_UNVERIFIED, status(data));
-            assertEquals(Constants.REASON_COMPONENT_UNAVAILABLE,
+            IAgentSignatureData signature =
+                data.get(IAgentSignatureData.class);
+            assertEquals(Constants.STATUS_INVALID, status(data));
+            assertEquals(Constants.REASON_MALFORMED,
+                signature.getAgentSignatureReason().getValue());
+            assertEquals(RequestSigner.ED25519_THUMBPRINT,
+                signature.getAgentSignatureKeyId().getValue());
+            assertEquals(RequestSigner.SIGNATURE_AGENT_ORIGIN,
+                signature.getAgentSignatureAgent().getValue());
+            assertEquals(0, fixture.http.getRequestCount());
+            assertCrawler(data, true);
+            assertEquals("Low", humanConfidence(data));
+        }
+    }
+
+    /**
+     * A repeated component identifier is checked before anything else
+     * about the signature, so a signature that also lacks a parameter, or
+     * covers nothing tying it to the request, reports Malformed. One
+     * identifier spelled two legal ways is one identifier repeated.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "no created",
+        "no keyid",
+        "neither @authority nor @target-uri",
+        "one identifier spelled two ways"})
+    public void repeatedComponentIsCheckedFirst(String name)
+        throws Exception {
+        String agent = "\"signature-agent\";key=\"agent1\"";
+        String keyId = ";keyid=\"" + RequestSigner.ED25519_THUMBPRINT + "\"";
+        String created = ";created=" + RequestSigner.CREATED;
+        String rest = ";expires=" + RequestSigner.EXPIRES +
+            ";alg=\"ed25519\";tag=\"web-bot-auth\"";
+        Map<String, Object> evidence;
+        switch (name) {
+            case "no created":
+                evidence = listing("\"@authority\" " + agent +
+                    " \"@authority\"", keyId + rest);
+                break;
+            case "no keyid":
+                evidence = listing("\"@authority\" " + agent +
+                    " \"@authority\"", created + rest);
+                break;
+            case "neither @authority nor @target-uri":
+                evidence = listing("\"@method\" " + agent + " \"@method\"",
+                    created + keyId + rest);
+                break;
+            default:
+                evidence = listing("\"@authority\" " + agent +
+                    " \"signature-agent\"; key=\"agent1\"",
+                    created + keyId + rest);
+                break;
+        }
+        try (Fixture fixture = new Fixture(Outcome.Verified, true, true, false)) {
+            FlowData data = fixture.process(evidence);
+            assertEquals(Constants.STATUS_INVALID, status(data));
+            assertEquals(Constants.REASON_MALFORMED,
                 data.get(IAgentSignatureData.class)
                     .getAgentSignatureReason().getValue());
             assertEquals(0, fixture.http.getRequestCount());
             assertCrawler(data, true);
-            assertEquals("Low", humanConfidence(data));
         }
     }
 

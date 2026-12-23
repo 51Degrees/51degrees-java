@@ -759,6 +759,15 @@ public final class AgentSignatureElement
         outcome.keyId = candidate.getKeyId();
         outcome.nonce = candidate.getNonce();
         outcome.algorithm = candidate.getAlgorithm();
+        // RFC 9421 section 2.1 has each component identifier occur only once
+        // in the list. A repeat is found before anything else about the
+        // signature is checked, so no base is built for it.
+        if (SignatureBase.repeatsAnIdentifier(
+            candidate.getCoveredComponents())) {
+            return fail(outcome, Constants.STATUS_INVALID,
+                Constants.REASON_MALFORMED,
+                Messages.NO_VALUE_DETAIL_MALFORMED);
+        }
         // A created or expires outside the range of times the element holds
         // is not a time at all. Carrying it forward as the nearest time there
         // is would make a created far in the future read as one long ago,
