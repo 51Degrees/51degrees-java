@@ -62,7 +62,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * that holds it refuses a results cache on an engine under the device key,
  * set before the Pipeline is built or after, alone or in a parallel group.
  * Each request then keeps its own device Element Data, and a request with
- * no signature reads the engine's own IsCrawler.
+ * no signature reads the engine's own IsCrawler. The element refuses the
+ * cache itself, so an engine that makes no check of its own is refused
+ * too.
  * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/features/caching.md?plain=1#L132-L135">Caching</a>
  */
 public class ResultsCacheTests {
@@ -92,7 +94,7 @@ public class ResultsCacheTests {
      * An engine a user writes under the device key, which gives IsCrawler
      * false for every request and can take a results cache.
      */
-    public static final class DeviceEngine
+    public static class DeviceEngine
         extends AspectEngineBase<DeviceData, AspectPropertyMetaData> {
 
         private List<AspectPropertyMetaData> properties;
@@ -148,6 +150,16 @@ public class ResultsCacheTests {
 
         @Override
         protected void unmanagedResourcesCleanup() {
+        }
+    }
+
+    /**
+     * A {@link DeviceEngine} whose addPipeline does not call the base, so
+     * the engine makes no check of its own when it is added.
+     */
+    public static final class OwnAddPipeline extends DeviceEngine {
+        @Override
+        public void addPipeline(Pipeline pipeline) {
         }
     }
 
@@ -228,6 +240,20 @@ public class ResultsCacheTests {
         assertTrue(e.getMessage().contains("'device'"), e.getMessage());
         assertEquals(0, engine.getPipelines().size(),
             "The engine kept the Pipeline that did not build.");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    public void engineWithNoCheckOfItsOwn_IsRefusedByTheElement(
+        boolean parallel) throws Exception {
+        DeviceEngine engine = new OwnAddPipeline();
+        engine.setCache(cache());
+        PipelineConfigurationException e = assertThrows(
+            PipelineConfigurationException.class,
+            () -> build(engine, parallel).close());
+        assertTrue(e.getMessage().contains("'device'"), e.getMessage());
+        assertTrue(e.getMessage().contains("agent signature element"),
+            e.getMessage());
     }
 
     @ParameterizedTest

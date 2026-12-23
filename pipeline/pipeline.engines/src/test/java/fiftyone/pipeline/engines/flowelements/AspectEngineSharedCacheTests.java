@@ -47,6 +47,7 @@ import fiftyone.pipeline.engines.services.MissingPropertyServiceDefault;
 import fiftyone.pipeline.engines.testhelpers.data.EmptyEngineData;
 import fiftyone.pipeline.engines.testhelpers.flowelements.EmptyEngine;
 import fiftyone.pipeline.engines.testhelpers.flowelements.EmptyEngineBuilder;
+import fiftyone.pipeline.exceptions.AggregateException;
 import org.junit.Test;
 import org.slf4j.ILoggerFactory;
 import org.slf4j.LoggerFactory;
@@ -68,9 +69,13 @@ import static org.junit.Assert.fail;
 /**
  * A Pipeline refuses a results cache on an engine whose Element Data another
  * Flow Element writes, whether the cache is set before the Pipeline is built
- * or after, and whether the engine is alone or in a parallel group. A
- * Pipeline where no other Flow Element writes the engine's Element Data
- * still builds with the cache and uses it.
+ * or after, and whether the engine is alone or in a parallel group. An
+ * engine also refuses to use a cache that went round those checks, being a
+ * subclass that sets the cache field itself, overrides setCache, or
+ * overrides addPipeline, and a cache where the writer names the engine's
+ * key only after the Pipeline is built. A Pipeline where no other Flow
+ * Element writes the engine's Element Data still builds with the cache and
+ * uses it.
  * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/features/caching.md?plain=1#L132-L135">Caching</a>
  */
 public class AspectEngineSharedCacheTests {
@@ -111,7 +116,7 @@ public class AspectEngineSharedCacheTests {
     }
 
     /** An engine a user writes under the device key. */
-    private static final class DeviceEngine extends EmptyEngine {
+    private static class DeviceEngine extends EmptyEngine {
         private final TypedKey<EmptyEngineData> key =
             new TypedKeyDefault<>(DEVICE, EmptyEngineData.class);
 
@@ -138,6 +143,30 @@ public class AspectEngineSharedCacheTests {
         @Override
         public TypedKey<EmptyEngineData> getTypedDataKey() {
             return key;
+        }
+    }
+
+    /** A subclass that sets the cache field itself. */
+    private static final class SetsTheField extends DeviceEngine {
+        void useCache(FlowCache flowCache) {
+            cache = flowCache;
+            flowCache.setFlowElement(this);
+        }
+    }
+
+    /** A subclass whose setCache does not call the base. */
+    private static final class OwnSetCache extends DeviceEngine {
+        @Override
+        public void setCache(FlowCache flowCache) {
+            cache = flowCache;
+            flowCache.setFlowElement(this);
+        }
+    }
+
+    /** A subclass whose addPipeline does not call the base. */
+    private static final class OwnAddPipeline extends DeviceEngine {
+        @Override
+        public void addPipeline(Pipeline pipeline) {
         }
     }
 
@@ -200,7 +229,7 @@ public class AspectEngineSharedCacheTests {
         extends FlowElementBase<WriterData, ElementPropertyMetaData>
         implements ElementDataSharer {
 
-        private final List<String> shared;
+        private volatile List<String> shared;
 
         Writer(String... shared) {
             super(LoggerFactory.getLogger(Writer.class),
@@ -218,6 +247,10 @@ public class AspectEngineSharedCacheTests {
         @Override
         public List<String> getSharedElementDataKeys() {
             return shared;
+        }
+
+        void share(String... keys) {
+            shared = Arrays.asList(keys);
         }
 
         @Override
@@ -386,6 +419,102 @@ public class AspectEngineSharedCacheTests {
                     assertEquals(1, engine.getProcessCount());
                 }
             }
+        }
+    }
+
+    /**
+     * Two requests through the Pipeline each fail with the engine's
+     * refusal, so the cache is neither read nor written.
+     */
+    private static void assertUseRefused(Pipeline pipeline) throws Exception {
+        for (int i = 0; i < 2; i++) {
+            try (FlowData data = pipeline.createFlowData()) {
+                data.addEvidence("test.value", "1");
+                try {
+                    data.process();
+                    fail("A request used the cache of the engine whose " +
+                        "Element Data the writer shares");
+                } catch (AggregateException e) {
+                    assertEquals(1, e.getSuppressed().length);
+                    Throwable refusal = e.getSuppressed()[0];
+                    assertTrue(String.valueOf(refusal),
+                        refusal instanceof PipelineConfigurationException);
+                    assertTrue(refusal.getMessage(),
+                        refusal.getMessage().contains("'device'"));
+                }
+            }
+        }
+    }
+
+    @Test
+    public void cacheFieldSetBySubclassAfterBuild_IsRefusedWhenUsed()
+        throws Exception {
+        for (Placement placement : Placement.values()) {
+            SetsTheField engine = new SetsTheField();
+            try (Pipeline pipeline =
+                built(build(placement, engine, new Writer(DEVICE)))) {
+                engine.useCache(cache(CacheKind.DEFAULT));
+                assertUseRefused(pipeline);
+            }
+        }
+    }
+
+    @Test
+    public void setCacheOverriddenAfterBuild_IsRefusedWhenUsed()
+        throws Exception {
+        for (CacheKind kind : CacheKind.values()) {
+            OwnSetCache engine = new OwnSetCache();
+            try (Pipeline pipeline = built(
+                build(Placement.ALONE, engine, new Writer(DEVICE)))) {
+                engine.setCache(cache(kind));
+                assertUseRefused(pipeline);
+            }
+        }
+    }
+
+    @Test
+    public void addPipelineOverridden_IsRefusedWhenUsed() throws Exception {
+        for (Placement placement : Placement.values()) {
+            OwnAddPipeline engine = new OwnAddPipeline();
+            engine.setCache(cache(CacheKind.DEFAULT));
+            try (Pipeline pipeline =
+                built(build(placement, engine, new Writer(DEVICE)))) {
+                assertUseRefused(pipeline);
+            }
+        }
+    }
+
+    @Test
+    public void keyNamedAfterBuild_IsRefusedWhenUsed() throws Exception {
+        for (boolean cacheAfterBuild : new boolean[] {false, true}) {
+            for (Placement placement : Placement.values()) {
+                DeviceEngine engine = new DeviceEngine();
+                Writer writer = new Writer("location");
+                if (cacheAfterBuild == false) {
+                    engine.setCache(cache(CacheKind.DEFAULT));
+                }
+                try (Pipeline pipeline =
+                    built(build(placement, engine, writer))) {
+                    if (cacheAfterBuild) {
+                        engine.setCache(cache(CacheKind.DEFAULT));
+                    }
+                    writer.share(DEVICE);
+                    assertUseRefused(pipeline);
+                }
+            }
+        }
+    }
+
+    @Test
+    public void keyListChangedInPlaceAfterBuild_IsRefusedWhenUsed()
+        throws Exception {
+        DeviceEngine engine = new DeviceEngine();
+        Writer writer = new Writer("location");
+        engine.setCache(cache(CacheKind.DEFAULT));
+        try (Pipeline pipeline =
+            built(build(Placement.ALONE, engine, writer))) {
+            writer.getSharedElementDataKeys().set(0, DEVICE);
+            assertUseRefused(pipeline);
         }
     }
 
