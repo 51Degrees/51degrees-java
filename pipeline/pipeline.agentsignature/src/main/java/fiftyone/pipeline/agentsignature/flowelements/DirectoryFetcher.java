@@ -120,10 +120,7 @@ final class DirectoryFetcher {
         /**
          * A deadline the given time from now. A time limit of zero has
          * passed already, so a fetch given it fails before any request is
-         * made, as a .NET fetch given a zero time limit is cancelled at
-         * once. Zero never means no limit, because a fetch with no limit
-         * could hold its thread and its cache entry for the life of the
-         * process.
+         * made. Every fetch has a deadline.
          * @param millis the time limit, zero or more
          * @return the deadline
          */
@@ -276,10 +273,8 @@ final class DirectoryFetcher {
             // The fetch was never made, because a bound on the threads was
             // full or a host name lookup didn't finish in time. The entry
             // is dated at the start of 1970, as a fetch the cache refused
-            // is, so it counts as old at once and is not remembered: the
-            // agent's next request tries again, and one sender holding the
-            // bounds can't keep a genuine agent Unverified for the negative
-            // lifetime.
+            // is, so it counts as old at once and is not remembered. The
+            // agent's next request tries again.
             logFailure(url, exception.getMessage());
             return DirectoryEntry.failed(Instant.EPOCH, exception.getMessage());
         } catch (IOException | RuntimeException exception) {

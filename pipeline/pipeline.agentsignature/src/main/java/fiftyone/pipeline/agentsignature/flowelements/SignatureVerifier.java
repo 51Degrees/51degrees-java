@@ -303,12 +303,10 @@ final class SignatureVerifier {
         }
         BigInteger n = new BigInteger(1, modulus);
         BigInteger e = new BigInteger(1, exponent);
-        // The key comes from a directory the sender chooses, and checking a
-        // signature costs more the longer the key, so a key longer than the
-        // RSA keys Web Bot Auth agents use is refused before any check, and
-        // counts as a signature that did not check out. The limits are
-        // those of the Rust element: a modulus of at most 8192 bits and a
-        // public exponent of at most 33 bits.
+        // A key is read where its modulus is at most 8192 bits and its
+        // public exponent at most 33 bits, which covers the RSA keys Web Bot
+        // Auth agents use. A longer key is refused before any check, and
+        // counts as a signature that did not check out.
         if (n.bitLength() > MAXIMUM_RSA_MODULUS_BITS ||
             e.bitLength() > MAXIMUM_RSA_EXPONENT_BITS) {
             return false;

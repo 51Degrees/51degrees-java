@@ -198,10 +198,8 @@ public class AgentSignatureElementBuilder {
 
     /**
      * Set whether a signature forwarded under the query. prefix is checked.
-     * Off by default. With it on, a visitor could put a captured signature
-     * in a query string and have it reported as Verified, so turn it on
-     * only in a service that receives forwarded Evidence and that no
-     * browser can reach.
+     * Off by default. Turn it on only in a service that receives forwarded
+     * Evidence from another server and that no browser can reach.
      * @param trust true to check forwarded signatures
      * @return this builder
      */

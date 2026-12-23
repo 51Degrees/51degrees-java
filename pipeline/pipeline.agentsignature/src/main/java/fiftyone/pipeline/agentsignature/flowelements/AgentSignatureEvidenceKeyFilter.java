@@ -48,9 +48,8 @@ import static fiftyone.pipeline.core.Constants.EVIDENCE_SEPERATOR;
  * prefix are accepted as well, and no other query. key. The whitelist itself
  * holds only the named keys, the same whether or not forwarded Evidence is
  * trusted, because anything that publishes the whitelist tells callers what
- * to collect, and a caller that collected the query. forms would forward a
- * signature typed into a visitor's address bar as though its site had
- * received it.
+ * to collect, and only the headers a request arrived with are to be
+ * collected.
  */
 final class AgentSignatureEvidenceKeyFilter extends EvidenceKeyFilterWhitelist {
 

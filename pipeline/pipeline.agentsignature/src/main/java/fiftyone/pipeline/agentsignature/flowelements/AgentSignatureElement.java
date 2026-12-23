@@ -603,10 +603,9 @@ public final class AgentSignatureElement
 
     /**
      * Decide which prefix this request's signature arrived under, so that
-     * every part of the request is read from the same place. Without the
-     * option, a visitor could put a signature, a host and a path in the
-     * address of an ordinary page and have them checked in place of the
-     * request that arrived, so a captured signature could be replayed.
+     * every part of the request is read from the same place. The query.
+     * prefix is read only where forwarded Evidence is trusted, and then for
+     * every part of the request at once.
      * @return true to read the query prefix, false the header prefix
      */
     private boolean findSource(FlowData data) {
@@ -813,9 +812,8 @@ public final class AgentSignatureElement
                 Messages.NO_VALUE_DETAIL_INLINE_DIRECTORY);
         }
 
-        // A signature covering neither '@authority' nor '@target-uri' would
-        // check out just as well against a request to any other site, so
-        // one captured anywhere could be replayed here.
+        // A signature must cover '@authority' or '@target-uri', so that it
+        // is bound to the request it arrived with.
         if (coversTheRequest(candidate) == false) {
             return fail(outcome, Constants.STATUS_INVALID,
                 Constants.REASON_UNBOUND_SIGNATURE,
