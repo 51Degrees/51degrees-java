@@ -33,6 +33,7 @@ import fiftyone.pipeline.core.data.EvidenceKeyFilter;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.data.TryGetResult;
 import fiftyone.pipeline.core.data.factories.ElementDataFactory;
+import fiftyone.pipeline.core.exceptions.PipelineConfigurationException;
 import fiftyone.pipeline.core.flowelements.ElementDataSharer;
 import fiftyone.pipeline.core.flowelements.FlowElement;
 import fiftyone.pipeline.core.flowelements.FlowElementBase;
@@ -42,6 +43,7 @@ import fiftyone.pipeline.core.typed.TypedKey;
 import fiftyone.pipeline.core.typed.TypedKeyDefault;
 import fiftyone.pipeline.engines.data.AspectPropertyValue;
 import fiftyone.pipeline.engines.data.AspectPropertyValueDefault;
+import fiftyone.pipeline.engines.flowelements.AspectEngineBase;
 import fiftyone.pipeline.engines.services.HttpClient;
 import fiftyone.pipeline.engines.services.HttpClientDefault;
 import org.slf4j.Logger;
@@ -406,21 +408,26 @@ public final class AgentSignatureElement
     }
 
     /**
-     * Write one warning where Device Detection comes after this element,
-     * because Device Detection then writes IsCrawler after the element and
-     * a signed request keeps the value Device Detection gives it. The
-     * Pipeline is still built.
+     * Refuse a Pipeline where an engine under Device Detection's key has a
+     * results cache, and write one warning where Device Detection comes
+     * after this element, because Device Detection then writes IsCrawler
+     * after the element and a signed request keeps the value Device
+     * Detection gives it. A Pipeline with that order is still built.
      * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L308-L331">Specification</a>
      * @param pipeline the Pipeline the element is added to
+     * @throws PipelineConfigurationException where an engine under Device
+     * Detection's key has a results cache
      */
     @Override
     public void addPipeline(Pipeline pipeline) {
-        super.addPipeline(pipeline);
         if (pipeline == null || pipeline.getFlowElements() == null) {
+            super.addPipeline(pipeline);
             return;
         }
-        // The check only ever warns. Whatever a Pipeline holds, it is still
-        // built, as the specification says.
+        refuseCachedDeviceDetection(pipeline.getFlowElements());
+        super.addPipeline(pipeline);
+        // The order check only ever warns. Whatever the order, the Pipeline
+        // is still built, as the specification says.
         boolean after;
         try {
             after = hasDeviceDetectionAfter(pipeline.getFlowElements());
@@ -429,6 +436,48 @@ public final class AgentSignatureElement
         }
         if (after) {
             logger.warn(Messages.LOG_IS_CRAWLER_POSITION);
+        }
+    }
+
+    /**
+     * Throw where an engine under Device Detection's key, a member of a
+     * group at any depth included, has a results cache. The element writes
+     * IsCrawler into that engine's Element Data, which a cached instance
+     * would carry to other requests. The engine refuses such a Pipeline
+     * itself, and the element checks too, so that the Pipeline is refused
+     * whichever pipeline.engines is in use.
+     * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/features/caching.md?plain=1#L132-L135">Caching</a>
+     */
+    private static void refuseCachedDeviceDetection(
+        List<FlowElement<?, ?>> elements) {
+        for (FlowElement<?, ?> element : elements) {
+            if (element instanceof ParallelElements) {
+                refuseCachedDeviceDetection(
+                    ((ParallelElements) element).getFlowElements());
+            } else if (element instanceof AspectEngineBase &&
+                isOrHoldsDeviceDetection(element) &&
+                hasResultsCache((AspectEngineBase<?, ?>) element)) {
+                throw new PipelineConfigurationException(String.format(
+                    Locale.ROOT,
+                    Messages.EXCEPTION_DEVICE_CACHE,
+                    element.getElementDataKey()));
+            }
+        }
+    }
+
+    /**
+     * Whether the engine has a results cache. A pipeline.engines older than
+     * the one the element is built with has no way to say, so the Pipeline
+     * is refused.
+     */
+    private static boolean hasResultsCache(AspectEngineBase<?, ?> engine) {
+        try {
+            return engine.hasResultsCache();
+        } catch (NoSuchMethodError e) {
+            throw new PipelineConfigurationException(String.format(
+                Locale.ROOT,
+                Messages.EXCEPTION_ENGINES_RELEASE,
+                engine.getElementDataKey()), e);
         }
     }
 

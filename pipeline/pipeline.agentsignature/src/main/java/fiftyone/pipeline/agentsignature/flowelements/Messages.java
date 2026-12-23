@@ -92,6 +92,16 @@ final class Messages {
         "registry only at an HTTPS address that carries no user " +
         "information and is not written as an IP address the element " +
         "may not fetch. The signature status is unaffected.";
+    static final String EXCEPTION_DEVICE_CACHE =
+        "The engine '%s' has a results cache, and the agent signature " +
+        "element writes IsCrawler into its Element Data, so each request " +
+        "needs an instance of its own. Remove the results cache from that " +
+        "engine.";
+    static final String EXCEPTION_ENGINES_RELEASE =
+        "The agent signature element could not check whether the engine " +
+        "'%s' has a results cache, because the pipeline.engines in use is " +
+        "older than the one the element was built with. Use the " +
+        "pipeline.engines version that pipeline.agentsignature depends on.";
     static final String LOG_IS_CRAWLER_POSITION =
         "The agent signature element sets IsCrawler in Device Detection's " +
         "data, so it has to come after Device Detection and outside any " +
