@@ -92,6 +92,7 @@ public class ElementVerificationTests {
     private AgentSignatureElementBuilder builder() {
         return new AgentSignatureElementBuilder(LOGGERS)
             .setHttpClient(http)
+            .setHostResolver(http::resolve)
             .setClock(() -> NOW)
             .setWaitBudget(5000);
     }

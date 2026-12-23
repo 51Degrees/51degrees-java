@@ -26,6 +26,7 @@ import fiftyone.pipeline.agentsignature.Constants;
 import fiftyone.pipeline.engines.services.HttpClient;
 import org.slf4j.Logger;
 
+import java.net.InetAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.time.Instant;
@@ -71,9 +72,9 @@ final class AgentSignatureConfiguration {
      */
     int maximumFetches = MAXIMUM_FETCHES;
     /**
-     * The most host name lookups that run at once for the element's own
-     * client. A lookup can't be stopped, so the threads that wait on one
-     * are bounded as the fetches are.
+     * The most host name lookups that run at once. A lookup can't be
+     * stopped, so the threads that wait on one are bounded as the fetches
+     * are.
      */
     int maximumLookups = MAXIMUM_LOOKUPS;
 
@@ -86,6 +87,11 @@ final class AgentSignatureConfiguration {
      * signatures whose times are fixed can be checked whatever the date.
      */
     Supplier<Instant> clock = Instant::now;
+    /**
+     * Looks host names up before a fetch. The tests replace it so that a
+     * name can be given any address.
+     */
+    DirectoryFetcher.HostResolver hostResolver = InetAddress::getAllByName;
 
     /**
      * Refuse a period the element cannot work with, being a negative one
@@ -107,8 +113,9 @@ final class AgentSignatureConfiguration {
 
     /**
      * The registry addresses the element reads, being every one that is
-     * HTTPS, carries no user information and is not written as a private
-     * address, as every address the element fetches must be. Any other is
+     * HTTPS, carries no user information and is not written as an IP
+     * address the {@link AddressRule} refuses, as every address the element
+     * fetches must be. Any other is
      * ignored with one warning, so the element is still built and works as
      * it does with no registry.
      * @param logger the logger to warn through

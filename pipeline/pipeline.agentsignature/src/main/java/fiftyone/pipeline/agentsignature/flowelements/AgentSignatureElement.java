@@ -222,13 +222,13 @@ public final class AgentSignatureElement
         // fails at once, and its request reports Unverified.
         executor = bounded(
             configuration.maximumFetches, "agent-signature-fetch");
-        // A host name lookup can't be stopped once it starts, so the
-        // element's own client looks names up on threads of their own,
-        // bounded too, and a fetch stops waiting at its time limit. A
-        // client given to the builder makes its own connections.
-        resolver = configuration.httpClient == null ?
-            bounded(configuration.maximumLookups, "agent-signature-lookup") :
-            null;
+        // The element looks every host name up itself, checks each address
+        // it gets and connects to one that passed, whichever client is
+        // used. A lookup can't be stopped once it starts, so names are
+        // looked up on threads of their own, bounded too, and a fetch stops
+        // waiting at its time limit.
+        resolver = bounded(
+            configuration.maximumLookups, "agent-signature-lookup");
         timer = new ScheduledThreadPoolExecutor(
             1, daemonThreads("agent-signature-timer"));
         timer.setRemoveOnCancelPolicy(true);
@@ -238,7 +238,9 @@ public final class AgentSignatureElement
             clock,
             configuration.maxResponseBytes,
             timer,
-            resolver);
+            resolver,
+            configuration.hostResolver,
+            AddressRule::isAllowed);
         cache = new DirectoryCache(
             fetcher,
             clock,

@@ -87,6 +87,7 @@ public class FetchAndCacheTests {
     private AgentSignatureElementBuilder builder() {
         return new AgentSignatureElementBuilder(LOGGERS)
             .setHttpClient(http)
+            .setHostResolver(http::resolve)
             .setClock(now::get)
             .setWaitBudget(5000)
             .setCacheLifetime(LIFETIME)

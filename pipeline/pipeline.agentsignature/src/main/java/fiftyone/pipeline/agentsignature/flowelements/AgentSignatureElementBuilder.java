@@ -69,9 +69,13 @@ public class AgentSignatureElementBuilder {
     /**
      * Set the client that key directories, agent cards and registries are
      * fetched with. A client the element makes for itself does not follow
-     * redirects. A client given here is used exactly as it is, so whoever
-     * gives one decides that for themselves, and the element never closes
-     * it.
+     * redirects. A client given here is used as it is, so whoever gives one
+     * decides that for themselves, and the element never closes it. With
+     * either client the element looks the host name up itself, checks each
+     * address, and has the connection the client opens go to an address
+     * that passed. The client must open an {@code HttpsURLConnection} for
+     * an HTTPS address, as Java's own does, and a fetch fails where it
+     * opens anything else.
      * @param httpClient the client
      * @return this builder
      */
@@ -283,6 +287,17 @@ public class AgentSignatureElementBuilder {
      */
     AgentSignatureElementBuilder setClock(Supplier<Instant> clock) {
         configuration.clock = clock;
+        return this;
+    }
+
+    /**
+     * Replace the way host names are looked up, for the tests.
+     * @param resolver gives the addresses of a host name
+     * @return this builder
+     */
+    AgentSignatureElementBuilder setHostResolver(
+        DirectoryFetcher.HostResolver resolver) {
+        configuration.hostResolver = resolver;
         return this;
     }
 

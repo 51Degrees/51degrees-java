@@ -576,6 +576,7 @@ public class IsCrawlerTests {
             if (withElement) {
                 builder.addFlowElement(new AgentSignatureElementBuilder(LOGGERS)
                     .setHttpClient(http)
+                    .setHostResolver(http::resolve)
                     .setClock(() -> Instant.ofEpochSecond(1735689700L))
                     .setWaitBudget(outcome == Outcome.Timeout ? 200 : 5000)
                     .setTrustForwardedEvidence(trustForwarded)

@@ -90,8 +90,8 @@ final class Messages {
     static final String LOG_REGISTRY_IGNORED =
         "The agent card registry at '%s' is ignored. The element reads a " +
         "registry only at an HTTPS address that carries no user " +
-        "information and is not written as a private address. The " +
-        "signature status is unaffected.";
+        "information and is not written as an IP address the element " +
+        "may not fetch. The signature status is unaffected.";
     static final String LOG_IS_CRAWLER_POSITION =
         "The agent signature element sets IsCrawler in Device Detection's " +
         "data, so it has to come after Device Detection and outside any " +

@@ -26,6 +26,7 @@ import fiftyone.pipeline.agentsignature.Constants;
 import fiftyone.pipeline.engines.services.HttpClient;
 import org.slf4j.Logger;
 
+import javax.net.ssl.HttpsURLConnection;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -52,6 +53,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -71,7 +73,22 @@ final class DirectoryFetcher {
     private final int maxResponseBytes;
     private final ScheduledExecutorService timer;
     private final ExecutorService resolver;
+    private final HostResolver hostResolver;
+    private final Predicate<InetAddress> addressRule;
     private final String userAgent;
+
+    /**
+     * Looks a host name up, giving every address it has. The tests give
+     * one of their own.
+     */
+    interface HostResolver {
+        /**
+         * @param host the host name
+         * @return the addresses, at least one
+         * @throws UnknownHostException where the name has no address
+         */
+        InetAddress[] resolve(String host) throws UnknownHostException;
+    }
 
     /**
      * Construct a fetcher.
@@ -83,9 +100,9 @@ final class DirectoryFetcher {
      * @param timer closes a connection whose time limit has passed, as a
      *              connection's own time limits apply to each read rather
      *              than to the whole fetch
-     * @param resolver looks host names up before a connection is made, so
-     *                 a lookup falls under the fetch's time limit, or null
-     *                 where the client makes its own connections
+     * @param resolver the threads host names are looked up on, so a lookup
+     *                 falls under the fetch's time limit, or null to look
+     *                 names up on the fetch's own thread
      */
     DirectoryFetcher(
         HttpClient httpClient,
@@ -94,6 +111,27 @@ final class DirectoryFetcher {
         int maxResponseBytes,
         ScheduledExecutorService timer,
         ExecutorService resolver) {
+        this(httpClient, logger, clock, maxResponseBytes, timer, resolver,
+            InetAddress::getAllByName, AddressRule::isAllowed);
+    }
+
+    /**
+     * Construct a fetcher that looks names up and checks addresses in the
+     * given ways, as the tests do.
+     * @param hostResolver looks a host name up
+     * @param addressRule whether an address may be connected to
+     */
+    DirectoryFetcher(
+        HttpClient httpClient,
+        Logger logger,
+        Supplier<Instant> clock,
+        int maxResponseBytes,
+        ScheduledExecutorService timer,
+        ExecutorService resolver,
+        HostResolver hostResolver,
+        Predicate<InetAddress> addressRule) {
+        this.hostResolver = hostResolver;
+        this.addressRule = addressRule;
         this.httpClient = httpClient;
         this.logger = logger;
         this.clock = clock;
@@ -263,7 +301,7 @@ final class DirectoryFetcher {
         Deadline deadline = Deadline.in(timeoutMillis);
         try {
             if (isSafeUrl(url) == false) {
-                return failed(url, "the address may not be fetched");
+                return failed(url, REFUSED);
             }
             if (Constants.AGENT_TYPE_CIMD.equals(type)) {
                 return fetchCardAndKeys(url, deadline);
@@ -375,7 +413,7 @@ final class DirectoryFetcher {
      */
     List<String> fetchRegistry(String url, Deadline deadline) {
         if (isSafeUrl(url) == false) {
-            logRegistryFailure(url, "the address may not be fetched");
+            logRegistryFailure(url, REFUSED);
             return new ArrayList<>();
         }
         try (Response response = send(url, "text/plain", deadline)) {
@@ -530,8 +568,17 @@ final class DirectoryFetcher {
             throw new FetchTimeoutException();
         }
         URL address = new URL(url);
-        lookUp(address.getHost(), deadline);
+        List<InetAddress> checked = checkedAddresses(
+            address.getHost(), deadline);
         HttpURLConnection connection = httpClient.connect(address);
+        if (connection instanceof HttpsURLConnection == false) {
+            connection.disconnect();
+            throw new IOException(
+                "the connection could not be held to a checked address");
+        }
+        HttpsURLConnection https = (HttpsURLConnection) connection;
+        https.setSSLSocketFactory(new CheckedAddressSocketFactory(
+            https.getSSLSocketFactory(), checked, deadline));
         long remaining = deadline.remainingMillis();
         int limit = (int) Math.min(remaining, Integer.MAX_VALUE);
         connection.setConnectTimeout(limit);
@@ -555,32 +602,67 @@ final class DirectoryFetcher {
     }
 
     /**
+     * The addresses a host may be connected to. A host written as an IP
+     * address is that address. A host name is looked up once, here, and
+     * every address it gives is checked against the address rule. The
+     * connection then goes to an address that passed, and the name is
+     * never looked up by the element a second time.
+     * @param host the host as the URL gives it
+     * @param deadline when the fetch must finish
+     * @return the addresses that passed, in the order they were found
+     * @throws RefusedAddressException where no address passes
+     * @throws IOException where the lookup fails or doesn't finish in time
+     */
+    private List<InetAddress> checkedAddresses(String host, Deadline deadline)
+        throws IOException {
+        if (host == null || host.isEmpty()) {
+            throw new RefusedAddressException();
+        }
+        InetAddress literal = parseLiteral(host);
+        InetAddress[] found = literal == null ?
+            lookUp(host, deadline) :
+            new InetAddress[]{literal};
+        List<InetAddress> checked = new ArrayList<>();
+        for (InetAddress address : found) {
+            if (address != null && addressRule.test(address)) {
+                checked.add(address);
+            }
+        }
+        if (checked.isEmpty()) {
+            throw new RefusedAddressException();
+        }
+        return checked;
+    }
+
+    /**
      * Look a host name up within the fetch's time limit. Java's lookup can't
      * be stopped or given a time limit, and the connection's own time limits
      * don't cover it, so it runs on a thread of its own and the fetch stops
-     * waiting at its deadline. The connection made after it finds the name
-     * in Java's cache of lookups. Nothing is looked up where the client
-     * makes its own connections, or for an address written as an IP
-     * address.
-     * @param host the host
+     * waiting at its deadline.
+     * @param host the host name
      * @param deadline when the fetch must finish
+     * @return the addresses the name has
      * @throws IOException where the lookup fails or doesn't finish in time
      */
-    private void lookUp(final String host, Deadline deadline)
+    private InetAddress[] lookUp(final String host, Deadline deadline)
         throws IOException {
-        if (resolver == null || host == null || host.isEmpty() ||
-            parseLiteral(host) != null) {
-            return;
+        if (resolver == null) {
+            return hostResolver.resolve(host);
         }
         Future<InetAddress[]> lookup;
         try {
-            lookup = resolver.submit(() -> InetAddress.getAllByName(host));
+            lookup = resolver.submit(() -> hostResolver.resolve(host));
         } catch (RuntimeException | OutOfMemoryError e) {
             throw new NotStartedException(
                 "too many host names are being looked up");
         }
         try {
-            lookup.get(deadline.remainingMillis(), TimeUnit.MILLISECONDS);
+            InetAddress[] found = lookup.get(
+                deadline.remainingMillis(), TimeUnit.MILLISECONDS);
+            if (found == null || found.length == 0) {
+                throw new UnknownHostException(host);
+            }
+            return found;
         } catch (TimeoutException e) {
             lookup.cancel(true);
             throw new NotStartedException(
@@ -632,19 +714,15 @@ final class DirectoryFetcher {
     }
 
     /**
-     * Whether an address is one this element is willing to fetch. The
-     * address comes from a header the sender wrote, or from a document
-     * fetched because of one, so it is checked before a request is made
-     * rather than trusted.
+     * Whether an address is one this element is willing to fetch, judged
+     * from the URI alone before any lookup. The address comes from a
+     * header, or from a document fetched because of one, so it is checked
+     * before a request is made.
      * <p>
      * The check refuses anything that is not HTTPS or that carries user
-     * information, and refuses an address written as an IP address in a
-     * range that only appears inside a network, which is what is reached
-     * for when trying to make a server fetch its own internal services. It
-     * cannot refuse a name that resolves to such an address, because the
-     * name is resolved later when the connection is made. Where the element
-     * faces the public internet, route its fetches through an outbound
-     * proxy that enforces an allow list as well.
+     * information, and refuses an address written as an IP address that
+     * the {@link AddressRule} refuses. A host name is looked up and each
+     * address it gives is checked when the fetch is made.
      * @param url the address
      * @return true when the address may be fetched
      */
@@ -670,7 +748,7 @@ final class DirectoryFetcher {
             return false;
         }
         InetAddress address = parseLiteral(uri.getHost());
-        return address == null || isPrivateAddress(address) == false;
+        return address == null || AddressRule.isAllowed(address);
     }
 
     /**
@@ -685,8 +763,19 @@ final class DirectoryFetcher {
         try {
             if (host.startsWith("[") && host.endsWith("]")) {
                 // Java reads a bracketed literal itself and never looks it
-                // up, throwing where it is not a valid address.
-                return InetAddress.getByName(host);
+                // up, throwing where it is not a valid address. It gives an
+                // IPv4-mapped address back as the IPv4 address it carries,
+                // so that is turned back into the IPv6 address written,
+                // which the address rule checks as written.
+                InetAddress address = InetAddress.getByName(host);
+                if (address instanceof Inet4Address) {
+                    byte[] mapped = new byte[16];
+                    mapped[10] = (byte) 0xFF;
+                    mapped[11] = (byte) 0xFF;
+                    System.arraycopy(address.getAddress(), 0, mapped, 12, 4);
+                    return Inet6Address.getByAddress(null, mapped, -1);
+                }
+                return address;
             }
             if (host.isEmpty() || host.endsWith(".")) {
                 return null;
@@ -739,59 +828,6 @@ final class DirectoryFetcher {
         } catch (UnknownHostException e) {
             return null;
         }
-    }
-
-    /**
-     * Whether an address is one that only appears inside a network,
-     * covering loopback, link local (which carries the address cloud
-     * providers answer machine credentials on), the private ranges, the
-     * carrier grade range, the IPv6 unique local range and the unspecified
-     * address.
-     * @param address the address
-     * @return true when the address is not a public one
-     */
-    static boolean isPrivateAddress(InetAddress address) {
-        if (address.isLoopbackAddress() || address.isAnyLocalAddress()) {
-            return true;
-        }
-        if (address instanceof Inet4Address) {
-            byte[] octets = address.getAddress();
-            int a = octets[0] & 0xFF;
-            int b = octets[1] & 0xFF;
-            return a == 10 ||
-                a == 127 ||
-                (a == 172 && b >= 16 && b <= 31) ||
-                (a == 192 && b == 168) ||
-                (a == 169 && b == 254) ||
-                (a == 100 && b >= 64 && b <= 127);
-        }
-        if (address instanceof Inet6Address) {
-            if (address.isLinkLocalAddress() || address.isSiteLocalAddress()) {
-                return true;
-            }
-            byte[] bytes = address.getAddress();
-            // fc00::/7 is the range held back for use inside one network.
-            if ((bytes[0] & 0xFE) == 0xFC) {
-                return true;
-            }
-            // An IPv4 address mapped into IPv6 is checked as the IPv4
-            // address it carries. Java gives most such literals back as
-            // IPv4 addresses already, which the branch above checks.
-            boolean mapped = true;
-            for (int i = 0; i < 10; i++) {
-                mapped &= bytes[i] == 0;
-            }
-            mapped &= (bytes[10] & 0xFF) == 0xFF && (bytes[11] & 0xFF) == 0xFF;
-            if (mapped) {
-                try {
-                    return isPrivateAddress(InetAddress.getByAddress(
-                        new byte[]{bytes[12], bytes[13], bytes[14], bytes[15]}));
-                } catch (UnknownHostException e) {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 
     /**
@@ -981,6 +1017,20 @@ final class DirectoryFetcher {
 
         NotStartedException(String message) {
             super(message);
+        }
+    }
+
+    /** The reason given for an address the element may not fetch. */
+    static final String REFUSED = "the address may not be fetched";
+
+    /**
+     * Thrown where no address the host gives may be connected to.
+     */
+    static final class RefusedAddressException extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        RefusedAddressException() {
+            super(REFUSED);
         }
     }
 

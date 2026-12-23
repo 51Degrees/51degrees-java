@@ -24,12 +24,17 @@ package fiftyone.pipeline.agentsignature.flowelements;
 
 import fiftyone.pipeline.engines.services.HttpClient;
 
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLSocketFactory;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
+import java.net.InetAddress;
 import java.net.SocketException;
 import java.net.URL;
+import java.net.UnknownHostException;
+import java.security.cert.Certificate;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -45,7 +50,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  * A stand-in for the network, serving key directories from the test. Each
  * address answers with what the test set for it, and every other address
  * answers 404. A held client answers nothing until it is released, as a
- * directory that is too slow would.
+ * directory that is too slow would. It also stands in for host name
+ * lookups, giving every name the public address 8.8.8.8 unless the test
+ * gives the name other addresses.
  */
 final class FakeHttpClient implements HttpClient {
 
@@ -81,6 +88,57 @@ final class FakeHttpClient implements HttpClient {
     private final Map<String, AtomicInteger> requestsTo =
         new ConcurrentHashMap<>();
     private volatile CountDownLatch held = new CountDownLatch(0);
+    private final Map<String, InetAddress[]> names = new ConcurrentHashMap<>();
+    private final Map<String, AtomicInteger> lookups =
+        new ConcurrentHashMap<>();
+    private final Map<String, SSLSocketFactory> factories =
+        new ConcurrentHashMap<>();
+
+    /**
+     * Give a host name the addresses written.
+     * @param host the host name
+     * @param addresses the addresses, each written as an IP address
+     */
+    FakeHttpClient resolveTo(String host, String... addresses) {
+        InetAddress[] found = new InetAddress[addresses.length];
+        for (int i = 0; i < addresses.length; i++) {
+            try {
+                found[i] = InetAddress.getByName(addresses[i]);
+            } catch (UnknownHostException e) {
+                throw new IllegalArgumentException(addresses[i], e);
+            }
+        }
+        names.put(host, found);
+        return this;
+    }
+
+    /**
+     * Look a host name up, as the element's resolver does.
+     * @param host the host name
+     * @return the addresses the test gave it, or 8.8.8.8
+     */
+    InetAddress[] resolve(String host) throws UnknownHostException {
+        lookups.computeIfAbsent(host, k -> new AtomicInteger())
+            .incrementAndGet();
+        InetAddress[] found = names.get(host);
+        return found == null ?
+            new InetAddress[]{InetAddress.getByName("8.8.8.8")} :
+            found.clone();
+    }
+
+    /** @return the number of times the host name was looked up */
+    int getLookupCount(String host) {
+        AtomicInteger count = lookups.get(host);
+        return count == null ? 0 : count.get();
+    }
+
+    /**
+     * @return the socket factory the element set on the last connection to
+     * the address, or null
+     */
+    SSLSocketFactory getSocketFactory(String url) {
+        return factories.get(url);
+    }
 
     /**
      * Serve a key directory holding the given public keys.
@@ -157,7 +215,7 @@ final class FakeHttpClient implements HttpClient {
         throw new UnsupportedOperationException();
     }
 
-    private final class Connection extends HttpURLConnection {
+    private final class Connection extends HttpsURLConnection {
         private Answer answer;
         private volatile boolean disconnected = false;
 
@@ -214,6 +272,27 @@ final class FakeHttpClient implements HttpClient {
         @Override
         public boolean usingProxy() {
             return false;
+        }
+
+        @Override
+        public void setSSLSocketFactory(SSLSocketFactory factory) {
+            super.setSSLSocketFactory(factory);
+            factories.put(url.toString(), factory);
+        }
+
+        @Override
+        public String getCipherSuite() {
+            return null;
+        }
+
+        @Override
+        public Certificate[] getLocalCertificates() {
+            return null;
+        }
+
+        @Override
+        public Certificate[] getServerCertificates() {
+            return null;
         }
 
         @Override
