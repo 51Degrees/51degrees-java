@@ -62,7 +62,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * gives, which is what a desktop Chrome browser that has run the JavaScript
  * gets, so the built-in Human Confidence script gives High for the request
  * without a signature.
- * @see <a href="https://github.com/51Degrees/specifications/blob/7934146/pipeline-specification/pipeline-elements/agent-signature-element.md#setting-iscrawler">Setting IsCrawler</a>
+ * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L220-L331">Setting IsCrawler</a>
  */
 public class IsCrawlerTests {
 
@@ -259,6 +259,8 @@ public class IsCrawlerTests {
      * the list, so a repeated one reports Invalid with reason Malformed,
      * before any base is built or key fetched. The key id and the agent are
      * still reported. The request still carries a Web Bot Auth signature.
+     * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L366-L374">Specification</a>
+     * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/automated-testing.md?plain=1#L388-L390">Automated testing</a>
      */
     @Test
     public void repeatedComponentIsMalformedAndStillCounts()
@@ -287,6 +289,7 @@ public class IsCrawlerTests {
      * about the signature, so a signature that also lacks a parameter, or
      * covers nothing tying it to the request, reports Malformed. One
      * identifier spelled two legal ways is one identifier repeated.
+     * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L366-L374">Specification</a>
      */
     @ParameterizedTest
     @ValueSource(strings = {
@@ -338,6 +341,8 @@ public class IsCrawlerTests {
      * reason BaseTooLarge, with no key directory fetched. The details of the
      * signature are still reported. The request still carries a Web Bot Auth
      * signature.
+     * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L404-L408">Specification</a>
+     * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/automated-testing.md?plain=1#L391-L396">Automated testing</a>
      */
     @Test
     public void baseLongerThanTheLimitIsBaseTooLargeAndStillCounts()

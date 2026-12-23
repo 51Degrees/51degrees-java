@@ -29,7 +29,7 @@ import static fiftyone.pipeline.core.Constants.EVIDENCE_SERVER_PREFIX;
 /**
  * The names and values the Agent Signature Element uses. Every status and
  * reason code is a constant a caller can compare against.
- * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/agent-signature-element.md">Specification</a>
+ * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L746-L780">Specification</a>
  */
 public final class Constants {
 

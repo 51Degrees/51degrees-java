@@ -89,7 +89,7 @@ import static fiftyone.pipeline.core.Constants.EVIDENCE_SERVER_PREFIX;
  * has IsCrawler set to true in Device Detection's Element Data, so the
  * element is added to the Pipeline after Device Detection and outside any
  * parallel group. Build one with {@link AgentSignatureElementBuilder}.
- * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/agent-signature-element.md">Specification</a>
+ * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/pipeline-elements/agent-signature-element.md">Specification</a>
  */
 public final class AgentSignatureElement
     extends FlowElementBase<IAgentSignatureData, ElementPropertyMetaData> {
@@ -393,7 +393,7 @@ public final class AgentSignatureElement
      * because Device Detection then writes IsCrawler after the element and
      * a signed request keeps the value Device Detection gives it. The
      * Pipeline is still built.
-     * @see <a href="https://github.com/51Degrees/specifications/blob/7934146/pipeline-specification/pipeline-elements/agent-signature-element.md#where-the-element-goes-in-the-pipeline">Specification</a>
+     * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L308-L331">Specification</a>
      * @param pipeline the Pipeline the element is added to
      */
     @Override
@@ -533,7 +533,7 @@ public final class AgentSignatureElement
      * finished, so the element opens it again, as a Flow Element that shares
      * an instance does, writes the one Property its specification names,
      * and closes it again.
-     * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/thread-safety.md#element-data">Thread safety</a>
+     * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/features/thread-safety.md?plain=1#L143-L173">Thread safety</a>
      */
     private static void setIsCrawler(FlowData data) {
         TryGetResult<ElementData> result = data.tryGetValue(DEVICE_KEY);
@@ -749,6 +749,7 @@ public final class AgentSignatureElement
      * Take one signature through the checks of the specification's
      * process, from its parameters to the check against the key the agent
      * publishes.
+     * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L333-L434">Specification</a>
      */
     private AgentSignatureOutcome evaluateCandidate(
         FlowData data,
@@ -1260,7 +1261,7 @@ public final class AgentSignatureElement
      * prefix the signature came from and from no other, because a forwarded
      * signature describes the request that reached the caller and the
      * header. keys the call the caller then made here.
-     * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/agent-signature-element.md#rebuilding-the-signature-base">Specification</a>
+     * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L489-L562">Specification</a>
      */
     private static final class FlowDataComponentResolver
         implements ComponentResolver {

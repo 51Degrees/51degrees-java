@@ -49,7 +49,7 @@ import static org.junit.Assert.assertTrue;
  * Web Bot Auth signature, is the value every later reader gets, in place of
  * the value the results hold, whichever way it is read: the typed getter,
  * get, the whole map, the stored string and the values.
- * @see <a href="https://github.com/51Degrees/specifications/blob/7934146/pipeline-specification/pipeline-elements/agent-signature-element.md#setting-iscrawler">Setting IsCrawler</a>
+ * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L220-L331">Setting IsCrawler</a>
  */
 public class DeviceDataBaseOnPremiseSetValueTests {
 

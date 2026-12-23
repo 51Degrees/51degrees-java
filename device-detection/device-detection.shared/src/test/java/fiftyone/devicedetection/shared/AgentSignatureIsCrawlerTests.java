@@ -63,7 +63,7 @@ import static org.junit.Assert.assertEquals;
  * true: Human Confidence, which reads the stored string of a boolean, gives
  * Low, and the JSON output says "iscrawler": true. A request without a
  * signature keeps the results' false and Human Confidence High.
- * @see <a href="https://github.com/51Degrees/specifications/blob/7934146/pipeline-specification/pipeline-elements/agent-signature-element.md#setting-iscrawler">Setting IsCrawler</a>
+ * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L220-L331">Setting IsCrawler</a>
  */
 public class AgentSignatureIsCrawlerTests {
 

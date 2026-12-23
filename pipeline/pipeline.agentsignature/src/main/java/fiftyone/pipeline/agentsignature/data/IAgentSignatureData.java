@@ -32,7 +32,7 @@ import java.time.OffsetDateTime;
  * headers. Every Property can say it has no value together with the reason
  * why, and only {@link #getAgentSignature()} and
  * {@link #getAgentSignatureReason()} always have a value.
- * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/agent-signature-element.md#element-data">Specification</a>
+ * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L176-L218">Specification</a>
  */
 public interface IAgentSignatureData extends ElementData {
 

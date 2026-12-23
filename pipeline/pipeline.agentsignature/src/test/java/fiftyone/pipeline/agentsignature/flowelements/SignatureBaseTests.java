@@ -43,6 +43,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * the shape of the text RFC 9421 section 2.5 defines, the refusal of a
  * component that cannot be rebuilt or is not a string, the 64 KB limit on
  * the base, and the '@authority' rules of RFC 9421 section 2.2.3.
+ * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L489-L519">Specification</a>
  */
 public class SignatureBaseTests {
 

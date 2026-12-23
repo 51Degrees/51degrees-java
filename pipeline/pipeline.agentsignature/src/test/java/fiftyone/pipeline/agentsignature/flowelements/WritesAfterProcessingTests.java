@@ -41,7 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
  * The check, for the Flow Element in this module, the
  * {@link AgentSignatureElement}, that processes it, then writes to its
  * Element Data and expects the error.
- * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/thread-safety.md#element-data">Specification</a>
+ * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/features/thread-safety.md?plain=1#L143-L173">Specification</a>
  */
 public class WritesAfterProcessingTests {
 

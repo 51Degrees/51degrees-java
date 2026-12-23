@@ -46,7 +46,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * Device Detection comes after it, building the Pipeline writes one
  * warning, and the Pipeline is still built. Where Device Detection comes
  * before it, or there is none, nothing is written.
- * @see <a href="https://github.com/51Degrees/specifications/blob/7934146/pipeline-specification/pipeline-elements/agent-signature-element.md#where-the-element-goes-in-the-pipeline">Specification</a>
+ * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L308-L331">Specification</a>
  */
 public class PlacementWarningTests {
 
