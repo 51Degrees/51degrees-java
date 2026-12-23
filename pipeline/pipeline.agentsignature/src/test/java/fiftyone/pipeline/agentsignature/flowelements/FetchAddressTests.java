@@ -90,15 +90,25 @@ public class FetchAddressTests {
         RequestSigner.Options options = new RequestSigner.Options();
         options.signatureAgent = agent;
         RequestSigner.Signed signed = RequestSigner.sign(options);
+        // The test reads the result after this returns, so the Flow Data
+        // is closed after the test, or here where processing fails.
         FlowData data = pipeline.createFlowData();
-        closeables.add(0, data);
-        data.addEvidence("header.host", "example.com");
-        data.addEvidence("header.protocol", "https");
-        data.addEvidence("header.signature", signed.signature);
-        data.addEvidence("header.signature-input", signed.signatureInput);
-        data.addEvidence("header.signature-agent", signed.signatureAgent);
-        data.process();
-        return data.get(IAgentSignatureData.class);
+        boolean kept = false;
+        try {
+            data.addEvidence("header.host", "example.com");
+            data.addEvidence("header.protocol", "https");
+            data.addEvidence("header.signature", signed.signature);
+            data.addEvidence("header.signature-input", signed.signatureInput);
+            data.addEvidence("header.signature-agent", signed.signatureAgent);
+            data.process();
+            closeables.add(0, data);
+            kept = true;
+            return data.get(IAgentSignatureData.class);
+        } finally {
+            if (kept == false) {
+                data.close();
+            }
+        }
     }
 
     /**
