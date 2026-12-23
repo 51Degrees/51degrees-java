@@ -26,19 +26,23 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Checks the signature base builder on its own, apart from any Evidence:
  * the shape of the text RFC 9421 section 2.5 defines, the refusal of a
- * component that cannot be rebuilt or is not a string, and the
- * '@authority' rules of RFC 9421 section 2.2.3.
+ * component that cannot be rebuilt or is not a string, the 64 KB limit on
+ * the base, and the '@authority' rules of RFC 9421 section 2.2.3.
  */
 public class SignatureBaseTests {
 
@@ -147,5 +151,94 @@ public class SignatureBaseTests {
             components,
             StructuredFieldSerializer.serialize(member),
             new StructuredFieldSerializationTests.FixedResolver()));
+    }
+
+    /** The parameters every base in the length tests ends with. */
+    private static final String LIMIT_PARAMETERS =
+        "(\"@authority\");created=1;expires=2;keyid=\"k\"";
+
+    /**
+     * The length of a base whose one '@authority' line carries no value.
+     */
+    private static final int LIMIT_OVERHEAD =
+        ("\"@authority\": \n\"@signature-params\": " +
+            LIMIT_PARAMETERS).length();
+
+    /**
+     * Build a base over '@authority' alone, whose value is padded so the
+     * base is the given length.
+     */
+    private static String buildOfLength(int length, boolean[] tooLong) {
+        SfDictionary input = StructuredFieldParser.tryParseDictionary(
+            "sig1=" + LIMIT_PARAMETERS);
+        assertNotNull(input);
+        SfMember member = input.get("sig1");
+        char[] padding = new char[length - LIMIT_OVERHEAD];
+        Arrays.fill(padding, 'a');
+        final String value = new String(padding);
+        return SignatureBase.tryBuild(
+            member.getInnerList(),
+            StructuredFieldSerializer.serialize(member),
+            new ComponentResolver() {
+                @Override
+                public String tryResolve(String name, SfItem component) {
+                    return value;
+                }
+            },
+            tooLong);
+    }
+
+    /**
+     * A base of exactly 64 KB, 65,536 bytes with the '@signature-params'
+     * line, is built.
+     */
+    @Test
+    public void baseOfExactlyTheLimitIsBuilt() {
+        boolean[] tooLong = new boolean[1];
+        String base = buildOfLength(SignatureBase.MAXIMUM_BASE_BYTES, tooLong);
+        assertNotNull(base);
+        assertEquals(65536, base.length());
+        assertFalse(tooLong[0]);
+    }
+
+    /**
+     * A base one byte longer than 64 KB, 65,537 bytes, is not built, and
+     * is reported as too long.
+     */
+    @Test
+    public void baseOneByteOverTheLimitIsNotBuilt() {
+        boolean[] tooLong = new boolean[1];
+        assertNull(buildOfLength(
+            SignatureBase.MAXIMUM_BASE_BYTES + 1, tooLong));
+        assertTrue(tooLong[0]);
+    }
+
+    /**
+     * The length is added up as each value is read, and no value after the
+     * one that passes the limit is read.
+     */
+    @Test
+    public void noValueIsReadOnceTheLimitIsPassed() {
+        SfDictionary input = StructuredFieldParser.tryParseDictionary(
+            "sig1=(\"@authority\" \"host\" \"signature-agent\");created=1");
+        assertNotNull(input);
+        SfMember member = input.get("sig1");
+        final List<String> read = new ArrayList<>();
+        final String large = new String(
+            new char[SignatureBase.MAXIMUM_BASE_BYTES]).replace('\0', 'a');
+        boolean[] tooLong = new boolean[1];
+        assertNull(SignatureBase.tryBuild(
+            member.getInnerList(),
+            StructuredFieldSerializer.serialize(member),
+            new ComponentResolver() {
+                @Override
+                public String tryResolve(String name, SfItem component) {
+                    read.add(name);
+                    return "host".equals(name) ? large : "example.com";
+                }
+            },
+            tooLong));
+        assertTrue(tooLong[0]);
+        assertEquals(Arrays.asList("@authority", "host"), read);
     }
 }

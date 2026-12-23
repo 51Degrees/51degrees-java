@@ -333,27 +333,55 @@ public class IsCrawlerTests {
     }
 
     /**
-     * A list of distinct components whose base would be longer than the
-     * limit is not built or checked, and reports Invalid with reason
-     * Malformed. The request still carries a Web Bot Auth signature.
+     * A genuine signature over distinct components whose base would be
+     * longer than 64 KB is not built or checked, and reports Unverified with
+     * reason BaseTooLarge, with no key directory fetched. The details of the
+     * signature are still reported. The request still carries a Web Bot Auth
+     * signature.
      */
     @Test
-    public void baseLongerThanTheLimitIsNotVerifiedAndStillCounts()
+    public void baseLongerThanTheLimitIsBaseTooLargeAndStillCounts()
         throws Exception {
-        StringBuilder components = new StringBuilder(
-            "\"@authority\" \"signature-agent\";key=\"agent1\"");
-        int count = 0;
-        while (components.length() <= SignatureBase.MAXIMUM_BASE_BYTES) {
-            components.append(" \"signature-agent\";key=\"a")
-                .append(count++).append('"');
-        }
+        RequestSigner.Options options = new RequestSigner.Options();
+        options.hostComponents = 3000;
+        RequestSigner.Signed signed = RequestSigner.sign(options);
+        assertTrue(
+            signed.signatureBase.length() > SignatureBase.MAXIMUM_BASE_BYTES,
+            "The base the test signs should be longer than the limit.");
         try (Fixture fixture = new Fixture(Outcome.Verified, true, true, false)) {
-            FlowData data = fixture.process(listing(components.toString()));
-            assertEquals(Constants.STATUS_INVALID, status(data));
-            assertEquals(Constants.REASON_MALFORMED,
-                data.get(IAgentSignatureData.class)
-                    .getAgentSignatureReason().getValue());
+            FlowData data = fixture.process(signed(options));
+            IAgentSignatureData signature =
+                data.get(IAgentSignatureData.class);
+            assertEquals(Constants.STATUS_UNVERIFIED, status(data));
+            assertEquals(Constants.REASON_BASE_TOO_LARGE,
+                signature.getAgentSignatureReason().getValue());
+            assertEquals(RequestSigner.ED25519_THUMBPRINT,
+                signature.getAgentSignatureKeyId().getValue());
+            assertEquals(RequestSigner.SIGNATURE_AGENT_ORIGIN,
+                signature.getAgentSignatureAgent().getValue());
+            assertTrue(signature.getAgentSignatureCreated().hasValue());
+            assertTrue(signature.getAgentSignatureExpires().hasValue());
             assertEquals(0, fixture.http.getRequestCount());
+            assertCrawler(data, true);
+            assertEquals("Low", humanConfidence(data));
+        }
+    }
+
+    /**
+     * A genuine signature over the same kind of components whose base stays
+     * under 64 KB is built and checked, and verifies.
+     */
+    @Test
+    public void baseUnderTheLimitIsChecked() throws Exception {
+        RequestSigner.Options options = new RequestSigner.Options();
+        options.hostComponents = 1000;
+        RequestSigner.Signed signed = RequestSigner.sign(options);
+        assertTrue(
+            signed.signatureBase.length() < SignatureBase.MAXIMUM_BASE_BYTES,
+            "The base the test signs should be shorter than the limit.");
+        try (Fixture fixture = new Fixture(Outcome.Verified, true, true, false)) {
+            FlowData data = fixture.process(signed(options));
+            assertEquals(Constants.STATUS_VERIFIED, status(data));
             assertCrawler(data, true);
             assertEquals("Low", humanConfidence(data));
         }

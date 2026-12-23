@@ -84,6 +84,12 @@ final class RequestSigner {
         String tag = "web-bot-auth";
         String nonce;
         boolean omitKeyId = false;
+        /**
+         * How many components named "host";x=1, "host";x=2 and so on are
+         * covered after the others, each a distinct identifier whose value
+         * is the host.
+         */
+        int hostComponents = 0;
     }
 
     /** The three headers of a signed request. */
@@ -113,6 +119,9 @@ final class RequestSigner {
                         options.signatureAgentLabel + "\"",
                     quoted});
             }
+        }
+        for (int i = 1; i <= options.hostComponents; i++) {
+            components.add(new String[]{"\"host\";x=" + i, options.host});
         }
         StringBuilder params = new StringBuilder("(");
         for (int i = 0; i < components.size(); i++) {

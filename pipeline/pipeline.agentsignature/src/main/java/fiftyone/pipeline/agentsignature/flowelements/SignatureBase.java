@@ -44,22 +44,12 @@ final class SignatureBase {
     }
 
     /**
-     * The longest signature base that is built and checked, in bytes. A
-     * base holds one line for each covered component. A Web Bot Auth
-     * signature covers a handful of components, and its base is far
-     * shorter than this.
+     * The longest signature base that is built and checked, in bytes,
+     * counting every line, the '@signature-params' line among them. The
+     * base of a Web Bot Auth signature is a few hundred bytes.
+     * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L511-L519">Specification</a>
      */
     static final int MAXIMUM_BASE_BYTES = 64 * 1024;
-
-    /** Why a list of covered components can't be built into a base. */
-    enum Refusal {
-        /** A component identifier is not a string. */
-        NOT_A_STRING,
-        /** A component identifier occurs more than once. */
-        REPEATED,
-        /** The base would be longer than {@link #MAXIMUM_BASE_BYTES}. */
-        TOO_LONG
-    }
 
     /**
      * Whether a list of covered components names one component identifier
@@ -68,7 +58,8 @@ final class SignatureBase {
      * two legal spellings of one identifier are the same identifier, and
      * identifiers whose parameters differ are not. A component that is not
      * a string is not an identifier, and is left for
-     * {@link #check(List, String)} to refuse.
+     * {@link #tryBuild(List, String, ComponentResolver, boolean[])} to
+     * refuse.
      * @param components the covered components
      * @return true where an identifier occurs more than once
      * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L366-L374">Specification</a>
@@ -86,40 +77,6 @@ final class SignatureBase {
     }
 
     /**
-     * Check a list of covered components before anything is built or any
-     * value read. RFC 9421 section 2.1 has every identifier be a string and
-     * occur only once in the list, where two identifiers are the same when
-     * their names and parameters are, so their strict serializations are
-     * compared. The identifiers and the parameters alone are counted
-     * against {@link #MAXIMUM_BASE_BYTES}.
-     * @param components the covered components in the order the signer
-     *                   listed them
-     * @param signatureParams the signature parameters
-     * @return why the list can't be built, or null where it can be
-     */
-    static Refusal check(List<SfItem> components, String signatureParams) {
-        Set<String> seen = new HashSet<>();
-        long length = SIGNATURE_PARAMS_NAME.length() + 4L +
-            signatureParams.length();
-        for (SfItem component : components) {
-            if ((component.getValue() instanceof String) == false) {
-                return Refusal.NOT_A_STRING;
-            }
-            String identifier = StructuredFieldSerializer.serialize(component);
-            if (seen.add(identifier) == false) {
-                return Refusal.REPEATED;
-            }
-            // The identifier, the colon and space, and the newline, with
-            // the value still to come.
-            length += identifier.length() + 3L;
-            if (length > MAXIMUM_BASE_BYTES) {
-                return Refusal.TOO_LONG;
-            }
-        }
-        return null;
-    }
-
-    /**
      * Build the signature base.
      * @param components the covered components in the order the signer
      *                   listed them
@@ -127,10 +84,9 @@ final class SignatureBase {
      *                        serialization of the member value of the
      *                        'Signature-Input' header
      * @param resolver the source of the component values
-     * @return the signature base, or null when one of the covered
-     * components could not be rebuilt, or the list fails
-     * {@link #check(List, String)}, or the base grows longer than
-     * {@link #MAXIMUM_BASE_BYTES}
+     * @return the signature base, or null where a component is not a
+     * string, is listed twice or can't be rebuilt, or where the base would
+     * be longer than {@link #MAXIMUM_BASE_BYTES}
      */
     static String tryBuild(
         List<SfItem> components,
@@ -141,13 +97,19 @@ final class SignatureBase {
 
     /**
      * Build the signature base, as {@link #tryBuild(List, String,
-     * ComponentResolver)} does, saying where it fails for its length.
+     * ComponentResolver)} does, saying where it fails for its length. Every
+     * identifier is checked before any value is read. The length of the
+     * base is then added up, the '@signature-params' line first and then
+     * each line as its value is read, and the base is built only where the
+     * total stays within {@link #MAXIMUM_BASE_BYTES}. Once the total passes
+     * the limit no further value is read.
      * @param components the covered components
      * @param signatureParams the signature parameters
      * @param resolver the source of the component values
      * @param tooLong set to true where the base would be longer than
      *                {@link #MAXIMUM_BASE_BYTES}
      * @return the signature base, or null
+     * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L489-L519">Specification</a>
      */
     static String tryBuild(
         List<SfItem> components,
@@ -155,39 +117,52 @@ final class SignatureBase {
         ComponentResolver resolver,
         boolean[] tooLong) {
         tooLong[0] = false;
-        Refusal refusal = check(components, signatureParams);
-        if (refusal != null) {
-            tooLong[0] = refusal == Refusal.TOO_LONG;
-            return null;
-        }
-        StringBuilder builder = new StringBuilder();
         for (SfItem component : components) {
-            String name = (String) component.getValue();
-            // RFC 9421 section 2.5 writes each component identifier in its
-            // strict serialization, so the line starts the way a compliant
-            // signer wrote it whatever legal spelling the header used.
-            String identifier = StructuredFieldSerializer.serialize(component);
-            String value = resolver.tryResolve(name, component);
-            if (value == null) {
+            // RFC 9421 section 2.1 requires every component identifier to
+            // be a string.
+            if ((component.getValue() instanceof String) == false) {
                 return null;
             }
-            builder.append(identifier);
-            builder.append(": ");
-            builder.append(value);
-            builder.append("\n");
-            if (builder.length() > MAXIMUM_BASE_BYTES) {
+        }
+        if (repeatsAnIdentifier(components)) {
+            return null;
+        }
+        String paramsLine =
+            "\"" + SIGNATURE_PARAMS_NAME + "\": " + signatureParams;
+        long length = paramsLine.length();
+        if (length > MAXIMUM_BASE_BYTES) {
+            tooLong[0] = true;
+            return null;
+        }
+        // RFC 9421 section 2.5 writes each component identifier in its
+        // strict serialization, so the line starts the way a compliant
+        // signer wrote it whatever legal spelling the header used.
+        String[] identifiers = new String[components.size()];
+        String[] values = new String[components.size()];
+        for (int i = 0; i < components.size(); i++) {
+            SfItem component = components.get(i);
+            identifiers[i] = StructuredFieldSerializer.serialize(component);
+            values[i] = resolver.tryResolve(
+                (String) component.getValue(), component);
+            if (values[i] == null) {
+                return null;
+            }
+            // The identifier, the colon and space, the value and the
+            // newline.
+            length += identifiers[i].length() + 2L + values[i].length() + 1L;
+            if (length > MAXIMUM_BASE_BYTES) {
                 tooLong[0] = true;
                 return null;
             }
         }
-        builder.append("\"");
-        builder.append(SIGNATURE_PARAMS_NAME);
-        builder.append("\": ");
-        builder.append(signatureParams);
-        if (builder.length() > MAXIMUM_BASE_BYTES) {
-            tooLong[0] = true;
-            return null;
+        StringBuilder builder = new StringBuilder((int) length);
+        for (int i = 0; i < identifiers.length; i++) {
+            builder.append(identifiers[i]);
+            builder.append(": ");
+            builder.append(values[i]);
+            builder.append("\n");
         }
+        builder.append(paramsLine);
         return builder.toString();
     }
 

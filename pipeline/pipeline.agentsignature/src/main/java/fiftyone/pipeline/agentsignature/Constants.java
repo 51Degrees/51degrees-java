@@ -138,7 +138,10 @@ public final class Constants {
 
     /** Neither Signature nor Signature-Input was present. */
     public static final String REASON_NO_SIGNATURE = "NoSignature";
-    /** A header was missing its partner, or could not be read. */
+    /**
+     * A header was missing its partner or could not be read, or a
+     * signature named one component identifier more than once.
+     */
     public static final String REASON_MALFORMED = "Malformed";
     /** No signature carried the web-bot-auth tag. */
     public static final String REASON_TAG_MISMATCH = "TagMismatch";
@@ -165,6 +168,11 @@ public final class Constants {
     /** The algorithm is not one the element verifies. */
     public static final String REASON_UNSUPPORTED_ALGORITHM =
         "UnsupportedAlgorithm";
+    /**
+     * The signature base would have been longer than 64 KB, so the
+     * signature was not checked.
+     */
+    public static final String REASON_BASE_TOO_LARGE = "BaseTooLarge";
     /** The signature did not check out against the key. */
     public static final String REASON_SIGNATURE_MISMATCH = "SignatureMismatch";
     /** The signature covered neither @authority nor @target-uri. */
