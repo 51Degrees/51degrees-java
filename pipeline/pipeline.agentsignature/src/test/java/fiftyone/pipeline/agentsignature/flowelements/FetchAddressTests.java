@@ -289,8 +289,10 @@ public class FetchAddressTests {
         try (ServerSocket server = new ServerSocket(0)) {
             Thread acceptor = new Thread(() -> {
                 while (server.isClosed() == false) {
-                    try (Socket socket = server.accept()) {
+                    try {
+                        Socket socket = server.accept();
                         accepted.incrementAndGet();
+                        socket.close();
                     } catch (Exception e) {
                         return;
                     }
