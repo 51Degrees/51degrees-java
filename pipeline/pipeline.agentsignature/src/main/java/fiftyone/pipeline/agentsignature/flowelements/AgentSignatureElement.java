@@ -50,6 +50,7 @@ import org.slf4j.Logger;
 
 import java.io.IOException;
 import java.net.HttpURLConnection;
+import java.net.Proxy;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -289,13 +290,15 @@ public final class AgentSignatureElement
 
     /**
      * The client the element makes for itself, which does not follow
-     * redirects.
+     * redirects and connects directly, whatever proxy the JVM's settings
+     * name, so that the connection goes to the address the element
+     * checked.
      */
     private static final class OwnedHttpClient extends HttpClientDefault {
         @Override
         public HttpURLConnection connect(URL url) throws IOException {
             HttpURLConnection connection =
-                (HttpURLConnection) url.openConnection();
+                (HttpURLConnection) url.openConnection(Proxy.NO_PROXY);
             connection.setInstanceFollowRedirects(false);
             return connection;
         }

@@ -44,8 +44,10 @@ import java.util.List;
  * that socket through the factory the connection had before, given the
  * host name, so the server name sent for SNI, the name the certificate is
  * checked against and the Host header all stay the host name of the URL.
- * This works with the connection Java 8 and later make for an HTTPS URL,
- * with no change to the client.
+ * This works with the direct connection Java 8 and later make for an HTTPS
+ * URL, with no change to the client. A connection made through a proxy
+ * goes to the proxy instead, so the element's own client opens its
+ * connections with no proxy.
  */
 final class CheckedAddressSocketFactory extends SSLSocketFactory {
 

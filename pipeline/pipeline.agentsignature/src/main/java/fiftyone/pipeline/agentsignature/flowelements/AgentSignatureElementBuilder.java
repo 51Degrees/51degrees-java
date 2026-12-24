@@ -69,13 +69,16 @@ public class AgentSignatureElementBuilder {
     /**
      * Set the client that key directories, agent cards and registries are
      * fetched with. A client the element makes for itself does not follow
-     * redirects. A client given here is used as it is, so whoever gives one
-     * decides that for themselves, and the element never closes it. With
+     * redirects, and connects directly whatever proxy the JVM's settings
+     * name. A client given here is used as it is, so whoever gives one
+     * decides those for themselves, and the element never closes it. With
      * either client the element looks the host name up itself, checks each
      * address, and has the connection the client opens go to an address
-     * that passed. The client must open an {@code HttpsURLConnection} for
-     * an HTTPS address, as Java's own does, and a fetch fails where it
-     * opens anything else.
+     * that passed. A connection made through a proxy goes to the proxy, so
+     * a client given here that uses one must apply the same address rule
+     * when it connects, or the proxy must. The client must open an
+     * {@code HttpsURLConnection} for an HTTPS address, as Java's own does,
+     * and a fetch fails where it opens anything else.
      * @param httpClient the client
      * @return this builder
      */

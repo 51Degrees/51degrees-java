@@ -46,6 +46,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -259,6 +260,100 @@ public class FetchAddressNameTests {
             assertEquals(false, entry.isSuccess());
             assertEquals(host, serverName.get(10, TimeUnit.SECONDS));
             assertEquals(1, lookups.get());
+        }
+    }
+
+    /**
+     * The element's own client connects directly to the checked address,
+     * with the name in the TLS server name, while the JVM's settings name
+     * an HTTPS proxy. The proxy here is a socket on the loopback address
+     * that counts the connections made to it, and it gets none.
+     */
+    @Test
+    public void ownClientConnectsToTheCheckedAddressWhateverTheJvmProxy()
+        throws Exception {
+        String host = "keys.agent.invalid";
+        String proxyHost = System.getProperty("https.proxyHost");
+        String proxyPort = System.getProperty("https.proxyPort");
+        AgentSignatureElement own = new AgentSignatureElementBuilder(LOGGERS)
+            .build();
+        closeables.add(own);
+        java.lang.reflect.Field fetcherField =
+            AgentSignatureElement.class.getDeclaredField("fetcher");
+        fetcherField.setAccessible(true);
+        java.lang.reflect.Field clientField =
+            DirectoryFetcher.class.getDeclaredField("httpClient");
+        clientField.setAccessible(true);
+        fiftyone.pipeline.engines.services.HttpClient client =
+            (fiftyone.pipeline.engines.services.HttpClient)
+                clientField.get(fetcherField.get(own));
+        try (ServerSocket server = new ServerSocket(
+                0, 1, InetAddress.getByName("127.0.0.1"));
+             ServerSocket proxy = new ServerSocket(
+                0, 1, InetAddress.getByName("127.0.0.1"))) {
+            proxy.setSoTimeout(100);
+            AtomicInteger proxied = new AtomicInteger();
+            AtomicBoolean stopped = new AtomicBoolean();
+            CompletableFuture<Void> proxyAccepts =
+                CompletableFuture.runAsync(() -> {
+                    while (stopped.get() == false) {
+                        try {
+                            Socket socket = proxy.accept();
+                            try {
+                                proxied.incrementAndGet();
+                            } finally {
+                                socket.close();
+                            }
+                        } catch (IOException e) {
+                            // Nothing connected in the last 100 ms.
+                        }
+                    }
+                });
+            CompletableFuture<String> serverName =
+                CompletableFuture.supplyAsync(() -> {
+                    try (Socket socket = server.accept()) {
+                        socket.setSoTimeout(5000);
+                        return readServerName(socket);
+                    } catch (IOException e) {
+                        return "failed: " + e;
+                    }
+                });
+            System.setProperty("https.proxyHost", "127.0.0.1");
+            System.setProperty(
+                "https.proxyPort", Integer.toString(proxy.getLocalPort()));
+            try {
+                DirectoryFetcher fetcher = new DirectoryFetcher(
+                    client,
+                    LoggerFactory.getLogger(FetchAddressNameTests.class),
+                    () -> NOW,
+                    Constants.DEFAULT_MAX_RESPONSE_BYTES,
+                    null,
+                    null,
+                    name -> new InetAddress[]{
+                        InetAddress.getByName("127.0.0.1")},
+                    address -> true);
+                DirectoryEntry entry = fetcher.fetch(
+                    "https://" + host + ":" + server.getLocalPort() +
+                        Constants.DIRECTORY_PATH,
+                    Constants.AGENT_TYPE_DIRECTORY,
+                    3000);
+                assertEquals(false, entry.isSuccess());
+            } finally {
+                restore("https.proxyHost", proxyHost);
+                restore("https.proxyPort", proxyPort);
+            }
+            assertEquals(host, serverName.get(5, TimeUnit.SECONDS));
+            stopped.set(true);
+            proxyAccepts.get(5, TimeUnit.SECONDS);
+            assertEquals(0, proxied.get());
+        }
+    }
+
+    private static void restore(String name, String value) {
+        if (value == null) {
+            System.clearProperty(name);
+        } else {
+            System.setProperty(name, value);
         }
     }
 
