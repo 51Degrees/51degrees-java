@@ -81,6 +81,17 @@ final class RequestSigner {
          * and after its key where it has one, for example ";tr".
          */
         String agentComponentParameters = "";
+        /** Write the component's key as a Token rather than a String. */
+        boolean agentKeyAsToken = false;
+        /**
+         * Parameters written after the Signature-Agent member's value, for
+         * example ";type=directory".
+         */
+        String agentMemberParameters = "";
+        /** Write keyid as a Token rather than a String. */
+        boolean keyIdAsToken = false;
+        /** Write nonce as a Token rather than a String. */
+        boolean nonceAsToken = false;
         long created = CREATED;
         long expires = EXPIRES;
         boolean coverAuthority = true;
@@ -115,7 +126,8 @@ final class RequestSigner {
         }
         String agentHeader = null;
         if (options.signatureAgent != null) {
-            String quoted = "\"" + options.signatureAgent + "\"";
+            String quoted = "\"" + options.signatureAgent + "\"" +
+                options.agentMemberParameters;
             if (options.signatureAgentLabel == null) {
                 agentHeader = quoted;
                 components.add(new String[]{
@@ -123,9 +135,11 @@ final class RequestSigner {
                     quoted});
             } else {
                 agentHeader = options.signatureAgentLabel + "=" + quoted;
+                String key = options.agentKeyAsToken ?
+                    options.signatureAgentLabel :
+                    "\"" + options.signatureAgentLabel + "\"";
                 components.add(new String[]{
-                    "\"signature-agent\";key=\"" +
-                        options.signatureAgentLabel + "\"" +
+                    "\"signature-agent\";key=" + key +
                         options.agentComponentParameters,
                     quoted});
             }
@@ -143,13 +157,17 @@ final class RequestSigner {
         params.append(')');
         params.append(";created=").append(options.created);
         params.append(";expires=").append(options.expires);
-        if (options.omitKeyId == false) {
+        if (options.omitKeyId == false && options.keyIdAsToken) {
+            params.append(";keyid=").append(options.keyId);
+        } else if (options.omitKeyId == false) {
             params.append(";keyid=\"").append(options.keyId).append('"');
         }
         if (options.algorithm != null) {
             params.append(";alg=\"").append(options.algorithm).append('"');
         }
-        if (options.nonce != null) {
+        if (options.nonce != null && options.nonceAsToken) {
+            params.append(";nonce=").append(options.nonce);
+        } else if (options.nonce != null) {
             params.append(";nonce=\"").append(options.nonce).append('"');
         }
         if (options.tag != null && options.tagAsToken) {

@@ -1076,6 +1076,11 @@ public final class AgentSignatureElement
             if ("signature-agent".equals(component.getValue()) == false) {
                 continue;
             }
+            if (component.tryGetParameter("key") != null &&
+                component.getStringParameter("key") == null) {
+                // A key that isn't a String names no member.
+                return null;
+            }
             String label = component.getStringParameter("key");
             if (label == null) {
                 // The whole header is covered, so it has to name one agent
@@ -1381,9 +1386,10 @@ public final class AgentSignatureElement
             if (header == null) {
                 return null;
             }
-            String label = component.getStringParameter("key");
-            if (label != null) {
-                return resolveDictionaryMember(name, header, label);
+            if (component.tryGetParameter("key") != null) {
+                String label = component.getStringParameter("key");
+                return label == null ?
+                    null : resolveDictionaryMember(name, header, label);
             }
             return header.trim();
         }

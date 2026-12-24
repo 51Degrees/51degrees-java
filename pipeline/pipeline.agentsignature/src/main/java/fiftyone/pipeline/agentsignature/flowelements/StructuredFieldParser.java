@@ -105,24 +105,20 @@ final class StructuredFieldParser {
     }
 
     /**
-     * Find a parameter by name and read it as text, whether it was written
-     * as a quoted string or as a token.
+     * Find a parameter by name and read it as text where it was written as
+     * a String. RFC 9421 sections 2.1.2 and 2.3 make keyid, alg, nonce, tag
+     * and a component's key Strings, so a parameter written as a Token is
+     * not read as one of them.
      * @param parameters the parameters to search
      * @param name the parameter name
      * @return the parameter value, or null when the parameter was absent or
-     * held a value that is neither a string nor a token
+     * held a value that is not a String
      */
     static String getStringParameter(
         List<SfParameter> parameters,
         String name) {
         Object value = tryGetParameter(parameters, name);
-        if (value instanceof String) {
-            return (String) value;
-        }
-        if (value instanceof SfToken) {
-            return ((SfToken) value).getValue();
-        }
-        return null;
+        return value instanceof String ? (String) value : null;
     }
 
     private SfDictionary parseDictionary() {

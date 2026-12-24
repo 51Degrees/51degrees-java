@@ -260,6 +260,41 @@ public class ElementVerificationTests {
         assertOutcome(data, Constants.STATUS_INVALID, Constants.REASON_TAG_MISMATCH);
     }
 
+    /**
+     * RFC 9421 sections 2.1.2 and 2.3 make keyid, nonce and a component's
+     * key Strings. Each written as a Token is not read.
+     */
+    @Test
+    public void keyIdWrittenAsATokenIsMissingParameter() throws Exception {
+        serveKey();
+        RequestSigner.Options options = new RequestSigner.Options();
+        options.keyId = "test-key";
+        options.keyIdAsToken = true;
+        FlowData data = process(pipeline(builder()), signed(options));
+        assertOutcome(data, Constants.STATUS_INVALID,
+            Constants.REASON_MISSING_PARAMETER);
+    }
+
+    @Test
+    public void nonceWrittenAsATokenIsNotReported() throws Exception {
+        serveKey();
+        RequestSigner.Options options = new RequestSigner.Options();
+        options.nonce = "abc";
+        options.nonceAsToken = true;
+        FlowData data = process(pipeline(builder()), signed(options));
+        assertOutcome(data, Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+        assertFalse(result(data).getAgentSignatureNonce().hasValue());
+    }
+
+    @Test
+    public void componentKeyWrittenAsATokenNamesNoAgent() throws Exception {
+        serveKey();
+        RequestSigner.Options options = new RequestSigner.Options();
+        options.agentKeyAsToken = true;
+        FlowData data = process(pipeline(builder()), signed(options));
+        assertOutcome(data, Constants.STATUS_UNVERIFIED, Constants.REASON_NO_AGENT);
+    }
+
     @Test
     public void noSignatureAgentIsNoAgent() throws Exception {
         serveKey();

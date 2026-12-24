@@ -175,9 +175,18 @@ final class SignatureAgentEntry {
         }
         String value = (String) item.getValue();
 
-        String type = item.getStringParameter("type");
-        if (type == null) {
+        // The type is read as a String or a Token, as the Web Bot Auth
+        // examples write it as a Token.
+        Object typeValue = item.tryGetParameter("type");
+        String type;
+        if (typeValue == null) {
             type = Constants.AGENT_TYPE_DIRECTORY;
+        } else if (typeValue instanceof String) {
+            type = (String) typeValue;
+        } else if (typeValue instanceof SfToken) {
+            type = ((SfToken) typeValue).getValue();
+        } else {
+            return null;
         }
         if (type.equals(Constants.AGENT_TYPE_DIRECTORY) == false &&
             type.equals(Constants.AGENT_TYPE_JWKS_URI) == false &&

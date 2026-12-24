@@ -87,11 +87,11 @@ final class SfItem {
     }
 
     /**
-     * Get the value of the named parameter as a string, whether it was
-     * written as a quoted string or as a token.
+     * Get the value of the named parameter where it was written as a
+     * String.
      * @param name the parameter name
      * @return the parameter value, or null when the parameter was absent or
-     * held a value that is neither a string nor a token
+     * held a value that is not a String
      */
     String getStringParameter(String name) {
         return StructuredFieldParser.getStringParameter(parameters, name);
