@@ -435,6 +435,42 @@ public class FetchAndCacheTests {
         assertEquals(1, http.getRequestCount(registry));
     }
 
+    /**
+     * Each card gets the fetch time limit of its own. Two slow cards come
+     * first in the registry, each taking two thirds of the limit, and the
+     * card that describes the agent still comes after them.
+     */
+    @Test
+    public void slowCardsDoNotKeepLaterCardsFromBeingFetched()
+        throws Exception {
+        JSONObject card = new JSONArray(KeyFixtures.readText(
+            "web_bot_auth_signature_agent_card_v1.json")).getJSONObject(0);
+        String registry = "https://registry.test/registry.txt";
+        http.add(registry, new FakeHttpClient.Answer(200, "text/plain",
+            "https://slow1.test/bot\nhttps://slow2.test/bot\n" +
+                card.getString("url") + "\n"));
+        for (String slow : new String[]{"slow1", "slow2"}) {
+            http.add("https://" + slow + ".test/bot", new FakeHttpClient.Answer(
+                200, Constants.JSON_MEDIA_TYPE,
+                "{\"client_id\":\"https://" + slow + ".test/bot\"," +
+                    "\"client_name\":\"" + slow + "\"," +
+                    "\"jwks_uri\":\"https://" + slow + ".test/keys\"}")
+                .delayedBy(400));
+        }
+        http.add(card.getString("url"), new FakeHttpClient.Answer(
+            200, Constants.JSON_MEDIA_TYPE,
+            card.getJSONObject("card").toString()));
+        http.add(card.getJSONObject("card").getString("jwks_uri"),
+            directory(DIRECTORY_JSON));
+        RequestSigner.Options options = new RequestSigner.Options();
+        options.signatureAgent = "https://example.com";
+        IAgentSignatureData result = process(
+            pipeline(builder().setRegistry(registry).setFetchTimeout(600)),
+            options);
+        assertOutcome(result, Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+        assertEquals("Example Bot", result.getAgentSignatureName().getValue());
+    }
+
     @Test
     public void registryThatFailsCostsOnlyTheCard() throws Exception {
         http.add(DIRECTORY, directory(DIRECTORY_JSON));

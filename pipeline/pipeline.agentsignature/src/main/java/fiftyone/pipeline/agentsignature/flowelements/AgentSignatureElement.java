@@ -1168,19 +1168,16 @@ public final class AgentSignatureElement
     private Map<String, AgentCard> loadCards() {
         Map<String, AgentCard> result = new HashMap<>();
         try {
-            // The whole load shares one time limit, and the cards are
-            // fetched one after another, so both loops stop once it runs out.
-            DirectoryFetcher.Deadline deadline =
-                DirectoryFetcher.Deadline.in(fetchTimeoutMillis);
+            // Each registry and each card gets the fetch time limit of its
+            // own, so a slow card doesn't keep the cards after it from
+            // being fetched.
             for (String registry : registries) {
-                if (deadline.passed()) {
-                    break;
-                }
-                for (String cardUrl : fetcher.fetchRegistry(registry, deadline)) {
-                    if (deadline.passed()) {
-                        break;
-                    }
-                    AgentCard card = fetcher.fetchCard(cardUrl, deadline);
+                for (String cardUrl : fetcher.fetchRegistry(
+                    registry,
+                    DirectoryFetcher.Deadline.in(fetchTimeoutMillis))) {
+                    AgentCard card = fetcher.fetchCard(
+                        cardUrl,
+                        DirectoryFetcher.Deadline.in(fetchTimeoutMillis));
                     if (card != null &&
                         card.getJwksUri() != null &&
                         card.getJwksUri().isEmpty() == false) {

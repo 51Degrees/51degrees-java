@@ -64,6 +64,8 @@ final class FakeHttpClient implements HttpClient {
         final Map<String, List<String>> headers = new LinkedHashMap<>();
         /** Where a client that followed a redirect ended up, or null. */
         String finalUrl;
+        /** How long the server takes to answer, in milliseconds. */
+        long delayMillis;
 
         Answer(int status, String contentType, String body) {
             this.status = status;
@@ -74,6 +76,11 @@ final class FakeHttpClient implements HttpClient {
 
         Answer header(String name, String value) {
             headers.put(name, Collections.singletonList(value));
+            return this;
+        }
+
+        Answer delayedBy(long millis) {
+            delayMillis = millis;
             return this;
         }
 
@@ -251,6 +258,19 @@ final class FakeHttpClient implements HttpClient {
                 Answer found = answers.get(url.toString());
                 answer = found == null ?
                     new Answer(404, "text/plain", "") : found;
+                long end = System.nanoTime() +
+                    TimeUnit.MILLISECONDS.toNanos(answer.delayMillis);
+                while (System.nanoTime() < end) {
+                    if (disconnected) {
+                        throw new SocketException("Socket closed");
+                    }
+                    try {
+                        Thread.sleep(5);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        throw new SocketException("interrupted");
+                    }
+                }
             }
             return answer;
         }
