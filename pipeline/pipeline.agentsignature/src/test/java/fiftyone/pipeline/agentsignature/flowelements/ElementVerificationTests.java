@@ -369,6 +369,135 @@ public class ElementVerificationTests {
     }
 
     @Test
+    public void keyPastItsExpiryIsKeyExpired() throws Exception {
+        String expired = RequestSigner.ED25519_PUBLIC_JWK.replace(
+            "}", ",\"exp\":" + (RequestSigner.CREATED - 60) + "}");
+        http.addDirectory(RequestSigner.SIGNATURE_AGENT_DIRECTORY_URL, expired);
+        FlowData data = process(pipeline(builder()),
+            signed(new RequestSigner.Options()));
+        assertOutcome(data, Constants.STATUS_INVALID,
+            Constants.REASON_KEY_EXPIRED);
+    }
+
+    @Test
+    public void algorithmTheKeyIsNotForIsUnsupportedAlgorithm()
+        throws Exception {
+        serveKey();
+        RequestSigner.Options options = new RequestSigner.Options();
+        options.algorithm = "rsa-pss-sha512";
+        FlowData data = process(pipeline(builder()), signed(options));
+        assertOutcome(data, Constants.STATUS_UNVERIFIED,
+            Constants.REASON_UNSUPPORTED_ALGORITHM);
+    }
+
+    @Test
+    public void cimdMemberLeadsToTheCardAndItsKeys() throws Exception {
+        org.json.JSONObject card = new org.json.JSONArray(KeyFixtures.readText(
+            "web_bot_auth_signature_agent_card_v1.json")).getJSONObject(0);
+        http.add(card.getString("url"), new FakeHttpClient.Answer(
+            200, Constants.JSON_MEDIA_TYPE,
+            card.getJSONObject("card").toString()));
+        http.addDirectory(
+            card.getJSONObject("card").getString("jwks_uri"),
+            RequestSigner.ED25519_PUBLIC_JWK);
+        RequestSigner.Options options = new RequestSigner.Options();
+        options.signatureAgent = card.getString("url");
+        options.agentMemberParameters = ";type=\"cimd\"";
+        FlowData data = process(pipeline(builder()), signed(options));
+        assertOutcome(data, Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+        assertEquals("Example Bot",
+            result(data).getAgentSignatureName().getValue());
+    }
+
+    @Test
+    public void inlineDirectoryIsUsedWhenAllowed() throws Exception {
+        String directory = "{\"keys\":[" + RequestSigner.ED25519_PUBLIC_JWK + "]}";
+        RequestSigner.Options options = new RequestSigner.Options();
+        options.signatureAgent =
+            "data:application/http-message-signatures-directory+json;base64," +
+            java.util.Base64.getEncoder().encodeToString(
+                directory.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        FlowData data = process(
+            pipeline(builder().setAllowInlineDirectory(true)), signed(options));
+        assertOutcome(data, Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+        assertEquals(0, http.getRequestCount());
+    }
+
+    @Test
+    public void requestAlreadyStoppedStartsNoFetchAndIsTimeout()
+        throws Exception {
+        serveKey();
+        Pipeline pipeline = pipeline(builder());
+        try (FlowData data = pipeline.createFlowData()) {
+            for (Map.Entry<String, Object> entry :
+                signed(new RequestSigner.Options()).entrySet()) {
+                data.addEvidence(entry.getKey(), entry.getValue());
+            }
+            data.stop();
+            element.process(data);
+            assertOutcome(data, Constants.STATUS_TIMEOUT,
+                Constants.REASON_DIRECTORY_PENDING);
+        }
+        assertEquals(0, http.getRequestCount());
+    }
+
+    @Test
+    public void clientThatOpensAnotherConnectionTypeIsUnverified()
+        throws Exception {
+        java.util.concurrent.atomic.AtomicInteger closed =
+            new java.util.concurrent.atomic.AtomicInteger();
+        fiftyone.pipeline.engines.services.HttpClient plain =
+            new fiftyone.pipeline.engines.services.HttpClient() {
+            @Override
+            public String postData(
+                java.net.HttpURLConnection connection,
+                Map<String, String> headers,
+                byte[] data) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public String getResponseString(
+                java.net.HttpURLConnection connection) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public String getResponseString(
+                java.net.HttpURLConnection connection,
+                Map<String, String> headers) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public java.net.HttpURLConnection connect(java.net.URL url) {
+                return new java.net.HttpURLConnection(url) {
+                    @Override
+                    public void connect() {
+                        connected = true;
+                    }
+
+                    @Override
+                    public void disconnect() {
+                        closed.incrementAndGet();
+                    }
+
+                    @Override
+                    public boolean usingProxy() {
+                        return false;
+                    }
+                };
+            }
+        };
+        FlowData data = process(
+            pipeline(builder().setHttpClient(plain)),
+            signed(new RequestSigner.Options()));
+        assertOutcome(data, Constants.STATUS_UNVERIFIED,
+            Constants.REASON_DIRECTORY_UNAVAILABLE);
+        assertEquals(1, closed.get());
+    }
+
+    @Test
     public void directoryThatFailsIsUnverified() throws Exception {
         http.addStatus(RequestSigner.SIGNATURE_AGENT_DIRECTORY_URL, 500);
         FlowData data = process(
