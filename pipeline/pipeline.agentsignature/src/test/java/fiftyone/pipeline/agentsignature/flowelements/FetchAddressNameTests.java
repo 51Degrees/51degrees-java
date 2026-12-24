@@ -305,6 +305,81 @@ public class FetchAddressNameTests {
     }
 
     /**
+     * An address that takes no connection within its share of the time
+     * limit leaves time for the next checked address. The first address is
+     * in a documentation range, which no host answers, and the second is a
+     * local server, which gets the TLS ClientHello with the name as the
+     * server name.
+     */
+    @Test
+    public void nextCheckedAddressIsTriedWhereOneNeverAnswers()
+        throws Exception {
+        String host = "keys.agent.invalid";
+        try (ServerSocket server = new ServerSocket(
+            0, 1, InetAddress.getByName("127.0.0.1"))) {
+            CompletableFuture<String> serverName =
+                CompletableFuture.supplyAsync(() -> {
+                    try (Socket socket = server.accept()) {
+                        socket.setSoTimeout(5000);
+                        return readServerName(socket);
+                    } catch (IOException e) {
+                        return "failed: " + e;
+                    }
+                });
+            DirectoryFetcher fetcher = new DirectoryFetcher(
+                new HttpClientDefault(),
+                LoggerFactory.getLogger(FetchAddressNameTests.class),
+                () -> NOW,
+                Constants.DEFAULT_MAX_RESPONSE_BYTES,
+                null,
+                null,
+                name -> new InetAddress[]{
+                    InetAddress.getByName("192.0.2.1"),
+                    InetAddress.getByName("127.0.0.1")},
+                address -> true);
+            DirectoryEntry entry = fetcher.fetch(
+                "https://" + host + ":" + server.getLocalPort() +
+                    Constants.DIRECTORY_PATH,
+                Constants.AGENT_TYPE_DIRECTORY,
+                3000);
+            assertEquals(false, entry.isSuccess());
+            assertEquals(host, serverName.get(5, TimeUnit.SECONDS));
+        }
+    }
+
+    /**
+     * Where every checked address takes no connection, the fetch fails
+     * within its time limit and the request has no directory.
+     */
+    @Test
+    public void everyCheckedAddressRefusingFailsTheFetch() throws Exception {
+        int port;
+        try (ServerSocket closed = new ServerSocket(
+            0, 1, InetAddress.getByName("127.0.0.1"))) {
+            port = closed.getLocalPort();
+        }
+        DirectoryFetcher fetcher = new DirectoryFetcher(
+            new HttpClientDefault(),
+            LoggerFactory.getLogger(FetchAddressNameTests.class),
+            () -> NOW,
+            Constants.DEFAULT_MAX_RESPONSE_BYTES,
+            null,
+            null,
+            name -> new InetAddress[]{
+                InetAddress.getByName("::1"),
+                InetAddress.getByName("127.0.0.1")},
+            address -> true);
+        long start = System.nanoTime();
+        DirectoryEntry entry = fetcher.fetch(
+            "https://keys.agent.invalid:" + port + Constants.DIRECTORY_PATH,
+            Constants.AGENT_TYPE_DIRECTORY,
+            3000);
+        long took = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+        assertEquals(false, entry.isSuccess());
+        assertTrue(took < 3000, "the fetch took " + took + " ms");
+    }
+
+    /**
      * The element's own client connects directly to the checked address,
      * with the name in the TLS server name, while the JVM's settings name
      * an HTTPS proxy. The proxy here is a socket on the loopback address

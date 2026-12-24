@@ -24,6 +24,7 @@ package fiftyone.pipeline.agentsignature.flowelements;
 
 import javax.net.ssl.SSLSocketFactory;
 import java.io.IOException;
+import java.net.ConnectException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
@@ -149,14 +150,28 @@ final class CheckedAddressSocketFactory extends SSLSocketFactory {
                 throw new SocketTimeoutException(
                     "the fetch took longer than the time limit");
             }
-            int limit = (int) Math.min(
-                deadline.remainingMillis(), Integer.MAX_VALUE);
+            // Each address still to try gets an equal share of the time
+            // left, so an address that never answers leaves time for the
+            // next one.
+            long share = Math.max(1, deadline.remainingMillis() /
+                addresses.size());
+            int limit = (int) Math.min(share, Integer.MAX_VALUE);
             if (timeout > 0) {
                 limit = Math.min(limit, timeout);
             }
-            super.connect(new InetSocketAddress(
-                addresses.get(0),
-                ((InetSocketAddress) endpoint).getPort()), limit);
+            try {
+                super.connect(new InetSocketAddress(
+                    addresses.get(0),
+                    ((InetSocketAddress) endpoint).getPort()), limit);
+            } catch (SocketTimeoutException e) {
+                // Reported as a connection that failed, so the fetch moves
+                // on to the next checked address.
+                ConnectException failed = new ConnectException(
+                    "the address took no connection in its share of the " +
+                    "time limit");
+                failed.initCause(e);
+                throw failed;
+            }
         }
     }
 }
