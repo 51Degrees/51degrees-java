@@ -415,9 +415,7 @@ public final class AgentSignatureElement
      * results cache, and write one warning where Device Detection comes
      * after this element, because Device Detection then writes IsCrawler
      * after the element and a signed request keeps the value Device
-     * Detection gives it. A Pipeline with that order is still built. Where
-     * the Pipeline has a parallel group, the order its Flow Elements run in
-     * can't be told from the list it gives, so no warning is written.
+     * Detection gives it. A Pipeline with that order is still built.
      * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L308-L331">Specification</a>
      * @param pipeline the Pipeline the element is added to
      * @throws PipelineConfigurationException where an engine under Device
@@ -434,25 +432,34 @@ public final class AgentSignatureElement
         // The order check only ever warns. Whatever the order, the Pipeline
         // is still built, as the specification says.
         boolean after;
+        boolean beside;
         try {
-            after = hasParallelGroup(pipeline.getFlowElements()) == false &&
-                hasDeviceDetectionAfter(pipeline.getFlowElements());
+            after = hasDeviceDetectionAfter(pipeline.getFlowElements());
+            beside = hasDeviceDetectionBeside(pipeline.getFlowElements());
         } catch (RuntimeException e) {
             after = false;
+            beside = false;
         }
         if (after) {
             logger.warn(Messages.LOG_IS_CRAWLER_POSITION);
+        } else if (beside) {
+            logger.warn(Messages.LOG_IS_CRAWLER_BESIDE);
         }
     }
 
     /**
-     * Whether the Pipeline has a parallel group.
-     * @param elements the Pipeline's Flow Elements
-     * @return true where one of them is a parallel group
+     * Whether the element is in a parallel group that also holds Device
+     * Detection, at any depth. The members of a group run together, so the
+     * element and Device Detection would write the device Element Data at
+     * the same time.
+     * @param elements the Pipeline's Flow Elements, in the order they run
+     * @return true where a group holds both
      */
-    private static boolean hasParallelGroup(List<FlowElement<?, ?>> elements) {
+    private boolean hasDeviceDetectionBeside(List<FlowElement<?, ?>> elements) {
         for (FlowElement<?, ?> element : elements) {
-            if (element instanceof ParallelElements) {
+            if (element instanceof ParallelElements &&
+                isOrHolds(element, this) &&
+                isOrHoldsDeviceDetection(element)) {
                 return true;
             }
         }
