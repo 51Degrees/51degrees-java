@@ -118,6 +118,17 @@ final class RequestSigner {
         String signatureBase;
     }
 
+    /**
+     * Sign a signature base with the test Ed25519 key.
+     * @param base the signature base
+     * @return the signature as a Base64 Byte Sequence value
+     */
+    static String signBase(String base) {
+        return Base64.getEncoder().encodeToString(Ed25519Signer.sign(
+            Base64.getUrlDecoder().decode(ED25519_D),
+            base.getBytes(StandardCharsets.US_ASCII)));
+    }
+
     static Signed sign(Options options) {
         List<String[]> components = new ArrayList<>();
         if (options.coverAuthority) {

@@ -420,6 +420,35 @@ public class FetchAndCacheTests {
         }
     }
 
+    /**
+     * A response signature that covers a header with sf, bs, tr or key
+     * can't be rebuilt, so the directory is unavailable. Each response is
+     * signed with the test key over the header as written, and its
+     * directory holds that key.
+     */
+    @Test
+    public void responseSignatureOverAFormParameterIsNotRebuilt()
+        throws Exception {
+        String authority = new java.net.URI(DIRECTORY).getHost();
+        for (String parameter : new String[]{"sf", "bs", "tr", "key=\"a\""}) {
+            String params = "(\"@authority\";req \"x-directory\";" + parameter +
+                ");created=1;keyid=\"" + RequestSigner.ED25519_THUMBPRINT +
+                "\";tag=\"http-message-signatures-directory\"";
+            String base = "\"@authority\";req: " + authority + "\n" +
+                "\"x-directory\";" + parameter + ": a=1\n" +
+                "\"@signature-params\": " + params;
+            http.add(DIRECTORY, directory(DIRECTORY_JSON)
+                .header("x-directory", "a=1")
+                .header("Signature", "sig=:" +
+                    RequestSigner.signBase(base) + ":")
+                .header("Signature-Input", "sig=" + params));
+            assertOutcome(process(pipeline(builder())),
+                Constants.STATUS_UNVERIFIED,
+                Constants.REASON_DIRECTORY_UNAVAILABLE);
+            element.close();
+        }
+    }
+
     @Test
     public void directoryTagWrittenAsATokenIsAnotherTag() throws Exception {
         JSONObject headers = responseVector().getJSONObject("headers");

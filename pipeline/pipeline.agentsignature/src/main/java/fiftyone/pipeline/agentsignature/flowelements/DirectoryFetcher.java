@@ -1130,6 +1130,15 @@ final class DirectoryFetcher {
 
         @Override
         public String tryResolve(String name, SfItem component) {
+            // The strict, byte sequence and trailer forms, and a named
+            // member of a dictionary header, would need the value read or
+            // serialized again, which this resolver does not do.
+            if ((component.tryGetParameter("sf") != null) ||
+                (component.tryGetParameter("bs") != null) ||
+                (component.tryGetParameter("tr") != null) ||
+                (component.tryGetParameter("key") != null)) {
+                return null;
+            }
             if ("@authority".equals(name)) {
                 // The directory draft has the response signature cover the
                 // authority of the request, written ';req'.
