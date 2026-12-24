@@ -677,6 +677,62 @@ public class FetchAndCacheTests {
     }
 
     /**
+     * A registry still being read changes no signature's status. Every
+     * signature's directory is waited for first, and the card gets only
+     * what is left of the wait budget.
+     */
+    @Test
+    public void aRegistryStillBeingReadChangesNoSignatureStatus()
+        throws Exception {
+        String registry = "https://registry.test/registry.txt";
+        http.add(registry, new FakeHttpClient.Answer(200, "text/plain",
+            "https://slow.test/bot\n").delayedBy(4000));
+        StringBuilder signatures = new StringBuilder();
+        StringBuilder inputs = new StringBuilder();
+        StringBuilder agents = new StringBuilder();
+        for (int i = 1; i <= 2; i++) {
+            String origin = "https://agent" + i + ".test";
+            String url = origin +
+                "/.well-known/http-message-signatures-directory";
+            FakeHttpClient.Answer answer = directory(DIRECTORY_JSON);
+            http.add(url, i == 1 ? answer : answer.delayedBy(200));
+            RequestSigner.Options options = new RequestSigner.Options();
+            options.label = "sig" + i;
+            options.signatureAgent = origin;
+            options.signatureAgentLabel = "agent" + i;
+            if (i == 1) {
+                options.keyId = "a-key-the-directory-lacks";
+            }
+            RequestSigner.Signed signed = RequestSigner.sign(options);
+            String separator = i == 1 ? "" : ", ";
+            signatures.append(separator).append(signed.signature);
+            inputs.append(separator).append(signed.signatureInput);
+            agents.append(separator).append(signed.signatureAgent);
+        }
+        Pipeline pipeline = pipeline(builder()
+            .setRegistry(registry)
+            .setWaitBudget(1000));
+        try (FlowData data = pipeline.createFlowData()) {
+            data.addEvidence("header.host", "example.com");
+            data.addEvidence("header.protocol", "https");
+            data.addEvidence("header.signature", signatures.toString());
+            data.addEvidence("header.signature-input", inputs.toString());
+            data.addEvidence("header.signature-agent", agents.toString());
+            long started = System.nanoTime();
+            data.process();
+            long tookMillis = (System.nanoTime() - started) / 1_000_000;
+            IAgentSignatureData result = data.get(IAgentSignatureData.class);
+            assertOutcome(result,
+                Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+            assertFalse(result.getAgentSignatureName().hasValue(),
+                "the card name has a value though the registry wasn't read");
+            assertTrue(tookMillis < 1500,
+                "the request took " + tookMillis +
+                    " ms with a 1000 ms wait budget");
+        }
+    }
+
+    /**
      * Closing the element stops the registry load, so no card after the
      * one in flight is fetched.
      */

@@ -835,14 +835,14 @@ public final class AgentSignatureElement
             AgentSignatureOutcome result = evaluateCandidate(
                 data, source, possible, agents, attempt, waitEnd);
             if (Constants.STATUS_VERIFIED.equals(result.status)) {
-                return result;
+                return withRegistryCard(result, data, waitEnd);
             }
             if (firstTagged == null) {
                 firstTagged = result;
             }
         }
         if (firstTagged != null) {
-            return firstTagged;
+            return withRegistryCard(firstTagged, data, waitEnd);
         }
         return fail(outcome, Constants.STATUS_INVALID,
             Constants.REASON_TAG_MISMATCH, Messages.NO_VALUE_DETAIL_WRONG_TAG);
@@ -972,7 +972,11 @@ public final class AgentSignatureElement
 
         outcome.directoryWasRead = true;
         outcome.purpose = entry.getDirectory().getPurpose();
-        applyCard(outcome, entry, agent, data, waitEnd);
+        if (entry.getCard() != null) {
+            applyCard(outcome, entry.getCard());
+        } else {
+            outcome.cardKeyUrl = agent.getKeyUrl();
+        }
 
         JsonWebKey key = entry.getDirectory().findKey(candidate.getKeyId());
         if (key == null) {
@@ -1130,18 +1134,28 @@ public final class AgentSignatureElement
         return null;
     }
 
-    private void applyCard(
+    /**
+     * Fill the card Properties of the outcome the request reports from the
+     * registries, once every signature's directory has been waited for. It
+     * waits only for what is left of the wait budget, and where that runs
+     * out the card Properties have no value. A card never changes the
+     * outcome's status.
+     */
+    private AgentSignatureOutcome withRegistryCard(
         AgentSignatureOutcome outcome,
-        DirectoryEntry entry,
-        SignatureAgentEntry agent,
         FlowData data,
         long waitEnd) {
-        AgentCard card = entry.getCard() != null ?
-            entry.getCard() :
-            findCardInRegistries(agent.getKeyUrl(), data, waitEnd);
-        if (card == null) {
-            return;
+        if (outcome.cardKeyUrl != null) {
+            AgentCard card =
+                findCardInRegistries(outcome.cardKeyUrl, data, waitEnd);
+            if (card != null) {
+                applyCard(outcome, card);
+            }
         }
+        return outcome;
+    }
+
+    private void applyCard(AgentSignatureOutcome outcome, AgentCard card) {
         outcome.name = card.getClientName();
         outcome.productToken = card.getProductToken();
         outcome.cardUrl = card.getClientId();

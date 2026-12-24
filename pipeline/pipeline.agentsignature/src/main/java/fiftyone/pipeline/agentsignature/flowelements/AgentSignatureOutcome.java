@@ -44,6 +44,11 @@ final class AgentSignatureOutcome {
     /** True once the key directory has been read. */
     boolean directoryWasRead;
     /**
+     * The key address whose card the registries may give, looked for once
+     * the request's outcome is decided.
+     */
+    String cardKeyUrl;
+    /**
      * Why a Property the signature did not carry has no value, which
      * depends on how far the checks went.
      */
