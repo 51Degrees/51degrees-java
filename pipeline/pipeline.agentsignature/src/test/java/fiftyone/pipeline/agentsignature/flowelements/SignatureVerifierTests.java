@@ -166,6 +166,12 @@ public class SignatureVerifierTests {
     }
 
     @Test
+    public void rsaPss_KeyUnder2048Bits_IsNotUsed() throws Exception {
+        assertFalse(signsAndVerifiesWithANewKey(1536));
+        assertTrue(signsAndVerifiesWithANewKey(2048));
+    }
+
+    @Test
     public void rsaPss_SignatureLongerThanTheKey_IsNotVerified() {
         byte[] tooLong = new byte[300];
         Arrays.fill(tooLong, (byte) 0xFF);
@@ -351,6 +357,45 @@ public class SignatureVerifierTests {
     private static byte[] unsigned(BigInteger value) {
         byte[] bytes = value.toByteArray();
         return bytes[0] == 0 ? Arrays.copyOfRange(bytes, 1, bytes.length) : bytes;
+    }
+
+    /**
+     * Signs DATA with a new RSA key of the given size, and checks the
+     * signature with that key's public half.
+     */
+    private static boolean signsAndVerifiesWithANewKey(int bits)
+        throws GeneralSecurityException {
+        Signature signer;
+        try {
+            signer = Signature.getInstance("RSASSA-PSS");
+        } catch (NoSuchAlgorithmException e) {
+            assumeTrue(false, "This Java version has no RSA-PSS.");
+            return false;
+        }
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+        generator.initialize(bits);
+        KeyPair pair = generator.generateKeyPair();
+        signer.setParameter(new PSSParameterSpec(
+            "SHA-512", "MGF1", MGF1ParameterSpec.SHA512, 64, 1));
+        signer.initSign(pair.getPrivate());
+        signer.update(DATA);
+        byte[] signature = signer.sign();
+        java.security.interfaces.RSAPublicKey publicKey =
+            (java.security.interfaces.RSAPublicKey) pair.getPublic();
+        String json = "{\"kty\":\"RSA\",\"n\":\"" +
+            unsignedBase64Url(publicKey.getModulus()) + "\",\"e\":\"" +
+            unsignedBase64Url(publicKey.getPublicExponent()) + "\"}";
+        return SignatureVerifier.verify("rsa-pss-sha512", key(json), DATA,
+            signature);
+    }
+
+    private static String unsignedBase64Url(BigInteger value) {
+        byte[] bytes = value.toByteArray();
+        if (bytes.length > 1 && bytes[0] == 0) {
+            bytes = Arrays.copyOfRange(bytes, 1, bytes.length);
+        }
+        return java.util.Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(bytes);
     }
 
     private static byte[] signRsaPss(byte[] data)

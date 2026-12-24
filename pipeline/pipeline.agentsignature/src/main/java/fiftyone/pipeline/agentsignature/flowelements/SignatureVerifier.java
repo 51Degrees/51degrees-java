@@ -286,6 +286,9 @@ final class SignatureVerifier {
         return Ed25519Verifier.verify(publicKey, signatureBase, signature);
     }
 
+    /** The shortest RSA modulus checked, in bits. */
+    static final int MINIMUM_RSA_MODULUS_BITS = 2048;
+
     /** The longest RSA modulus checked, in bits. */
     static final int MAXIMUM_RSA_MODULUS_BITS = 8192;
 
@@ -303,11 +306,12 @@ final class SignatureVerifier {
         }
         BigInteger n = new BigInteger(1, modulus);
         BigInteger e = new BigInteger(1, exponent);
-        // A key is read where its modulus is at most 8192 bits and its
+        // A key is read where its modulus is from 2048 to 8192 bits and its
         // public exponent at most 33 bits, which covers the RSA keys Web Bot
-        // Auth agents use. A longer key is refused before any check, and
+        // Auth agents use. Any other key is refused before any check, and
         // counts as a signature that did not check out.
-        if (n.bitLength() > MAXIMUM_RSA_MODULUS_BITS ||
+        if (n.bitLength() < MINIMUM_RSA_MODULUS_BITS ||
+            n.bitLength() > MAXIMUM_RSA_MODULUS_BITS ||
             e.bitLength() > MAXIMUM_RSA_EXPONENT_BITS) {
             return false;
         }
