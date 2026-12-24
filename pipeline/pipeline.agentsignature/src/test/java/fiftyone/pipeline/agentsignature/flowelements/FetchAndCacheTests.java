@@ -362,6 +362,22 @@ public class FetchAndCacheTests {
             Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
     }
 
+    @Test
+    public void directoryTagWrittenAsATokenIsAnotherTag() throws Exception {
+        JSONObject headers = responseVector().getJSONObject("headers");
+        // The published signature with the tag written as a Token, over a
+        // directory it does not sign, is accepted as an unsigned response
+        // is. directoryResponseWhoseSignatureFailsIsUnverified shows the
+        // same tag as a String is checked.
+        http.add(DIRECTORY, directory(DIRECTORY_JSON)
+            .header("Signature", headers.getString("Signature"))
+            .header("Signature-Input", headers.getString("Signature-Input")
+                .replace("tag=\"http-message-signatures-directory\"",
+                    "tag=http-message-signatures-directory")));
+        assertOutcome(process(pipeline(builder())),
+            Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+    }
+
     // Registries of agent cards.
 
     @Test

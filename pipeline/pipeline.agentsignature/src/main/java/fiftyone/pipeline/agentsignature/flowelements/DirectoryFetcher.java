@@ -873,7 +873,10 @@ final class DirectoryFetcher {
         }
         SignatureCandidate candidate = null;
         for (SignatureCandidate possible : candidates) {
-            if (Constants.TAG_DIRECTORY.equals(possible.getTag())) {
+            // The directory tag is a String, so a tag written as a Token
+            // is another tag.
+            if (possible.isTagString() &&
+                Constants.TAG_DIRECTORY.equals(possible.getTag())) {
                 candidate = possible;
                 break;
             }

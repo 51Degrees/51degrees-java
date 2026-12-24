@@ -49,6 +49,8 @@ final class SignatureCandidate {
 
     private final String tag;
 
+    private final boolean tagIsString;
+
     private final String nonce;
 
     private final String algorithm;
@@ -69,6 +71,7 @@ final class SignatureCandidate {
         this.expires = input.tryGetLongParameter("expires");
         this.keyId = input.getStringParameter("keyid");
         this.tag = input.getStringParameter("tag");
+        this.tagIsString = input.tryGetParameter("tag") instanceof String;
         this.nonce = input.getStringParameter("nonce");
         this.algorithm = input.getStringParameter("alg");
     }
@@ -136,6 +139,14 @@ final class SignatureCandidate {
      */
     String getTag() {
         return tag;
+    }
+
+    /**
+     * @return true where the 'tag' parameter was written as a String, which
+     * the directory tag must be
+     */
+    boolean isTagString() {
+        return tagIsString;
     }
 
     /**
