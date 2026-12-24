@@ -112,10 +112,11 @@ public abstract class AspectEngineBase<
 
     /**
      * Whether the engine has a results cache, for a Flow Element that writes
-     * the engine's Element Data and refuses a Pipeline where it has one.
+     * the engine's Element Data and refuses a Pipeline where it has one. The
+     * engine's own checks read the cache itself rather than this method.
      * @return true where the engine has a results cache
      */
-    public final boolean hasResultsCache() {
+    public boolean hasResultsCache() {
         return cache != null;
     }
 

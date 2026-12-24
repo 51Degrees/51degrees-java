@@ -163,6 +163,19 @@ public class ResultsCacheTests {
         }
     }
 
+    /**
+     * A {@link DeviceEngine} that answers hasResultsCache as an engine
+     * built with an older pipeline.engines does, where the method does not
+     * exist. Declaring the method is also what a subclass written before
+     * it existed may have done.
+     */
+    public static final class OlderEngines extends DeviceEngine {
+        @Override
+        public boolean hasResultsCache() {
+            throw new NoSuchMethodError("hasResultsCache");
+        }
+    }
+
     private static FlowCacheDefault cache() {
         return new FlowCacheDefault(new CacheConfiguration(CACHE_SIZE));
     }
@@ -240,6 +253,16 @@ public class ResultsCacheTests {
         assertTrue(e.getMessage().contains("'device'"), e.getMessage());
         assertEquals(0, engine.getPipelines().size(),
             "The engine kept the Pipeline that did not build.");
+    }
+
+    @Test
+    public void engineFromAnOlderEnginesRelease_IsRefusedByTheElement()
+        throws Exception {
+        PipelineConfigurationException e = assertThrows(
+            PipelineConfigurationException.class,
+            () -> build(new OlderEngines(), false).close());
+        assertTrue(e.getMessage().contains("'device'"), e.getMessage());
+        assertTrue(e.getMessage().contains("older than"), e.getMessage());
     }
 
     @ParameterizedTest
