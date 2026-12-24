@@ -29,8 +29,9 @@ import java.net.InetAddress;
  * key directory, an agent card or a registry.
  * <p>
  * An address is allowed unless the IANA IPv4 and IPv6 Special-Purpose
- * Address Registries mark it as not globally reachable (RFC 6890 section
- * 2.2.2), or it is a multicast address (224.0.0.0/4, ff00::/8). The entry
+ * Address Registries mark it as not globally reachable (RFC 6890 sections
+ * 2.2.2 and 2.2.3, with globally reachable as RFC 8190 section 2.1 defines
+ * it), or it is a multicast address (224.0.0.0/4, ff00::/8). The entry
  * with the longest prefix that holds the address decides, as both
  * registries' notes say a more specific entry does. An entry whose
  * Globally Reachable column is False, N/A or blank counts as not globally
