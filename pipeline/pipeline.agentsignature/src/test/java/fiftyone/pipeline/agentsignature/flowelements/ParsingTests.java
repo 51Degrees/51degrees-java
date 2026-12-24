@@ -378,6 +378,19 @@ public class ParsingTests {
     }
 
     /**
+     * A type is read as a String or a Token. A type of any other kind, here
+     * an Integer, leaves the member unusable, so the header can't be read.
+     */
+    @Test
+    public void signatureAgentTypeOfAnotherKindIsUnreadable() {
+        String header = "agent1=\"" + ParsingFixtures.SIGNATURE_AGENT_ORIGIN +
+            "\";type=1";
+        assertNull(
+            SignatureAgentEntry.tryParse(header, true),
+            "The header '" + header + "' should not be read.");
+    }
+
+    /**
      * The bare quoted string form is refused when the element is configured
      * to take only the dictionary form, because a member with no label
      * cannot be named by a covered component.

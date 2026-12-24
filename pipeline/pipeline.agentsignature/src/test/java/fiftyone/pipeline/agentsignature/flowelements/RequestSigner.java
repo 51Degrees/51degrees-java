@@ -92,6 +92,8 @@ final class RequestSigner {
         boolean keyIdAsToken = false;
         /** Write nonce as a Token rather than a String. */
         boolean nonceAsToken = false;
+        /** Write alg as a Token rather than a String. */
+        boolean algorithmAsToken = false;
         long created = CREATED;
         long expires = EXPIRES;
         boolean coverAuthority = true;
@@ -173,7 +175,9 @@ final class RequestSigner {
         } else if (options.omitKeyId == false) {
             params.append(";keyid=\"").append(options.keyId).append('"');
         }
-        if (options.algorithm != null) {
+        if (options.algorithm != null && options.algorithmAsToken) {
+            params.append(";alg=").append(options.algorithm);
+        } else if (options.algorithm != null) {
             params.append(";alg=\"").append(options.algorithm).append('"');
         }
         if (options.nonce != null && options.nonceAsToken) {

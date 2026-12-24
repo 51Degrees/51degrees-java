@@ -286,6 +286,21 @@ public class ElementVerificationTests {
         assertFalse(result(data).getAgentSignatureNonce().hasValue());
     }
 
+    /**
+     * An alg written as a Token isn't read, so an alg the key isn't for
+     * written that way is as if absent, and the key's own algorithm
+     * verifies the signature.
+     */
+    @Test
+    public void algWrittenAsATokenIsNotRead() throws Exception {
+        serveKey();
+        RequestSigner.Options options = new RequestSigner.Options();
+        options.algorithm = "rsa-pss-sha512";
+        options.algorithmAsToken = true;
+        FlowData data = process(pipeline(builder()), signed(options));
+        assertOutcome(data, Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+    }
+
     @Test
     public void componentKeyWrittenAsATokenNamesNoAgent() throws Exception {
         serveKey();
