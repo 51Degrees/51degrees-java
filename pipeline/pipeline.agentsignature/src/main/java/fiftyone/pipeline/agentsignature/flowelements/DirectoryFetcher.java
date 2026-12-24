@@ -872,7 +872,7 @@ final class DirectoryFetcher {
      * member that can't be read is a signature that can't be checked, so
      * the response may not be used.
      * @return null where the response may be used, or why it may not
-     * @see <a href="https://github.com/51Degrees/specifications/blob/ced5f1f/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L680-L692">The response signature and digest</a>
+     * @see <a href="https://github.com/51Degrees/specifications/blob/7ac8501/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L681-L707">The response signature and digest</a>
      */
     String verifyResponseSignature(
         String url,

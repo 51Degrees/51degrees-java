@@ -108,8 +108,8 @@ public final class AgentSignatureElement
     /**
      * The number of signatures carrying the Web Bot Auth tag that one
      * request checks. The protocol draft's reverse proxy case sends two, so
-     * three leaves room for a longer chain while holding the worst case,
-     * one directory wait per signature, to a few wait budgets.
+     * three leaves room for a longer chain. All of them share the request's
+     * one wait budget.
      */
     private static final int MAXIMUM_SIGNATURES_CHECKED = 3;
 

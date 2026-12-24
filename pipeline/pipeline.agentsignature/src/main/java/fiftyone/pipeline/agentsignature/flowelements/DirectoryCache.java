@@ -370,12 +370,11 @@ final class DirectoryCache implements AutoCloseable {
                 return known;
             }
             CompletableFuture<DirectoryEntry> task = lazy.get();
-            long end = waitEnd;
             boolean completed = false;
             try {
                 while (true) {
                     long left = TimeUnit.NANOSECONDS.toMillis(
-                        end - System.nanoTime());
+                        waitEnd - System.nanoTime());
                     if (left <= 0) {
                         completed = task.isDone();
                         break;

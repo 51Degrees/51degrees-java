@@ -130,9 +130,10 @@ public class AgentSignatureElementBuilder {
     }
 
     /**
-     * Set how long a request waits for a key directory fetch before it
-     * reports the Timeout status. The fetch keeps running, so a later
-     * request from that agent finds the result.
+     * Set how long a request waits, in all, for the key directories and
+     * agent cards its signatures need. A directory still being fetched when
+     * the budget runs out gives the Timeout status. The fetch keeps running,
+     * so a later request from that agent finds the result.
      * @param millis the period in milliseconds
      * @return this builder
      */
