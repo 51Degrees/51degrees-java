@@ -74,7 +74,6 @@ final class DirectoryCache implements AutoCloseable {
     private final Supplier<Instant> clock;
     private final long lifetimeMillis;
     private final long negativeLifetimeMillis;
-    private final long waitBudgetMillis;
     private final long fetchTimeoutMillis;
     private final ExecutorService executor;
     private final AtomicInteger fetchCount = new AtomicInteger();
@@ -87,7 +86,6 @@ final class DirectoryCache implements AutoCloseable {
      * @param size the number of directories to hold
      * @param lifetimeMillis how long a fetched directory is reused for
      * @param negativeLifetimeMillis how long a failed fetch is remembered
-     * @param waitBudgetMillis how long a request waits for a fetch
      * @param fetchTimeoutMillis the time limit on a single fetch, where zero
      *                           fails at once
      * @param concurrency the number of threads the cache is built to serve
@@ -101,7 +99,6 @@ final class DirectoryCache implements AutoCloseable {
         int size,
         long lifetimeMillis,
         long negativeLifetimeMillis,
-        long waitBudgetMillis,
         long fetchTimeoutMillis,
         int concurrency,
         ExecutorService executor) {
@@ -109,7 +106,6 @@ final class DirectoryCache implements AutoCloseable {
         this.clock = clock;
         this.lifetimeMillis = lifetimeMillis;
         this.negativeLifetimeMillis = negativeLifetimeMillis;
-        this.waitBudgetMillis = waitBudgetMillis;
         this.fetchTimeoutMillis = fetchTimeoutMillis;
         this.executor = executor;
         // The lifetime is not given to the cache, because an entry the
@@ -159,10 +155,15 @@ final class DirectoryCache implements AutoCloseable {
      * @param agent the Signature-Agent member
      * @param stopped true once the request that is waiting has been
      *                abandoned
+     * @param waitEnd the System.nanoTime at which the request's wait
+     *                budget ends, which every wait of the request shares
      * @return the outcome, with the entry found unless the outcome is
      * PENDING
      */
-    Result lookup(SignatureAgentEntry agent, BooleanSupplier stopped) {
+    Result lookup(
+        SignatureAgentEntry agent,
+        BooleanSupplier stopped,
+        long waitEnd) {
         if (agent.getInlineDirectory() != null) {
             // The agent carried the directory in the header itself, so
             // there is nothing to fetch and nothing to cache.
@@ -171,7 +172,7 @@ final class DirectoryCache implements AutoCloseable {
                 fetcher.readInline(agent.getValue(), agent.getInlineDirectory()));
         }
         DirectorySlot slot = getSlot(agent.getKeyUrl(), agent.getType());
-        DirectoryEntry entry = slot.resolve(stopped);
+        DirectoryEntry entry = slot.resolve(stopped, waitEnd);
         return entry == null ?
             new Result(Outcome.PENDING, null) :
             new Result(Outcome.RESOLVED, entry);
@@ -323,7 +324,7 @@ final class DirectoryCache implements AutoCloseable {
          * @return the entry, or null when the fetch had not finished within
          * the wait budget
          */
-        DirectoryEntry resolve(BooleanSupplier stopped) {
+        DirectoryEntry resolve(BooleanSupplier stopped, long waitEnd) {
             LazyFetch lazy = current.get();
             if (lazy.isStarted() == false && stopped.getAsBoolean()) {
                 // The request has already been abandoned, so starting a
@@ -332,7 +333,7 @@ final class DirectoryCache implements AutoCloseable {
             }
             CompletableFuture<DirectoryEntry> task = lazy.get();
             if (task.isDone() == false) {
-                return waitFor(lazy, stopped);
+                return waitFor(lazy, stopped, waitEnd);
             }
             DirectoryEntry entry = readResult(task);
             remember(entry);
@@ -354,10 +355,13 @@ final class DirectoryCache implements AutoCloseable {
             if (stillUsable(known)) {
                 return known;
             }
-            return waitFor(current.get(), stopped);
+            return waitFor(current.get(), stopped, waitEnd);
         }
 
-        private DirectoryEntry waitFor(LazyFetch lazy, BooleanSupplier stopped) {
+        private DirectoryEntry waitFor(
+            LazyFetch lazy,
+            BooleanSupplier stopped,
+            long waitEnd) {
             // A set of keys already held answers at once, without waiting.
             // This serves every request that arrives while a refresh of a
             // stale directory is still running.
@@ -366,8 +370,7 @@ final class DirectoryCache implements AutoCloseable {
                 return known;
             }
             CompletableFuture<DirectoryEntry> task = lazy.get();
-            long end = System.nanoTime() +
-                TimeUnit.MILLISECONDS.toNanos(waitBudgetMillis);
+            long end = waitEnd;
             boolean completed = false;
             try {
                 while (true) {

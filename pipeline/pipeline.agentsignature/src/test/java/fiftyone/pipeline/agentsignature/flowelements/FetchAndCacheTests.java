@@ -623,6 +623,60 @@ public class FetchAndCacheTests {
     }
 
     /**
+     * A request waits for one wait budget in all, across its signatures,
+     * their directories and the registry cards. The first of three
+     * signatures names an agent whose directory is read and whose card
+     * waits on a slow registry, and the other two name agents whose
+     * directories are slow.
+     */
+    @Test
+    public void aRequestWaitsOneBudgetAcrossItsSignatures() throws Exception {
+        String registry = "https://registry.test/registry.txt";
+        http.add(registry, new FakeHttpClient.Answer(200, "text/plain",
+            "https://slow.test/bot\n").delayedBy(4000));
+        StringBuilder signatures = new StringBuilder();
+        StringBuilder inputs = new StringBuilder();
+        StringBuilder agents = new StringBuilder();
+        for (int i = 1; i <= 3; i++) {
+            String origin = "https://agent" + i + ".test";
+            String url = origin +
+                "/.well-known/http-message-signatures-directory";
+            FakeHttpClient.Answer answer = directory(DIRECTORY_JSON);
+            http.add(url, i == 1 ? answer : answer.delayedBy(4000));
+            RequestSigner.Options options = new RequestSigner.Options();
+            options.label = "sig" + i;
+            options.signatureAgent = origin;
+            options.signatureAgentLabel = "agent" + i;
+            if (i == 1) {
+                options.keyId = "a-key-the-directory-lacks";
+            }
+            RequestSigner.Signed signed = RequestSigner.sign(options);
+            String separator = i == 1 ? "" : ", ";
+            signatures.append(separator).append(signed.signature);
+            inputs.append(separator).append(signed.signatureInput);
+            agents.append(separator).append(signed.signatureAgent);
+        }
+        Pipeline pipeline = pipeline(builder()
+            .setRegistry(registry)
+            .setWaitBudget(1000));
+        try (FlowData data = pipeline.createFlowData()) {
+            data.addEvidence("header.host", "example.com");
+            data.addEvidence("header.protocol", "https");
+            data.addEvidence("header.signature", signatures.toString());
+            data.addEvidence("header.signature-input", inputs.toString());
+            data.addEvidence("header.signature-agent", agents.toString());
+            long started = System.nanoTime();
+            data.process();
+            long tookMillis = (System.nanoTime() - started) / 1_000_000;
+            assertOutcome(data.get(IAgentSignatureData.class),
+                Constants.STATUS_INVALID, Constants.REASON_UNKNOWN_KEY);
+            assertTrue(tookMillis < 1500,
+                "the request took " + tookMillis +
+                    " ms with a 1000 ms wait budget");
+        }
+    }
+
+    /**
      * Closing the element stops the registry load, so no card after the
      * one in flight is fetched.
      */

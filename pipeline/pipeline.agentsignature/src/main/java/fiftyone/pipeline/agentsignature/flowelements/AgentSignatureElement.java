@@ -255,7 +255,6 @@ public final class AgentSignatureElement
             configuration.cacheSize,
             configuration.cacheLifetimeMillis,
             configuration.negativeCacheLifetimeMillis,
-            waitBudgetMillis,
             fetchTimeoutMillis,
             configuration.concurrency,
             executor);
@@ -956,7 +955,8 @@ public final class AgentSignatureElement
                 Messages.NO_VALUE_DETAIL_NOT_SENT);
         }
 
-        DirectoryCache.Result lookup = cache.lookup(agent, data::isStopped);
+        DirectoryCache.Result lookup =
+            cache.lookup(agent, data::isStopped, waitEnd);
         if (lookup.getOutcome() == DirectoryCache.Outcome.PENDING) {
             logDirectoryPending(agent.getKeyUrl());
             return fail(outcome, Constants.STATUS_TIMEOUT,
