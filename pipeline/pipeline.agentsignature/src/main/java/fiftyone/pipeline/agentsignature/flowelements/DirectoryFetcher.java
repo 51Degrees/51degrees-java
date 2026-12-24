@@ -875,11 +875,12 @@ final class DirectoryFetcher {
         KeyDirectory directory) {
         String signatureHeader = headers.get("signature");
         String inputHeader = headers.get("signature-input");
-        if (signatureHeader == null && inputHeader == null) {
-            return null;
-        }
+        // A signature under the directory tag needs both headers, read as
+        // pairs of members. A response with one of them, or with headers
+        // that can't be read, carries no such signature, so it is accepted
+        // as a response with neither is.
         if (signatureHeader == null || inputHeader == null) {
-            return "the response signature headers were incomplete";
+            return null;
         }
         SfDictionary input = StructuredFieldParser.tryParseDictionary(
             inputHeader);
@@ -888,7 +889,7 @@ final class DirectoryFetcher {
         List<SignatureCandidate> candidates = signature == null ? null :
             SignatureCandidate.tryBuild(input, signature);
         if (candidates == null) {
-            return "the response signature headers could not be read";
+            return null;
         }
         SignatureCandidate candidate = null;
         for (SignatureCandidate possible : candidates) {

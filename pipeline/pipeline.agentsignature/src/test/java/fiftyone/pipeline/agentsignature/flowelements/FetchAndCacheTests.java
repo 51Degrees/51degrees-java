@@ -389,6 +389,37 @@ public class FetchAndCacheTests {
             Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
     }
 
+    /**
+     * A response with one of the two signature headers, or with headers
+     * that can't be read, carries no signature under the directory tag, so
+     * the directory is used.
+     */
+    @Test
+    public void directoryResponseWithNoReadableDirectorySignatureIsAccepted()
+        throws Exception {
+        JSONObject headers = responseVector().getJSONObject("headers");
+        String[][] cases = {
+            {"Signature", headers.getString("Signature")},
+            {"Signature-Input", headers.getString("Signature-Input")},
+            {"Signature", "("},
+        };
+        for (String[] signatureHeaders : cases) {
+            FakeHttpClient.Answer answer = directory(DIRECTORY_JSON)
+                .header(signatureHeaders[0], signatureHeaders[1]);
+            if (signatureHeaders[1].equals("(")) {
+                answer.header("Signature-Input",
+                    headers.getString("Signature-Input"));
+            }
+            FakeHttpClient client = new FakeHttpClient();
+            client.add(DIRECTORY, answer);
+            IAgentSignatureData result = process(pipeline(builder()
+                .setHttpClient(client)
+                .setHostResolver(client::resolve)));
+            assertOutcome(result,
+                Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+        }
+    }
+
     @Test
     public void directoryTagWrittenAsATokenIsAnotherTag() throws Exception {
         JSONObject headers = responseVector().getJSONObject("headers");
