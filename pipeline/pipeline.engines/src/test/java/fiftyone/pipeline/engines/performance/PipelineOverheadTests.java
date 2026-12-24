@@ -39,6 +39,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static fiftyone.pipeline.util.StringManipulation.stringJoin;
 import static org.junit.Assert.assertEquals;
@@ -97,45 +98,148 @@ public class PipelineOverheadTests {
         engine.close();
     }
 
+    /**
+     * One Process call of a measured round.
+     */
+    @FunctionalInterface
+    interface ProcessCall {
+        void run() throws Exception;
+    }
+
+    /**
+     * Process calls in each round.
+     */
+    private static final int Iterations = 10_000;
+
+    /**
+     * Rounds measured, and the number discarded first so that the JIT has
+     * compiled the code. The median of the rounds is checked, so one round
+     * slowed by a busy runner or a garbage collection does not fail a test,
+     * whilst a cost on every call does.
+     */
+    private static final int MeasuredRounds = 7;
+    private static final int WarmUpRounds = 2;
+
+    /**
+     * Returns the milliseconds per Process call of each measured round,
+     * lowest first, after the warm up rounds.
+     */
+    private static double[] measureRounds(ProcessCall call) throws Exception {
+        for (int i = 0; i < WarmUpRounds; i++) {
+            measureRound(call);
+        }
+        double[] rounds = new double[MeasuredRounds];
+        for (int i = 0; i < rounds.length; i++) {
+            rounds[i] = measureRound(call);
+        }
+        Arrays.sort(rounds);
+        logger.info("Rounds in ms per call {}", Arrays.toString(rounds));
+        logger.info("Median was {} millis", median(rounds));
+        return rounds;
+    }
+
+    private static double measureRound(ProcessCall call) throws Exception {
+        long start = System.nanoTime();
+        for (int i = 0; i < Iterations; i++) {
+            call.run();
+        }
+        return (System.nanoTime() - start) / 1_000_000.0 / Iterations;
+    }
+
+    private static double median(double[] rounds) {
+        return rounds[rounds.length / 2];
+    }
+
+    /**
+     * Fails when the median round is not below the limit. The message lists
+     * every round, because the build log shows only the message, and the
+     * rounds tell a runner slow for the whole test from a slow round or two.
+     */
+    private void assertBelowLimit(double[] rounds) {
+        assertTrue(
+            "Pipeline overhead per Process call was " + median(rounds) +
+                "ms. Maximum permitted is " + maxOverheadPerCallMillis +
+                ". Rounds in ms per call " + Arrays.toString(rounds),
+            median(rounds) < maxOverheadPerCallMillis);
+    }
+
+    private void processOnce(Map<String, Object> evidence) throws Exception {
+        try (FlowData flowData = pipeline.createFlowData()) {
+            if (evidence != null) {
+                flowData.addEvidence(evidence);
+            }
+            flowData.process();
+        }
+    }
+
+    /**
+     * Gives the engine a cache, and a process cost so high that every call
+     * the cache does not answer costs far more than the overhead permitted.
+     * Then fills the cache with the one call that misses it.
+     *
+     * @return the evidence the cache holds the answer for
+     */
+    private Map<String, Object> fillCache() throws Exception {
+        CacheConfiguration cacheConfig = new CacheConfiguration(
+            new LruPutCache.Builder(),100);
+        engine.setCache(new FlowCacheDefault(cacheConfig));
+        engine.setProcessCost(200);
+        Map<String, Object> evidence = new HashMap<>();
+        evidence.put("test.value", 10);
+        processOnce(evidence);
+        return evidence;
+    }
+
     @Test
     public void PipelineOverhead_NoCache() throws Exception {
-        int iterations = 10_000;
-        long result = new TestCallable(pipeline, iterations).call();
-        double msOverheadPerCall = (double) result / iterations;
-        logger.info("Process cost {}", engine.getProcessCost());
-        logger.info("Average was {} millis", msOverheadPerCall);
-        assertTrue("Pipeline overhead per Process call was " +
-                msOverheadPerCall + "ms. Maximum permitted is " + maxOverheadPerCallMillis,
-            msOverheadPerCall < maxOverheadPerCallMillis);
+        double[] rounds = measureRounds(() -> processOnce(null));
+        assertBelowLimit(rounds);
     }
 
     @Test
     public void PipelineOverhead_Cache() throws Exception {
-        CacheConfiguration cacheConfig = new CacheConfiguration(
-            new LruPutCache.Builder(),100);
-        engine.setCache(new FlowCacheDefault(cacheConfig));
-        // Set process cost to 0.2 sec, so every call the cache does not answer
-        // costs far more than the overhead permitted.
-        engine.setProcessCost(200);
-        int iterations = 10_000;
-        Map<String, Object> evidence = new HashMap<>();
-        evidence.put("test.value", 10);
-        // Fill the cache before timing. The one call that misses the cache
-        // costs 0.2 sec, which is 0.02 ms of the permitted average over
-        // 10,000 calls, so timing it measured the process cost and not the
+        // The call that misses the cache costs 0.2 sec, so it is made before
+        // timing starts. Timed, it would measure the process cost and not the
         // overhead.
-        new TestCallable(pipeline, 1, evidence).call();
-        long result = new TestCallable(pipeline, iterations, evidence).call();
+        final Map<String, Object> evidence = fillCache();
+        double[] rounds = measureRounds(() -> processOnce(evidence));
 
         // The cache answered every call after the first.
         assertEquals(1, engine.getProcessCount());
-        double msOverheadPerCall = (double)(result) / iterations;
-        logger.info("Process cost {}", engine.getProcessCost());
-        logger.info("Average was {} millis", msOverheadPerCall);
+        assertBelowLimit(rounds);
+    }
+
+    /**
+     * The length of the stall, and the call it comes before. 2.1 sec is about
+     * the time lost in the slowest round recorded on a shared CI runner. The
+     * call is in the middle of the first measured round.
+     */
+    private static final long StallMillis = 2_100;
+    private static final int StallAtCall =
+        WarmUpRounds * Iterations + Iterations / 2;
+
+    /**
+     * A shared runner can stop the test for a while, as a garbage collection
+     * or another job on the same host does. That slows the round it falls
+     * in past the limit, but not the median of the rounds.
+     */
+    @Test
+    public void PipelineOverhead_Cache_OneStall() throws Exception {
+        final Map<String, Object> evidence = fillCache();
+        final AtomicInteger calls = new AtomicInteger();
+        double[] rounds = measureRounds(() -> {
+            if (calls.incrementAndGet() == StallAtCall) {
+                Thread.sleep(StallMillis);
+            }
+            processOnce(evidence);
+        });
+
+        assertEquals(1, engine.getProcessCount());
         assertTrue(
-            "Pipeline overhead per Process call was " +
-                msOverheadPerCall + "ms. Maximum permitted is " + maxOverheadPerCallMillis,
-            msOverheadPerCall < maxOverheadPerCallMillis);
+            "The stall fell in no measured round. Rounds in ms per call " +
+                Arrays.toString(rounds),
+            rounds[rounds.length - 1] >= maxOverheadPerCallMillis);
+        assertBelowLimit(rounds);
     }
 
     @Test
