@@ -128,7 +128,8 @@ final class CheckedAddressSocketFactory extends SSLSocketFactory {
     /**
      * A socket that connects to the first checked address, whatever
      * address it is asked to connect to, keeping the port it was given.
-     * Java connects to the first address a lookup gives too.
+     * Where that connection fails, the fetch opens a new connection to the
+     * next checked address.
      */
     private final class CheckedSocket extends Socket {
 

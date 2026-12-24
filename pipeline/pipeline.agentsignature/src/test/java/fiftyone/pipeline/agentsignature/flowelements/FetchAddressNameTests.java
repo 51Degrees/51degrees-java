@@ -264,6 +264,47 @@ public class FetchAddressNameTests {
     }
 
     /**
+     * Where the first checked address takes no connection, the next one is
+     * tried. The first here is the IPv6 loopback, where nothing listens on
+     * the server's port, and the second is the server's own address.
+     */
+    @Test
+    public void nextCheckedAddressIsTriedWhereOneTakesNoConnection()
+        throws Exception {
+        String host = "keys.agent.invalid";
+        try (ServerSocket server = new ServerSocket(
+            0, 1, InetAddress.getByName("127.0.0.1"))) {
+            CompletableFuture<String> serverName =
+                CompletableFuture.supplyAsync(() -> {
+                    try (Socket socket = server.accept()) {
+                        socket.setSoTimeout(5000);
+                        return readServerName(socket);
+                    } catch (IOException e) {
+                        return "failed: " + e;
+                    }
+                });
+            DirectoryFetcher fetcher = new DirectoryFetcher(
+                new HttpClientDefault(),
+                LoggerFactory.getLogger(FetchAddressNameTests.class),
+                () -> NOW,
+                Constants.DEFAULT_MAX_RESPONSE_BYTES,
+                null,
+                null,
+                name -> new InetAddress[]{
+                    InetAddress.getByName("::1"),
+                    InetAddress.getByName("127.0.0.1")},
+                address -> true);
+            DirectoryEntry entry = fetcher.fetch(
+                "https://" + host + ":" + server.getLocalPort() +
+                    Constants.DIRECTORY_PATH,
+                Constants.AGENT_TYPE_DIRECTORY,
+                3000);
+            assertEquals(false, entry.isSuccess());
+            assertEquals(host, serverName.get(5, TimeUnit.SECONDS));
+        }
+    }
+
+    /**
      * The element's own client connects directly to the checked address,
      * with the name in the TLS server name, while the JVM's settings name
      * an HTTPS proxy. The proxy here is a socket on the loopback address

@@ -34,6 +34,7 @@ import java.net.HttpURLConnection;
 import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
+import java.net.SocketException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
@@ -570,6 +571,30 @@ final class DirectoryFetcher {
         URL address = new URL(url);
         List<InetAddress> checked = checkedAddresses(
             address.getHost(), deadline);
+        for (int i = 0; ; i++) {
+            try {
+                return open(
+                    address, accept, checked.subList(i, checked.size()),
+                    deadline);
+            } catch (SocketException e) {
+                // The connection to that address failed, so the next
+                // checked address is tried, while there is time left.
+                if (i + 1 >= checked.size() || deadline.passed()) {
+                    throw e;
+                }
+            }
+        }
+    }
+
+    /**
+     * Open a connection held to the first of the given checked addresses,
+     * and wait for its status and headers.
+     */
+    private Response open(
+        URL address,
+        String accept,
+        List<InetAddress> checked,
+        Deadline deadline) throws IOException {
         HttpURLConnection connection = httpClient.connect(address);
         if (connection instanceof HttpsURLConnection == false) {
             connection.disconnect();
