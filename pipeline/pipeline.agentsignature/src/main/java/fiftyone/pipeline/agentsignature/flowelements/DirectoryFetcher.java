@@ -862,54 +862,65 @@ final class DirectoryFetcher {
     }
 
     /**
-     * Check the signature a key directory response carries over itself,
-     * which the directory draft says a server SHOULD send. A response that
-     * carries no such signature is accepted, because the agents signing
-     * today do not all send one.
+     * Check a key directory response's Content-Digest, and the signature it
+     * carries over itself, which the directory draft says a server SHOULD
+     * send. A readable sha-256 digest is checked whenever the header is
+     * there. The signature is checked where a Signature-Input that can be
+     * read has an inner list member under the directory tag. A response
+     * with no such member is accepted, because the agents signing today do
+     * not all send one. Under the directory tag, a Signature header or
+     * member that can't be read is a signature that can't be checked, so
+     * the response may not be used.
      * @return null where the response may be used, or why it may not
-     * @see <a href="https://github.com/51Degrees/specifications/blob/7597e33/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L671-L681">The response signature</a>
+     * @see <a href="https://github.com/51Degrees/specifications/blob/ced5f1f/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L680-L692">The response signature and digest</a>
      */
     String verifyResponseSignature(
         String url,
         HeaderSource headers,
         byte[] body,
         KeyDirectory directory) {
-        String signatureHeader = headers.get("signature");
+        String digestHeader = headers.get("content-digest");
+        if (digestHeader != null && digestDiffers(digestHeader, body)) {
+            return "the content digest did not match the body";
+        }
         String inputHeader = headers.get("signature-input");
-        // A signature under the directory tag needs both headers, read as
-        // pairs of members. A response with one of them, or with headers
-        // that can't be read, carries no such signature, so it is accepted
-        // as a response with neither is.
-        if (signatureHeader == null || inputHeader == null) {
+        SfDictionary input = inputHeader == null ? null :
+            StructuredFieldParser.tryParseDictionary(inputHeader);
+        if (input == null) {
+            // No Signature-Input, or one that can't be read, carries no
+            // signature under the directory tag.
             return null;
         }
-        SfDictionary input = StructuredFieldParser.tryParseDictionary(
-            inputHeader);
-        SfDictionary signature = input == null ? null :
-            StructuredFieldParser.tryParseDictionary(signatureHeader);
-        List<SignatureCandidate> candidates = signature == null ? null :
-            SignatureCandidate.tryBuild(input, signature);
-        if (candidates == null) {
-            return null;
-        }
-        SignatureCandidate candidate = null;
-        for (SignatureCandidate possible : candidates) {
+        Map.Entry<String, SfMember> tagged = null;
+        for (Map.Entry<String, SfMember> entry : input.members()) {
             // The directory tag is a String, so a tag written as a Token
             // is another tag.
-            if (Constants.TAG_DIRECTORY.equals(possible.getTag())) {
-                candidate = possible;
+            if (entry.getValue().isInnerList() &&
+                Constants.TAG_DIRECTORY.equals(
+                    entry.getValue().tryGetParameter("tag"))) {
+                tagged = entry;
                 break;
             }
         }
-        if (candidate == null) {
+        if (tagged == null) {
             // The response is signed for some other purpose, which says
             // nothing about this directory either way.
             return null;
         }
-        String digestHeader = headers.get("content-digest");
-        if (digestHeader != null && digestMatches(digestHeader, body) == false) {
-            return "the content digest did not match the body";
+        String signatureHeader = headers.get("signature");
+        SfDictionary signature = signatureHeader == null ? null :
+            StructuredFieldParser.tryParseDictionary(signatureHeader);
+        SfMember signatureMember = signature == null ? null :
+            signature.get(tagged.getKey());
+        if (signatureMember == null ||
+            signatureMember.isInnerList() ||
+            signatureMember.getItem().getValue() instanceof byte[] == false) {
+            return "the response signature could not be read";
         }
+        SignatureCandidate candidate = new SignatureCandidate(
+            tagged.getKey(),
+            tagged.getValue(),
+            (byte[]) signatureMember.getItem().getValue());
         String signatureBase = SignatureBase.tryBuild(
             candidate.getCoveredComponents(),
             candidate.getSignatureParams(),
@@ -936,28 +947,26 @@ final class DirectoryFetcher {
         return null;
     }
 
-    private static boolean digestMatches(String header, byte[] body) {
+    private static boolean digestDiffers(String header, byte[] body) {
         SfDictionary dictionary =
             StructuredFieldParser.tryParseDictionary(header);
-        if (dictionary == null) {
-            return false;
-        }
-        SfMember member = dictionary.get("sha-256");
+        SfMember member = dictionary == null ? null :
+            dictionary.get("sha-256");
         if (member == null ||
             member.isInnerList() ||
             member.getItem().getValue() instanceof byte[] == false) {
             // Only SHA-256 is checked, because that is what the directory
-            // draft uses. A digest this element cannot check is not
-            // evidence against the response.
-            return true;
+            // draft uses. A header or a digest this element cannot read is
+            // not evidence against the response.
+            return false;
         }
         byte[] expected = (byte[]) member.getItem().getValue();
         try {
             byte[] actual = MessageDigest.getInstance("SHA-256").digest(body);
-            return MessageDigest.isEqual(actual, expected);
+            return MessageDigest.isEqual(actual, expected) == false;
         } catch (NoSuchAlgorithmException e) {
             // Every Java platform has SHA-256, so this is not reached.
-            return false;
+            return true;
         }
     }
 

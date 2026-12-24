@@ -390,33 +390,83 @@ public class FetchAndCacheTests {
     }
 
     /**
-     * A response with one of the two signature headers, or with headers
-     * that can't be read, carries no signature under the directory tag, so
-     * the directory is used.
+     * A directory response is checked against its Content-Digest whenever
+     * it carries one, and against its signature where a readable
+     * Signature-Input has a member under the directory tag. A
+     * Signature-Input that can't be read is no signature, so the directory
+     * is used. Under the directory tag, a Signature header or member that
+     * can't be read makes the directory unavailable. A Content-Digest that
+     * can't be read is not evidence against the response.
      */
     @Test
-    public void directoryResponseWithNoReadableDirectorySignatureIsAccepted()
+    public void directoryResponseSignatureAndDigestFollowTheirRules()
         throws Exception {
         JSONObject headers = responseVector().getJSONObject("headers");
-        String[][] cases = {
-            {"Signature", headers.getString("Signature")},
-            {"Signature-Input", headers.getString("Signature-Input")},
-            {"Signature", "("},
+        String signature = headers.getString("Signature");
+        String input = headers.getString("Signature-Input");
+        String authority = new java.net.URI(DIRECTORY).getHost();
+        String params = "(\"@authority\";req);created=1;keyid=\"" +
+            RequestSigner.ED25519_THUMBPRINT +
+            "\";tag=\"http-message-signatures-directory\"";
+        String goodSignature = "sig=:" + RequestSigner.signBase(
+            "\"@authority\";req: " + authority + "\n" +
+            "\"@signature-params\": " + params) + ":";
+        String bodyDigest = "sha-256=:" + java.util.Base64.getEncoder()
+            .encodeToString(java.security.MessageDigest.getInstance("SHA-256")
+                .digest(DIRECTORY_JSON.getBytes(
+                    java.nio.charset.StandardCharsets.UTF_8))) + ":";
+        String otherDigest = headers.getString("content-digest");
+        // Each case is its name, the headers it sends as name and value
+        // pairs, and whether the directory is used.
+        Object[][] cases = {
+            {"an unreadable Signature-Input",
+                new String[]{"Signature", signature,
+                    "Signature-Input", input + ",("}, true},
+            {"Signature alone",
+                new String[]{"Signature", signature}, true},
+            {"a tagged Signature-Input alone",
+                new String[]{"Signature-Input", input}, false},
+            {"an unreadable Signature",
+                new String[]{"Signature", "(", "Signature-Input", input},
+                false},
+            {"no Signature member for the tagged label",
+                new String[]{"Signature",
+                    signature.replace("binding0=", "other="),
+                    "Signature-Input", input}, false},
+            {"an unreadable Signature under another tag",
+                new String[]{"Signature", "(", "Signature-Input",
+                    input.replace("http-message-signatures-directory",
+                        "other")}, true},
+            {"an unreadable Content-Digest under a good signature",
+                new String[]{"Content-Digest", "(", "Signature",
+                    goodSignature, "Signature-Input", "sig=" + params},
+                true},
+            {"a digest that differs with no signature",
+                new String[]{"Content-Digest", otherDigest}, false},
+            {"a digest that matches with no signature",
+                new String[]{"Content-Digest", bodyDigest}, true},
         };
-        for (String[] signatureHeaders : cases) {
-            FakeHttpClient.Answer answer = directory(DIRECTORY_JSON)
-                .header(signatureHeaders[0], signatureHeaders[1]);
-            if (signatureHeaders[1].equals("(")) {
-                answer.header("Signature-Input",
-                    headers.getString("Signature-Input"));
+        for (Object[] c : cases) {
+            String[] sent = (String[]) c[1];
+            FakeHttpClient.Answer answer = directory(DIRECTORY_JSON);
+            for (int i = 0; i < sent.length; i += 2) {
+                answer.header(sent[i], sent[i + 1]);
             }
             FakeHttpClient client = new FakeHttpClient();
             client.add(DIRECTORY, answer);
             IAgentSignatureData result = process(pipeline(builder()
                 .setHttpClient(client)
                 .setHostResolver(client::resolve)));
-            assertOutcome(result,
-                Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+            boolean used = (Boolean) c[2];
+            assertEquals(
+                used ? Constants.STATUS_VERIFIED : Constants.STATUS_UNVERIFIED,
+                result.getAgentSignature().getValue(),
+                (String) c[0]);
+            assertEquals(
+                used ? Constants.REASON_VERIFIED :
+                    Constants.REASON_DIRECTORY_UNAVAILABLE,
+                result.getAgentSignatureReason().getValue(),
+                (String) c[0]);
         }
     }
 
