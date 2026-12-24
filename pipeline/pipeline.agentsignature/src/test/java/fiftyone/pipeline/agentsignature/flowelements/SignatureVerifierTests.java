@@ -168,6 +168,7 @@ public class SignatureVerifierTests {
     @Test
     public void rsaPss_KeyUnder2048Bits_IsNotUsed() throws Exception {
         assertFalse(signsAndVerifiesWithANewKey(1536));
+        assertFalse(signsAndVerifiesWithANewKey(2047));
         assertTrue(signsAndVerifiesWithANewKey(2048));
     }
 

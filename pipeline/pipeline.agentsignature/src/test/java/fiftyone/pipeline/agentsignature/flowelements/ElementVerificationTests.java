@@ -301,6 +301,65 @@ public class ElementVerificationTests {
         assertOutcome(data, Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
     }
 
+    /**
+     * An RSA key whose modulus is shorter than 2048 bits counts as a key
+     * that can't be read, so a request signed with it reports Invalid with
+     * reason SignatureMismatch, and one signed with a 2048 bit key
+     * verifies.
+     */
+    @Test
+    public void rsaKeyOf1536BitsGivesSignatureMismatch() throws Exception {
+        assertRsaKeyOutcome(1536, Constants.STATUS_INVALID,
+            Constants.REASON_SIGNATURE_MISMATCH);
+    }
+
+    @Test
+    public void rsaKeyOf2047BitsGivesSignatureMismatch() throws Exception {
+        assertRsaKeyOutcome(2047, Constants.STATUS_INVALID,
+            Constants.REASON_SIGNATURE_MISMATCH);
+    }
+
+    @Test
+    public void rsaKeyOf2048BitsVerifies() throws Exception {
+        assertRsaKeyOutcome(2048, Constants.STATUS_VERIFIED,
+            Constants.REASON_VERIFIED);
+    }
+
+    private void assertRsaKeyOutcome(int bits, String status, String reason)
+        throws Exception {
+        try {
+            java.security.Signature.getInstance("RSASSA-PSS");
+        } catch (java.security.NoSuchAlgorithmException e) {
+            org.junit.jupiter.api.Assumptions.assumeTrue(false,
+                "This Java version has no RSA-PSS.");
+        }
+        java.security.KeyPairGenerator generator =
+            java.security.KeyPairGenerator.getInstance("RSA");
+        generator.initialize(bits);
+        java.security.KeyPair pair = generator.generateKeyPair();
+        java.security.interfaces.RSAPublicKey publicKey =
+            (java.security.interfaces.RSAPublicKey) pair.getPublic();
+        http.addDirectory(RequestSigner.SIGNATURE_AGENT_DIRECTORY_URL,
+            "{\"kty\":\"RSA\",\"kid\":\"rsa-test\",\"n\":\"" +
+                unsignedBase64Url(publicKey.getModulus()) + "\",\"e\":\"" +
+                unsignedBase64Url(publicKey.getPublicExponent()) + "\"}");
+        RequestSigner.Options options = new RequestSigner.Options();
+        options.keyId = "rsa-test";
+        options.algorithm = "rsa-pss-sha512";
+        options.rsaPssKey = pair.getPrivate();
+        FlowData data = process(pipeline(builder()), signed(options));
+        assertOutcome(data, status, reason);
+    }
+
+    private static String unsignedBase64Url(java.math.BigInteger value) {
+        byte[] bytes = value.toByteArray();
+        if (bytes.length > 1 && bytes[0] == 0) {
+            bytes = java.util.Arrays.copyOfRange(bytes, 1, bytes.length);
+        }
+        return java.util.Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(bytes);
+    }
+
     @Test
     public void componentKeyWrittenAsATokenNamesNoAgent() throws Exception {
         serveKey();

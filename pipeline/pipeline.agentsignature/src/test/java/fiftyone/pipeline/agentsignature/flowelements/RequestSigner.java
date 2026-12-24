@@ -105,6 +105,11 @@ final class RequestSigner {
         String nonce;
         boolean omitKeyId = false;
         /**
+         * An RSA private key to sign with, using RSA-PSS with SHA-512, in
+         * place of the test Ed25519 key.
+         */
+        java.security.PrivateKey rsaPssKey;
+        /**
          * How many components named "host";x=1, "host";x=2 and so on are
          * covered after the others, each a distinct identifier whose value
          * is the host.
@@ -196,9 +201,12 @@ final class RequestSigner {
                 .append(component[1]).append('\n');
         }
         base.append("\"@signature-params\": ").append(params);
-        byte[] signature = Ed25519Signer.sign(
-            Base64.getUrlDecoder().decode(ED25519_D),
-            base.toString().getBytes(StandardCharsets.US_ASCII));
+        byte[] signature = options.rsaPssKey == null ?
+            Ed25519Signer.sign(
+                Base64.getUrlDecoder().decode(ED25519_D),
+                base.toString().getBytes(StandardCharsets.US_ASCII)) :
+            signRsaPss(options.rsaPssKey,
+                base.toString().getBytes(StandardCharsets.US_ASCII));
         Signed signed = new Signed();
         signed.signature = options.label + "=:" +
             Base64.getEncoder().encodeToString(signature) + ":";
@@ -206,5 +214,20 @@ final class RequestSigner {
         signed.signatureAgent = agentHeader;
         signed.signatureBase = base.toString();
         return signed;
+    }
+
+    private static byte[] signRsaPss(java.security.PrivateKey key, byte[] data) {
+        try {
+            java.security.Signature signer =
+                java.security.Signature.getInstance("RSASSA-PSS");
+            signer.setParameter(new java.security.spec.PSSParameterSpec(
+                "SHA-512", "MGF1",
+                java.security.spec.MGF1ParameterSpec.SHA512, 64, 1));
+            signer.initSign(key);
+            signer.update(data);
+            return signer.sign();
+        } catch (java.security.GeneralSecurityException e) {
+            throw new IllegalStateException(e);
+        }
     }
 }
