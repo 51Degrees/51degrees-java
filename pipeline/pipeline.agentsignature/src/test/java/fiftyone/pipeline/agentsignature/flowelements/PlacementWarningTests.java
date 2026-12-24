@@ -28,6 +28,8 @@ import fiftyone.pipeline.core.flowelements.PipelineBuilder;
 import fiftyone.pipeline.engines.data.AspectPropertyValue;
 import fiftyone.pipeline.engines.data.AspectPropertyValueDefault;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.ILoggerFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -137,26 +139,39 @@ public class PlacementWarningTests {
             new Object[]{other("one"), other("two")}));
     }
 
-    @Test
-    public void deviceDetectionInALaterGroupWritesOneWarning()
-        throws Exception {
-        assertEquals(1, warningsOnBuilding(element(),
-            new Object[]{device(), other("ip")}));
-    }
-
-    @Test
-    public void elementBesideDeviceDetectionInAGroupWritesOneWarning()
-        throws Exception {
-        assertEquals(1, warningsOnBuilding(
-            new Object[]{device(), element()}, other("after")));
-        assertEquals(Messages.LOG_IS_CRAWLER_BESIDE, warnings.get(0));
-    }
-
-    @Test
-    public void elementInAGroupWithoutDeviceDetectionWritesNoWarning()
-        throws Exception {
-        assertEquals(0, warningsOnBuilding(
-            device(), new Object[]{element(), other("ip")}));
+    /**
+     * Where the Pipeline has a parallel group, the order its Flow Elements
+     * run in can't be told from the list the Pipeline gives, so the element
+     * writes no warning and the Pipeline is built, whether Device Detection
+     * is in a group before it, it is in a group before Device Detection,
+     * both are in one group, or Device Detection is in a group after it.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "Device Detection in a group before the element",
+        "the element in a group before Device Detection",
+        "both in one group",
+        "Device Detection in a group after the element"})
+    public void withAParallelGroupNoWarning(String layout) throws Exception {
+        Object[] elements;
+        switch (layout) {
+            case "Device Detection in a group before the element":
+                elements = new Object[]{
+                    new Object[]{device(), other("other")}, element()};
+                break;
+            case "the element in a group before Device Detection":
+                elements = new Object[]{
+                    new Object[]{element(), other("other")}, device()};
+                break;
+            case "both in one group":
+                elements = new Object[]{new Object[]{element(), device()}};
+                break;
+            default:
+                elements = new Object[]{
+                    element(), new Object[]{device(), other("ip")}};
+                break;
+        }
+        assertEquals(0, warningsOnBuilding(elements), layout);
     }
 
     @Test
