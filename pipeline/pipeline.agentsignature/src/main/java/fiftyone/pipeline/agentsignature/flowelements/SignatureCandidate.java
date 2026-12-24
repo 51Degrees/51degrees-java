@@ -49,8 +49,6 @@ final class SignatureCandidate {
 
     private final String tag;
 
-    private final boolean tagIsString;
-
     private final String nonce;
 
     private final String algorithm;
@@ -70,8 +68,10 @@ final class SignatureCandidate {
         this.created = input.tryGetLongParameter("created");
         this.expires = input.tryGetLongParameter("expires");
         this.keyId = input.getStringParameter("keyid");
-        this.tag = input.getStringParameter("tag");
-        this.tagIsString = input.tryGetParameter("tag") instanceof String;
+        // RFC 9421 section 2.3 makes the tag a String, so a tag written as
+        // a Token is no tag this element reads.
+        Object tagValue = input.tryGetParameter("tag");
+        this.tag = tagValue instanceof String ? (String) tagValue : null;
         this.nonce = input.getStringParameter("nonce");
         this.algorithm = input.getStringParameter("alg");
     }
@@ -135,18 +135,10 @@ final class SignatureCandidate {
 
     /**
      * @return the 'tag' parameter, which Web Bot Auth requires to be
-     * 'web-bot-auth', or null when absent
+     * 'web-bot-auth', or null when absent or not a String
      */
     String getTag() {
         return tag;
-    }
-
-    /**
-     * @return true where the 'tag' parameter was written as a String, which
-     * the directory tag must be
-     */
-    boolean isTagString() {
-        return tagIsString;
     }
 
     /**

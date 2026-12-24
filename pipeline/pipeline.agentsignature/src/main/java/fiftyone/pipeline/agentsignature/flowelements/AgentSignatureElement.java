@@ -639,6 +639,9 @@ public final class AgentSignatureElement
      * tag among them, as its parameters. A bare item carrying the tag, such
      * as sig1=?1;tag="web-bot-auth", is not a signature. Nor is a Signature
      * member that is not a Byte Sequence, as RFC 9421 section 4.2 has it.
+     * RFC 9421 section 2.3 makes the tag a String, so a tag written as a
+     * Token is not web-bot-auth.
+     * @see <a href="https://www.rfc-editor.org/rfc/rfc9421#section-2.3">RFC 9421 section 2.3</a>
      * @see <a href="https://www.rfc-editor.org/rfc/rfc9421#section-4.1">RFC 9421 section 4.1</a>
      */
     private static boolean carriesWebBotAuth(
@@ -647,7 +650,7 @@ public final class AgentSignatureElement
         for (Map.Entry<String, SfMember> entry : input.members()) {
             if (entry.getValue().isInnerList() &&
                 Constants.TAG_WEB_BOT_AUTH.equals(
-                    entry.getValue().getStringParameter("tag")) &&
+                    entry.getValue().tryGetParameter("tag")) &&
                 isByteSequence(signature.get(entry.getKey()))) {
                 return true;
             }

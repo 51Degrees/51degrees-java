@@ -127,6 +127,7 @@ public class IsCrawlerTests {
         "Signature-Input alone",
         "Signature-Agent alone",
         "another tag",
+        "the tag as a Token",
         "no tag",
         "unreadable Signature-Input",
         "tagged label not in Signature"})
@@ -471,6 +472,10 @@ public class IsCrawlerTests {
             case "another tag":
                 options = new RequestSigner.Options();
                 options.tag = "other";
+                return signed(options);
+            case "the tag as a Token":
+                options = new RequestSigner.Options();
+                options.tagAsToken = true;
                 return signed(options);
             case "no tag":
                 options = new RequestSigner.Options();

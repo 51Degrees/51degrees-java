@@ -82,6 +82,8 @@ final class RequestSigner {
         String keyId = ED25519_THUMBPRINT;
         String algorithm = "ed25519";
         String tag = "web-bot-auth";
+        /** Write the tag as a Token rather than a String. */
+        boolean tagAsToken = false;
         String nonce;
         boolean omitKeyId = false;
         /**
@@ -142,7 +144,9 @@ final class RequestSigner {
         if (options.nonce != null) {
             params.append(";nonce=\"").append(options.nonce).append('"');
         }
-        if (options.tag != null) {
+        if (options.tag != null && options.tagAsToken) {
+            params.append(";tag=").append(options.tag);
+        } else if (options.tag != null) {
             params.append(";tag=\"").append(options.tag).append('"');
         }
         StringBuilder base = new StringBuilder();

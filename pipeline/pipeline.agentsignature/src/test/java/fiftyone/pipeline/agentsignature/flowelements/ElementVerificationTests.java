@@ -252,6 +252,15 @@ public class ElementVerificationTests {
     }
 
     @Test
+    public void tagWrittenAsATokenIsTagMismatch() throws Exception {
+        serveKey();
+        RequestSigner.Options options = new RequestSigner.Options();
+        options.tagAsToken = true;
+        FlowData data = process(pipeline(builder()), signed(options));
+        assertOutcome(data, Constants.STATUS_INVALID, Constants.REASON_TAG_MISMATCH);
+    }
+
+    @Test
     public void noSignatureAgentIsNoAgent() throws Exception {
         serveKey();
         RequestSigner.Options options = new RequestSigner.Options();
