@@ -76,6 +76,11 @@ final class RequestSigner {
         String host = "example.com";
         String signatureAgent = SIGNATURE_AGENT_ORIGIN;
         String signatureAgentLabel = "agent1";
+        /**
+         * Parameters written after the signature-agent component's name,
+         * and after its key where it has one, for example ";tr".
+         */
+        String agentComponentParameters = "";
         long created = CREATED;
         long expires = EXPIRES;
         boolean coverAuthority = true;
@@ -113,12 +118,15 @@ final class RequestSigner {
             String quoted = "\"" + options.signatureAgent + "\"";
             if (options.signatureAgentLabel == null) {
                 agentHeader = quoted;
-                components.add(new String[]{"\"signature-agent\"", quoted});
+                components.add(new String[]{
+                    "\"signature-agent\"" + options.agentComponentParameters,
+                    quoted});
             } else {
                 agentHeader = options.signatureAgentLabel + "=" + quoted;
                 components.add(new String[]{
                     "\"signature-agent\";key=\"" +
-                        options.signatureAgentLabel + "\"",
+                        options.signatureAgentLabel + "\"" +
+                        options.agentComponentParameters,
                     quoted});
             }
         }

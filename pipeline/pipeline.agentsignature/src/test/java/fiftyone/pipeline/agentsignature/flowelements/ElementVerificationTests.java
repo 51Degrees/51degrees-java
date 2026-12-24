@@ -289,6 +289,31 @@ public class ElementVerificationTests {
             Constants.REASON_COMPONENT_UNAVAILABLE);
     }
 
+    /**
+     * A component with sf, bs or tr can't be rebuilt, with a key or
+     * without one, so the signature is Unverified with ComponentUnavailable.
+     */
+    @Test
+    public void componentWithAFormParameterIsComponentUnavailable()
+        throws Exception {
+        serveKey();
+        Pipeline pipeline = pipeline(builder());
+        for (String label : new String[]{"agent1", null}) {
+            for (String form : new String[]{";sf", ";bs", ";tr"}) {
+                RequestSigner.Options options = new RequestSigner.Options();
+                options.signatureAgentLabel = label;
+                options.agentComponentParameters = form;
+                FlowData data = process(pipeline, signed(options));
+                assertEquals(Constants.STATUS_UNVERIFIED,
+                    result(data).getAgentSignature().getValue(),
+                    "key " + label + " with " + form);
+                assertEquals(Constants.REASON_COMPONENT_UNAVAILABLE,
+                    result(data).getAgentSignatureReason().getValue(),
+                    "key " + label + " with " + form);
+            }
+        }
+    }
+
     @Test
     public void tamperedSignatureIsSignatureMismatch() throws Exception {
         serveKey();

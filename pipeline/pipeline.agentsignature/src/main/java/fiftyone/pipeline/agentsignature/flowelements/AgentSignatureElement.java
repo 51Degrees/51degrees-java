@@ -1349,6 +1349,7 @@ public final class AgentSignatureElement
 
         private final FlowData data;
         private final String source;
+        private final Map<String, SfDictionary> dictionaries = new HashMap<>();
 
         FlowDataComponentResolver(FlowData data, String source) {
             this.data = data;
@@ -1358,6 +1359,14 @@ public final class AgentSignatureElement
         @Override
         public String tryResolve(String name, SfItem component) {
             if (name.isEmpty()) {
+                return null;
+            }
+            // The strict, byte sequence and trailer forms would need the
+            // value serialized again or a trailer, which this element does
+            // not rebuild, with or without a key.
+            if ((component.tryGetParameter("sf") != null) ||
+                (component.tryGetParameter("bs") != null) ||
+                (component.tryGetParameter("tr") != null)) {
                 return null;
             }
             if (name.charAt(0) == '@') {
@@ -1374,14 +1383,7 @@ public final class AgentSignatureElement
             }
             String label = component.getStringParameter("key");
             if (label != null) {
-                return resolveDictionaryMember(header, label);
-            }
-            // The strict and byte sequence forms would need the header
-            // serialized again, which this element does not do.
-            if ((component.tryGetParameter("sf") != null) ||
-                (component.tryGetParameter("bs") != null) ||
-                (component.tryGetParameter("tr") != null)) {
-                return null;
+                return resolveDictionaryMember(name, header, label);
             }
             return header.trim();
         }
@@ -1462,11 +1464,20 @@ public final class AgentSignatureElement
                 (query.isEmpty() ? "" : "?" + query);
         }
 
-        private static String resolveDictionaryMember(
+        private String resolveDictionaryMember(
+            String name,
             String header,
             String label) {
-            SfDictionary dictionary =
-                StructuredFieldParser.tryParseDictionary(header);
+            // Each header is parsed once, however many of its members the
+            // signature covers.
+            String lower = name.toLowerCase(Locale.ROOT);
+            SfDictionary dictionary;
+            if (dictionaries.containsKey(lower)) {
+                dictionary = dictionaries.get(lower);
+            } else {
+                dictionary = StructuredFieldParser.tryParseDictionary(header);
+                dictionaries.put(lower, dictionary);
+            }
             if (dictionary == null) {
                 return null;
             }
