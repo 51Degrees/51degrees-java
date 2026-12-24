@@ -191,6 +191,14 @@ public class FetchAndCacheTests {
         assertFalse(connection.getInstanceFollowRedirects());
     }
 
+    @Test
+    public void connectionIsClosedAfterADirectoryIsRead() throws Exception {
+        http.add(DIRECTORY, directory(DIRECTORY_JSON));
+        assertOutcome(process(pipeline(builder())),
+            Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+        assertEquals(1, http.getDisconnectCount(DIRECTORY));
+    }
+
     // Lifetimes.
 
     @Test

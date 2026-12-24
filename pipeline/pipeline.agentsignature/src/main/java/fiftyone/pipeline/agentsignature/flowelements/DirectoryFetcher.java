@@ -276,17 +276,11 @@ final class DirectoryFetcher {
             if (watchdog != null) {
                 watchdog.cancel(false);
             }
-            if (status != HttpURLConnection.HTTP_OK) {
-                // The body of a response that is not used is not read,
-                // and the connection is not kept for another request.
-                connection.disconnect();
-                return;
-            }
-            try {
-                connection.getInputStream().close();
-            } catch (IOException | RuntimeException e) {
-                connection.disconnect();
-            }
+            // The connection is closed rather than kept for another
+            // request, because each fetch holds its connection to the
+            // addresses it checked, and the body of a response that is not
+            // used is not read.
+            connection.disconnect();
         }
     }
 

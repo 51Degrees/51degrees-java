@@ -93,6 +93,8 @@ final class FakeHttpClient implements HttpClient {
         new ConcurrentHashMap<>();
     private final Map<String, SSLSocketFactory> factories =
         new ConcurrentHashMap<>();
+    private final Map<String, AtomicInteger> disconnects =
+        new ConcurrentHashMap<>();
 
     /**
      * Give a host name the addresses written.
@@ -177,6 +179,12 @@ final class FakeHttpClient implements HttpClient {
 
     void release() {
         held.countDown();
+    }
+
+    /** @return the number of connections to the address closed */
+    int getDisconnectCount(String url) {
+        AtomicInteger count = disconnects.get(url);
+        return count == null ? 0 : count.get();
     }
 
     /** @return the number of requests made */
@@ -267,6 +275,8 @@ final class FakeHttpClient implements HttpClient {
         @Override
         public void disconnect() {
             disconnected = true;
+            disconnects.computeIfAbsent(
+                url.toString(), k -> new AtomicInteger()).incrementAndGet();
         }
 
         @Override
