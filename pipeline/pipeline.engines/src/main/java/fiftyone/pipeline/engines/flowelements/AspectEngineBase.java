@@ -93,7 +93,9 @@ public abstract class AspectEngineBase<
      * because that Flow Element would write into a cached instance that
      * other requests are reading. Building such a Pipeline with the cache
      * already set fails in the same way, and so does processing a request
-     * where the cache would be used.
+     * where the cache would be used. Each such request throws, and the
+     * engine doesn't process it without the cache, so the refusal holds
+     * until the cache or that Flow Element is taken out.
      * @param cache the cache
      * @throws PipelineConfigurationException if a Pipeline the engine is in
      * has another Flow Element that writes its Element Data
