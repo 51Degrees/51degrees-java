@@ -146,8 +146,9 @@ public class AgentSignatureElementBuilder {
     /**
      * Set the time limit on a single fetch. It covers the element's own
      * lookup of the host, connecting to an address that lookup gave and the
-     * element checked, and reading the response. The connection goes only
-     * to a checked address. Zero is no time at all, so every fetch fails
+     * element checked, and reading the response. With the element's own
+     * client, the connection goes only to a checked address. Zero is no
+     * time at all, so every fetch fails
      * and a signed request reports Unverified, as it does in the .NET
      * element. There is no setting for no limit.
      * @param millis the period in milliseconds
