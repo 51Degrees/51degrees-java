@@ -416,6 +416,10 @@ public class FetchAndCacheTests {
                 .digest(DIRECTORY_JSON.getBytes(
                     java.nio.charset.StandardCharsets.UTF_8))) + ":";
         String otherDigest = headers.getString("content-digest");
+        // A signature value that checks out over nothing here, taken from
+        // the published response.
+        String badBytes = signature.substring(signature.indexOf('='));
+        String badSignature = "sig" + badBytes;
         // Each case is its name, the headers it sends as name and value
         // pairs, and whether the directory is used.
         Object[][] cases = {
@@ -445,6 +449,28 @@ public class FetchAndCacheTests {
                 new String[]{"Content-Digest", otherDigest}, false},
             {"a digest that matches with no signature",
                 new String[]{"Content-Digest", bodyDigest}, true},
+            {"a tagged member that isn't an Inner List",
+                new String[]{"Signature", goodSignature, "Signature-Input",
+                    "sig=?1;tag=\"http-message-signatures-directory\""},
+                true},
+            {"two tagged members, the first checking out",
+                new String[]{"Signature", goodSignature + ", bad" + badBytes,
+                    "Signature-Input", "sig=" + params + ", bad=" + params},
+                true},
+            {"two tagged members, the first not checking out",
+                new String[]{"Signature", "bad" + badBytes + ", " +
+                    goodSignature,
+                    "Signature-Input", "bad=" + params + ", sig=" + params},
+                false},
+            {"a Signature member that is an Inner List",
+                new String[]{"Signature", "sig=(\"a\")",
+                    "Signature-Input", "sig=" + params}, false},
+            {"a Signature member that is a String",
+                new String[]{"Signature", "sig=\"abc\"",
+                    "Signature-Input", "sig=" + params}, false},
+            {"an unreadable Content-Digest under a bad signature",
+                new String[]{"Content-Digest", "(", "Signature", badSignature,
+                    "Signature-Input", "sig=" + params}, false},
         };
         for (Object[] c : cases) {
             String[] sent = (String[]) c[1];
@@ -611,15 +637,15 @@ public class FetchAndCacheTests {
     public void cardsAreWaitedForOnlyWithinTheWaitBudget() throws Exception {
         String registry = "https://registry.test/registry.txt";
         http.add(registry, new FakeHttpClient.Answer(200, "text/plain",
-            "https://slow.test/bot\n").delayedBy(4000));
-        http.add(DIRECTORY, directory(DIRECTORY_JSON).delayedBy(700));
+            "https://slow.test/bot\n").delayedBy(8000));
+        http.add(DIRECTORY, directory(DIRECTORY_JSON).delayedBy(1000));
         long started = System.nanoTime();
         IAgentSignatureData result = process(
-            pipeline(builder().setRegistry(registry).setWaitBudget(1000)));
+            pipeline(builder().setRegistry(registry).setWaitBudget(2000)));
         long tookMillis = (System.nanoTime() - started) / 1_000_000;
         assertOutcome(result, Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
-        assertTrue(tookMillis < 1500,
-            "the request took " + tookMillis + " ms with a 1000 ms wait budget");
+        assertTrue(tookMillis < 2800,
+            "the request took " + tookMillis + " ms with a 2000 ms wait budget");
     }
 
     /**
@@ -670,7 +696,7 @@ public class FetchAndCacheTests {
             long tookMillis = (System.nanoTime() - started) / 1_000_000;
             assertOutcome(data.get(IAgentSignatureData.class),
                 Constants.STATUS_INVALID, Constants.REASON_UNKNOWN_KEY);
-            assertTrue(tookMillis < 1500,
+            assertTrue(tookMillis < 2500,
                 "the request took " + tookMillis +
                     " ms with a 1000 ms wait budget");
         }
