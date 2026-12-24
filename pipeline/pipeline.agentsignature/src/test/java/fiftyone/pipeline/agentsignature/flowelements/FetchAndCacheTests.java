@@ -553,6 +553,26 @@ public class FetchAndCacheTests {
     }
 
     /**
+     * The wait for agent cards ends with the request's wait budget, counted
+     * from the start of the request, so a directory that took most of the
+     * budget leaves only the rest for the cards.
+     */
+    @Test
+    public void cardsAreWaitedForOnlyWithinTheWaitBudget() throws Exception {
+        String registry = "https://registry.test/registry.txt";
+        http.add(registry, new FakeHttpClient.Answer(200, "text/plain",
+            "https://slow.test/bot\n").delayedBy(4000));
+        http.add(DIRECTORY, directory(DIRECTORY_JSON).delayedBy(700));
+        long started = System.nanoTime();
+        IAgentSignatureData result = process(
+            pipeline(builder().setRegistry(registry).setWaitBudget(1000)));
+        long tookMillis = (System.nanoTime() - started) / 1_000_000;
+        assertOutcome(result, Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+        assertTrue(tookMillis < 1500,
+            "the request took " + tookMillis + " ms with a 1000 ms wait budget");
+    }
+
+    /**
      * Closing the element stops the registry load, so no card after the
      * one in flight is fetched.
      */

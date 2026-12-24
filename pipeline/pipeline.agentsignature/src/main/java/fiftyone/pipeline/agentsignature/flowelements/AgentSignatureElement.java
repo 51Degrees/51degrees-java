@@ -602,8 +602,12 @@ public final class AgentSignatureElement
             data, source, Constants.EVIDENCE_SIGNATURE_INPUT_NAME);
 
         boolean[] webBotAuth = new boolean[1];
+        // Every wait this request makes, for agent cards included, ends by
+        // this time, so the request waits no longer than the wait budget.
+        long waitEnd = System.nanoTime() +
+            TimeUnit.MILLISECONDS.toNanos(waitBudgetMillis);
         AgentSignatureOutcome outcome = evaluate(
-            data, source, signatureValue, inputValue, webBotAuth);
+            data, source, signatureValue, inputValue, webBotAuth, waitEnd);
         apply(outcome, elementData);
 
         // A request that carries a Web Bot Auth signature says it comes from
@@ -772,7 +776,8 @@ public final class AgentSignatureElement
         String source,
         String signatureHeader,
         String inputHeader,
-        boolean[] webBotAuth) {
+        boolean[] webBotAuth,
+        long waitEnd) {
         AgentSignatureOutcome outcome = new AgentSignatureOutcome();
         outcome.missingDetailMessage = Messages.NO_VALUE_DETAIL_NOT_SENT;
         webBotAuth[0] = false;
@@ -829,7 +834,7 @@ public final class AgentSignatureElement
             attempt.missingDetailMessage = Messages.NO_VALUE_DETAIL_NOT_SENT;
             attempt.agent = outcome.agent;
             AgentSignatureOutcome result = evaluateCandidate(
-                data, source, possible, agents, attempt);
+                data, source, possible, agents, attempt, waitEnd);
             if (Constants.STATUS_VERIFIED.equals(result.status)) {
                 return result;
             }
@@ -855,7 +860,8 @@ public final class AgentSignatureElement
         String source,
         SignatureCandidate candidate,
         List<SignatureAgentEntry> agents,
-        AgentSignatureOutcome outcome) {
+        AgentSignatureOutcome outcome,
+        long waitEnd) {
         outcome.keyId = candidate.getKeyId();
         outcome.nonce = candidate.getNonce();
         outcome.algorithm = candidate.getAlgorithm();
@@ -966,7 +972,7 @@ public final class AgentSignatureElement
 
         outcome.directoryWasRead = true;
         outcome.purpose = entry.getDirectory().getPurpose();
-        applyCard(outcome, entry, agent, data);
+        applyCard(outcome, entry, agent, data, waitEnd);
 
         JsonWebKey key = entry.getDirectory().findKey(candidate.getKeyId());
         if (key == null) {
@@ -1128,10 +1134,11 @@ public final class AgentSignatureElement
         AgentSignatureOutcome outcome,
         DirectoryEntry entry,
         SignatureAgentEntry agent,
-        FlowData data) {
+        FlowData data,
+        long waitEnd) {
         AgentCard card = entry.getCard() != null ?
             entry.getCard() :
-            findCardInRegistries(agent.getKeyUrl(), data);
+            findCardInRegistries(agent.getKeyUrl(), data, waitEnd);
         if (card == null) {
             return;
         }
@@ -1146,10 +1153,14 @@ public final class AgentSignatureElement
     /**
      * Find the agent card indexed under a key address. The registries are
      * read once, in the background, started by the first request that needs
-     * them. A request that arrives before that finishes gets no card,
-     * because a card never changes whether a signature is valid.
+     * them. A request waits for them only until waitEnd, the end of its
+     * wait budget, and one that reaches it before they're read gets no
+     * card, because a card never changes whether a signature is valid.
      */
-    private AgentCard findCardInRegistries(String keyUrl, FlowData data) {
+    private AgentCard findCardInRegistries(
+        String keyUrl,
+        FlowData data,
+        long waitEnd) {
         if (registries.isEmpty() || keyUrl == null) {
             return null;
         }
@@ -1165,11 +1176,9 @@ public final class AgentSignatureElement
                     }
                 }
             }
-            long end = System.nanoTime() +
-                TimeUnit.MILLISECONDS.toNanos(waitBudgetMillis);
             while (cards.isDone() == false) {
                 long left = TimeUnit.NANOSECONDS.toMillis(
-                    end - System.nanoTime());
+                    waitEnd - System.nanoTime());
                 if (left <= 0 || data.isStopped()) {
                     return null;
                 }
