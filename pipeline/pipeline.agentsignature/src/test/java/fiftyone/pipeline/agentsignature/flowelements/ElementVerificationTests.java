@@ -296,6 +296,29 @@ public class ElementVerificationTests {
     }
 
     @Test
+    public void keyWrittenAsATokenOnAnotherHeaderIsComponentUnavailable()
+        throws Exception {
+        serveKey();
+        for (String header : new String[]{"signature", "signature-input"}) {
+            Map<String, Object> evidence = signed(new RequestSigner.Options());
+            String input = (String) evidence.get("header.signature-input");
+            // A Token key names no member, so the component can't be
+            // rebuilt. The same key as a String is rebuilt, and the base
+            // then differs from the one signed.
+            evidence.put("header.signature-input", input.replaceFirst(
+                "\\(", "(\"" + header + "\";key=sig1 "));
+            assertOutcome(process(pipeline(builder()), evidence),
+                Constants.STATUS_UNVERIFIED,
+                Constants.REASON_COMPONENT_UNAVAILABLE);
+            evidence.put("header.signature-input", input.replaceFirst(
+                "\\(", "(\"" + header + "\";key=\"sig1\" "));
+            assertOutcome(process(pipeline(builder()), evidence),
+                Constants.STATUS_INVALID,
+                Constants.REASON_SIGNATURE_MISMATCH);
+        }
+    }
+
+    @Test
     public void noSignatureAgentIsNoAgent() throws Exception {
         serveKey();
         RequestSigner.Options options = new RequestSigner.Options();
