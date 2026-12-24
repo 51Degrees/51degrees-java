@@ -517,7 +517,9 @@ public class FetchAndCacheTests {
     /**
      * Each card gets the fetch time limit of its own. Two slow cards come
      * first in the registry, each taking two thirds of the limit, and the
-     * card that describes the agent still comes after them.
+     * card that describes the agent still comes after them. Each slow card
+     * leaves 750 ms of its limit to spare, so a loaded machine still meets
+     * it, while the two together pass the limit.
      */
     @Test
     public void slowCardsDoNotKeepLaterCardsFromBeingFetched()
@@ -534,7 +536,7 @@ public class FetchAndCacheTests {
                 "{\"client_id\":\"https://" + slow + ".test/bot\"," +
                     "\"client_name\":\"" + slow + "\"," +
                     "\"jwks_uri\":\"https://" + slow + ".test/keys\"}")
-                .delayedBy(400));
+                .delayedBy(1500));
         }
         http.add(card.getString("url"), new FakeHttpClient.Answer(
             200, Constants.JSON_MEDIA_TYPE,
@@ -544,7 +546,7 @@ public class FetchAndCacheTests {
         RequestSigner.Options options = new RequestSigner.Options();
         options.signatureAgent = "https://example.com";
         IAgentSignatureData result = process(
-            pipeline(builder().setRegistry(registry).setFetchTimeout(600)),
+            pipeline(builder().setRegistry(registry).setFetchTimeout(2250)),
             options);
         assertOutcome(result, Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
         assertEquals("Example Bot", result.getAgentSignatureName().getValue());
