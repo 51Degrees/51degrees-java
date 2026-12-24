@@ -145,10 +145,18 @@ public class PlacementWarningTests {
     }
 
     @Test
-    public void elementBesideDeviceDetectionInAGroupBuildsWithNoWarning()
+    public void elementBesideDeviceDetectionInAGroupWritesOneWarning()
+        throws Exception {
+        assertEquals(1, warningsOnBuilding(
+            new Object[]{device(), element()}, other("after")));
+        assertEquals(Messages.LOG_IS_CRAWLER_BESIDE, warnings.get(0));
+    }
+
+    @Test
+    public void elementInAGroupWithoutDeviceDetectionWritesNoWarning()
         throws Exception {
         assertEquals(0, warningsOnBuilding(
-            new Object[]{device(), element()}, other("after")));
+            device(), new Object[]{element(), other("ip")}));
     }
 
     @Test

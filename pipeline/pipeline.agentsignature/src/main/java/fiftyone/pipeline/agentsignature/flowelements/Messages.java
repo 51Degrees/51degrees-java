@@ -108,6 +108,11 @@ final class Messages {
         "parallel group. In this Pipeline Device Detection comes after it, " +
         "so a signed request keeps the IsCrawler value Device Detection " +
         "gives it.";
+    static final String LOG_IS_CRAWLER_BESIDE =
+        "The agent signature element sets IsCrawler in Device Detection's " +
+        "data, so it has to come after Device Detection and outside any " +
+        "parallel group. In this Pipeline it is in a parallel group with " +
+        "Device Detection, so the two write the same data at the same time.";
     static final String EXCEPTION_PERIOD_OUT_OF_RANGE =
         "The period must not be negative and must not be longer than %s.";
     static final String EXCEPTION_CACHE_SIZE_TOO_SMALL =

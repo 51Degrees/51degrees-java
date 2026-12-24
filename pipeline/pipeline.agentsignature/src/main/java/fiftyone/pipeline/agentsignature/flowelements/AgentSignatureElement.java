@@ -432,14 +432,38 @@ public final class AgentSignatureElement
         // The order check only ever warns. Whatever the order, the Pipeline
         // is still built, as the specification says.
         boolean after;
+        boolean beside;
         try {
             after = hasDeviceDetectionAfter(pipeline.getFlowElements());
+            beside = hasDeviceDetectionBeside(pipeline.getFlowElements());
         } catch (RuntimeException e) {
             after = false;
+            beside = false;
         }
         if (after) {
             logger.warn(Messages.LOG_IS_CRAWLER_POSITION);
+        } else if (beside) {
+            logger.warn(Messages.LOG_IS_CRAWLER_BESIDE);
         }
+    }
+
+    /**
+     * Whether the element is in a parallel group that also holds Device
+     * Detection, at any depth. The members of a group run together, so the
+     * element and Device Detection would write the device Element Data at
+     * the same time.
+     * @param elements the Pipeline's Flow Elements, in the order they run
+     * @return true where a group holds both
+     */
+    private boolean hasDeviceDetectionBeside(List<FlowElement<?, ?>> elements) {
+        for (FlowElement<?, ?> element : elements) {
+            if (element instanceof ParallelElements &&
+                isOrHolds(element, this) &&
+                isOrHoldsDeviceDetection(element)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
