@@ -131,7 +131,7 @@ final class KeyDirectory {
      * Find the key the given key id names. The key id is matched first
      * against the thumbprint computed from each key and then against the
      * 'kid' the directory gives it, because the protocol draft says
-     * 'keyid' carries the thumbprint whilst some directories also use the
+     * 'keyid' carries the thumbprint while some directories also use the
      * thumbprint as the 'kid'.
      * @param keyId the key id from the signature
      * @return the key, or null when the directory has no such key

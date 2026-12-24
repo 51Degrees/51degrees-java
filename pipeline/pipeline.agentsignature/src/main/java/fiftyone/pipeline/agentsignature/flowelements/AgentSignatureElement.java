@@ -108,7 +108,7 @@ public final class AgentSignatureElement
     /**
      * The number of signatures carrying the Web Bot Auth tag that one
      * request checks. The protocol draft's reverse proxy case sends two, so
-     * three leaves room for a longer chain whilst holding the worst case,
+     * three leaves room for a longer chain while holding the worst case,
      * one directory wait per signature, to a few wait budgets.
      */
     private static final int MAXIMUM_SIGNATURES_CHECKED = 3;
@@ -311,7 +311,7 @@ public final class AgentSignatureElement
      * every signed request Unverified, one request at a time, which looks
      * like agents behaving oddly rather than a deployment that cannot do
      * the work. Nothing waits for the check and its outcome changes
-     * nothing, because an element that reached the network whilst being
+     * nothing, because an element that reached the network while being
      * built would stop a site starting when the network was down.
      */
     private void startReachabilityCheck() {
@@ -328,7 +328,7 @@ public final class AgentSignatureElement
                         logger.info(String.format(
                             Locale.ROOT, Messages.LOG_REACHABILITY_GOOD, url));
                     } else if (closing == false) {
-                        // A close whilst the check runs is an ordinary
+                        // A close while the check runs is an ordinary
                         // shutdown, not a deployment that cannot reach keys.
                         logger.error(String.format(
                             Locale.ROOT,
@@ -448,8 +448,10 @@ public final class AgentSignatureElement
      * IsCrawler into that engine's Element Data, which a cached instance
      * would carry to other requests. The engine refuses such a Pipeline
      * itself, and the element checks too, so that the Pipeline is refused
-     * whichever pipeline.engines is in use.
-     * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/features/caching.md?plain=1#L132-L135">Caching</a>
+     * whichever pipeline.engines is in use. The element's own check covers
+     * engines derived from AspectEngineBase, which every Device Detection
+     * engine in these packages is.
+     * @see <a href="https://github.com/51Degrees/specifications/blob/7597e33/pipeline-specification/features/caching.md?plain=1#L132-L146">Caching</a>
      */
     private static void refuseCachedDeviceDetection(
         List<FlowElement<?, ?>> elements) {
@@ -566,7 +568,7 @@ public final class AgentSignatureElement
         // Where the signature came from decides where everything else comes
         // from. A caller's own Pipeline forwards its Evidence with the
         // prefix taken off, so a forwarded signature sits under query.
-        // whilst header. holds the call to this server, and mixing the two
+        // while header. holds the call to this server, and mixing the two
         // would check part of one request against part of another.
         String source = fromQuery ?
             EVIDENCE_QUERY_PREFIX : EVIDENCE_HTTPHEADER_PREFIX;
@@ -645,6 +647,7 @@ public final class AgentSignatureElement
      * RFC 9421 section 2.3 makes the tag a String, so a tag written as a
      * Token is not web-bot-auth.
      * @see <a href="https://www.rfc-editor.org/rfc/rfc9421#section-2.3">RFC 9421 section 2.3</a>
+     * @see <a href="https://github.com/51Degrees/specifications/blob/7597e33/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L246-L250">The tag as a String</a>
      * @see <a href="https://www.rfc-editor.org/rfc/rfc9421#section-4.1">RFC 9421 section 4.1</a>
      */
     private static boolean carriesWebBotAuth(

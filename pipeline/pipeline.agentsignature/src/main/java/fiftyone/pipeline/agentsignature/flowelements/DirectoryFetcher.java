@@ -867,6 +867,7 @@ final class DirectoryFetcher {
      * carries no such signature is accepted, because the agents signing
      * today do not all send one.
      * @return null where the response may be used, or why it may not
+     * @see <a href="https://github.com/51Degrees/specifications/blob/7597e33/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L671-L681">The response signature</a>
      */
     String verifyResponseSignature(
         String url,

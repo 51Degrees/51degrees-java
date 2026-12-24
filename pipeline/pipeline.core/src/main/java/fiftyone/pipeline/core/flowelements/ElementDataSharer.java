@@ -30,7 +30,7 @@ import java.util.List;
  * Detection's results. A Pipeline refuses to build where an engine with a
  * results cache provides the Element Data under one of these keys, because
  * a cached instance is given to more than one request.
- * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/features/caching.md?plain=1#L132-L135">Caching</a>
+ * @see <a href="https://github.com/51Degrees/specifications/blob/7597e33/pipeline-specification/features/caching.md?plain=1#L132-L146">Caching</a>
  * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/features/thread-safety.md?plain=1#L143-L173">Thread safety</a>
  */
 public interface ElementDataSharer {

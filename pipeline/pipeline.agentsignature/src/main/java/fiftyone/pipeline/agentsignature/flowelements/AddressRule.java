@@ -39,6 +39,7 @@ import java.net.InetAddress;
  * IPv4-mapped, IPv4-compatible, NAT64 (64:ff9b::/96, 64:ff9b:1::/48) or
  * 6to4 (2002::/16) address, must also pass for the IPv4 address it
  * carries.
+ * @see <a href="https://github.com/51Degrees/specifications/blob/7597e33/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L625-L640">Fetching key directories</a>
  * @see <a href="https://www.iana.org/assignments/iana-ipv4-special-registry/">IPv4 Special-Purpose Address Registry</a>
  * @see <a href="https://www.iana.org/assignments/iana-ipv6-special-registry/">IPv6 Special-Purpose Address Registry</a>
  */

@@ -25,7 +25,7 @@ package fiftyone.pipeline.agentsignature.flowelements;
 /**
  * Supplies the value of one covered component to the signature base
  * builder. The element resolves components from the Evidence in a Flow
- * Data, whilst the key directory fetcher resolves them from the response
+ * Data, while the key directory fetcher resolves them from the response
  * it received.
  */
 interface ComponentResolver {

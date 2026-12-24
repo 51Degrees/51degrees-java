@@ -80,7 +80,7 @@ public class ParsingTests {
                 new String[] { "@authority" },
                 new String[] { null },
                 1735689600L, 4889289600L, "rsa-pss-sha512"),
-            Arguments.of("v2 rsa with labelled signature agent", SET_V2, 1,
+            Arguments.of("v2 rsa with labeled signature agent", SET_V2, 1,
                 "sig2",
                 new String[] { "@authority", "signature-agent" },
                 new String[] { null, "agent2" },
@@ -89,7 +89,7 @@ public class ParsingTests {
                 new String[] { "@authority" },
                 new String[] { null },
                 1735689600L, 4889289600L, "ed25519"),
-            Arguments.of("v2 ed25519 with labelled signature agent", SET_V2,
+            Arguments.of("v2 ed25519 with labeled signature agent", SET_V2,
                 3, "sig2",
                 new String[] { "@authority", "signature-agent" },
                 new String[] { null, "agent2" },
@@ -286,7 +286,7 @@ public class ParsingTests {
                 vector.entries.get(i).label,
                 entries.get(i).getLabel(),
                 "Member " + i + " of the '" + caseName + "' header should " +
-                "be labelled '" + vector.entries.get(i).label + "'.");
+                "be labeled '" + vector.entries.get(i).label + "'.");
             assertEquals(
                 vector.entries.get(i).uri,
                 entries.get(i).getValue(),
@@ -304,7 +304,7 @@ public class ParsingTests {
     /**
      * The URL the keys are fetched from follows the member type. A
      * 'directory' member names an origin and the well known path is added
-     * to it, whilst a 'jwks_uri' or 'cimd' member names the document itself
+     * to it, while a 'jwks_uri' or 'cimd' member names the document itself
      * and is used as it stands.
      */
     @ParameterizedTest(name = "{0}")

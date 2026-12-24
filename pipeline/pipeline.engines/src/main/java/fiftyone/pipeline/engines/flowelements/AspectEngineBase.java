@@ -97,7 +97,7 @@ public abstract class AspectEngineBase<
      * @param cache the cache
      * @throws PipelineConfigurationException if a Pipeline the engine is in
      * has another Flow Element that writes its Element Data
-     * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/features/caching.md?plain=1#L132-L135">Caching</a>
+     * @see <a href="https://github.com/51Degrees/specifications/blob/7597e33/pipeline-specification/features/caching.md?plain=1#L132-L146">Caching</a>
      */
     @Override
     public void setCache(FlowCache cache) {

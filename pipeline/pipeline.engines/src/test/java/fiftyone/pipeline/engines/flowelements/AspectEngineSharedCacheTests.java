@@ -76,7 +76,7 @@ import static org.junit.Assert.fail;
  * key only after the Pipeline is built. A Pipeline where no other Flow
  * Element writes the engine's Element Data still builds with the cache and
  * uses it.
- * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/features/caching.md?plain=1#L132-L135">Caching</a>
+ * @see <a href="https://github.com/51Degrees/specifications/blob/7597e33/pipeline-specification/features/caching.md?plain=1#L132-L146">Caching</a>
  */
 public class AspectEngineSharedCacheTests {
 

@@ -44,7 +44,7 @@ import java.util.function.Supplier;
  * every request.
  * <p>
  * A request waits for a fetch only for the wait budget. When the budget
- * runs out the request reports the Timeout status whilst the fetch keeps
+ * runs out the request reports the Timeout status while the fetch keeps
  * running, so that the next request from the same agent finds the result.
  * Every request that arrives while a fetch runs waits on that one fetch,
  * so a burst of first requests from one agent causes one fetch. No network
@@ -113,7 +113,7 @@ final class DirectoryCache implements AutoCloseable {
         this.fetchTimeoutMillis = fetchTimeoutMillis;
         this.executor = executor;
         // The lifetime is not given to the cache, because an entry the
-        // cache drops cannot be served whilst a fresh copy is fetched. This
+        // cache drops cannot be served while a fresh copy is fetched. This
         // class ages entries itself so that a stale directory keeps working
         // until its replacement arrives.
         //
@@ -359,7 +359,7 @@ final class DirectoryCache implements AutoCloseable {
 
         private DirectoryEntry waitFor(LazyFetch lazy, BooleanSupplier stopped) {
             // A set of keys already held answers at once, without waiting.
-            // This serves every request that arrives whilst a refresh of a
+            // This serves every request that arrives while a refresh of a
             // stale directory is still running.
             DirectoryEntry known = lastSuccess;
             if (stillUsable(known)) {
@@ -430,7 +430,7 @@ final class DirectoryCache implements AutoCloseable {
 
         /**
          * Whether a set of keys obtained earlier may still answer. Keys held
-         * on to whilst a refresh keeps failing are given one further
+         * on to while a refresh keeps failing are given one further
          * lifetime and no more, because taking a directory offline is how
          * an agent withdraws a key that has been stolen.
          */
