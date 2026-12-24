@@ -286,6 +286,25 @@ public class FetchAndCacheTests {
             Constants.STATUS_UNVERIFIED, Constants.REASON_DIRECTORY_UNAVAILABLE);
     }
 
+    /**
+     * Keys held for more than two lifetimes don't answer the request that
+     * starts the refresh either. That request waits for the fresh copy,
+     * which fails here.
+     */
+    @Test
+    public void keysPastTwoLifetimesDoNotAnswerTheRefreshingRequest()
+        throws Exception {
+        http.add(DIRECTORY, directory(DIRECTORY_JSON));
+        Pipeline pipeline = pipeline(builder());
+        assertOutcome(process(pipeline),
+            Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+        http.addStatus(DIRECTORY, 503);
+        advance(2 * LIFETIME + 1);
+        assertOutcome(process(pipeline),
+            Constants.STATUS_UNVERIFIED, Constants.REASON_DIRECTORY_UNAVAILABLE);
+        assertEquals(2, http.getRequestCount(DIRECTORY));
+    }
+
     private void waitForFetches(int expected) throws InterruptedException {
         for (int i = 0; i < 200 && element.getFetchCount() < expected; i++) {
             Thread.sleep(10);

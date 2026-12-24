@@ -343,11 +343,11 @@ final class DirectoryCache implements AutoCloseable {
                 return answer(entry);
             }
             startRefresh(lazy);
-            if (entry.isSuccess()) {
-                // Answer from what is already known whilst the fresh copy
-                // is fetched. The protocol draft is explicit that a
-                // directory that fails to resolve must not throw away a key
-                // that is already held.
+            if (entry.isSuccess() && stillUsable(entry)) {
+                // Answer from what is already known while the fresh copy
+                // is fetched, for up to two lifetimes from that fetch. The
+                // protocol draft is explicit that a directory that fails to
+                // resolve must not throw away a key that is already held.
                 return entry;
             }
             DirectoryEntry known = lastSuccess;
