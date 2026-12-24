@@ -79,7 +79,8 @@ final class Messages {
         "The key directory at '%s' carried key times in milliseconds where " +
         "the standard uses seconds, so the times were divided by 1,000.";
     static final String LOG_DIRECTORY_PENDING =
-        "The key directory at '%s' had not been fetched after %dms, so this " +
+        "The key directory at '%s' had not been fetched within this request's " +
+        "wait budget of %dms, so this " +
         "request reports the Timeout status. The fetch keeps running, so a " +
         "later request from this agent finds the result.";
     static final String LOG_SHARED_SECRET_ALGORITHM =
