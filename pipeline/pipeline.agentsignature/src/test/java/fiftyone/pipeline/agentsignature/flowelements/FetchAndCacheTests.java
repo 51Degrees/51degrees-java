@@ -521,6 +521,50 @@ public class FetchAndCacheTests {
         assertEquals("Example Bot", result.getAgentSignatureName().getValue());
     }
 
+    /**
+     * Closing the element stops the registry load, so no card after the
+     * one in flight is fetched.
+     */
+    @Test
+    public void closingStopsTheRegistryLoad() throws Exception {
+        String registry = "https://registry.test/registry.txt";
+        StringBuilder list = new StringBuilder();
+        for (String slow : new String[]{"slow1", "slow2", "slow3"}) {
+            String url = "https://" + slow + ".test/bot";
+            list.append(url).append('\n');
+            http.add(url, new FakeHttpClient.Answer(
+                200, Constants.JSON_MEDIA_TYPE,
+                "{\"client_id\":\"" + url + "\"," +
+                    "\"client_name\":\"" + slow + "\"," +
+                    "\"jwks_uri\":\"https://" + slow + ".test/keys\"}")
+                .delayedBy(400));
+        }
+        http.add(registry, new FakeHttpClient.Answer(
+            200, "text/plain", list.toString()));
+        http.add(DIRECTORY, directory(DIRECTORY_JSON));
+        // A short wait budget lets each request return at once, so the
+        // test can close the element while the load runs. A request starts
+        // the load once its signature has been checked, which needs the
+        // directory, so requests are made until the first card is asked
+        // for.
+        Pipeline pipeline = pipeline(builder()
+            .setRegistry(registry)
+            .setFetchTimeout(2000)
+            .setWaitBudget(50));
+        for (int i = 0; i < 100 && http.getRequestCount(
+            "https://slow1.test/bot") == 0; i++) {
+            process(pipeline);
+            Thread.sleep(20);
+        }
+        assertEquals(1, http.getRequestCount("https://slow1.test/bot"),
+            "the first card should be asked for before the element closes");
+        element.close();
+        Thread.sleep(1500);
+        assertEquals(1, http.getRequestCount("https://slow1.test/bot"));
+        assertEquals(0, http.getRequestCount("https://slow2.test/bot"));
+        assertEquals(0, http.getRequestCount("https://slow3.test/bot"));
+    }
+
     @Test
     public void registryThatFailsCostsOnlyTheCard() throws Exception {
         http.add(DIRECTORY, directory(DIRECTORY_JSON));
