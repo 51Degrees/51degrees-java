@@ -57,6 +57,8 @@ Describe 'Test-AllowedName' {
         @{ Name = 'user.dir' }
         @{ Name = 'logback.configurationFile' }
         @{ Name = 'maven.multiModuleProjectDirectory' }
+        @{ Name = 'https.proxyHost' }
+        @{ Name = 'https.proxyPort' }
     ) {
         Test-AllowedName $Name | Should -BeTrue
     }
