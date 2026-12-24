@@ -59,8 +59,8 @@ import static org.junit.Assert.fail;
  * The resource key has to carry the FODid product, and the CloudV5FODiD
  * product for the marketing usages. A key without them gets an answer from
  * the service with no identifier in it, which these tests report as an
- * entitlement failure carrying the service's reason and naming the
- * product.
+ * entitlement failure naming the variable the key was read from, carrying
+ * the service's reason, and naming the product.
  */
 @RunWith(Parameterized.class)
 public class DidClientLiveTests {
@@ -170,7 +170,8 @@ public class DidClientLiveTests {
         Answer answer = identifiersFor("id.usage", "standard");
         List<FodId> identifiers = answer.identifiers;
         Assume.assumeTrue(
-            LiveCloudKeys.notEntitled("id.usage=standard", answer.reason,
+            LiveCloudKeys.notEntitled(resourceKeyName,
+                "id.usage=standard", answer.reason,
                 LiveCloudKeys.MARKETING),
             identifiers.isEmpty() == false);
         FodId fodId = identifiers.get(0);
@@ -250,7 +251,8 @@ public class DidClientLiveTests {
             "id.usage", "standard", CREATED_FOR);
         List<FodId> identifiers = answer.identifiers;
         Assume.assumeTrue(
-            LiveCloudKeys.notEntitled("id.usage=standard", answer.reason,
+            LiveCloudKeys.notEntitled(resourceKeyName,
+                "id.usage=standard", answer.reason,
                 LiveCloudKeys.MARKETING),
             identifiers.isEmpty() == false);
         FodId fodId = identifiers.get(0);
@@ -428,7 +430,7 @@ public class DidClientLiveTests {
             ? null
             : fodid.optString("idprobglobal", null);
         if (value == null) {
-            fail(LiveCloudKeys.notEntitled(
+            fail(LiveCloudKeys.notEntitled(resourceKeyName,
                 "a request for FODiD.IdProbGlobal with "
                 + "id.usage=non-marketing",
                 LiveCloudKeys.nullReason(fodid), LiveCloudKeys.FODID));
@@ -606,7 +608,7 @@ public class DidClientLiveTests {
             Answer answer = identifiersFor("id.usage", name);
             List<FodId> identifiers = answer.identifiers;
             if (identifiers.isEmpty()) {
-                fail(LiveCloudKeys.notEntitled(
+                fail(LiveCloudKeys.notEntitled(resourceKeyName,
                     "id.usage=" + name, answer.reason, one[3]));
             }
             for (int i = 0; i < identifiers.size(); i++) {
@@ -662,7 +664,7 @@ public class DidClientLiveTests {
             Answer answer = identifiersFor("tcstring", one[0]);
             List<FodId> identifiers = answer.identifiers;
             if (identifiers.isEmpty()) {
-                fail(LiveCloudKeys.notEntitled(
+                fail(LiveCloudKeys.notEntitled(resourceKeyName,
                     "a consent string granting " + usage, answer.reason,
                     LiveCloudKeys.MARKETING));
             }

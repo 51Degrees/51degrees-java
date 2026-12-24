@@ -143,15 +143,18 @@ final class LiveCloudKeys {
 
     /**
      * What to fail with when the cloud answered but returned no 51Did,
-     * carrying the reason the cloud gave and naming the product a key
-     * needs for that 51Did.
+     * naming the variable that holds the key, carrying the reason the cloud
+     * gave, and naming the product a key needs for that 51Did.
      *
+     * @param name the name the resource key was read from
      * @param detail what was asked for
      * @param reason the cloud's nullreason, or null when it gave none
      * @param product {@link #FODID} or {@link #MARKETING}
      */
-    static String notEntitled(String detail, String reason, String product) {
-        return "The live 51Degrees cloud service answered without a 51Did "
+    static String notEntitled(
+            String name, String detail, String reason, String product) {
+        return "The resource key in " + name + " got an answer from the "
+            + "live 51Degrees cloud service without a 51Did "
             + "for " + detail + " ("
             + (reason == null ? "no reason given" : reason)
             + "), which is what a key that does not carry the " + product
