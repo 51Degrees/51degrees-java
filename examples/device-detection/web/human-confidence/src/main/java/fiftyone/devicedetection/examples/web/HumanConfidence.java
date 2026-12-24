@@ -163,6 +163,8 @@ public class HumanConfidence {
 
     private static final String PAGE = "/human-confidence/page.html";
     private static final String CSS = "/human-confidence/examples-main.min.css";
+    private static final String STATUS_CSS =
+            "/human-confidence/human-confidence.css";
 
     /** The "Find out more" section at the end of the page. */
     private static final String FIND_OUT_MORE =
@@ -353,6 +355,8 @@ public class HumanConfidence {
                 page(exchange);
             } else if ("/examples-main.min.css".equals(path)) {
                 reply(exchange, 200, "text/css", resourceBytes(CSS));
+            } else if ("/human-confidence.css".equals(path)) {
+                reply(exchange, 200, "text/css", resourceBytes(STATUS_CSS));
             } else if ("/human-check".equals(path)
                     && "POST".equals(method)) {
                 humanCheck(exchange);

@@ -406,10 +406,13 @@ public class HumanConfidenceTest {
     @Test
     public void stylesheetHasTheStatusColors() throws IOException {
         String base = start(true);
-        HttpURLConnection connection = open(base + "examples-main.min.css");
+        String page = read(open(base));
+        assertTrue(page, page.contains(
+                "<link rel=\"stylesheet\" href=\"human-confidence.css\">"));
+        HttpURLConnection connection = open(base + "human-confidence.css");
         String css = read(connection);
         assertEquals(200, connection.getResponseCode());
-        // The page sets these classes on each result, so the served
+        // The page sets these classes on each result, so the example's own
         // stylesheet must color them.
         String[] rules = {
             ".c-eg-status{",

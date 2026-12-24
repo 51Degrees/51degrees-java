@@ -1,0 +1,8 @@
+/* The status colors the page sets on each result. The shared
+   examples-main.min.css is replaced by each release of the examples
+   assets, so the rules only this example uses are kept here. */
+.c-eg-status{font-family:Arial,sans-serif;font-size:1rem;color:#252525;font-weight:700}
+.c-eg-status--pass{color:#9ba90d}
+.c-eg-status--fail{color:#cc2b27}
+.c-eg-status--part{color:#f5841f}
+.c-eg-status--none{color:#646060;font-weight:400}
