@@ -10,7 +10,7 @@ param(
     [bool]$SeleniumContract = $true,
     # The branch of the shared Selenium contract tests to run, so a change
     # there can be tried here before it is merged.
-    [string]$SeleniumTestsRef = 'main',
+    [string]$SeleniumTestsRef = 'rc',
     # The runner variable naming the entry's JDK, which the tests run on.
     # Maven compiles with JDK 17 of the same architecture.
     [Parameter(Mandatory)][string]$JavaSDKEnvVar
