@@ -35,7 +35,9 @@ import org.slf4j.LoggerFactory;
 
 import java.io.DataInputStream;
 import java.io.IOException;
+import java.net.ConnectException;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
@@ -349,14 +351,29 @@ public class FetchAddressNameTests {
 
     /**
      * Where every checked address takes no connection, the fetch fails
-     * within its time limit and the request has no directory.
+     * within its time limit, with the refusal as its reason. Windows tries
+     * a refused connection again for about 2 seconds before it fails, so the
+     * limit leaves room for both addresses to be refused well within it. A
+     * fetch that ran out of time, or that kept trying until a connection
+     * reached itself, gives another reason.
      */
     @Test
     public void everyCheckedAddressRefusingFailsTheFetch() throws Exception {
+        long limit = 10000;
         int port;
         try (ServerSocket closed = new ServerSocket(
             0, 1, InetAddress.getByName("127.0.0.1"))) {
             port = closed.getLocalPort();
+        }
+        // The reason a connection to the closed port gives here, which is
+        // the one the fetch gives where every checked address refuses.
+        String refused;
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress(
+                InetAddress.getByName("127.0.0.1"), port), (int) limit);
+            throw new AssertionError("the closed port took a connection");
+        } catch (ConnectException e) {
+            refused = e.getMessage();
         }
         DirectoryFetcher fetcher = new DirectoryFetcher(
             new HttpClientDefault(),
@@ -373,10 +390,12 @@ public class FetchAddressNameTests {
         DirectoryEntry entry = fetcher.fetch(
             "https://keys.agent.invalid:" + port + Constants.DIRECTORY_PATH,
             Constants.AGENT_TYPE_DIRECTORY,
-            3000);
+            limit);
         long took = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
         assertEquals(false, entry.isSuccess());
-        assertTrue(took < 3000, "the fetch took " + took + " ms");
+        assertEquals(refused, entry.getFailureReason());
+        assertTrue(took < limit,
+            "the fetch took " + took + " ms with a " + limit + " ms limit");
     }
 
     /**
