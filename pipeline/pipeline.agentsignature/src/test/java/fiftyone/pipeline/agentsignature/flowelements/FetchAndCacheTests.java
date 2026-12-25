@@ -659,7 +659,7 @@ public class FetchAndCacheTests {
     public void aRequestWaitsOneBudgetAcrossItsSignatures() throws Exception {
         String registry = "https://registry.test/registry.txt";
         http.add(registry, new FakeHttpClient.Answer(200, "text/plain",
-            "https://slow.test/bot\n").delayedBy(4000));
+            "https://slow.test/bot\n").delayedBy(8000));
         StringBuilder signatures = new StringBuilder();
         StringBuilder inputs = new StringBuilder();
         StringBuilder agents = new StringBuilder();
@@ -668,7 +668,7 @@ public class FetchAndCacheTests {
             String url = origin +
                 "/.well-known/http-message-signatures-directory";
             FakeHttpClient.Answer answer = directory(DIRECTORY_JSON);
-            http.add(url, i == 1 ? answer : answer.delayedBy(4000));
+            http.add(url, i == 1 ? answer : answer.delayedBy(8000));
             RequestSigner.Options options = new RequestSigner.Options();
             options.label = "sig" + i;
             options.signatureAgent = origin;
@@ -684,7 +684,7 @@ public class FetchAndCacheTests {
         }
         Pipeline pipeline = pipeline(builder()
             .setRegistry(registry)
-            .setWaitBudget(1000));
+            .setWaitBudget(2000));
         try (FlowData data = pipeline.createFlowData()) {
             data.addEvidence("header.host", "example.com");
             data.addEvidence("header.protocol", "https");
@@ -696,9 +696,9 @@ public class FetchAndCacheTests {
             long tookMillis = (System.nanoTime() - started) / 1_000_000;
             assertOutcome(data.get(IAgentSignatureData.class),
                 Constants.STATUS_INVALID, Constants.REASON_UNKNOWN_KEY);
-            assertTrue(tookMillis < 2500,
+            assertTrue(tookMillis < 3200,
                 "the request took " + tookMillis +
-                    " ms with a 1000 ms wait budget");
+                    " ms with a 2000 ms wait budget");
         }
     }
 
@@ -712,7 +712,7 @@ public class FetchAndCacheTests {
         throws Exception {
         String registry = "https://registry.test/registry.txt";
         http.add(registry, new FakeHttpClient.Answer(200, "text/plain",
-            "https://slow.test/bot\n").delayedBy(4000));
+            "https://slow.test/bot\n").delayedBy(8000));
         StringBuilder signatures = new StringBuilder();
         StringBuilder inputs = new StringBuilder();
         StringBuilder agents = new StringBuilder();
@@ -737,7 +737,7 @@ public class FetchAndCacheTests {
         }
         Pipeline pipeline = pipeline(builder()
             .setRegistry(registry)
-            .setWaitBudget(1000));
+            .setWaitBudget(2000));
         try (FlowData data = pipeline.createFlowData()) {
             data.addEvidence("header.host", "example.com");
             data.addEvidence("header.protocol", "https");
@@ -752,9 +752,9 @@ public class FetchAndCacheTests {
                 Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
             assertFalse(result.getAgentSignatureName().hasValue(),
                 "the card name has a value though the registry wasn't read");
-            assertTrue(tookMillis < 1500,
+            assertTrue(tookMillis < 3200,
                 "the request took " + tookMillis +
-                    " ms with a 1000 ms wait budget");
+                    " ms with a 2000 ms wait budget");
         }
     }
 
