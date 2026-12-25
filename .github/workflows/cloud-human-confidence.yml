@@ -81,7 +81,7 @@ jobs:
           # The example uses the Cloud Request Engine's Human Confidence
           # element, so it is built with -Pdev against this repository's
           # Pipeline packages, which -am builds first.
-          . "$env:GITHUB_WORKSPACE/ci/maven.ps1"
+          . ./ci/maven.ps1
           Invoke-Maven -B --no-transfer-progress -Pdev `
             -pl examples/device-detection/web/human-confidence -am test `
             '-Dtest=HumanConfidenceLiveTest' `

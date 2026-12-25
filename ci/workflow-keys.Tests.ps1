@@ -1,16 +1,6 @@
 # Tests of the workflows in .github/workflows that set resource and license
 # keys.
 
-BeforeAll {
-    # The workflow steps run here load ci/maven.ps1 from the workspace.
-    $script:Workspace = $env:GITHUB_WORKSPACE
-    $env:GITHUB_WORKSPACE = Split-Path $PSScriptRoot
-}
-
-AfterAll {
-    $env:GITHUB_WORKSPACE = $script:Workspace
-}
-
 Describe 'the workflows' {
 
     # Each name holds one thing, so a workflow never fills one name from the
@@ -130,6 +120,9 @@ Describe 'the workflows' {
             $env:_51DEGREES_LICENSE_KEY_51DID = 'license-51did'
             $env:_51DEGREES_LICENSE_KEY_BESPOKE = 'license-bespoke'
             Push-Location TestDrive:
+            # The step loads ci/maven.ps1 from the folder it runs in.
+            New-Item -ItemType Directory -Force ci | Out-Null
+            Copy-Item (Join-Path $PSScriptRoot 'maven.ps1') ci
         }
 
         AfterEach {
@@ -274,6 +267,9 @@ Describe 'the workflows' {
             $env:_51DEGREES_RESOURCE_KEY_BASIC = 'resource-basic'
             $env:CLOUD_STAGING_ENDPOINT = 'endpoint-staging'
             Push-Location TestDrive:
+            # The step loads ci/maven.ps1 from the folder it runs in.
+            New-Item -ItemType Directory -Force ci | Out-Null
+            Copy-Item (Join-Path $PSScriptRoot 'maven.ps1') ci
         }
 
         AfterEach {

@@ -95,7 +95,7 @@ jobs:
         working-directory: examples/${{ matrix.product }}
         shell: pwsh
         run: |
-          . "$env:GITHUB_WORKSPACE/ci/maven.ps1"
+          . ../../ci/maven.ps1
           Invoke-Maven -B --no-transfer-progress -pl console -am package -DskipTests
 
       # The example follows the data file's link, which names a stand-in on
@@ -117,7 +117,7 @@ jobs:
         working-directory: examples/${{ matrix.product }}
         shell: pwsh
         run: |
-          . "$env:GITHUB_WORKSPACE/ci/maven.ps1"
+          . ../../ci/maven.ps1
           Invoke-Maven -B --no-transfer-progress package -DskipTests
 
   other-systems:
@@ -175,7 +175,7 @@ jobs:
         working-directory: examples/${{ matrix.product }}
         shell: pwsh
         run: |
-          . "$env:GITHUB_WORKSPACE/ci/maven.ps1"
+          . ../../ci/maven.ps1
           Invoke-Maven -B --no-transfer-progress -pl console -am package -DskipTests
 
       - name: Run the getting started example from the repository root
