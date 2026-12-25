@@ -20,6 +20,13 @@ BeforeAll {
         ' @ '
         '[ERROR] The build could not read 4 projects -> [Help 1]'
     )
+    # What Maven 3.9.16 prints when a package is missing, on three lines.
+    $script:Dependency = @(
+        '[ERROR] Failed to execute goal on project a: Could not resolve dependencies for project t:a:jar:1'
+        '[ERROR] dependency: com.51degrees:pipeline.core:jar:0.0.0-none (compile)'
+        "[ERROR] `tCould not find artifact com.51degrees:pipeline.core:jar:0.0.0-none in central (https://repo.maven.apache.org/maven2)"
+        '[ERROR] -> [Help 1]'
+    )
     $script:Compile = '[ERROR] COMPILATION ERROR : '
     $script:Test = '[ERROR] Failed to execute goal org.example:surefire:test (default-test) on project a: There are test failures.'
 
@@ -61,8 +68,8 @@ Describe 'Invoke-Maven' {
         Should -Invoke Start-Sleep -Times 2 -Exactly
     }
 
-    It 'runs again on what Maven printed in CI: <Name>' -ForEach @(
-        @{ Name = 'Plugin' }, @{ Name = 'Extension' }
+    It 'runs again on what Maven prints: <Name>' -ForEach @(
+        @{ Name = 'Plugin' }, @{ Name = 'Extension' }, @{ Name = 'Dependency' }
     ) {
         $Answers = (Get-Variable $Name -ValueOnly), $null
         Invoke-Maven test 6> $null | Out-Null
@@ -82,6 +89,7 @@ Describe 'Invoke-Maven' {
         @{ Name = 'compile error'; Lines = 'Compile' }
         @{ Name = 'failed test'; Lines = 'Test' }
         @{ Name = 'failed test in a build that also could not fetch a file'; Lines = 'Test', 'Missing' }
+        @{ Name = 'failed test in a build that also misses a package'; Lines = 'Test', 'Dependency' }
     ) {
         $Answers = , @($Lines | ForEach-Object { Get-Variable $_ -ValueOnly })
         $output = Invoke-Maven test 6>&1 | Out-String -Width 500

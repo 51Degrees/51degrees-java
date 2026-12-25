@@ -22,7 +22,9 @@ function Invoke-Maven {
         }
         if ($LASTEXITCODE -eq 0) { return }
         $refused = @($errors -match $MavenFetchFailures)
-        $other = @($errors -match 'COMPILATION ERROR|Failed to execute goal|There (are|were) test failures' -notmatch $MavenFetchFailures)
+        # A package that could not be fetched fails its goal on one line and
+        # names the package on another.
+        $other = @($errors -match 'COMPILATION ERROR|Failed to execute goal|There (are|were) test failures' -notmatch "$MavenFetchFailures|Could not resolve dependencies for project")
         if (-not $refused -or $other -or $try -ge $pauses.Count) { break }
         Write-Host "::warning::Maven could not fetch a file, so it runs again in $($pauses[$try]) seconds: $($refused[0].Trim())"
         Start-Sleep -Seconds $pauses[$try]
