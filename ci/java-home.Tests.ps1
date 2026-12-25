@@ -99,7 +99,7 @@ Describe 'Scripts that compile' {
         $calls = $ast.FindAll({
             param($node)
             $node -is [Management.Automation.Language.CommandAst] -and
-                $node.GetCommandName() -in 'mvn', './java/build-package.ps1'
+                $node.GetCommandName() -in 'mvn', 'Invoke-Maven', './java/build-package.ps1'
         }, $true)
         $calls.Count | Should -BeGreaterThan 0
         foreach ($call in $calls) {

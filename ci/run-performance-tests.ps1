@@ -42,7 +42,7 @@ Remove-Item -Path $pipelineResults -Force -ErrorAction SilentlyContinue
 Push-Location "$RepoName/pipeline"
 try {
     Invoke-WithJavaHome $compileJavaHome {
-        mvn test @MavenOptions $testJvm -DfailIfNoTests=false "-Dsurefire.failIfNoSpecifiedTests=false" `
+        Invoke-Maven test @MavenOptions $testJvm -DfailIfNoTests=false "-Dsurefire.failIfNoSpecifiedTests=false" `
             "-Dtest=*ShareUsageOverheadTests*" "-D_51DEGREES_PERFORMANCE_JSON=$pipelineResults"
     }
     if ($LASTEXITCODE -ne 0) { $failed += 'Pipeline API' }
@@ -133,7 +133,7 @@ foreach ($benchmark in $benchmarks) {
     Push-Location "$RepoName/$($benchmark.Path)"
     try {
         Invoke-WithJavaHome $compileJavaHome {
-            mvn clean test @MavenOptions $testJvm @versionArgs -DfailIfNoTests=false "-Dsurefire.failIfNoSpecifiedTests=false" "-Dtest=*Performance*" "-D_51DEGREES_PERFORMANCE_RUN=true"
+            Invoke-Maven clean test @MavenOptions $testJvm @versionArgs -DfailIfNoTests=false "-Dsurefire.failIfNoSpecifiedTests=false" "-Dtest=*Performance*" "-D_51DEGREES_PERFORMANCE_RUN=true"
         }
         if ($LASTEXITCODE -ne 0) { $failed += $benchmark.Product }
     } finally {

@@ -125,6 +125,10 @@ repositories used to do for one package tree each.
   [check-release-interval.ps1](check-release-interval.ps1) check each package
   against its own tags, for a major or minor move and for a release less than
   a week after its last.
+- [maven.ps1](maven.ps1) defines `Invoke-Maven`, which every script and
+  workflow here uses to run Maven. It runs Maven again when a file could not be
+  fetched. common-ci's own Java scripts run Maven without it. Its Pester 5
+  tests are [maven.Tests.ps1](maven.Tests.ps1).
 - [publish-package.ps1](publish-package.ps1) uploads the one publishing
   bundle, then pushes every package's tag in one atomic push, so a publish
   that stops leaves every package tagged or none, and then makes one GitHub

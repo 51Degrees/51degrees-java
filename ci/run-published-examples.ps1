@@ -161,7 +161,7 @@ try {
         Push-Location $tree
         try {
             # --fail-at-end runs every module's tests after one fails.
-            mvn clean test @MavenOptions --fail-at-end "-Dmaven.repo.local=$localRepository" @versionArgs
+            Invoke-Maven clean test @MavenOptions --fail-at-end "-Dmaven.repo.local=$localRepository" @versionArgs
             $code = $LASTEXITCODE
         } finally {
             Pop-Location

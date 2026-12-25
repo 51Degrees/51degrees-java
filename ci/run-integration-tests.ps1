@@ -47,7 +47,7 @@ try {
     # the key from _51DEGREES_RESOURCE_KEY_BESPOKE and gives it to the example
     # as _51DEGREES_RESOURCE_KEY.
     Invoke-WithJavaHome $compileJavaHome {
-        mvn test @MavenOptions $testJvm -DfailIfNoTests=false "-Dsurefire.failIfNoSpecifiedTests=false" -Dtest=ExampleTests
+        Invoke-Maven test @MavenOptions $testJvm -DfailIfNoTests=false "-Dsurefire.failIfNoSpecifiedTests=false" -Dtest=ExampleTests
     }
     if ($LASTEXITCODE -ne 0) { $failed += 'pipeline developer examples' }
 } finally {
@@ -67,7 +67,7 @@ if ($Version) {
         Push-Location "$RepoName/$example"
         try {
             Invoke-WithJavaHome $compileJavaHome {
-                mvn clean test @MavenOptions $testJvm @versionArgs
+                Invoke-Maven clean test @MavenOptions $testJvm @versionArgs
             }
             if ($LASTEXITCODE -ne 0) { $failed += $example }
         } finally {
@@ -97,7 +97,7 @@ function Invoke-ContractTests {
     Push-Location "$RepoName/examples/device-detection"
     try {
         Invoke-WithJavaHome $compileJavaHome {
-            mvn @MavenOptions -pl $Module -am package -DskipTests @versionArgs
+            Invoke-Maven @MavenOptions -pl $Module -am package -DskipTests @versionArgs
         }
         if ($LASTEXITCODE -ne 0) { throw "Building the $Label web example failed." }
         $jar = (Get-ChildItem "$Module/target/*-jar-with-dependencies.jar" | Select-Object -First 1).FullName

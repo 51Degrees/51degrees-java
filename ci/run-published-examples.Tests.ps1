@@ -17,7 +17,7 @@ BeforeAll {
     # trees and a commit with one package's tag on it in origin.
     $script:Root = Join-Path $TestDrive 'repository'
     New-Item -ItemType Directory (Join-Path $Root 'ci') -Force | Out-Null
-    foreach ($file in 'run-published-examples.ps1', 'packages.ps1') {
+    foreach ($file in 'run-published-examples.ps1', 'packages.ps1', 'maven.ps1') {
         Copy-Item (Join-Path $PSScriptRoot $file) (Join-Path $Root 'ci')
     }
     foreach ($tree in 'examples/device-detection', 'examples/ip-intelligence') {

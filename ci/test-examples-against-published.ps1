@@ -22,6 +22,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
+. "$PSScriptRoot/maven.ps1"
 
 $Central = 'https://repo1.maven.org/maven2'
 
@@ -142,7 +143,7 @@ foreach ($product in $Products) {
     try {
         # -fae builds every module whose dependencies built, so one failing
         # module does not hide the others.
-        mvn -B --no-transfer-progress -fae test "-Dmaven.repo.local=$LocalRepository" @versionArgs
+        Invoke-Maven -B --no-transfer-progress -fae test "-Dmaven.repo.local=$LocalRepository" @versionArgs
         if ($LASTEXITCODE -ne 0) { $failed += "$product examples" }
     } finally {
         Pop-Location
