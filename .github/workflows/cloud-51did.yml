@@ -45,6 +45,7 @@ on:
       - 'pipeline/pipeline.cloudrequestengine/**'
       - 'pipeline/owid-java/**'
       - '.github/workflows/cloud-51did.yml'
+      - 'ci/maven.ps1'
 
 # Every compiler and tool warning is an error in the builds 51Degrees runs.
 # The poms and the native CMake files read this variable.

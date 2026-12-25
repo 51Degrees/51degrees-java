@@ -212,7 +212,7 @@ jobs:
             echo "Files the pull request changes:"
             echo "$changed"
             run=false
-            for file in .github/workflows/examples-fresh-clone.yml ci/test-examples-against-published.ps1; do
+            for file in .github/workflows/examples-fresh-clone.yml ci/test-examples-against-published.ps1 ci/maven.ps1; do
               if grep -qxF "$file" <<< "$changed"; then run=true; fi
             done
           fi

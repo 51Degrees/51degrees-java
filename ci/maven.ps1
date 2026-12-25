@@ -3,12 +3,14 @@
 # What Maven prints when a file could not be fetched.
 $MavenFetchFailures = 'Could not (find|transfer) artifact|Failed to read artifact descriptor|was not found in \S+ during a previous attempt'
 
-# Runs mvn with the arguments given. When it fails only because a plugin or
-# package could not be fetched, it runs again after a pause, up to 3 times in
-# all. Any other failure, such as a compile error or a failed test, is never
-# run again. -U makes Maven ask again for a file it has noted as missing.
+# Runs mvn with the arguments given. When it fails because a plugin or package
+# could not be fetched, it runs again after a pause, up to 3 times in all. A
+# compile error, a failed test, or any other goal that fails is never run
+# again. A file that does not exist looks the same as one Maven Central failed
+# to serve, so that build runs 3 times too. -U makes Maven ask again for a file
+# it has noted as missing. The output of every run is passed on.
 function Invoke-Maven {
-    $stop = $PSNativeCommandUseErrorActionPreference
+    $stop = $PSNativeCommandUseErrorActionPreference -and $ErrorActionPreference -eq 'Stop'
     $PSNativeCommandUseErrorActionPreference = $false
     $pauses = 30, 60
     for ($try = 0; ; $try++) {
@@ -25,6 +27,6 @@ function Invoke-Maven {
         Write-Host "::warning::Maven could not fetch a file, so it runs again in $($pauses[$try]) seconds: $($refused[0].Trim())"
         Start-Sleep -Seconds $pauses[$try]
     }
-    if ($refused) { Write-Host "::error::Maven could not fetch a file: $($refused[0].Trim())" }
+    if ($refused -and -not $other) { Write-Host "::error::Maven could not fetch a file: $($refused[0].Trim())" }
     if ($stop) { throw "Maven ended with exit code $LASTEXITCODE." }
 }
