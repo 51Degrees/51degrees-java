@@ -472,6 +472,9 @@ public class FetchAndCacheTests {
                 new String[]{"Content-Digest", "(", "Signature", badSignature,
                     "Signature-Input", "sig=" + params}, false},
         };
+        // Every case runs, and the ones that don't give what they should
+        // are listed together, so a change shows each case it breaks.
+        List<String> wrong = new ArrayList<>();
         for (Object[] c : cases) {
             String[] sent = (String[]) c[1];
             FakeHttpClient.Answer answer = directory(DIRECTORY_JSON);
@@ -484,16 +487,17 @@ public class FetchAndCacheTests {
                 .setHttpClient(client)
                 .setHostResolver(client::resolve)));
             boolean used = (Boolean) c[2];
-            assertEquals(
-                used ? Constants.STATUS_VERIFIED : Constants.STATUS_UNVERIFIED,
-                result.getAgentSignature().getValue(),
-                (String) c[0]);
-            assertEquals(
-                used ? Constants.REASON_VERIFIED :
-                    Constants.REASON_DIRECTORY_UNAVAILABLE,
-                result.getAgentSignatureReason().getValue(),
-                (String) c[0]);
+            String expected = used ?
+                Constants.STATUS_VERIFIED + " " + Constants.REASON_VERIFIED :
+                Constants.STATUS_UNVERIFIED + " " +
+                    Constants.REASON_DIRECTORY_UNAVAILABLE;
+            String actual = result.getAgentSignature().getValue() + " " +
+                result.getAgentSignatureReason().getValue();
+            if (expected.equals(actual) == false) {
+                wrong.add(c[0] + " gave " + actual);
+            }
         }
+        assertEquals(new ArrayList<String>(), wrong);
     }
 
     /**
@@ -588,6 +592,37 @@ public class FetchAndCacheTests {
             result.getAgentSignatureCardUrl().getValue());
         assertEquals("tdm", result.getAgentSignaturePurpose().getValue());
         assertEquals(1, http.getRequestCount(registry));
+    }
+
+    /**
+     * A card describes the agent on the outcome the request reports,
+     * whatever its status. Here the directory is read but lacks the key the
+     * signature names, so the request reports Invalid with reason
+     * UnknownKey, and the card from the registry still names the agent.
+     */
+    @Test
+    public void cardDescribesTheAgentOnAnOutcomeThatIsNotVerified()
+        throws Exception {
+        JSONArray vectors = new JSONArray(
+            KeyFixtures.readText("web_bot_auth_registry_v1.json"));
+        String registry = "https://registry.test/registry.txt";
+        http.add(registry, new FakeHttpClient.Answer(200, "text/plain",
+            vectors.getJSONObject(0).getString("registry_txt")));
+        JSONObject card = new JSONArray(KeyFixtures.readText(
+            "web_bot_auth_signature_agent_card_v1.json")).getJSONObject(0);
+        http.add(card.getString("url"), new FakeHttpClient.Answer(
+            200, Constants.JSON_MEDIA_TYPE,
+            card.getJSONObject("card").toString()));
+        String jwksUri = card.getJSONObject("card").getString("jwks_uri");
+        http.add(jwksUri, directory(DIRECTORY_JSON));
+        RequestSigner.Options options = new RequestSigner.Options();
+        options.signatureAgent = "https://example.com";
+        options.keyId = "a-key-the-directory-lacks";
+        IAgentSignatureData result = process(
+            pipeline(builder().setRegistry(registry)), options);
+        assertOutcome(result,
+            Constants.STATUS_INVALID, Constants.REASON_UNKNOWN_KEY);
+        assertEquals("Example Bot", result.getAgentSignatureName().getValue());
     }
 
     /**
@@ -811,6 +846,55 @@ public class FetchAndCacheTests {
             pipeline(builder().setRegistry(registry)));
         assertOutcome(result, Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
         assertFalse(result.getAgentSignatureName().hasValue());
+    }
+
+    /**
+     * The first request that finds a directory still being fetched logs a
+     * warning that names the directory and says the fetch didn't end
+     * within the request's wait budget.
+     */
+    @Test
+    public void aDirectoryStillBeingFetchedLogsTheWaitBudget()
+        throws Exception {
+        List<String> warnings =
+            java.util.Collections.synchronizedList(new ArrayList<String>());
+        ILoggerFactory loggers = name -> {
+            if (AgentSignatureElement.class.getName().equals(name) == false) {
+                return LoggerFactory.getLogger(name);
+            }
+            return (org.slf4j.Logger) java.lang.reflect.Proxy.newProxyInstance(
+                org.slf4j.Logger.class.getClassLoader(),
+                new Class<?>[]{org.slf4j.Logger.class},
+                (proxy, method, args) -> {
+                    if ("warn".equals(method.getName()) &&
+                        args != null && args.length > 0) {
+                        warnings.add(String.valueOf(args[0]));
+                    }
+                    if (method.getReturnType() == boolean.class) {
+                        return "isWarnEnabled".equals(method.getName());
+                    }
+                    if ("getName".equals(method.getName())) {
+                        return name;
+                    }
+                    return null;
+                });
+        };
+        http.hold();
+        IAgentSignatureData result = process(pipeline(
+            new AgentSignatureElementBuilder(loggers)
+                .setHttpClient(http)
+                .setHostResolver(http::resolve)
+                .setClock(now::get)
+                .setWaitBudget(300)
+                .setCacheLifetime(LIFETIME)
+                .setNegativeCacheLifetime(NEGATIVE_LIFETIME)));
+        assertOutcome(result,
+            Constants.STATUS_TIMEOUT, Constants.REASON_DIRECTORY_PENDING);
+        assertEquals(1, warnings.size(), String.valueOf(warnings));
+        assertTrue(warnings.get(0).contains(
+            "had not been fetched within this request's wait budget of 300ms"),
+            warnings.get(0));
+        assertTrue(warnings.get(0).contains(DIRECTORY), warnings.get(0));
     }
 
     // Bounds.
