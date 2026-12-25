@@ -869,10 +869,10 @@ final class DirectoryFetcher {
      * read has an inner list member under the directory tag. A response
      * with no such member is accepted, because the agents signing today do
      * not all send one. Under the directory tag, a Signature header or
-     * member that can't be read is a signature that can't be checked, so
-     * the response may not be used.
+     * member that is missing or can't be read is a signature that can't be
+     * checked, so the response may not be used.
      * @return null where the response may be used, or why it may not
-     * @see <a href="https://github.com/51Degrees/specifications/blob/7ac8501/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L681-L707">The response signature and digest</a>
+     * @see <a href="https://github.com/51Degrees/specifications/blob/ad0cb6a/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L681-L709">The response signature and digest</a>
      */
     String verifyResponseSignature(
         String url,

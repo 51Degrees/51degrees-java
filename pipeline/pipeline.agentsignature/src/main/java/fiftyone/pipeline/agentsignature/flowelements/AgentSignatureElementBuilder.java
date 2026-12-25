@@ -43,8 +43,9 @@ import java.util.function.Supplier;
  * as text.
  * <p>
  * The element sets IsCrawler in Device Detection's Element Data for a
- * request that carries a Web Bot Auth signature, so add it to the Pipeline
- * after Device Detection and outside any parallel group.
+ * request that carries a Web Bot Auth signature, so it is meant to be
+ * added to the Pipeline after Device Detection and outside any parallel
+ * group.
  * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L797-L823">Specification</a>
  */
 @ElementBuilder

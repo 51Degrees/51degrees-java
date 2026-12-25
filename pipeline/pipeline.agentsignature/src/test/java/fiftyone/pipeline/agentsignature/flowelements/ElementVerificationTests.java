@@ -313,12 +313,20 @@ public class ElementVerificationTests {
             Constants.REASON_SIGNATURE_MISMATCH);
     }
 
+    /**
+     * A 2047 bit RSA key is one bit under the floor, so a request signed
+     * with it reports Invalid with reason SignatureMismatch.
+     */
     @Test
     public void rsaKeyOf2047BitsGivesSignatureMismatch() throws Exception {
         assertRsaKeyOutcome(2047, Constants.STATUS_INVALID,
             Constants.REASON_SIGNATURE_MISMATCH);
     }
 
+    /**
+     * A 2048 bit RSA key is at the floor, so a request signed with it
+     * verifies.
+     */
     @Test
     public void rsaKeyOf2048BitsVerifies() throws Exception {
         assertRsaKeyOutcome(2048, Constants.STATUS_VERIFIED,

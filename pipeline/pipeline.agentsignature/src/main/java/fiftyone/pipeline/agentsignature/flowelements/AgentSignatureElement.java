@@ -91,8 +91,8 @@ import static fiftyone.pipeline.core.Constants.EVIDENCE_SERVER_PREFIX;
  * <p>
  * A request that carries a Web Bot Auth signature, verified or not, also
  * has IsCrawler set to true in Device Detection's Element Data, so the
- * element is added to the Pipeline after Device Detection and outside any
- * parallel group. Build one with {@link AgentSignatureElementBuilder}.
+ * element is meant to be added to the Pipeline after Device Detection and
+ * outside any parallel group. Build one with {@link AgentSignatureElementBuilder}.
  * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/pipeline-elements/agent-signature-element.md">Specification</a>
  */
 public final class AgentSignatureElement
@@ -625,9 +625,9 @@ public final class AgentSignatureElement
      * Pipeline has no Device Detection there is nothing to set, and that is
      * not an error.
      * <p>
-     * The element runs after Device Detection and outside any parallel
-     * group, so Device Detection has finished with the instance and nothing
-     * else writes it now. Device Detection closed it to writes when it
+     * Where the element runs after Device Detection and outside any
+     * parallel group, as it is meant to, Device Detection has finished with
+     * the instance and nothing else writes it now. Device Detection closed it to writes when it
      * finished, so the element opens it again, as a Flow Element that shares
      * an instance does, writes the one Property its specification names,
      * and closes it again.
@@ -1136,10 +1136,10 @@ public final class AgentSignatureElement
 
     /**
      * Fill the card Properties of the outcome the request reports from the
-     * registries, once every signature's directory has been waited for. It
-     * waits only for what is left of the wait budget, and where that runs
-     * out the card Properties have no value. A card never changes the
-     * outcome's status.
+     * registries, once that outcome is chosen and no signature is left to
+     * look up. It waits only for what is left of the wait budget, and where
+     * that runs out the card Properties have no value. A card never changes
+     * the outcome's status.
      */
     private AgentSignatureOutcome withRegistryCard(
         AgentSignatureOutcome outcome,
