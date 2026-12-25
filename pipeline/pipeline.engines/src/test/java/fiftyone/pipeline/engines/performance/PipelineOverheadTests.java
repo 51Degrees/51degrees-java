@@ -39,7 +39,6 @@ import org.slf4j.LoggerFactory;
 
 import java.util.*;
 import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import static fiftyone.pipeline.util.StringManipulation.stringJoin;
 import static org.junit.Assert.assertEquals;
@@ -122,9 +121,13 @@ public class PipelineOverheadTests {
 
     /**
      * Returns the milliseconds per Process call of each measured round,
-     * lowest first, after the warm up rounds.
+     * lowest first, after the warm up rounds. Logs them on one line that
+     * names the test, which ci/run-unit-tests.ps1 copies to the build log,
+     * so each runner's figures can be read there whether the test passes
+     * or fails.
      */
-    private static double[] measureRounds(ProcessCall call) throws Exception {
+    private static double[] measureRounds(String test, ProcessCall call)
+        throws Exception {
         for (int i = 0; i < WarmUpRounds; i++) {
             measureRound(call);
         }
@@ -133,8 +136,8 @@ public class PipelineOverheadTests {
             rounds[i] = measureRound(call);
         }
         Arrays.sort(rounds);
-        logger.info("Rounds in ms per call {}", Arrays.toString(rounds));
-        logger.info("Median was {} millis", median(rounds));
+        logger.info("PipelineOverheadTests {} rounds in ms per call {}, " +
+            "median {}", test, Arrays.toString(rounds), median(rounds));
         return rounds;
     }
 
@@ -146,8 +149,13 @@ public class PipelineOverheadTests {
         return (System.nanoTime() - start) / 1_000_000.0 / Iterations;
     }
 
-    private static double median(double[] rounds) {
-        return rounds[rounds.length / 2];
+    /**
+     * The median of an odd number of rounds, in any order.
+     */
+    static double median(double[] rounds) {
+        double[] sorted = rounds.clone();
+        Arrays.sort(sorted);
+        return sorted[sorted.length / 2];
     }
 
     /**
@@ -192,7 +200,8 @@ public class PipelineOverheadTests {
 
     @Test
     public void PipelineOverhead_NoCache() throws Exception {
-        double[] rounds = measureRounds(() -> processOnce(null));
+        double[] rounds = measureRounds("PipelineOverhead_NoCache",
+            () -> processOnce(null));
         assertBelowLimit(rounds);
     }
 
@@ -202,7 +211,8 @@ public class PipelineOverheadTests {
         // timing starts. Timed, it would measure the process cost and not the
         // overhead.
         final Map<String, Object> evidence = fillCache();
-        double[] rounds = measureRounds(() -> processOnce(evidence));
+        double[] rounds = measureRounds("PipelineOverhead_Cache",
+            () -> processOnce(evidence));
 
         // The cache answered every call after the first.
         assertEquals(1, engine.getProcessCount());
@@ -210,36 +220,19 @@ public class PipelineOverheadTests {
     }
 
     /**
-     * The length of the stall, and the call it comes before. 2.1 sec is about
-     * the time lost in the slowest round recorded on a shared CI runner. The
-     * call is in the middle of the first measured round.
-     */
-    private static final long StallMillis = 2_100;
-    private static final int StallAtCall =
-        WarmUpRounds * Iterations + Iterations / 2;
-
-    /**
-     * A shared runner can stop the test for a while, as a garbage collection
-     * or another job on the same host does. That slows the round it falls
-     * in past the limit, but not the median of the rounds.
+     * The median of seven rounds is the fourth lowest, so up to three slow
+     * rounds leave it where it was, and four move it.
      */
     @Test
-    public void PipelineOverhead_Cache_OneStall() throws Exception {
-        final Map<String, Object> evidence = fillCache();
-        final AtomicInteger calls = new AtomicInteger();
-        double[] rounds = measureRounds(() -> {
-            if (calls.incrementAndGet() == StallAtCall) {
-                Thread.sleep(StallMillis);
-            }
-            processOnce(evidence);
-        });
-
-        assertEquals(1, engine.getProcessCount());
-        assertTrue(
-            "The stall fell in no measured round. Rounds in ms per call " +
-                Arrays.toString(rounds),
-            rounds[rounds.length - 1] >= maxOverheadPerCallMillis);
-        assertBelowLimit(rounds);
+    public void Median_IgnoresUpToThreeSlowRounds() {
+        double usual = 0.001;
+        double slow = 0.21;
+        assertEquals(usual, median(new double[]{
+            usual, slow, usual, usual, usual, usual, usual}), 0);
+        assertEquals(usual, median(new double[]{
+            slow, usual, slow, usual, slow, usual, usual}), 0);
+        assertEquals(slow, median(new double[]{
+            slow, usual, slow, usual, slow, slow, usual}), 0);
     }
 
     @Test
