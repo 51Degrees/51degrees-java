@@ -21,7 +21,7 @@ if ($IsMacOS) {
 
     # -f gives Maven the repository, so it reads the retries in .mvn, and what
     # it prints goes to the log too, because -q sends its errors there.
-    mvn -f $RepoName help:evaluate -Dexpression="settings.localRepository" -q -DforceStdout |
+    Invoke-Maven -f $RepoName help:evaluate -Dexpression="settings.localRepository" -q -DforceStdout |
         Tee-Object -Variable mvnLocalRepo | Out-Host
     Write-Host "Maven local repo: $mvnLocalRepo"
 

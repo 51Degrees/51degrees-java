@@ -17,7 +17,7 @@ Push-Location $RepoName
 try {
     Write-Host "Building '$Name'"
     Invoke-WithJavaHome (Get-CompileJavaHome $JavaSDKEnvVar) {
-        mvn package @MavenOptions -DskipTests -pl ($NativePackages.Path -join ',') -am
+        Invoke-Maven package @MavenOptions -DskipTests -pl ($NativePackages.Path -join ',') -am
     }
 } finally {
     Write-Host "Leaving '$RepoName'"

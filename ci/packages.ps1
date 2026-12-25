@@ -1,6 +1,8 @@
 # Shared by the scripts in this folder, which dot-source it. Paths are
 # relative to the repository root.
 
+. "$PSScriptRoot/maven.ps1"
+
 # The package trees in this repository. The root pom.xml builds them all in
 # one reactor but is not their parent. Publish says whether the tree's
 # packages go to Maven Central. The examples are built and tested but never

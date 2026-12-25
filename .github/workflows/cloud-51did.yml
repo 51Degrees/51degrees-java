@@ -114,8 +114,9 @@ jobs:
           }
           # Only the Pipeline API tree is built, as in its own repository.
           $testJava = Join-Path '${{ steps.test-jdk.outputs.path }}' 'bin' 'java'
-          mvn -B -f pipeline/pom.xml `
-            -pl pipeline.did,pipeline.cloudrequestengine -am test `
+          . "$env:GITHUB_WORKSPACE/ci/maven.ps1"
+          Invoke-Maven -B -f pipeline/pom.xml `
+            -pl 'pipeline.did,pipeline.cloudrequestengine' -am test `
             "-Djvm=$testJava" `
             '-Dtest=DidClientLiveTests,CloudRequestEngineLiveTests#build_Process_LicenseKeyAlone*' `
             -DfailIfNoTests=false

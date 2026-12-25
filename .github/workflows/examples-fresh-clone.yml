@@ -23,6 +23,7 @@ on:
       - 'examples/**'
       - 'cxx'
       - '.github/workflows/examples-fresh-clone.yml'
+      - 'ci/maven.ps1'
       - 'ci/run-fresh-clone-example.ps1'
       - 'ci/test-examples-against-published.ps1'
   push:
@@ -93,7 +94,9 @@ jobs:
       - name: Build the console examples against the published packages
         working-directory: examples/${{ matrix.product }}
         shell: pwsh
-        run: mvn -B --no-transfer-progress -pl console -am package -DskipTests
+        run: |
+          . "$env:GITHUB_WORKSPACE/ci/maven.ps1"
+          Invoke-Maven -B --no-transfer-progress -pl console -am package -DskipTests
 
       # The example follows the data file's link, which names a stand-in on
       # the runner while it runs.
@@ -113,7 +116,9 @@ jobs:
       - name: Build every example and its tests against the published packages
         working-directory: examples/${{ matrix.product }}
         shell: pwsh
-        run: mvn -B --no-transfer-progress package -DskipTests
+        run: |
+          . "$env:GITHUB_WORKSPACE/ci/maven.ps1"
+          Invoke-Maven -B --no-transfer-progress package -DskipTests
 
   other-systems:
     name: ${{ matrix.product }} on ${{ matrix.os }}
@@ -169,7 +174,9 @@ jobs:
       - name: Build the console examples against the published packages
         working-directory: examples/${{ matrix.product }}
         shell: pwsh
-        run: mvn -B --no-transfer-progress -pl console -am package -DskipTests
+        run: |
+          . "$env:GITHUB_WORKSPACE/ci/maven.ps1"
+          Invoke-Maven -B --no-transfer-progress -pl console -am package -DskipTests
 
       - name: Run the getting started example from the repository root
         shell: pwsh

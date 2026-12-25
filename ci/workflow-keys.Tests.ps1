@@ -1,6 +1,16 @@
 # Tests of the workflows in .github/workflows that set resource and license
 # keys.
 
+BeforeAll {
+    # The workflow steps run here load ci/maven.ps1 from the workspace.
+    $script:Workspace = $env:GITHUB_WORKSPACE
+    $env:GITHUB_WORKSPACE = Split-Path $PSScriptRoot
+}
+
+AfterAll {
+    $env:GITHUB_WORKSPACE = $script:Workspace
+}
+
 Describe 'the workflows' {
 
     # Each name holds one thing, so a workflow never fills one name from the
@@ -32,7 +42,7 @@ Describe 'the workflows' {
         $workflows = Join-Path $PSScriptRoot '../.github/workflows'
         foreach ($file in Get-ChildItem $workflows -Filter *.yml) {
             $text = Get-Content -Raw $file.FullName
-            if ($text -match '(?m)^\s*(run:\s*)?mvn\s') {
+            if ($text -match '(?m)^\s*(run:\s*)?(mvn|Invoke-Maven)\s') {
                 $text | Should -MatchExactly (
                     '(?m)^env[:]\s*\n\s+_51DEGREES_WARNINGS_AS_ERRORS:\s*''true''') `
                     -Because "$($file.Name) runs Maven"

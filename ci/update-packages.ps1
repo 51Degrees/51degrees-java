@@ -21,7 +21,7 @@ foreach ($package in $Trees) {
     Write-Host "Updating dependencies of '$($package.Path)'. Patch version only. Snapshots allowed: $allowSnapshots."
     Push-Location "$RepoName/$($package.Path)"
     try {
-        mvn versions:update-properties @MavenOptions `
+        Invoke-Maven versions:update-properties @MavenOptions `
             "-DallowMinorUpdates=false" `
             "-DallowSnapshots=$allowSnapshots" `
             "-DexcludeProperties=pipeline.version,devicedetection.version" `
