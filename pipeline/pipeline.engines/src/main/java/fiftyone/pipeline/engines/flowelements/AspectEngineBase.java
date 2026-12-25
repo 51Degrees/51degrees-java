@@ -25,7 +25,12 @@ package fiftyone.pipeline.engines.flowelements;
 import fiftyone.pipeline.core.data.ElementDataBase;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.data.factories.ElementDataFactory;
+import fiftyone.pipeline.core.exceptions.PipelineConfigurationException;
+import fiftyone.pipeline.core.flowelements.ElementDataSharer;
+import fiftyone.pipeline.core.flowelements.FlowElement;
 import fiftyone.pipeline.core.flowelements.FlowElementBase;
+import fiftyone.pipeline.core.flowelements.ParallelElements;
+import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.engines.caching.FlowCache;
 import fiftyone.pipeline.engines.configuration.LazyLoadingConfiguration;
 import fiftyone.pipeline.engines.data.AspectData;
@@ -57,7 +62,11 @@ public abstract class AspectEngineBase<
     /** Explains why a property has no value. */
     protected MissingPropertyService missingPropertyService;
 
-    /** Caches results, or null when there is no cache. */
+    /**
+     * Caches results, or null when there is no cache. The cache is checked
+     * against the Pipeline each time it is used, so one a subclass sets
+     * here directly is checked too.
+     */
     protected FlowCache cache = null;
 
     /**
@@ -78,10 +87,102 @@ public abstract class AspectEngineBase<
     @Override
     public abstract String getDataSourceTier();
 
+    /**
+     * Set the results cache. A cache is refused while the engine is in a
+     * Pipeline where another Flow Element writes the engine's Element Data,
+     * because that Flow Element would write into a cached instance that
+     * other requests are reading. Building such a Pipeline with the cache
+     * already set fails in the same way, and so does processing a request
+     * where the cache would be used. Each such request throws, and the
+     * engine doesn't process it without the cache, so the refusal holds
+     * until the cache or that Flow Element is taken out.
+     * @param cache the cache
+     * @throws PipelineConfigurationException if a Pipeline the engine is in
+     * has another Flow Element that writes its Element Data
+     * @see <a href="https://github.com/51Degrees/specifications/blob/7597e33/pipeline-specification/features/caching.md?plain=1#L132-L146">Caching</a>
+     */
     @Override
     public void setCache(FlowCache cache) {
+        if (cache != null) {
+            for (Pipeline pipeline : getPipelines()) {
+                refuseSharedCache(pipeline);
+            }
+        }
         this.cache = cache;
         cache.setFlowElement(this);
+    }
+
+    /**
+     * Whether the engine has a results cache, for a Flow Element that writes
+     * the engine's Element Data and refuses a Pipeline where it has one. The
+     * engine's own checks read the cache itself rather than this method.
+     * @return true where the engine has a results cache
+     */
+    public boolean hasResultsCache() {
+        return cache != null;
+    }
+
+    /**
+     * Refuse a Pipeline in which another Flow Element writes the engine's
+     * Element Data while the engine has a cache.
+     * @param pipeline the Pipeline the engine is being added to
+     * @throws PipelineConfigurationException if the engine has a cache and
+     * another Flow Element of the Pipeline writes its Element Data
+     * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/features/thread-safety.md?plain=1#L243-L246">Thread safety</a>
+     */
+    @Override
+    public void addPipeline(Pipeline pipeline) {
+        if (cache != null) {
+            refuseSharedCache(pipeline);
+        }
+        super.addPipeline(pipeline);
+    }
+
+    /**
+     * Throw where another Flow Element of the Pipeline, a member of a group
+     * at any depth included, has the engine's Element Data key or writes the
+     * engine's Element Data as an {@link ElementDataSharer}.
+     */
+    private void refuseSharedCache(Pipeline pipeline) {
+        if (pipeline != null &&
+            writtenByAnother(pipeline.getFlowElements())) {
+            throw new PipelineConfigurationException(String.format(
+                "The engine '%s' has a results cache, so another Flow " +
+                    "Element must not write its Element Data, and one in " +
+                    "the Pipeline does.",
+                getElementDataKey()));
+        }
+    }
+
+    private boolean writtenByAnother(List<FlowElement<?, ?>> elements) {
+        if (elements == null) {
+            return false;
+        }
+        String key = getElementDataKey();
+        for (FlowElement<?, ?> element : elements) {
+            if (element == this) {
+                continue;
+            }
+            if (element instanceof ParallelElements) {
+                if (writtenByAnother(
+                    ((ParallelElements) element).getFlowElements())) {
+                    return true;
+                }
+                continue;
+            }
+            if (key.equalsIgnoreCase(element.getElementDataKey())) {
+                return true;
+            }
+            if (element instanceof ElementDataSharer) {
+                for (String shared :
+                    ((ElementDataSharer) element).getSharedElementDataKeys()) {
+                    if (key.equalsIgnoreCase(shared)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     /**
@@ -191,6 +292,10 @@ public abstract class AspectEngineBase<
         boolean cacheUsed = cache != null && isCacheUsed(flowData);
 
         if (cacheUsed) {
+            // Checked here as well as when the cache is set and when the
+            // engine is added to a Pipeline, because the cache and the keys
+            // other Flow Elements write can change after those checks.
+            refuseSharedCache(flowData.getPipeline());
             Object cacheResultsObject = cache.get(flowData);
             Class<TData> type = getTypedDataKey().getType();
             if (type.isInstance(cacheResultsObject)) {
