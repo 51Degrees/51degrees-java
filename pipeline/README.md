@@ -1,4 +1,4 @@
-# 51Degrees Pipeline
+# 51Degrees Pipeline for Java
 
 ![51Degrees](https://raw.githubusercontent.com/51Degrees/51degrees-java/main/.github/images/logo-160.png "Data rewards the curious") **Java Pipeline**
 
