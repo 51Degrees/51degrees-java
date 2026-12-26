@@ -244,4 +244,30 @@ public class SignatureBaseTests {
         assertTrue(tooLong[0]);
         assertEquals(Arrays.asList("@authority", "host"), read);
     }
+
+    /**
+     * Where the parameters alone pass the limit, a first component that
+     * can't be rebuilt is reported as that and not as a base too long, and
+     * a first component that can be rebuilt gives a base too long.
+     */
+    @Test
+    public void firstComponentIsReadBeforeTheLimitIsCompared() {
+        SfDictionary input = StructuredFieldParser.tryParseDictionary(
+            "sig1=(\"@authority\");created=1");
+        assertNotNull(input);
+        List<SfItem> components = input.get("sig1").getInnerList();
+        String parameters = new String(
+            new char[SignatureBase.MAXIMUM_BASE_BYTES]).replace('\0', 'a');
+        boolean[] tooLong = new boolean[1];
+        assertNull(SignatureBase.tryBuild(
+            components, parameters, (name, component) -> null, tooLong));
+        assertFalse(tooLong[0]);
+        assertNull(SignatureBase.tryBuild(
+            components, parameters, (name, component) -> "a", tooLong));
+        assertTrue(tooLong[0]);
+        assertNull(SignatureBase.tryBuild(
+            new ArrayList<SfItem>(), parameters,
+            (name, component) -> null, tooLong));
+        assertTrue(tooLong[0]);
+    }
 }

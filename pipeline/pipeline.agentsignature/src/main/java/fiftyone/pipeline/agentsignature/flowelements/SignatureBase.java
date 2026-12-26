@@ -97,10 +97,12 @@ final class SignatureBase {
      * Build the signature base, as {@link #tryBuild(List, String,
      * ComponentResolver)} does, saying where it fails for its length. Every
      * identifier is checked before any value is read. The length of the
-     * base is then added up, the '@signature-params' line first and then
-     * each line as its value is read, and the base is built only where the
-     * total stays within {@link #MAXIMUM_BASE_BYTES}. Once the total passes
-     * the limit no further value is read.
+     * base is then added up, starting from the '@signature-params'
+     * line and adding each line as its value is read, and the base is built
+     * only where the total stays within {@link #MAXIMUM_BASE_BYTES}. The
+     * total is compared once a value has been read, so a first component
+     * that can't be rebuilt is reported as that. Once the total passes the
+     * limit no further value is read.
      * @param components the covered components
      * @param signatureParams the signature parameters
      * @param resolver the source of the component values
@@ -128,10 +130,6 @@ final class SignatureBase {
         String paramsLine =
             "\"" + SIGNATURE_PARAMS_NAME + "\": " + signatureParams;
         long length = paramsLine.length();
-        if (length > MAXIMUM_BASE_BYTES) {
-            tooLong[0] = true;
-            return null;
-        }
         // RFC 9421 section 2.5 writes each component identifier in its
         // strict serialization, so the line starts the way a compliant
         // signer wrote it whatever legal spelling the header used.
@@ -152,6 +150,11 @@ final class SignatureBase {
                 tooLong[0] = true;
                 return null;
             }
+        }
+        if (length > MAXIMUM_BASE_BYTES) {
+            // Only a list with no component reaches here over the limit.
+            tooLong[0] = true;
+            return null;
         }
         StringBuilder builder = new StringBuilder((int) length);
         for (int i = 0; i < identifiers.length; i++) {
