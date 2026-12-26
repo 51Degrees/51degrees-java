@@ -155,12 +155,16 @@ public class LiveCloudKeysTests {
 
     /**
      * The reason travels into the message, so a key without the marketing
-     * product reads as that and not as a fault in the service.
+     * product reads as that and not as a fault in the service, and the
+     * message names the variable that holds the key, never the key.
      */
     @Test
     public void notEntitled_CarriesTheReasonAndNamesTheProduct() {
         String message = LiveCloudKeys.notEntitled(
-            "id.usage=standard", REFUSED, LiveCloudKeys.MARKETING);
+            "_51DEGREES_RESOURCE_KEY_51DID", "id.usage=standard", REFUSED,
+            LiveCloudKeys.MARKETING);
+        assertTrue(message, message.startsWith(
+            "The resource key in _51DEGREES_RESOURCE_KEY_51DID "));
         assertTrue(message, message.contains("id.usage=standard"));
         assertTrue(message, message.contains("(" + REFUSED + ")"));
         assertTrue(message,
@@ -170,7 +174,10 @@ public class LiveCloudKeysTests {
     @Test
     public void notEntitled_SaysWhenTheServiceGaveNoReason() {
         String message = LiveCloudKeys.notEntitled(
-            "id.usage=non-marketing", null, LiveCloudKeys.FODID);
+            "_51DEGREES_RESOURCE_KEY_BESPOKE", "id.usage=non-marketing", null,
+            LiveCloudKeys.FODID);
+        assertTrue(message,
+            message.contains("_51DEGREES_RESOURCE_KEY_BESPOKE"));
         assertTrue(message, message.contains("(no reason given)"));
         assertTrue(message,
             message.contains("does not carry the FODid product"));
