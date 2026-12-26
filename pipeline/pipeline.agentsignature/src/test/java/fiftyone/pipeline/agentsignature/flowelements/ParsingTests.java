@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -388,6 +389,60 @@ public class ParsingTests {
         assertNull(
             SignatureAgentEntry.tryParse(header, true),
             "The header '" + header + "' should not be read.");
+    }
+
+    /**
+     * RFC 3986 allows no space in a URI, so a member with one before or
+     * after its address is not read, whatever its type.
+     */
+    @ParameterizedTest(name = "''{0}''")
+    @ValueSource(strings = {
+        " https://agent.test",
+        "https://agent.test ",
+        "https://agent.test/ ",
+        " data:application/http-message-signatures-directory+json,a",
+    })
+    public void signatureAgentWithASpaceAroundTheAddressIsUnreadable(
+        String address) {
+        String quoted = "\"" + address + "\"";
+        assertNull(SignatureAgentEntry.tryParse(quoted, true));
+        assertNull(SignatureAgentEntry.tryParse("agent1=" + quoted, true));
+        assertNull(SignatureAgentEntry.tryParse(
+            "agent1=" + quoted + ";type=jwks_uri", true));
+        assertNull(SignatureAgentEntry.tryParse(
+            "agent1=" + quoted + ";type=cimd", true));
+    }
+
+    /**
+     * A member of type directory is a bare origin with at most the path
+     * '/', so any other path is not read, even one that RFC 3986 section
+     * 5.2.4 would shorten to '/'.
+     */
+    @ParameterizedTest(name = "''{0}''")
+    @ValueSource(strings = {
+        "//", "///", "/.", "/./", "/..", "/a/..", "/a/../", "/a",
+    })
+    public void directoryAddressWithAPathIsUnreadable(String path) {
+        String quoted = "\"https://agent.test" + path + "\"";
+        assertNull(SignatureAgentEntry.tryParse(quoted, true));
+        assertNull(SignatureAgentEntry.tryParse("agent1=" + quoted, true));
+        assertNull(SignatureAgentEntry.tryParse(
+            "agent1=" + quoted + ";type=directory", true));
+    }
+
+    /**
+     * A member of type directory is read with no path and with the path
+     * '/', and both give the same key address.
+     */
+    @ParameterizedTest(name = "''{0}''")
+    @ValueSource(strings = {"", "/"})
+    public void directoryAddressWithNoPathIsRead(String path) {
+        List<SignatureAgentEntry> entries = SignatureAgentEntry.tryParse(
+            "agent1=\"https://agent.test" + path + "\"", true);
+        assertNotNull(entries);
+        assertEquals(
+            "https://agent.test" + Constants.DIRECTORY_PATH,
+            entries.get(0).getKeyUrl());
     }
 
     /**

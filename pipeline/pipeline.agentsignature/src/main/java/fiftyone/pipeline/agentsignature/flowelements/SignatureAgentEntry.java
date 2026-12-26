@@ -194,10 +194,9 @@ final class SignatureAgentEntry {
             return null;
         }
 
-        // An absolute URI starts with its scheme. Leading and trailing
-        // spaces are not part of the address.
-        String address = value.trim();
-        String scheme = readScheme(address);
+        // An absolute URI starts with its scheme, and RFC 3986 allows no
+        // space in it, before it or after it.
+        String scheme = readScheme(value);
         if (scheme == null) {
             return null;
         }
@@ -223,7 +222,7 @@ final class SignatureAgentEntry {
 
         URI uri;
         try {
-            uri = new URI(address);
+            uri = new URI(value);
         } catch (URISyntaxException e) {
             return null;
         }
@@ -239,8 +238,9 @@ final class SignatureAgentEntry {
             // domain. The check matters because the path is added by
             // joining text, so a member ending in '#' or '?' would turn the
             // well known path into a fragment or a query and let the sender
-            // choose the whole address fetched.
-            String path = uri.normalize().getRawPath();
+            // choose the whole address fetched. The path is compared as it
+            // was sent, so '//', '/.' and '/a/..' are not the path '/'.
+            String path = uri.getRawPath();
             if ((path != null && path.isEmpty() == false &&
                     path.equals("/") == false) ||
                 uri.getRawQuery() != null ||
