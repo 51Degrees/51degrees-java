@@ -1271,7 +1271,7 @@ public final class AgentSignatureElement
             // agent, worth an operator's eye once for each key.
             logger.warn(String.format(
                 Locale.ROOT, Messages.LOG_SHARED_SECRET_ALGORITHM,
-                algorithm, keyId));
+                algorithm, DirectoryFetcher.loggable(keyId)));
         }
     }
 
@@ -1284,13 +1284,13 @@ public final class AgentSignatureElement
             pendingDirectoriesLogged.add(keyUrl == null ? "" : keyUrl)) {
             logger.warn(String.format(
                 Locale.ROOT, Messages.LOG_DIRECTORY_PENDING,
-                keyUrl, waitBudgetMillis));
+                DirectoryFetcher.loggable(keyUrl), waitBudgetMillis));
             return;
         }
         if (logger.isDebugEnabled()) {
             logger.debug(String.format(
                 Locale.ROOT, Messages.LOG_DIRECTORY_PENDING,
-                keyUrl, waitBudgetMillis));
+                DirectoryFetcher.loggable(keyUrl), waitBudgetMillis));
         }
     }
 

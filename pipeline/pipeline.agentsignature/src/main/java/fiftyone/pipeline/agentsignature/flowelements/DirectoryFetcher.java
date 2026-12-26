@@ -1127,7 +1127,8 @@ final class DirectoryFetcher {
             logger != null &&
             logger.isDebugEnabled()) {
             logger.debug(String.format(
-                Locale.ROOT, Messages.LOG_MILLISECOND_KEY_TIMES, url));
+                Locale.ROOT, Messages.LOG_MILLISECOND_KEY_TIMES,
+                loggable(url)));
         }
     }
 

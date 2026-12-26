@@ -1051,6 +1051,80 @@ public class FetchAndCacheTests {
             "'" + address.substring(0, 200) + "...'"), warnings.get(1));
     }
 
+    /**
+     * An address or a key id in any other message is cleaned and cut in the
+     * same way, at warning and at debug level.
+     */
+    @Test
+    public void everyOtherMessageIsCleanedAndCut() throws Exception {
+        String longText = new String(new char[300]).replace('\0', 'b');
+        String[][] cases = {
+            {"https://agent.test/x'", "https://agent.test/x\\x27"},
+            {"https://agent.test/" + longText,
+                "https://agent.test/" + longText.substring(0, 181) + "..."},
+        };
+        for (String[] c : cases) {
+            List<String> warnings = messages();
+            List<String> debug = messages();
+            Pipeline pipeline = pipeline(builder(loggers(warnings, debug)));
+            RequestSigner.Options options = new RequestSigner.Options();
+            options.signatureAgent = c[0];
+            options.agentMemberParameters = ";type=jwks_uri";
+            // The key id names the key by its kid.
+            options.keyId = c[0];
+            options.algorithm = "hmac-sha256";
+            http.add(c[0], directory("{\"keys\":[" +
+                RequestSigner.ED25519_PUBLIC_JWK.replace(
+                    "\"kid\":\"test-key-ed25519\"",
+                    "\"nbf\":1735689600000,\"kid\":\"" + c[0] + "\"") +
+                "]}"));
+            assertOutcome(process(pipeline, options),
+                Constants.STATUS_UNVERIFIED,
+                Constants.REASON_UNSUPPORTED_ALGORITHM);
+            assertEquals(1, warnings.size(), String.valueOf(warnings));
+            assertTrue(warnings.get(0).contains("key id '" + c[1] + "'."),
+                warnings.get(0));
+            assertEquals(1, debug.stream().filter(m -> m.contains(
+                "'" + c[1] + "' carried key times")).count(),
+                String.valueOf(debug));
+        }
+    }
+
+    /**
+     * The first message about a directory not fetched in the wait budget is
+     * a warning and the next is a debug message, and both have the address
+     * cleaned and cut.
+     */
+    @Test
+    public void waitBudgetMessagesAreCleanedAndCut() throws Exception {
+        String longText = new String(new char[300]).replace('\0', 'b');
+        String[][] cases = {
+            {"https://agent.test/x'", "https://agent.test/x\\x27"},
+            {"https://agent.test/" + longText,
+                "https://agent.test/" + longText.substring(0, 181) + "..."},
+        };
+        http.hold();
+        for (String[] c : cases) {
+            List<String> warnings = messages();
+            List<String> debug = messages();
+            Pipeline pipeline = pipeline(
+                builder(loggers(warnings, debug)).setWaitBudget(50));
+            RequestSigner.Options options = new RequestSigner.Options();
+            options.signatureAgent = c[0];
+            options.agentMemberParameters = ";type=jwks_uri";
+            String expected = "'" + c[1] + "' had not been fetched";
+            for (int i = 0; i < 2; i++) {
+                assertOutcome(process(pipeline, options),
+                    Constants.STATUS_TIMEOUT,
+                    Constants.REASON_DIRECTORY_PENDING);
+            }
+            assertEquals(1, warnings.stream().filter(
+                m -> m.contains(expected)).count(), String.valueOf(warnings));
+            assertEquals(1, debug.stream().filter(
+                m -> m.contains(expected)).count(), String.valueOf(debug));
+        }
+    }
+
     // Bounds.
 
     @Test
