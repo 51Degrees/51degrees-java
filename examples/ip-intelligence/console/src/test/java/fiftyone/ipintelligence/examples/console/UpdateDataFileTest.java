@@ -23,6 +23,7 @@
 package fiftyone.ipintelligence.examples.console;
 
 import fiftyone.ipintelligence.examples.shared.DataFileHelper;
+import org.junit.AssumptionViolatedException;
 import org.junit.Test;
 
 import java.nio.file.Files;
@@ -42,7 +43,9 @@ import static org.junit.Assert.assertTrue;
  * service. The stand-in lists two products, as the Distributor does for a
  * license key that holds several. The Enterprise data file is several
  * gigabytes, so the stand-in answers a request for a product it lists with
- * 304 (Not modified) rather than serving a copy.
+ * 304 (Not modified) rather than serving a copy. The Enterprise data file
+ * needs a license, so where it is not there the tests are skipped with a
+ * message naming the file and the folder it goes in.
  */
 public class UpdateDataFileTest {
 
@@ -153,14 +156,18 @@ public class UpdateDataFileTest {
     }
 
     /**
-     * The data file the build fetched.
+     * The data file the build fetched. Skips the test where it is not
+     * there, as the Enterprise data file needs a license and is not in the
+     * data repository.
      */
     private static Path fetched(String file) {
         try {
             return DataFileHelper.findDataFile(file).toPath();
         } catch (IllegalArgumentException e) {
-            throw new AssertionError("The test needs the data file '" + file +
-                "', which the build fetches into cxx/data.", e);
+            throw new AssumptionViolatedException("Skipping test, the " +
+                "UpdateDataFile example needs the licensed data file '" +
+                file + "', which was not found. Put it in cxx/data/" + file +
+                " to run this test. " + e.getMessage(), e);
         }
     }
 
