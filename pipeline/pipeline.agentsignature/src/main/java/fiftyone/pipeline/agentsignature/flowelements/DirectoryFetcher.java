@@ -1059,9 +1059,9 @@ final class DirectoryFetcher {
      * Each character that does not print is written as an escape, so the
      * entry stays on one line, and so is a quote mark, because the message
      * puts the text in quotes. A backslash is written as two, so an escape
-     * and the same characters sent as text read apart. Text longer
-     * than {@link #MAXIMUM_LOGGED_CHARACTERS} is cut there and ends in
-     * '...'.
+     * and the same characters sent as text read apart. The text ends in
+     * '...' before the first character whose written form would pass
+     * {@link #MAXIMUM_LOGGED_CHARACTERS}, so an escape is never cut.
      * @param text the text
      * @return the text to log
      */
@@ -1087,10 +1087,7 @@ final class DirectoryFetcher {
             }
             int count = written.codePointCount(0, written.length());
             if (length + count > MAXIMUM_LOGGED_CHARACTERS) {
-                // An escape that crosses the limit is cut with the text.
-                return result.append(written, 0, count == 1 ? 0 :
-                    MAXIMUM_LOGGED_CHARACTERS - length)
-                    .append("...").toString();
+                return result.append("...").toString();
             }
             result.append(written);
             length += count;

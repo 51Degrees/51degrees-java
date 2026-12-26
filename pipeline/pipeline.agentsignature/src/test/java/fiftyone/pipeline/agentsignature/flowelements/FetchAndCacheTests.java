@@ -1125,6 +1125,24 @@ public class FetchAndCacheTests {
         }
     }
 
+    /**
+     * An escape is written whole or not at all, so the text ends before one
+     * that would pass the limit.
+     */
+    @Test
+    public void escapeIsNeverCut() {
+        String letters = new String(new char[199]).replace('\0', 'a');
+        for (String after : new String[]{"\n", "\\", "\nb", "'"}) {
+            assertEquals(letters + "...",
+                DirectoryFetcher.loggable(letters + after));
+        }
+        assertEquals(letters + "b", DirectoryFetcher.loggable(letters + "b"));
+        assertEquals(letters + "b...",
+            DirectoryFetcher.loggable(letters + "bc"));
+        assertEquals(letters.substring(3) + "\\x0a",
+            DirectoryFetcher.loggable(letters.substring(3) + "\n"));
+    }
+
     // Bounds.
 
     @Test
