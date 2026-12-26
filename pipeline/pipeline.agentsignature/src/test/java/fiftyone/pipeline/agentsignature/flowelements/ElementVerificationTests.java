@@ -515,6 +515,34 @@ public class ElementVerificationTests {
     }
 
     /**
+     * A Host that starts with a colon names no host, so neither '@authority'
+     * nor '@target-uri' can be rebuilt.
+     */
+    @Test
+    public void hostThatStartsWithAColonIsComponentUnavailable()
+        throws Exception {
+        serveKey();
+        Pipeline pipeline = pipeline(builder());
+        for (String host : new String[]{
+            ":443", ":", ":8443", " :443", "::1"}) {
+            for (String component : new String[]{
+                "@authority", "@target-uri"}) {
+                Map<String, Object> evidence =
+                    signed(new RequestSigner.Options());
+                evidence.put("header.host", host);
+                evidence.put("server.request-path", "/p");
+                evidence.put("server.request-query", "");
+                evidence.put("header.signature-input",
+                    evidence.get("header.signature-input").toString()
+                        .replace("\"@authority\"", "\"" + component + "\""));
+                assertOutcome(process(pipeline, evidence),
+                    Constants.STATUS_UNVERIFIED,
+                    Constants.REASON_COMPONENT_UNAVAILABLE);
+            }
+        }
+    }
+
+    /**
      * A component with sf, bs or tr can't be rebuilt, with a key or
      * without one, so the signature is Unverified with ComponentUnavailable.
      */

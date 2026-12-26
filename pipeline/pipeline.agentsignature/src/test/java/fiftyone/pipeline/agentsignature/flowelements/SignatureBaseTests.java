@@ -102,7 +102,8 @@ public class SignatureBaseTests {
     }
 
     /**
-     * With no host, or one of only spaces, there is no authority to build.
+     * With no host, one of only spaces, or one that starts with a colon,
+     * there is no authority to build.
      */
     @Test
     public void noHostGivesNoAuthority() {
@@ -110,6 +111,9 @@ public class SignatureBaseTests {
         assertNull(SignatureBase.buildAuthority("", "https"));
         assertNull(SignatureBase.buildAuthority(" ", "https"));
         assertNull(SignatureBase.buildAuthority(" \t ", null));
+        assertNull(SignatureBase.buildAuthority(":443", "https"));
+        assertNull(SignatureBase.buildAuthority(":", "https"));
+        assertNull(SignatureBase.buildAuthority("::1", "https"));
     }
 
     /**

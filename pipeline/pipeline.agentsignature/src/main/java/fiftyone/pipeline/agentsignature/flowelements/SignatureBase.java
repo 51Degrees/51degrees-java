@@ -220,14 +220,16 @@ final class SignatureBase {
      * @param scheme the scheme of the request, used only to decide which
      *               port is the default one. May be null.
      * @return the authority, or null when there is no host, which a value
-     * of only spaces is, or when it holds a character outside ASCII
+     * of only spaces or one that starts with a colon is, or when it holds a
+     * character outside ASCII
      */
     static String buildAuthority(String host, String scheme) {
         if (host == null || host.isEmpty()) {
             return null;
         }
         String authority = trimAndLower(host);
-        if (authority == null || authority.isEmpty()) {
+        if (authority == null || authority.isEmpty() ||
+            authority.charAt(0) == ':') {
             return null;
         }
         String defaultPort = "http".equals(scheme) ? ":80" : ":443";
