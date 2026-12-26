@@ -37,5 +37,17 @@ if ($Depth -eq 'standard') {
     $extraArgs += "-Dsurefire.excludesFile=$PSScriptRoot/standard-excludes.txt"
 }
 ./java/run-unit-tests.ps1 -RepoName $RepoName -Name $Name -ExtraArgs $extraArgs
+$code = $LASTEXITCODE
 
-exit $LASTEXITCODE
+# Surefire writes the tests' log to a file beside each report, which the
+# build log does not show. The Pipeline overhead tests log the rounds they
+# measured on one line each, copied here so the build log shows every
+# runner's figures, whether the tests passed or failed.
+Write-Host "::group::Pipeline overhead rounds"
+Get-ChildItem -Path "$RepoName/pipeline" -Recurse -File `
+    -Filter '*PipelineOverheadTests-output.txt' -ErrorAction SilentlyContinue |
+    Select-String -Pattern 'PipelineOverheadTests \S+ rounds in ms per call' |
+    ForEach-Object { Write-Host ($_.Line -replace "`e\[[0-9;]*m", '') }
+Write-Host "::endgroup::"
+
+exit $code
