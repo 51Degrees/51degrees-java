@@ -22,6 +22,9 @@
 
 package fiftyone.pipeline.agentsignature.flowelements;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -32,7 +35,9 @@ import java.util.function.LongSupplier;
  * written for. It holds up to {@link AgentSignatureElement#MAXIMUM_LOGGED_KEYS}
  * of them, and forgets them all
  * {@link AgentSignatureElement#WARNED_RESET_MINUTES} after the first. The time
- * is System.nanoTime, so setting the system clock does not change it.
+ * is System.nanoTime, so setting the system clock does not change it. It
+ * holds a SHA-256 digest of each key, which has one size where a key can be as
+ * long as what was sent.
  */
 final class WarnedKeys {
 
@@ -54,14 +59,27 @@ final class WarnedKeys {
      * @return true where the key was added, and false where it was there
      * already or there are as many as there may be
      */
-    synchronized boolean add(String key) {
-        long now = nanoTime.getAsLong();
-        if (keys.isEmpty() || now - since >= TimeUnit.MINUTES.toNanos(
-            AgentSignatureElement.WARNED_RESET_MINUTES)) {
-            keys.clear();
-            since = now;
+    boolean add(String key) {
+        String digest = digest(key == null ? "" : key);
+        synchronized (this) {
+            long now = nanoTime.getAsLong();
+            if (keys.isEmpty() || now - since >= TimeUnit.MINUTES.toNanos(
+                AgentSignatureElement.WARNED_RESET_MINUTES)) {
+                keys.clear();
+                since = now;
+            }
+            return keys.size() < AgentSignatureElement.MAXIMUM_LOGGED_KEYS &&
+                keys.add(digest);
         }
-        return keys.size() < AgentSignatureElement.MAXIMUM_LOGGED_KEYS &&
-            keys.add(key == null ? "" : key);
+    }
+
+    private static String digest(String key) {
+        try {
+            return Base64Url.encode(MessageDigest.getInstance("SHA-256")
+                .digest(key.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            // Every Java platform is required to provide SHA-256.
+            throw new IllegalStateException(e);
+        }
     }
 }

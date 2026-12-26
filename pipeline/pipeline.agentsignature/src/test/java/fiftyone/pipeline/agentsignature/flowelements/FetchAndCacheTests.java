@@ -1331,6 +1331,28 @@ public class FetchAndCacheTests {
             Constants.REASON_UNSUPPORTED_ALGORITHM);
     }
 
+    /**
+     * The keys warned of are held in one size, however long the address or
+     * the key id is, and two that differ only at the end stay apart.
+     */
+    @Test
+    public void keysWarnedOfAreHeldAsDigests() throws Exception {
+        WarnedKeys warned = new WarnedKeys(nanos::get);
+        String key = "directory https://agent.test/" +
+            new String(new char[5000]).replace('\0', 'a');
+        assertTrue(warned.add(key + "1"));
+        assertTrue(warned.add(key + "2"));
+        assertFalse(warned.add(key + "1"));
+        java.lang.reflect.Field field =
+            WarnedKeys.class.getDeclaredField("keys");
+        field.setAccessible(true);
+        java.util.Set<?> keys = (java.util.Set<?>) field.get(warned);
+        assertEquals(2, keys.size());
+        for (Object held : keys) {
+            assertEquals(43, String.valueOf(held).length());
+        }
+    }
+
     /** The key id of a shared secret has a warning again after an hour. */
     @Test
     public void sharedSecretKeyIdIsForgottenAfterAnHour() throws Exception {

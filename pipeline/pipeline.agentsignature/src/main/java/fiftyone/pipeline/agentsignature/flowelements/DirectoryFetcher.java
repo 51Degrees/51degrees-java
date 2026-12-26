@@ -1058,7 +1058,8 @@ final class DirectoryFetcher {
 
     /**
      * A failed entry for an address no fetch was tried for, because the
-     * element refuses it or the keys came in the header itself.
+     * element refuses it or the keys came in the header itself, or for an
+     * agent card whose keys are at an address the element refuses.
      */
     private DirectoryEntry notFetched(String url, String reason) {
         logNotFetched(url, reason);
