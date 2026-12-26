@@ -49,6 +49,7 @@ import java.util.Map;
 import java.util.TreeMap;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -189,6 +190,69 @@ public class SignatureHeaderEvidenceTests {
                     lines[0],
                     evidence.get("header." + name));
             }
+        }
+    }
+
+    /**
+     * Where the request target is in absolute form, its authority is the
+     * host Evidence, whatever the Host header says, with the port as sent.
+     */
+    @Test
+    public void AbsoluteTarget_ItsAuthorityIsTheHost() throws Exception {
+        String[][] cases = {
+            // The target, the Host header and the host expected.
+            {"http://target.example/a?b", "target.example", "target.example"},
+            {"http://target.example/a?b", "other.example", "target.example"},
+            {"http://target.example:8080/a?b", "other.example", "target.example:8080"},
+            {"http://target.example:80/a?b", "other.example", "target.example:80"},
+            {"http://target.example:8080/a?b", "target.example:8080", "target.example:8080"},
+            {"http://target.example/a?b", "", "target.example"},
+            {"http://[2001:db8::1]:8080/a", "other.example", "[2001:db8::1]:8080"},
+        };
+        for (boolean wrap : new boolean[] {false, true}) {
+            wrapped = wrap;
+            for (String[] c : cases) {
+                Map<String, Object> evidence = send(
+                    "GET " + c[0] + " HTTP/1.1", "Host: " + c[1]);
+
+                assertEquals(
+                    c[0] + " with Host " + c[1], c[2],
+                    evidence.get("header.host"));
+            }
+        }
+    }
+
+    /**
+     * A request with no Host header, which HTTP/1.0 allows, has the
+     * authority of a target in absolute form as its host Evidence.
+     */
+    @Test
+    public void AbsoluteTarget_NoHostHeader_ItsAuthorityIsTheHost()
+        throws Exception {
+        Map<String, Object> evidence =
+            send("GET http://target.example/a HTTP/1.0");
+
+        assertEquals("target.example", evidence.get("header.host"));
+        assertFalse(send("GET /a HTTP/1.0").containsKey("header.host"));
+    }
+
+    /**
+     * A server that gives the whole target as the request URI has the same
+     * host Evidence. Any user information in the target is left out.
+     */
+    @Test
+    public void AbsoluteTarget_GivenAsTheRequestUri_ItsAuthorityIsTheHost() {
+        String[][] cases = {
+            {"HTTPS://user@Example.com:8443/a%20b", "Example.com:8443"},
+            {"http://target.example?b", "target.example"},
+            {"/a?u=http://target.example/", null},
+            {"*", null},
+        };
+        for (String[] c : cases) {
+            HttpServletRequest request = mock(HttpServletRequest.class);
+            when(request.getRequestURI()).thenReturn(c[0]);
+
+            assertEquals(c[0], c[1], collect(request).get("header.host"));
         }
     }
 

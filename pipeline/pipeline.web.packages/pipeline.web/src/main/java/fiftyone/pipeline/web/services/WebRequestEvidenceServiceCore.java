@@ -73,6 +73,8 @@ public interface WebRequestEvidenceServiceCore {
         private static final String EVIDENCE_REQUEST_QUERY =
             EVIDENCE_SERVER_PREFIX + EVIDENCE_SEPERATOR + "request-query";
 
+        private static final String HOST_HEADER = "host";
+
         /**
          * The headers whose value is a structured field, which can be sent in
          * more than one line and is read whole.
@@ -112,6 +114,10 @@ public interface WebRequestEvidenceServiceCore {
             // Added on every request, whether or not any element accepts it.
             WebRequestEvidence.of(flowData);
 
+            // The authority of the request target replaces the Host header,
+            // as RFC 9112 section 3.2.2 requires.
+            String authority = RequestTarget.authority(request);
+            boolean hasHost = false;
             Enumeration<String> headerNames = request.getHeaderNames();
             if (headerNames != null) {
                 while (headerNames.hasMoreElements()) {
@@ -122,12 +128,26 @@ public interface WebRequestEvidenceServiceCore {
                     } else {
                         headerValue = request.getHeader(headerName);
                     }
+                    if (HOST_HEADER.equalsIgnoreCase(headerName)) {
+                        hasHost = true;
+                        if (authority != null) {
+                            headerValue = authority;
+                        }
+                    }
                     String evidenceKey = EVIDENCE_HTTPHEADER_PREFIX +
                         EVIDENCE_SEPERATOR +
                         headerName;
                     checkAndAdd(flowData, evidenceKey, headerValue);
                 }
 
+            }
+            if (authority != null && hasHost == false) {
+                checkAndAdd(
+                    flowData,
+                    EVIDENCE_HTTPHEADER_PREFIX +
+                        EVIDENCE_SEPERATOR +
+                        HOST_HEADER,
+                    authority);
             }
             Cookie[] cookies = request.getCookies();
             if (cookies != null) {
