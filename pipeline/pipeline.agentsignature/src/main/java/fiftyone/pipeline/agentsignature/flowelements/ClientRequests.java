@@ -58,7 +58,7 @@ final class ClientRequests {
      * Run a call and give what it returns or throws.
      * @param call what the client does
      * @param late given what the call returned, or null where it threw, when
-     *             the wait for it had already ended
+     *             the wait for it had already ended or was interrupted
      * @param deadline when the wait ends
      * @return what the call returned
      * @throws AbandonedException where the call hadn't returned in time
@@ -96,7 +96,11 @@ final class ClientRequests {
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            ended.set(true);
+            if (ended.compareAndSet(false, true) == false) {
+                // The call returned first, so its result goes to late from
+                // here, at once or as soon as the call's thread gives it.
+                result.whenComplete((value, thrown) -> late.accept(value));
+            }
             throw new AbandonedException("the fetch was interrupted");
         } catch (ExecutionException e) {
             Throwable cause = e.getCause();
