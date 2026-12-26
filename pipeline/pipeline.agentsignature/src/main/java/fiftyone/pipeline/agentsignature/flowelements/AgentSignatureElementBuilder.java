@@ -325,8 +325,8 @@ public class AgentSignatureElementBuilder {
      * @return a new element
      */
     public AgentSignatureElement build() {
-        final Logger dataLogger =
-            loggerFactory.getLogger(AgentSignatureData.class.getName());
+        final Logger dataLogger = GuardedLogger.of(
+            loggerFactory.getLogger(AgentSignatureData.class.getName()));
         return new AgentSignatureElement(
             loggerFactory.getLogger(AgentSignatureElement.class.getName()),
             (flowData, flowElement) ->

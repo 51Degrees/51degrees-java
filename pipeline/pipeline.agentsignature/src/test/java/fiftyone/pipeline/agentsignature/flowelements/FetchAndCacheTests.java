@@ -43,6 +43,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -1850,6 +1851,152 @@ public class FetchAndCacheTests {
             written.get(1));
         assertEquals(1, http.getRequestCount("https://good.test/card"));
         assertEquals(written, new ArrayList<>(warnings));
+    }
+
+    // A logger that throws.
+
+    /**
+     * Loggers for the element that keep each message and then throw, or
+     * throw as soon as they are asked whether a level is on.
+     */
+    private static ILoggerFactory throwingLoggers(
+        List<String> given,
+        boolean onLevel) {
+        return name -> (org.slf4j.Logger)
+            java.lang.reflect.Proxy.newProxyInstance(
+                org.slf4j.Logger.class.getClassLoader(),
+                new Class<?>[]{org.slf4j.Logger.class},
+                (proxy, method, args) -> {
+                    if (method.getReturnType() == boolean.class &&
+                        onLevel == false) {
+                        return true;
+                    }
+                    if (args != null && method.getReturnType() == void.class) {
+                        given.add(String.valueOf(args[0]));
+                    }
+                    throw new IllegalStateException("the logger failed");
+                });
+    }
+
+    /**
+     * Process a request with a logger that throws and check that it has the
+     * answer it has with one that works.
+     * @param text what the message about the request holds
+     */
+    private void assertAnswered(
+        AgentSignatureElementBuilder builder,
+        List<String> given,
+        int messages,
+        RequestSigner.Options options,
+        String status,
+        String reason,
+        String text) {
+        assertDoesNotThrow(() ->
+            assertOutcome(process(pipeline(builder), options), status, reason),
+            text);
+        assertEquals(messages, containing(given, text).size(),
+            text + " " + given);
+    }
+
+    /**
+     * A logger that throws on every message, or on every question about a
+     * level, leaves each request its answer, whichever message it is.
+     */
+    @Test
+    public void loggerThatThrowsLeavesTheRequestItsAnswer() throws Exception {
+        for (boolean onLevel : new boolean[]{false, true}) {
+            int messages = onLevel ? 0 : 1;
+            List<String> given = messages();
+            ILoggerFactory loggers = throwingLoggers(given, onLevel);
+            http.addStatus(DIRECTORY, 500);
+            assertAnswered(builder(loggers), given, messages,
+                new RequestSigner.Options(), Constants.STATUS_UNVERIFIED,
+                Constants.REASON_DIRECTORY_UNAVAILABLE,
+                "the response status was 500");
+
+            http.add(DIRECTORY, directory(DIRECTORY_JSON));
+            assertAnswered(builder(loggers).setRegistry(REGISTRY),
+                given, messages, new RequestSigner.Options(),
+                Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED,
+                "The agent card registry at");
+
+            RequestSigner.Options secret = new RequestSigner.Options();
+            secret.algorithm = "hmac-sha256";
+            assertAnswered(builder(loggers), given, messages, secret,
+                Constants.STATUS_UNVERIFIED,
+                Constants.REASON_UNSUPPORTED_ALGORITHM,
+                "shared secret algorithm");
+        }
+    }
+
+    /**
+     * The same for the message of a Timeout, and for the one where as many
+     * fetches as may run are running.
+     */
+    @Test
+    public void loggerThatThrowsLeavesTheAnswerWhileFetchesRun()
+        throws Exception {
+        for (boolean onLevel : new boolean[]{false, true}) {
+            int messages = onLevel ? 0 : 1;
+            List<String> given = messages();
+            FakeHttpClient client = new FakeHttpClient();
+            client.hold();
+            Pipeline pipeline = assertDoesNotThrow(() -> pipeline(
+                    builder(throwingLoggers(given, onLevel))
+                        .setHttpClient(client)
+                        .setHostResolver(client::resolve)
+                        .setWaitBudget(200)
+                        .setMaximumFetches(1)));
+            RequestSigner.Options other = new RequestSigner.Options();
+            other.signatureAgent = "https://other.test";
+            try {
+                assertDoesNotThrow(() -> {
+                    assertOutcome(process(pipeline),
+                        Constants.STATUS_TIMEOUT,
+                        Constants.REASON_DIRECTORY_PENDING);
+                    assertOutcome(process(pipeline, other),
+                        Constants.STATUS_UNVERIFIED,
+                        Constants.REASON_DIRECTORY_UNAVAILABLE);
+                });
+                assertEquals(messages, containing(
+                    given, "had not been fetched").size(), given.toString());
+                assertEquals(onLevel, containing(
+                    given, "https://other.test").isEmpty(), given.toString());
+            } finally {
+                client.release();
+            }
+        }
+    }
+
+    /**
+     * The messages written as the element and the Pipeline are built leave
+     * them built, and the requests answered.
+     */
+    @Test
+    public void loggerThatThrowsLeavesThePipelineBuilt() {
+        http.add(DIRECTORY, directory(DIRECTORY_JSON));
+        List<String> given = messages();
+        assertDoesNotThrow(() -> {
+            java.util.Map<String, fiftyone.pipeline.engines.data
+                .AspectPropertyValue<?>> values =
+                new java.util.LinkedHashMap<>();
+            values.put("IsCrawler", new fiftyone.pipeline.engines.data
+                .AspectPropertyValueDefault<>(false));
+            try (Pipeline pipeline = new PipelineBuilder(LOGGERS)
+                .addFlowElement(builder(throwingLoggers(given, false))
+                    .setRegistry("http://cards.test/registry.txt")
+                    .build())
+                .addFlowElement(new SourceElement("device", values))
+                .setAutoCloseElements(true)
+                .build()) {
+                assertOutcome(process(pipeline),
+                    Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+            }
+        });
+        assertEquals(1, containing(
+            given, "http://cards.test/registry.txt").size(), given.toString());
+        assertEquals(1, containing(
+            given, Messages.LOG_IS_CRAWLER_POSITION).size(), given.toString());
     }
 
     // Bounds.

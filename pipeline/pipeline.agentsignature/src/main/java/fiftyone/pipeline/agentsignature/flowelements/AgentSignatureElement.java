@@ -197,7 +197,7 @@ public final class AgentSignatureElement
         Logger logger,
         ElementDataFactory<IAgentSignatureData> dataFactory,
         AgentSignatureConfiguration configuration) {
-        super(logger, dataFactory);
+        super(GuardedLogger.of(logger), dataFactory);
         trustForwardedEvidence = configuration.trustForwardedEvidence;
         allowLegacySignatureAgent = configuration.allowLegacySignatureAgent;
         allowInlineDirectory = configuration.allowInlineDirectory;
@@ -209,7 +209,7 @@ public final class AgentSignatureElement
         clock = configuration.clock;
         sharedSecretKeysLogged = new WarnedKeys(configuration.nanoTime);
         pendingDirectoriesLogged = new WarnedKeys(configuration.nanoTime);
-        registries = configuration.registriesToRead(logger);
+        registries = configuration.registriesToRead(this.logger);
         evidenceKeyFilter = new AgentSignatureEvidenceKeyFilter(
             trustForwardedEvidence);
 
@@ -260,7 +260,7 @@ public final class AgentSignatureElement
         timer.setRemoveOnCancelPolicy(true);
         fetcher = new DirectoryFetcher(
             httpClient,
-            logger,
+            this.logger,
             clock,
             configuration.maxResponseBytes,
             timer,
@@ -271,7 +271,7 @@ public final class AgentSignatureElement
             clientRequests);
         registryFetcher = new DirectoryFetcher(
             httpClient,
-            logger,
+            this.logger,
             clock,
             configuration.maxResponseBytes,
             timer,
