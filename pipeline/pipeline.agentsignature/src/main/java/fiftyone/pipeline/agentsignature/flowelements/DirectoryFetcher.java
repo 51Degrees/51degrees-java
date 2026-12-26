@@ -1189,6 +1189,21 @@ final class DirectoryFetcher {
         }
     }
 
+    /**
+     * Log how many of the agent cards a registry lists could not be read,
+     * once its read has ended.
+     * @param url the registry address
+     * @param notRead how many could not be read
+     * @param listed how many it lists
+     */
+    void logCardsNotRead(String url, int notRead, int listed) {
+        if (logger != null && logger.isWarnEnabled()) {
+            logger.warn(String.format(
+                Locale.ROOT, Messages.LOG_REGISTRY_CARDS_NOT_READ,
+                notRead, listed, url));
+        }
+    }
+
     private void reportMillisecondTimes(String url, KeyDirectory directory) {
         if (directory.timesWereInMilliseconds() &&
             logger != null &&

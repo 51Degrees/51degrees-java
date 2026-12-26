@@ -1221,8 +1221,8 @@ public class FetchAndCacheTests {
 
     /**
      * An address has a warning for each kind of document it is fetched as,
-     * whether a request, an agent card or a registry names it, and none when
-     * it fails as the same kind again.
+     * whether a request or an agent card names it, and none when it fails as
+     * the same kind again.
      */
     @Test
     public void addressHasAWarningForEachKindOfDocument() {
@@ -1253,9 +1253,170 @@ public class FetchAndCacheTests {
             fetcher.fetch(fetches[i][0], fetches[i][1], 5000);
             assertEquals(expected[i], warnings.size(), i + " " + warnings);
         }
-        // A registry names the card.
-        fetcher.fetchCard(address, DirectoryFetcher.Deadline.in(5000));
-        assertEquals(3, warnings.size(), String.valueOf(warnings));
+    }
+
+    private static final String REGISTRY = "https://registry.test/list";
+
+    /** Serve a registry with the given lines. */
+    private void addRegistry(List<String> lines) {
+        http.add(REGISTRY, new FakeHttpClient.Answer(
+            200, "text/plain", String.join("\n", lines)));
+    }
+
+    private String addCard(String name) {
+        String card = "https://" + name + ".test/card";
+        http.add(card, new FakeHttpClient.Answer(
+            200, Constants.JSON_MEDIA_TYPE,
+            "{\"client_id\":\"" + card + "\",\"client_name\":\"Agent\"," +
+                "\"jwks_uri\":\"https://" + name + ".test/keys\"}"));
+        return card;
+    }
+
+    /** Read the registries, as the first request that needs them does. */
+    private void readRegistries() throws Exception {
+        java.lang.reflect.Method method =
+            AgentSignatureElement.class.getDeclaredMethod("loadCards");
+        method.setAccessible(true);
+        method.invoke(element);
+    }
+
+    private static List<String> containing(List<String> all, String text) {
+        List<String> found = new ArrayList<>();
+        for (String message : all.toArray(new String[0])) {
+            if (message.contains(text)) {
+                found.add(message);
+            }
+        }
+        return found;
+    }
+
+    /**
+     * Each card a registry lists that can't be read has a warning once an
+     * hour, and each read of the registry ends with one that gives how many
+     * there were.
+     */
+    @Test
+    public void registryReadEndsWithTheNumberOfCardsNotRead()
+        throws Exception {
+        List<String> warnings = messages();
+        List<String> debug = messages();
+        List<String> lines = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            lines.add(i < 2 ? addCard("good" + i) :
+                "https://bad" + i + ".test/card");
+        }
+        addRegistry(lines);
+        pipeline(builder(loggers(warnings, debug)).setRegistry(REGISTRY));
+        String closing = "3 of the 5 agent cards in the registry at '" +
+            REGISTRY + "' could not be read.";
+        int[][] expected = {{3, 0, 1}, {3, 3, 2}};
+        for (int[] counts : expected) {
+            readRegistries();
+            assertEquals(counts[0],
+                containing(warnings, "The agent card at").size());
+            assertEquals(counts[1],
+                containing(debug, "The agent card at").size());
+            assertEquals(counts[2], containing(warnings, closing).size(),
+                String.valueOf(warnings));
+            assertEquals(counts[0] + counts[2], warnings.size());
+        }
+    }
+
+    @Test
+    public void registryWithEveryCardReadHasNoWarning() throws Exception {
+        List<String> warnings = messages();
+        addRegistry(java.util.Arrays.asList(addCard("a"), addCard("b")));
+        pipeline(builder(loggers(warnings, messages())).setRegistry(REGISTRY));
+        readRegistries();
+        assertEquals(1, http.getRequestCount("https://b.test/card"));
+        assertEquals(new ArrayList<String>(), new ArrayList<>(warnings));
+    }
+
+    /**
+     * A registry with a line of each kind. A card counts where it was read,
+     * where its fetch was tried and failed, where its name has only
+     * addresses the element refuses, and where its fetch could not start. An
+     * address refused as it is written and a comment do not count. Each card
+     * has a time limit of its own, so none is skipped as time ran out.
+     */
+    @Test
+    public void cardsNotReadAreCountedByKindOfLine() throws Exception {
+        List<String> warnings = messages();
+        List<String> debug = messages();
+        addRegistry(java.util.Arrays.asList(
+            "# cards", "", addCard("good"), "https://failed.test/card",
+            "https://10.0.0.1/card", "https://refused.test/card",
+            "https://notstarted.test/card"));
+        http.resolveTo("refused.test", "10.0.0.1");
+        pipeline(builder(loggers(warnings, debug)).setRegistry(REGISTRY)
+            .setHostResolver(host -> {
+                if (host.equals("refused.test")) {
+                    // No lookup starts after this one.
+                    lookups().shutdown();
+                }
+                return http.resolve(host);
+            }));
+        readRegistries();
+        assertEquals(2, warnings.size(), String.valueOf(warnings));
+        assertTrue(warnings.get(0).contains("'https://failed.test/card'"),
+            warnings.get(0));
+        assertEquals("3 of the 4 agent cards in the registry at '" + REGISTRY +
+            "' could not be read.", warnings.get(1));
+        List<String> cards = containing(debug, "The agent card at");
+        assertEquals(2, cards.size(), String.valueOf(cards));
+        assertTrue(cards.get(0).contains("'https://refused.test/card'"),
+            cards.get(0));
+        assertTrue(cards.get(1).contains("'https://notstarted.test/card'"),
+            cards.get(1));
+    }
+
+    private java.util.concurrent.ExecutorService lookups() {
+        try {
+            java.lang.reflect.Field field =
+                AgentSignatureElement.class.getDeclaredField("resolver");
+            field.setAccessible(true);
+            return (java.util.concurrent.ExecutorService) field.get(element);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * The cards a registry names have a limit of their own, so more than
+     * 1,000 of them that can't be read leave the warning of a card that a
+     * request names, and that warning leaves theirs.
+     */
+    @Test
+    public void registryCardsHaveALimitOfTheirOwn() throws Exception {
+        List<String> warnings = messages();
+        List<String> debug = messages();
+        List<String> lines = new ArrayList<>();
+        for (int i = 0; i < 1010; i++) {
+            lines.add("https://bad" + i + ".test/card");
+        }
+        addRegistry(lines);
+        Pipeline pipeline = pipeline(
+            builder(loggers(warnings, debug)).setRegistry(REGISTRY));
+        RequestSigner.Options options = new RequestSigner.Options();
+        options.agentMemberParameters = ";type=cimd";
+        for (int named : new int[]{0, 1}) {
+            // The second card is named after the registry was read.
+            if (named == 1) {
+                readRegistries();
+                assertEquals(1002, warnings.size());
+                assertEquals(10, containing(debug,
+                    "The agent card at 'https://bad100").size());
+                assertTrue(warnings.get(1001).startsWith(
+                    "1010 of the 1010 agent cards"), warnings.get(1001));
+            }
+            options.signatureAgent = lines.get(named);
+            assertOutcome(process(pipeline, options),
+                Constants.STATUS_UNVERIFIED,
+                Constants.REASON_DIRECTORY_UNAVAILABLE);
+            assertEquals(named == 0 ? 1 : 1003, warnings.size());
+            assertTrue(warnings.get(warnings.size() - 1).contains(
+                "'" + lines.get(named) + "'"));
+        }
     }
 
     /**

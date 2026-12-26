@@ -175,6 +175,11 @@ public final class AgentSignatureElement
     private final ThreadPoolExecutor resolver;
     private final ScheduledThreadPoolExecutor timer;
     private final DirectoryFetcher fetcher;
+    /**
+     * Reads the registries and their cards, and remembers the cards it
+     * warned of apart from the addresses that requests name.
+     */
+    private final DirectoryFetcher registryFetcher;
     private final DirectoryCache cache;
     private final WarnedKeys sharedSecretKeysLogged;
     private final WarnedKeys pendingDirectoriesLogged;
@@ -247,6 +252,16 @@ public final class AgentSignatureElement
             1, daemonThreads("agent-signature-timer"));
         timer.setRemoveOnCancelPolicy(true);
         fetcher = new DirectoryFetcher(
+            httpClient,
+            logger,
+            clock,
+            configuration.maxResponseBytes,
+            timer,
+            resolver,
+            configuration.hostResolver,
+            AddressRule::isAllowed,
+            new WarnedKeys(configuration.nanoTime));
+        registryFetcher = new DirectoryFetcher(
             httpClient,
             logger,
             clock,
@@ -1240,17 +1255,24 @@ public final class AgentSignatureElement
             // own, so a slow card doesn't keep the cards after it from
             // being fetched.
             for (String registry : registries) {
-                for (String cardUrl : fetcher.fetchRegistry(
+                List<String> listed = registryFetcher.fetchRegistry(
                     registry,
-                    DirectoryFetcher.Deadline.in(fetchTimeoutMillis))) {
-                    AgentCard card = fetcher.fetchCard(
+                    DirectoryFetcher.Deadline.in(fetchTimeoutMillis));
+                int notRead = 0;
+                for (String cardUrl : listed) {
+                    AgentCard card = registryFetcher.fetchCard(
                         cardUrl,
                         DirectoryFetcher.Deadline.in(fetchTimeoutMillis));
-                    if (card != null &&
-                        card.getJwksUri() != null &&
+                    if (card == null) {
+                        notRead++;
+                    } else if (card.getJwksUri() != null &&
                         card.getJwksUri().isEmpty() == false) {
                         result.put(card.getJwksUri(), card);
                     }
+                }
+                if (notRead > 0) {
+                    registryFetcher.logCardsNotRead(
+                        registry, notRead, listed.size());
                 }
             }
         } catch (RuntimeException exception) {
