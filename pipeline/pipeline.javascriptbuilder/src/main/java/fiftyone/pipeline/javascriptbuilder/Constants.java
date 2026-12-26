@@ -28,7 +28,10 @@ public class Constants {
     public Constants() {
     }
 
-    /** Evidence key of the Host header. */
+    /**
+     * Evidence key of the host, which is the one in a request target in
+     * absolute form, and otherwise the Host header.
+     */
     public static final String EVIDENCE_HOST_KEY = 
             fiftyone.pipeline.core.Constants.EVIDENCE_HTTPHEADER_PREFIX +
             fiftyone.pipeline.core.Constants.EVIDENCE_SEPERATOR +

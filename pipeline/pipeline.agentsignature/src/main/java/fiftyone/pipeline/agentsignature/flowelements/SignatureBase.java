@@ -213,10 +213,11 @@ final class SignatureBase {
     }
 
     /**
-     * Build the '@authority' derived component from the value of the Host
-     * header, as RFC 9421 section 2.2.3 describes. The host is lower cased
-     * and a port that is the default for the scheme is removed.
-     * @param host the value of the Host header
+     * Build the '@authority' derived component from the host of the request,
+     * as RFC 9421 section 2.2.3 describes. The host is lower cased and a port
+     * that is the default for the scheme is removed.
+     * @param host the host and any port, from the request target where it is
+     *             in absolute form, and otherwise from the Host header
      * @param scheme the scheme of the request, used only to decide which
      *               port is the default one. May be null.
      * @return the authority, or null when there is no host, which a value
