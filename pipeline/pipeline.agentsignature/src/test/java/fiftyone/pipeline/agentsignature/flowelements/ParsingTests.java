@@ -26,6 +26,7 @@ import fiftyone.pipeline.agentsignature.Constants;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -443,6 +444,93 @@ public class ParsingTests {
         assertEquals(
             "https://agent.test" + Constants.DIRECTORY_PATH,
             entries.get(0).getKeyUrl());
+    }
+
+    /**
+     * A host is labels of letters, digits, hyphens and underscores between
+     * single dots, each starting with a letter or a digit, or an IPv6
+     * address with no zone id, and a port is a number up to 65535.
+     */
+    @ParameterizedTest(name = "''{0}''")
+    @ValueSource(strings = {
+        ".", "a..b", ".a", "a..", "*", "a*b", "a%67ent", "%61", "a+b", "a~b",
+        "-a", "-a.b", "a.-b", "_a", "a._b", "a!b", "a'b", "a(b)", "a,b",
+        "a;b", "a=b", "a$b", "a&b", "a%00b",
+        "[fe80::1%25eth0]", "[fe80::1%eth0]", "[::1", "[::1]a", "[]",
+        "a:65536", "a:4294967739", "a:b", ":443", "[::1]:65536",
+    })
+    public void signatureAgentWithAnotherHostIsUnreadable(String host) {
+        for (String type : new String[]{
+            "", ";type=directory", ";type=jwks_uri", ";type=cimd"}) {
+            assertNull(SignatureAgentEntry.tryParse(
+                "agent1=\"https://" + host + "\"" + type, true),
+                host + type);
+        }
+    }
+
+    /**
+     * A name or an IPv6 address gives the key address, in lower case and
+     * with its default port taken off.
+     */
+    @ParameterizedTest(name = "''{0}''")
+    @CsvSource({
+        "a, a", "a., a.", "a-, a-", "a-.b, a-.b", "a_, a_", "a_b, a_b",
+        "xn--a, xn--a", "1.2.3.256, 1.2.3.256", "127.1, 127.1",
+        "A.Test, a.test", "[::1], [::1]", "[::FFFF:8.8.8.8], [::ffff:8.8.8.8]",
+        "a:, a", "a:443, a", "a:0443, a", "a:000000443, a", "a:0, a:0",
+        "a_b:65535, a_b:65535", "[::1]:8443, [::1]:8443",
+    })
+    public void signatureAgentHostIsRead(String host, String expected) {
+        List<SignatureAgentEntry> entries = SignatureAgentEntry.tryParse(
+            "agent1=\"https://" + host + "\"", true);
+        assertNotNull(entries);
+        assertEquals("https://" + expected + Constants.DIRECTORY_PATH,
+            entries.get(0).getKeyUrl());
+    }
+
+    /**
+     * A label has 63 characters at most, and the whole name has no limit.
+     */
+    @Test
+    public void signatureAgentLabelHas63CharactersAtMost() {
+        String label = new String(new char[63]).replace('\0', 'a');
+        StringBuilder name = new StringBuilder(label);
+        for (int i = 0; i < 9; i++) {
+            name.append('.').append(label);
+        }
+        for (String host : new String[]{label, label + ".test", name + "."}) {
+            assertNotNull(SignatureAgentEntry.tryParse(
+                "agent1=\"https://" + host + "\"", true), host);
+        }
+        for (String host : new String[]{
+            label + "a", label + "a.test", "test." + label + "a"}) {
+            assertNull(SignatureAgentEntry.tryParse(
+                "agent1=\"https://" + host + "\"", true), host);
+        }
+    }
+
+    /**
+     * An address of type jwks_uri or cimd that holds a character RFC 3986
+     * does not allow is not a URI, and one that holds only allowed
+     * characters is used as it was sent.
+     */
+    @Test
+    public void addressOfKeysIsAUri() {
+        for (String type : new String[]{";type=jwks_uri", ";type=cimd"}) {
+            for (String path : new String[]{
+                "/a|b", "/%", "/a?b=%zz", "/a^b", "/a?b[0]=c", "/a#[b]",
+                "/a[b]", "/a?b={c}"}) {
+                assertNull(SignatureAgentEntry.tryParse(
+                    "agent1=\"https://agent.test" + path + "\"" + type,
+                    true), path + type);
+            }
+            String address =
+                "https://agent.test/a%7Cb/~c;d=(e)?f=g/h?i&j=!$'*+,@:";
+            List<SignatureAgentEntry> entries = SignatureAgentEntry.tryParse(
+                "agent1=\"" + address + "\"" + type, true);
+            assertNotNull(entries);
+            assertEquals(address, entries.get(0).getKeyUrl());
+        }
     }
 
     /**
