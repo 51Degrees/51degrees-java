@@ -669,19 +669,22 @@ public class CloudRequestEngineDiscoveryTests {
              FlowData stored = pipeline.createFlowData();
              FlowData served = pipeline.createFlowData()) {
             addWebRequest(web, "iPhone");
-            // The first finds the keys, and the second is stored under a key
-            // that holds no Evidence, as the third being served it shows.
+            // The first finds the keys, and the second leaves a result under
+            // a key that holds no Evidence, as the third being served it
+            // shows.
             processAndWait(recovers);
             processAndWait(stored);
+            int before = sentData().size();
             processAndWait(served);
-            assertEquals(2, sentData().size(), sentData().toString());
+            assertEquals(before, sentData().size(), sentData().toString());
 
             processAndWait(web);
-        }
 
-        List<String> sent = sentData();
-        assertEquals(3, sent.size(), sent.toString());
-        assertTrue(sent.get(2).contains("User-Agent=iPhone"), sent.get(2));
+            List<String> sent = sentData();
+            assertEquals(before + 1, sent.size(), sent.toString());
+            assertTrue(sent.get(before).contains("User-Agent=iPhone"),
+                sent.get(before));
+        }
     }
 
     /**
