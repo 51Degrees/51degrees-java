@@ -26,16 +26,33 @@ import fiftyone.devicedetection.examples.shared.FindOutMore;
 import fiftyone.devicedetection.examples.shared.KeyHelper;
 import fiftyone.devicedetection.examples.web.EmbedJetty;
 import fiftyone.devicedetection.examples.web.GettingStartedWebCloud;
+import fiftyone.pipeline.cloudrequestengine.data.CloudRequestData;
+import fiftyone.pipeline.core.data.FlowData;
+import fiftyone.pipeline.core.data.FlowError;
+import fiftyone.pipeline.web.Constants;
 import org.eclipse.jetty.server.Server;
+import org.eclipse.jetty.servlet.FilterHolder;
+import org.eclipse.jetty.webapp.WebAppContext;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
+import javax.servlet.DispatcherType;
+import javax.servlet.Filter;
+import javax.servlet.FilterChain;
+import javax.servlet.FilterConfig;
+import javax.servlet.ServletException;
+import javax.servlet.ServletRequest;
+import javax.servlet.ServletResponse;
+import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.EnumSet;
 import java.util.Scanner;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -47,7 +64,11 @@ import static org.junit.Assert.fail;
 
 /**
  * Requests the example's page with a known User-Agent and checks that the
- * page shows what the cloud detected for it.
+ * page shows what the cloud detected for it. When a check fails, the message
+ * also names where the example read its resource key, the cloud endpoint it
+ * called, the cloud's answer to the request, cut to
+ * {@link #MAX_ANSWER_LENGTH} characters, and the errors the Flow Data holds,
+ * with each key masked.
  */
 public class GettingStartedWebCloudTest {
     /**
@@ -63,11 +84,36 @@ public class GettingStartedWebCloudTest {
      */
     private static final String UNKNOWN = "Unknown.";
 
+    /**
+     * The variable the example's configuration file reads the cloud endpoint
+     * from, and the endpoint it uses when the variable is not set.
+     */
+    private static final String ENDPOINT_VARIABLE = "_51DEGREES_CLOUD_ENDPOINT";
+    private static final String DEFAULT_ENDPOINT =
+        "https://cloud.51degrees.com/api/v4";
+
+    /**
+     * The most characters of the cloud's answer a failure message holds.
+     */
+    private static final int MAX_ANSWER_LENGTH = 4096;
+
     private static Server SERVER = null;
+
+    /**
+     * The resource key the test read, which the example is given.
+     */
+    private static String resourceKey = null;
+
+    /**
+     * The cloud's answer to the last request the page was made for, or why
+     * there is none, as {@link CloudAnswerFilter} found it.
+     */
+    private static final AtomicReference<String> CLOUD_ANSWER =
+        new AtomicReference<>();
 
     @BeforeClass
     public static void startJetty() throws Exception {
-        String resourceKey = KeyHelper.requireTestResourceKey(
+        resourceKey = KeyHelper.requireTestResourceKey(
             "the browser and platform of a known User-Agent", "device");
         // The example's configuration file reads the key from here.
         System.setProperty(KeyHelper.TEST_RESOURCE_KEY, resourceKey);
@@ -75,10 +121,16 @@ public class GettingStartedWebCloudTest {
         // port 5151 checks that the example listens there.
         SERVER = EmbedJetty.startWebApp(getFilePath(resourceBase).getAbsolutePath(),
             GettingStartedWebCloud.DEFAULT_PORT);
+        // Added after the example's own filters, so it runs after the
+        // Pipeline filter has processed the request.
+        ((WebAppContext) SERVER.getHandler()).addFilter(
+            new FilterHolder(new CloudAnswerFilter()), "/*",
+            EnumSet.of(DispatcherType.REQUEST));
     }
 
     @Test
     public void testWebCloud() throws Exception {
+        CLOUD_ANSWER.set(null);
         HttpURLConnection connection =
                 (HttpURLConnection) new URL("http://localhost:5151/").openConnection();
         connection.setRequestProperty("User-Agent", USER_AGENT);
@@ -88,6 +140,17 @@ public class GettingStartedWebCloudTest {
             connection.getInputStream() : connection.getErrorStream());
         connection.disconnect();
 
+        try {
+            checkPage(code, body);
+        } catch (AssertionError e) {
+            AssertionError failure = new AssertionError(
+                mask(e.getMessage()) + " " + diagnostics());
+            failure.setStackTrace(e.getStackTrace());
+            throw failure;
+        }
+    }
+
+    private static void checkPage(int code, String body) {
         assertEquals("The page answered " + code + " with " + body,
             200, code);
         assertTrue("The page does not say the cloud engine detected the " +
@@ -98,6 +161,142 @@ public class GettingStartedWebCloudTest {
         assertTrue("The page should end with the '" + FindOutMore.HEADING +
                 "' section. " + body, body.contains(
                         "<h2>" + FindOutMore.HEADING + "</h2>"));
+    }
+
+    /**
+     * Where the example read its resource key, the endpoint it called, and
+     * the cloud's answer, with the key masked. The example's configuration
+     * reads each variable from the environment first, and then from the
+     * system properties.
+     */
+    private static String diagnostics() {
+        String keySource = System.getenv(KeyHelper.TEST_RESOURCE_KEY) != null ?
+            "the environment variable " + KeyHelper.TEST_RESOURCE_KEY +
+                ", which the example reads before the system property the " +
+                "test set from " + KeyHelper.BESPOKE_RESOURCE_KEY_VARIABLE :
+            "the system property " + KeyHelper.TEST_RESOURCE_KEY +
+                ", which the test set from " +
+                KeyHelper.BESPOKE_RESOURCE_KEY_VARIABLE;
+        String endPoint = System.getenv(ENDPOINT_VARIABLE);
+        String endPointSource = "the environment variable " + ENDPOINT_VARIABLE;
+        if (endPoint == null) {
+            endPoint = System.getProperty(ENDPOINT_VARIABLE);
+            endPointSource = "the system property " + ENDPOINT_VARIABLE;
+        }
+        if (endPoint == null) {
+            endPoint = DEFAULT_ENDPOINT;
+            endPointSource = "the default, as " + ENDPOINT_VARIABLE +
+                " is not set";
+        }
+        String answer = CLOUD_ANSWER.get();
+        return mask("The example read its resource key from " + keySource +
+            ". It called the cloud endpoint " + endPoint + ", from " +
+            endPointSource + ". The cloud's answer, with the key masked: " +
+            (answer == null ? "none was recorded" : answer));
+    }
+
+    /**
+     * The text cut to {@link #MAX_ANSWER_LENGTH} characters, saying so where
+     * it was cut.
+     */
+    private static String cut(String text) {
+        if (text.length() <= MAX_ANSWER_LENGTH) {
+            return text;
+        }
+        return text.substring(0, MAX_ANSWER_LENGTH) + "... (cut to the first " +
+            MAX_ANSWER_LENGTH + " of " + text.length() + " characters)";
+    }
+
+    /**
+     * The text with each resource key the example could have used replaced
+     * by the name of its variable, as typed, URL encoded and JSON escaped,
+     * in any case.
+     */
+    private static String mask(String text) {
+        String masked = mask(text, System.getenv(KeyHelper.TEST_RESOURCE_KEY),
+            KeyHelper.TEST_RESOURCE_KEY);
+        return mask(masked, resourceKey,
+            KeyHelper.BESPOKE_RESOURCE_KEY_VARIABLE);
+    }
+
+    private static String mask(String text, String key, String name) {
+        if (text == null || key == null || key.trim().isEmpty()) {
+            return text;
+        }
+        String masked = text;
+        String replacement = Matcher.quoteReplacement("<" + name + ">");
+        try {
+            for (String form : new String[]{key.trim(),
+                URLEncoder.encode(key.trim(), StandardCharsets.UTF_8.name()),
+                key.trim().replace("=", "\\u003d")}) {
+                masked = Pattern.compile(Pattern.quote(form),
+                        Pattern.CASE_INSENSITIVE)
+                    .matcher(masked).replaceAll(replacement);
+            }
+        } catch (java.io.UnsupportedEncodingException e) {
+            throw new IllegalStateException(e);
+        }
+        return masked;
+    }
+
+    /**
+     * Keeps the cloud's raw answer to each request in {@link #CLOUD_ANSWER},
+     * masked and then cut to {@link #MAX_ANSWER_LENGTH} characters, or why
+     * there is none, followed by the errors the Flow Data holds, masked and
+     * cut the same way. Masking first leaves no part of a key at the cut. The example's Pipeline
+     * suppresses processing errors, so a failed cloud request shows only
+     * there. The Pipeline filter has processed the request and left its
+     * Flow Data in the request when this filter runs.
+     */
+    private static final class CloudAnswerFilter implements Filter {
+        @Override
+        public void init(FilterConfig filterConfig) {
+        }
+
+        @Override
+        public void doFilter(ServletRequest request, ServletResponse response,
+                             FilterChain chain)
+            throws IOException, ServletException {
+            CLOUD_ANSWER.set(cloudAnswer(request));
+            chain.doFilter(request, response);
+        }
+
+        private static String cloudAnswer(ServletRequest request) {
+            Object flowData = request.getAttribute(
+                Constants.HTTPCONTEXT_FLOWDATA);
+            if (flowData instanceof FlowData == false) {
+                return "none, as the request holds no Flow Data";
+            }
+            String answer;
+            try {
+                String json = ((FlowData) flowData).get(CloudRequestData.class)
+                    .getJsonResponse();
+                answer = json == null ? "none, as the cloud request gave no " +
+                    "response" : cut(mask(json));
+            } catch (RuntimeException e) {
+                answer = "none, as reading it failed with " + e;
+            }
+            return answer + errors((FlowData) flowData);
+        }
+
+        private static String errors(FlowData flowData) {
+            StringBuilder text = new StringBuilder();
+            if (flowData.getErrors() == null) {
+                return "";
+            }
+            for (FlowError error : flowData.getErrors()) {
+                text.append(text.length() == 0 ?
+                    ". The Flow Data holds these errors: " : "; ");
+                text.append(error.getFlowElement() == null ? "no element" :
+                    error.getFlowElement().getClass().getSimpleName());
+                text.append(": ").append(error.getThrowable());
+            }
+            return cut(mask(text.toString()));
+        }
+
+        @Override
+        public void destroy() {
+        }
     }
 
     /**
