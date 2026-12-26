@@ -1353,6 +1353,40 @@ public class FetchAndCacheTests {
         }
     }
 
+    /**
+     * A redirected fetch was tried, so it has a warning. No fetch is tried
+     * for a directory carried in the header, so it is a debug message.
+     */
+    @Test
+    public void levelOfAFailureFollowsWhetherAFetchWasTried()
+        throws Exception {
+        http.add(DIRECTORY, directory(DIRECTORY_JSON)
+            .redirectedTo("https://elsewhere.test" + Constants.DIRECTORY_PATH));
+        String inline = "data:" + Constants.DIRECTORY_MEDIA_TYPE + ";base64," +
+            java.util.Base64.getEncoder().encodeToString(
+                "{".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        String[][] cases = {
+            {RequestSigner.SIGNATURE_AGENT_ORIGIN,
+                "the request was redirected"},
+            {inline, "the directory could not be read"},
+        };
+        for (int i = 0; i < cases.length; i++) {
+            List<String> warnings = messages();
+            List<String> debug = messages();
+            RequestSigner.Options options = new RequestSigner.Options();
+            options.signatureAgent = cases[i][0];
+            assertOutcome(process(pipeline(builder(loggers(warnings, debug))
+                .setAllowInlineDirectory(true)), options),
+                Constants.STATUS_UNVERIFIED,
+                Constants.REASON_DIRECTORY_UNAVAILABLE);
+            String reason = cases[i][1];
+            assertEquals(i == 0 ? 1 : 0, warnings.size(),
+                String.valueOf(warnings));
+            assertTrue((i == 0 ? warnings : debug).stream().anyMatch(
+                m -> m.contains(reason)), reason);
+        }
+    }
+
     /** The key id of a shared secret has a warning again after an hour. */
     @Test
     public void sharedSecretKeyIdIsForgottenAfterAnHour() throws Exception {
