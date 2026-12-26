@@ -34,6 +34,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -531,6 +532,45 @@ public class ParsingTests {
             assertNotNull(entries);
             assertEquals(address, entries.get(0).getKeyUrl());
         }
+    }
+
+    /**
+     * A 'data:' URI states the directory media type and nothing longer, and
+     * its base64 holds no space.
+     */
+    @ParameterizedTest(name = "''{0}''")
+    @ValueSource(strings = {
+        "data:application/http-message-signatures-directory+jsonx,a",
+        "data:application/http-message-signatures-directory+json ,a",
+        "data:application/http-message-signatures-directory+json ;a=b,a",
+        "data:application/http-message-signatures-directory+json;base64,Y Q==",
+        "data:application/http-message-signatures-directory+json;base64,YQ== ",
+        "data:application/http-message-signatures-directory+json;base64,YQ  ",
+    })
+    public void inlineDirectoryOfAnotherFormIsUnreadable(String address) {
+        String quoted = "\"" + address + "\"";
+        assertNull(SignatureAgentEntry.tryParse(quoted, true));
+        assertNull(SignatureAgentEntry.tryParse("agent1=" + quoted, true));
+    }
+
+    /**
+     * The media type of a 'data:' URI is read in any case and with
+     * parameters after it.
+     */
+    @ParameterizedTest(name = "''{0}''")
+    @ValueSource(strings = {
+        "data:application/http-message-signatures-directory+json,a",
+        "data:Application/HTTP-message-signatures-directory+JSON,a",
+        "data:application/http-message-signatures-directory+json;a=b,a",
+        "data:application/http-message-signatures-directory+json;base64,YQ==",
+        "data:application/http-message-signatures-directory+json;a=b;base64,YQ==",
+    })
+    public void inlineDirectoryIsRead(String address) {
+        List<SignatureAgentEntry> entries = SignatureAgentEntry.tryParse(
+            "agent1=\"" + address + "\"", true);
+        assertNotNull(entries);
+        assertArrayEquals(
+            new byte[]{'a'}, entries.get(0).getInlineDirectory());
     }
 
     /**

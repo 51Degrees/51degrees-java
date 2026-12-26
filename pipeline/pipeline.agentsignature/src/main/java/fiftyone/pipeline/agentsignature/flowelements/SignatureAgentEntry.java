@@ -312,8 +312,11 @@ final class SignatureAgentEntry {
         }
         // An empty media type means 'text/plain', which is not a key
         // directory, so the media type has to be stated and has to be the
-        // directory one.
-        if (metadata.toLowerCase(Locale.ROOT).startsWith(
+        // directory one. RFC 2397 writes each parameter after a semicolon
+        // with no space, so the type ends there or at the comma.
+        int end = metadata.indexOf(';');
+        String mediaType = end < 0 ? metadata : metadata.substring(0, end);
+        if (mediaType.equalsIgnoreCase(
             Constants.DIRECTORY_MEDIA_TYPE) == false) {
             return null;
         }
@@ -323,26 +326,18 @@ final class SignatureAgentEntry {
     }
 
     /**
-     * Decode standard base64, where white space anywhere is ignored, the
-     * remaining characters must make whole groups of four, and any other
-     * character makes the text unreadable.
+     * Decode standard base64, where the characters must make whole groups
+     * of four and any character outside the alphabet, white space among
+     * them, makes the text unreadable, as RFC 4648 section 3.3 has it.
      * @param payload the base64 text
      * @return the bytes, or null when the text is not base64
      */
     private static byte[] decodeBase64(String payload) {
-        StringBuilder compact = new StringBuilder(payload.length());
-        for (int i = 0; i < payload.length(); i++) {
-            char current = payload.charAt(i);
-            if (current != ' ' && current != '\t' &&
-                current != '\r' && current != '\n') {
-                compact.append(current);
-            }
-        }
-        if (compact.length() % 4 != 0) {
+        if (payload.length() % 4 != 0) {
             return null;
         }
         try {
-            return Base64.getDecoder().decode(compact.toString());
+            return Base64.getDecoder().decode(payload);
         } catch (IllegalArgumentException e) {
             return null;
         }
