@@ -39,6 +39,8 @@ import java.util.TreeMap;
  * which accepts no Evidence and reads the request here instead. The
  * client-side endpoints make their ETag from it too, because it holds the
  * values as the request supplied them, before any Flow Element adds its own.
+ * The Cloud Request Engine reads it by these keys where Evidence was collected
+ * before that engine knew which keys the cloud service accepts.
  * <p>
  * It is a map rather than the HttpServletRequest because the usage sharing
  * element does not depend on the servlet API, and the values are copied so

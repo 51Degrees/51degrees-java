@@ -39,7 +39,9 @@ public final class ShareUsageEvidence {
     /**
      * The Evidence key under which the web integration adds the web request,
      * as a read-only map keyed the way Evidence is keyed, such as
-     * header.user-agent or cookie.51D_Profile. No element accepts it.
+     * header.user-agent or cookie.51D_Profile. No element accepts it. The
+     * Cloud Request Engine also reads it, for a request whose Evidence was
+     * collected before that engine knew which keys the cloud service accepts.
      */
     public static final String HTTP_REQUEST_KEY = "server.http-request";
 

@@ -33,6 +33,7 @@ import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.data.SealedHumanConfidence;
 import fiftyone.pipeline.core.data.factories.ElementDataFactory;
 import fiftyone.pipeline.core.exceptions.PropertyNotLoadedException;
+import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.engines.caching.FlowCache;
 import fiftyone.pipeline.engines.data.AspectPropertyMetaData;
 import fiftyone.pipeline.engines.data.AspectPropertyMetaDataDefault;
@@ -83,8 +84,9 @@ public class CloudRequestEngineDefault
     /**
      * The Evidence key of the whole web request, which the web integration
      * adds for usage sharing to read. It holds every header and cookie of
-     * the request, so it is never sent to the cloud service. The usage
-     * sharing package defines the same key, and this package does not
+     * the request, so it is never sent to the cloud service itself. This
+     * engine reads it for {@link #missingWebRequestEvidence(FlowData)}. The
+     * usage sharing package defines the same key, and this package does not
      * depend on that one.
      */
     private static final String HTTP_REQUEST_KEY = "server.http-request";
@@ -315,10 +317,12 @@ public class CloudRequestEngineDefault
         { "server", "fiftyone", "location" };
 
     /**
-     * True once discovery has failed when the engine was built, so Evidence
-     * can have been collected before the accepted keys were known.
+     * True where the accepted Evidence keys were not known when the engine
+     * was added to a Pipeline, so a request's Evidence can have been
+     * collected before they were. It stays true once they are known, because
+     * such a request can be processed after another one fetched them.
      */
-    private volatile boolean discoveryDeferred = false;
+    private volatile boolean evidenceKeysDeferred = false;
 
     /**
      * Held while the discovery requests are made, so that concurrent first
@@ -660,6 +664,20 @@ public class CloudRequestEngineDefault
     }
 
     /**
+     * Note whether the accepted Evidence keys are known yet. A Flow Data
+     * comes from a Pipeline, so where they are known here no request's
+     * Evidence is ever collected without them.
+     * @param pipeline the Pipeline the engine is being added to
+     */
+    @Override
+    public void addPipeline(Pipeline pipeline) {
+        if (evidenceKeyFilter.isKnown() == false) {
+            evidenceKeysDeferred = true;
+        }
+        super.addPipeline(pipeline);
+    }
+
+    /**
      * Fetch the accepted Evidence keys and the accessible properties that
      * are not known yet. The builder calls this when it builds the engine,
      * so in the normal case a built engine is ready to process. Both
@@ -691,7 +709,6 @@ public class CloudRequestEngineDefault
         for (int i = 1; i < failures.size(); i++) {
             first.addSuppressed(failures.get(i));
         }
-        discoveryDeferred = true;
         logger.warn(MessageDiscoveryDeferred, first);
     }
 
@@ -1055,9 +1072,8 @@ public class CloudRequestEngineDefault
      * {@link #SEALED_HUMAN_CONFIDENCE_EVIDENCE} is ever sent. One under any
      * other key is left out, and so are transaction and challenge.
      */
-    private static boolean holdsHumanConfidence(FlowData data) {
-        for (Map.Entry<String, Object> entry :
-            data.getEvidence().asKeyMap().entrySet()) {
+    private static boolean holdsHumanConfidence(Map<String, Object> evidence) {
+        for (Map.Entry<String, Object> entry : evidence.entrySet()) {
             if (isHumanConfidence(entry.getKey()) &&
                 SealedHumanConfidence.isSealedResult(entry.getValue())) {
                 return true;
@@ -1076,63 +1092,92 @@ public class CloudRequestEngineDefault
      * value is neither empty nor only white space, is neither served from
      * nor stored in the cache, because a sealed result redeems once. See
      * the caching specification, "Values created for one request". Nor is a
-     * request whose Evidence was collected before the accepted keys were
-     * known, because the cache key would be made without the values
-     * {@link #addWebRequestEvidence(FlowData)} adds.
+     * request whose Evidence lacks a value this engine sends all the same,
+     * being one {@link #missingWebRequestEvidence(FlowData)} gives, because
+     * the cache key is made from the Evidence alone. Nor is one processed
+     * before the accepted keys are known, because its key would hold none of
+     * its Evidence.
      * @param flowData the Flow Data being processed
      * @return false where the Evidence holds a humanconfidence value or
      * lacks an accepted value of the web request
      */
     @Override
     protected boolean isCacheUsed(FlowData flowData) {
-        return holdsHumanConfidence(flowData) == false &&
-            (discoveryDeferred == false || (hasLoadedProperties() &&
+        return holdsHumanConfidence(
+                flowData.getEvidence().asKeyMap()) == false &&
+            (evidenceKeysDeferred == false || (evidenceKeyFilter.isKnown() &&
                 missingWebRequestEvidence(flowData).isEmpty()));
     }
 
     /**
-     * Add the values of the web request that the web integration left out
-     * of the Evidence because the accepted keys were not known when it
-     * collected them. It keeps a value only where the Pipeline's filter
-     * accepts the key, and until discovery has completed the filter accepts
-     * none of this engine's keys. It records every value in the view of the
-     * request it adds as {@link #HTTP_REQUEST_KEY}, which this reads. Called
-     * once discovery has completed, and does nothing for an engine whose
-     * discovery completed when it was built.
+     * The values the web integration left out of the Evidence because this
+     * engine's accepted keys were not known when it collected them. It adds
+     * a value to the Evidence only where the Pipeline accepts the key, and
+     * records every value in the view of the request it adds as
+     * {@link #HTTP_REQUEST_KEY}, which this reads. Any map under that key is
+     * read, whoever added it.
+     * <p>
+     * There are none for an engine whose accepted keys were known when it
+     * was added to its Pipeline. For any other engine every request is
+     * looked at, as nothing in a Flow Data says when its Evidence was
+     * collected. A value the Evidence holds costs one lookup, and nothing is
+     * copied unless one is missing.
      * @param flowData the Flow Data being processed
+     * @return the values in the view whose keys this engine accepts and the
+     * Evidence does not hold, by Evidence key
      */
-    private void addWebRequestEvidence(FlowData flowData) {
-        if (discoveryDeferred) {
-            flowData.addEvidence(missingWebRequestEvidence(flowData));
+    private Map<String, Object> missingWebRequestEvidence(FlowData flowData) {
+        if (evidenceKeysDeferred == false) {
+            return Collections.emptyMap();
         }
-    }
-
-    /**
-     * The values in the view of the web request whose keys the Pipeline
-     * accepts and the Evidence does not hold.
-     * @param flowData the Flow Data being processed
-     * @return the values by Evidence key, empty where there are none or the
-     * Evidence holds no view of a web request
-     */
-    private static Map<String, Object> missingWebRequestEvidence(
-        FlowData flowData) {
-        Map<String, Object> missing = new HashMap<>();
         Map<String, Object> evidence = flowData.getEvidence().asKeyMap();
         Object request = evidence.get(HTTP_REQUEST_KEY);
-        if (request instanceof Map) {
-            EvidenceKeyFilter accepted = flowData.getEvidenceKeyFilter();
-            for (Map.Entry<?, ?> value : ((Map<?, ?>) request).entrySet()) {
-                if (value.getKey() instanceof String &&
-                    value.getValue() != null) {
-                    String key = (String) value.getKey();
-                    if (evidence.containsKey(key) == false &&
-                        accepted.include(key)) {
-                        missing.put(key, value.getValue());
+        if (request instanceof Map == false) {
+            return Collections.emptyMap();
+        }
+        // In key order, so where a view holds one key in two cases the same
+        // one is sent each time.
+        Map<String, Object> missing = null;
+        for (Map.Entry<?, ?> value : ((Map<?, ?>) request).entrySet()) {
+            if (value.getKey() instanceof String &&
+                value.getValue() != null) {
+                String key = (String) value.getKey();
+                if (evidence.containsKey(key) == false &&
+                    evidenceKeyFilter.include(key)) {
+                    if (missing == null) {
+                        missing = new TreeMap<>();
                     }
+                    missing.put(key, value.getValue());
                 }
             }
         }
-        return missing;
+        return missing == null ?
+            Collections.<String, Object>emptyMap() :
+            missing;
+    }
+
+    /**
+     * The Evidence a request is built from, being the Flow Data's own with
+     * the values {@link #missingWebRequestEvidence(FlowData)} gives. The
+     * Flow Data's Evidence is left as it is, because a Flow Element in a
+     * parallel group must not add to it. See the Evidence specification,
+     * "Adding Evidence values". Call it once discovery has completed.
+     * @param flowData the Flow Data being processed
+     * @return the values by Evidence key, compared without regard to case,
+     * which the caller must not change
+     */
+    private Map<String, Object> requestEvidence(FlowData flowData) {
+        Map<String, Object> evidence = flowData.getEvidence().asKeyMap();
+        Map<String, Object> missing = missingWebRequestEvidence(flowData);
+        if (missing.isEmpty()) {
+            return evidence;
+        }
+        Map<String, Object> all = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        all.putAll(evidence);
+        for (Map.Entry<String, Object> value : missing.entrySet()) {
+            all.putIfAbsent(value.getKey(), value.getValue());
+        }
+        return all;
     }
 
     /**
@@ -1450,18 +1495,18 @@ public class CloudRequestEngineDefault
             throw e;
         }
 
-        addWebRequestEvidence(data);
+        Map<String, Object> evidence = requestEvidence(data);
 
         // A sealed Human Confidence result is redeemed only with the License
         // Key and the transaction kept for the page it came from. Otherwise
         // neither the sealed result nor any transaction is sent, and the
         // Human Confidence element gives Medium.
         String transaction = null;
-        List<String> hidden = valuesNeverShown(data);
-        if (carriesSealedResult(data)) {
+        List<String> hidden = valuesNeverShown(evidence);
+        if (holdsSealedResult(evidence)) {
             if (hasLicenseKey()) {
                 transaction = humanConfidencePages.take(
-                    evidenceValue(data, HUMAN_CONFIDENCE_PAGE_EVIDENCE));
+                    evidenceValue(evidence, HUMAN_CONFIDENCE_PAGE_EVIDENCE));
             }
             if (transaction != null) {
                 request.setRedeeming();
@@ -1469,7 +1514,8 @@ public class CloudRequestEngineDefault
             hidden.add(transaction);
         }
 
-        byte[] content = getContent(data, transaction, hidden);
+        byte[] content = getContent(
+            evidence, data.getEvidenceKeyFilter(), transaction, hidden);
         HttpURLConnection connection = open(endPoint.trim());
 
         Map<String, String> headers = new HashMap<>();
@@ -1491,10 +1537,9 @@ public class CloudRequestEngineDefault
      * transaction or challenge, under any prefix. The cloud's text can
      * quote any of them.
      */
-    private List<String> valuesNeverShown(FlowData data) {
+    private List<String> valuesNeverShown(Map<String, Object> evidence) {
         List<String> values = new ArrayList<>(getLicenseKeys());
-        for (Map.Entry<String, Object> entry :
-            data.getEvidence().asKeyMap().entrySet()) {
+        for (Map.Entry<String, Object> entry : evidence.entrySet()) {
             if (HIDDEN_FIELDS.contains(
                     keySuffix(entry.getKey()).toLowerCase(Locale.ROOT)) &&
                 entry.getValue() != null) {
@@ -1508,9 +1553,10 @@ public class CloudRequestEngineDefault
      * The value of an Evidence key, found without regard to case.
      * @return the value, or null where there is none or it is empty
      */
-    private static String evidenceValue(FlowData data, String key) {
-        for (Map.Entry<String, Object> entry :
-            data.getEvidence().asKeyMap().entrySet()) {
+    private static String evidenceValue(
+        Map<String, Object> evidence,
+        String key) {
+        for (Map.Entry<String, Object> entry : evidence.entrySet()) {
             if (key.equalsIgnoreCase(entry.getKey()) &&
                 entry.getValue() != null) {
                 String value = entry.getValue().toString();
@@ -1518,6 +1564,15 @@ public class CloudRequestEngineDefault
             }
         }
         return null;
+    }
+
+    /**
+     * As {@link #carriesSealedResult(FlowData)}, for the Evidence a request
+     * is built from.
+     */
+    private static boolean holdsSealedResult(Map<String, Object> evidence) {
+        return SealedHumanConfidence.isSealedResult(
+            evidenceValue(evidence, SEALED_HUMAN_CONFIDENCE_EVIDENCE));
     }
 
     /**
@@ -1655,19 +1710,22 @@ public class CloudRequestEngineDefault
      * <p>
      * A request that carries a sealed Human Confidence result sends it only
      * with the transaction kept for its page. Otherwise it sends neither.
-     * @param data the FlowData
+     * @param evidence the Evidence the request is built from
+     * @param accepted the Evidence key filter of the Pipeline
      * @param transaction the transaction kept for the page, or null
      * @param hidden the values no message may hold, or null
      * @return form content for a POST request
      * @throws UnsupportedEncodingException
      */
     private byte[] getContent(
-        FlowData data,
+        Map<String, Object> evidence,
+        EvidenceKeyFilter accepted,
         String transaction,
         List<String> hidden) throws UnsupportedEncodingException {
 
-        Map<String, Object> formData = getFormData(data, hidden);
-        if (carriesSealedResult(data)) {
+        boolean sealed = holdsSealedResult(evidence);
+        Map<String, Object> formData = getFormData(evidence, accepted, hidden);
+        if (sealed) {
             if (transaction == null) {
                 formData.remove(keySuffix(SEALED_HUMAN_CONFIDENCE_EVIDENCE));
             } else {
@@ -1679,7 +1737,7 @@ public class CloudRequestEngineDefault
         formItems.addAll(credentialItems());
         // A request that carries a sealed result always names values, even
         // with no configured Requested Properties.
-        List<String> values = valuesFor(data);
+        List<String> values = valuesFor(sealed);
         if (values.isEmpty() == false) {
             formItems.add("values=" + URLEncoder.encode(
                 stringJoin(values, ","), "UTF-8"));
@@ -1707,8 +1765,8 @@ public class CloudRequestEngineDefault
      * answer holds what it holds on any other request. The report of
      * Properties the answer left out reads the configured list alone.
      */
-    private List<String> valuesFor(FlowData data) {
-        if (carriesSealedResult(data) == false) {
+    private List<String> valuesFor(boolean sealed) {
+        if (sealed == false) {
             return requestedProperties;
         }
         List<String> values = new ArrayList<>(
@@ -1769,8 +1827,8 @@ public class CloudRequestEngineDefault
      * @return true where a transaction is kept for the request's page id
      */
     boolean keepsTransactionFor(FlowData data) {
-        return humanConfidencePages.holds(
-            evidenceValue(data, HUMAN_CONFIDENCE_PAGE_EVIDENCE));
+        return humanConfidencePages.holds(evidenceValue(
+            data.getEvidence().asKeyMap(), HUMAN_CONFIDENCE_PAGE_EVIDENCE));
     }
 
     /** The resource and license keys that are set, as form items. */
@@ -1799,30 +1857,31 @@ public class CloudRequestEngineDefault
      * @return the form fields to send
      */
     Map<String, Object> getFormData(FlowData flowData) {
-        return getFormData(flowData, null);
+        return getFormData(
+            requestEvidence(flowData), flowData.getEvidenceKeyFilter(), null);
     }
 
     /**
      * As {@link #getFormData(FlowData)}, with a conflict warning that holds
      * none of the values given.
-     * @param flowData the FlowData
+     * @param requestEvidence the Evidence the request is built from
+     * @param accepted the Evidence key filter of the Pipeline
      * @param hidden the values no message may hold, or null
      * @return the form fields to send
      */
     private Map<String, Object> getFormData(
-        FlowData flowData,
+        Map<String, Object> requestEvidence,
+        EvidenceKeyFilter accepted,
         List<String> hidden) {
         // Where any Evidence is named humanconfidence, Evidence named
         // transaction or challenge is left out, so the call holds no
         // transaction taken from the request. Only a sealed result in
         // query.humanconfidence is sent. One under a header, a cookie or
         // any other key is not.
-        boolean sealed = holdsHumanConfidence(flowData);
-        boolean sealedInQuery = carriesSealedResult(flowData);
-        EvidenceKeyFilter accepted = flowData.getEvidenceKeyFilter();
+        boolean sealed = holdsHumanConfidence(requestEvidence);
+        boolean sealedInQuery = holdsSealedResult(requestEvidence);
         Map<String, Object> evidence = new HashMap<>();
-        for (Map.Entry<String, Object> entry :
-            flowData.getEvidence().asKeyMap().entrySet()) {
+        for (Map.Entry<String, Object> entry : requestEvidence.entrySet()) {
             String key = entry.getKey();
             if (isSent(key, accepted) &&
                 (sealed == false || TRANSACTION_FIELDS.contains(
