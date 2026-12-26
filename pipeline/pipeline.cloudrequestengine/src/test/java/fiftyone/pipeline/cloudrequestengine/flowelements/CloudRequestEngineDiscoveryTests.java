@@ -62,6 +62,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
@@ -597,7 +601,8 @@ public class CloudRequestEngineDiscoveryTests {
         throws Exception {
         bodies.put(EVIDENCE_KEYS, "[\"header.User-Agent\", " +
             "\"header.Cookie\", \"cookie.basket\", \"query.values\", " +
-            "\"query.humanconfidencepage\", \"server.request-path\"]");
+            "\"query.humanconfidencepage\", \"server.request-path\", " +
+            "\"query.resource\", \"query.license\", \"cookie.licence\"]");
         CloudRequestEngine engine = buildBeforeTheKeysAreKnown(builder());
         Map<String, Object> request = new HashMap<>();
         request.put("header.User-Agent", "iPhone");
@@ -606,6 +611,9 @@ public class CloudRequestEngineDiscoveryTests {
         request.put("query.values", "left-out");
         request.put("query.humanconfidencepage", "left-out");
         request.put("server.request-path", "left-out");
+        request.put("query.resource", "left-out");
+        request.put("query.license", "left-out");
+        request.put("cookie.licence", "left-out");
 
         try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
                 .addFlowElement(engine)
@@ -619,6 +627,117 @@ public class CloudRequestEngineDiscoveryTests {
         assertEquals(1, sent.size(), sent.toString());
         assertTrue(sent.get(0).contains("User-Agent=iPhone"), sent.get(0));
         assertFalse(sent.get(0).contains("left-out"), sent.get(0));
+    }
+
+    /**
+     * A sealed Human Confidence result in the web request is held to the
+     * same rule as one in the Evidence. With no transaction kept for its
+     * page, neither it nor any transaction or challenge is sent.
+     */
+    @Test
+    public void Process_WebRequestBeforeDiscovery_SealedResultRulesApply()
+        throws Exception {
+        bodies.put(EVIDENCE_KEYS, "[\"header.User-Agent\", " +
+            "\"query.humanconfidence\", \"query.humanconfidencepage\", " +
+            "\"query.transaction\", \"cookie.challenge\"]");
+        CloudRequestEngine engine = buildBeforeTheKeysAreKnown(builder());
+        Map<String, Object> request = new HashMap<>();
+        request.put("header.User-Agent", "iPhone");
+        request.put("query.humanconfidence", "left-out");
+        request.put("query.humanconfidencepage", "left-out");
+        request.put("query.transaction", "left-out");
+        request.put("cookie.challenge", "left-out");
+
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+                .addFlowElement(engine)
+                .build();
+             FlowData data = pipeline.createFlowData()) {
+            data.addEvidence("server.http-request", request);
+            data.process();
+        }
+
+        List<String> sent = sentData();
+        assertEquals(1, sent.size(), sent.toString());
+        assertTrue(sent.get(0).contains("User-Agent=iPhone"), sent.get(0));
+        assertFalse(sent.get(0).contains("left-out"), sent.get(0));
+    }
+
+    /**
+     * Web requests processed at once, before discovery has completed, share
+     * one retry, and each sends its own values.
+     */
+    @Test
+    public void Process_WebRequestsBeforeDiscovery_AtOnce() throws Exception {
+        final int count = 8;
+        CloudRequestEngine engine = buildBeforeTheKeysAreKnown(
+            builder().setCache(new CacheConfiguration(100)));
+        ExecutorService threads = Executors.newFixedThreadPool(count);
+
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+                .addFlowElement(engine)
+                .build()) {
+            CyclicBarrier start = new CyclicBarrier(count);
+            List<Future<?>> running = new ArrayList<>();
+            for (int i = 0; i < count; i++) {
+                String userAgent = "agent-" + i;
+                running.add(threads.submit(() -> {
+                    try (FlowData data = pipeline.createFlowData()) {
+                        addWebRequest(data, userAgent);
+                        start.await(WAIT_SECONDS, TimeUnit.SECONDS);
+                        processAndWait(data);
+                    }
+                    return null;
+                }));
+            }
+            for (Future<?> one : running) {
+                one.get();
+            }
+        } finally {
+            threads.shutdownNow();
+        }
+
+        assertEquals(2, requests(EVIDENCE_KEYS), "evidencekeys");
+        List<String> sent = sentData();
+        assertEquals(count, sent.size(), sent.toString());
+        for (int i = 0; i < count; i++) {
+            String field = "User-Agent=agent-" + i;
+            assertEquals(1,
+                sent.stream().filter(body -> body.contains(field)).count(),
+                field + " in " + sent);
+        }
+    }
+
+    /**
+     * An engine that has its Evidence keys, and lacks only the accessible
+     * properties, was given complete Evidence. It takes nothing from the web
+     * request, and uses the results cache.
+     */
+    @Test
+    public void Process_WebRequestBeforeAccessibleProperties_EvidenceIsWhole()
+        throws Exception {
+        answers.put(PROPERTIES, UNREACHABLE);
+        CloudRequestEngine engine =
+            builder().setCache(new CacheConfiguration(100)).build();
+        answers.put(PROPERTIES, 200);
+        Map<String, Object> request = new HashMap<>();
+        request.put("header.User-Agent", "iPhone");
+        request.put("query.User-Agent", "only-in-the-request");
+
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+                .addFlowElement(engine)
+                .build()) {
+            for (int i = 0; i < 2; i++) {
+                try (FlowData data = pipeline.createFlowData()) {
+                    data.addEvidence("server.http-request", request);
+                    data.addEvidence("header.User-Agent", "iPhone");
+                    processAndWait(data);
+                }
+            }
+        }
+
+        List<String> sent = sentData();
+        assertEquals(1, sent.size(), sent.toString());
+        assertTrue(sent.get(0).contains("User-Agent=iPhone"), sent.get(0));
     }
 
     /**
@@ -685,6 +804,35 @@ public class CloudRequestEngineDiscoveryTests {
             assertTrue(sent.get(before).contains("User-Agent=iPhone"),
                 sent.get(before));
         }
+    }
+
+    /**
+     * The answer to a web request collected before discovery had completed is
+     * not stored for a request with no Evidence, which its own Evidence looks
+     * the same as.
+     */
+    @Test
+    public void Process_WebRequestBeforeDiscovery_ItsResultIsNotStored()
+        throws Exception {
+        CloudRequestEngine engine = buildBeforeTheKeysAreKnown(
+            builder().setCache(new CacheConfiguration(100)));
+
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+                .addFlowElement(engine)
+                .build();
+             FlowData web = pipeline.createFlowData();
+             FlowData empty = pipeline.createFlowData()) {
+            addWebRequest(web, "iPhone");
+            // The web request is the first processed, so the keys are not
+            // known when the engine decides whether to use the cache.
+            processAndWait(web);
+            processAndWait(empty);
+        }
+
+        List<String> sent = sentData();
+        assertEquals(2, sent.size(), sent.toString());
+        assertTrue(sent.get(0).contains("User-Agent=iPhone"), sent.get(0));
+        assertFalse(sent.get(1).contains("User-Agent"), sent.get(1));
     }
 
     /**
