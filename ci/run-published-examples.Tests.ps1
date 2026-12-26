@@ -221,6 +221,14 @@ Describe 'run-published-examples.ps1' {
         $run.Summary | Should -Match "- $([regex]::Escape($expected)): a key is set"
     }
 
+    It 'passes, with a warning, when the benchmarks skip outside the performance step' {
+        $run = Invoke-Script @() -Skips @(
+            'fiftyone.devicedetection.examples.console.PerformanceBenchmarkTest.benchmarkTest|Skipping test, _51DEGREES_PERFORMANCE_RUN is not true'
+            'fiftyone.ipintelligence.examples.console.PerformanceBenchmarkTest.benchmarkTest|Skipping test, _51DEGREES_PERFORMANCE_RUN is not true')
+        $run.Code | Should -Be 0 -Because $run.Text
+        $run.Text | Should -Match 'benchmarkTest skipped, as expected, because it is measured only in the performance step'
+    }
+
     It 'passes, with a warning, when a test skips naming a setting of the staging cloud, whichever test it is' {
         $run = Invoke-Script @() -Skips @(
             'example.LiveTest.basicKeysPassiveAnswerCarriesNoSource|CLOUD_STAGING_ENDPOINT is not set, so this live cloud test is skipped.'

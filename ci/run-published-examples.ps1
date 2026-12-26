@@ -41,6 +41,10 @@ $ExpectedSkips = @{
         'it checks the key lookup with no key set, and the run sets _51DEGREES_RESOURCE_KEY_BESPOKE'
     'fiftyone.ipintelligence.examples.shared.KeyHelperTest.requireTestResourceKey_ReadsTheKeyWithEveryProperty' =
         'it checks the key lookup with no key set, and the run sets _51DEGREES_RESOURCE_KEY_BESPOKE'
+    'fiftyone.devicedetection.examples.console.PerformanceBenchmarkTest.benchmarkTest' =
+        'it is measured only in the performance step'
+    'fiftyone.ipintelligence.examples.console.PerformanceBenchmarkTest.benchmarkTest' =
+        'it is measured only in the performance step'
 }
 
 # A test that asks the staging cloud skips naming one of its settings, which
