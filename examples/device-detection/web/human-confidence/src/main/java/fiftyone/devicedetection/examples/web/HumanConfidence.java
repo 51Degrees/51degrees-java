@@ -472,7 +472,7 @@ public class HumanConfidence {
      * them. The Cloud Request Engine never sends that value. Where the cloud
      * didn't answer when the engine was built, so what it reads isn't known
      * yet, the engine takes the headers the cloud reads from there once it
-     * has asked again.
+     * has asked again. An engine of version 4.6.2 or earlier doesn't.
      * @param data the Flow Data to add to
      * @param accepted the keys the cloud reads, as far as they are known
      * @param headers the request's headers

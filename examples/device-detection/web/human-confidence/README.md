@@ -18,10 +18,11 @@ The page shows three rows, one for each step.
    headers the cloud lists in its `evidencekeys` to the Evidence. It also
    adds all the headers as one value, `server.http-request`, for the Cloud
    Request Engine to take the listed ones from where the list arrives after
-   the request. That value is never sent, so headers such as `Authorization`
-   stay on the server. The Cloud Request Engine names
-   `HumanConfidence` and `HumanConfidenceSource`, so the answer carries both
-   whatever properties the Resource Key was saved with.
+   the request. An engine of version 4.6.2 or earlier doesn't look there. That
+   value is never sent, so headers such as `Authorization` stay on the server.
+   The Cloud Request Engine names `HumanConfidence` and
+   `HumanConfidenceSource`, so the answer carries both whatever properties the
+   Resource Key was saved with.
    `HumanConfidenceSource` is `Passive` and `HumanConfidence` is a plain
    level, `High`, `Medium`, or `Low`. The server reads it rather than
    reading it from the page, because a level sent by a browser can be

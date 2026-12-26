@@ -535,6 +535,7 @@ public class CloudRequestEngineDiscoveryTests {
         List<String> sent = sentData();
         assertEquals(1, sent.size(), sent.toString());
         assertTrue(sent.get(0).contains("User-Agent=iPhone"), sent.get(0));
+        assertFalse(sent.get(0).contains("secret"), sent.get(0));
         assertFalse(sent.get(0).contains("basket"), sent.get(0));
     }
 
@@ -602,7 +603,7 @@ public class CloudRequestEngineDiscoveryTests {
         bodies.put(EVIDENCE_KEYS, "[\"header.User-Agent\", " +
             "\"header.Cookie\", \"cookie.basket\", \"query.values\", " +
             "\"query.humanconfidencepage\", \"server.request-path\", " +
-            "\"query.resource\", \"query.license\", \"cookie.licence\"]");
+            "\"query.resource\", \"query.license\", \"query.licence\"]");
         CloudRequestEngine engine = buildBeforeTheKeysAreKnown(builder());
         Map<String, Object> request = new HashMap<>();
         request.put("header.User-Agent", "iPhone");
@@ -613,7 +614,7 @@ public class CloudRequestEngineDiscoveryTests {
         request.put("server.request-path", "left-out");
         request.put("query.resource", "left-out");
         request.put("query.license", "left-out");
-        request.put("cookie.licence", "left-out");
+        request.put("query.licence", "left-out");
 
         try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
                 .addFlowElement(engine)
@@ -627,6 +628,37 @@ public class CloudRequestEngineDiscoveryTests {
         assertEquals(1, sent.size(), sent.toString());
         assertTrue(sent.get(0).contains("User-Agent=iPhone"), sent.get(0));
         assertFalse(sent.get(0).contains("left-out"), sent.get(0));
+    }
+
+    /**
+     * The view of the request can be any map, or something else, as a caller
+     * can add its own. What isn't a value under a String key is left out.
+     */
+    @Test
+    public void Process_WebRequestBeforeDiscovery_OddViewIsLeftOut()
+        throws Exception {
+        CloudRequestEngine engine = buildBeforeTheKeysAreKnown(builder());
+        Map<Object, Object> request = new HashMap<>();
+        request.put("header.User-Agent", null);
+        request.put(1, "left-out");
+
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+                .addFlowElement(engine)
+                .build()) {
+            for (Object view : new Object[] { request, "left-out" }) {
+                try (FlowData data = pipeline.createFlowData()) {
+                    data.addEvidence("server.http-request", view);
+                    data.process();
+                }
+            }
+        }
+
+        List<String> sent = sentData();
+        assertEquals(2, sent.size(), sent.toString());
+        for (String body : sent) {
+            assertFalse(body.contains("left-out"), body);
+            assertFalse(body.contains("User-Agent"), body);
+        }
     }
 
     /**
@@ -639,14 +671,14 @@ public class CloudRequestEngineDiscoveryTests {
         throws Exception {
         bodies.put(EVIDENCE_KEYS, "[\"header.User-Agent\", " +
             "\"query.humanconfidence\", \"query.humanconfidencepage\", " +
-            "\"query.transaction\", \"cookie.challenge\"]");
+            "\"query.transaction\", \"query.challenge\"]");
         CloudRequestEngine engine = buildBeforeTheKeysAreKnown(builder());
         Map<String, Object> request = new HashMap<>();
         request.put("header.User-Agent", "iPhone");
         request.put("query.humanconfidence", "left-out");
         request.put("query.humanconfidencepage", "left-out");
         request.put("query.transaction", "left-out");
-        request.put("cookie.challenge", "left-out");
+        request.put("query.challenge", "left-out");
 
         try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
                 .addFlowElement(engine)
@@ -663,8 +695,10 @@ public class CloudRequestEngineDiscoveryTests {
     }
 
     /**
-     * Web requests processed at once, before discovery has completed, share
-     * one retry, and each sends its own values.
+     * Web requests collected before discovery has completed, and then
+     * processed on threads of their own, share one retry, and each sends its
+     * own values. The threads start together, but nothing holds them so that
+     * they overlap.
      */
     @Test
     public void Process_WebRequestsBeforeDiscovery_AtOnce() throws Exception {
@@ -1086,6 +1120,7 @@ public class CloudRequestEngineDiscoveryTests {
     private static void addWebRequest(FlowData data, String userAgent) {
         Map<String, Object> request = new HashMap<>();
         request.put("header.User-Agent", userAgent);
+        request.put("header.Authorization", "secret");
         request.put("cookie.basket", "3");
         data.addEvidence("server.http-request", request);
         for (Map.Entry<String, Object> value : request.entrySet()) {
