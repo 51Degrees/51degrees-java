@@ -270,7 +270,9 @@ public abstract class AspectEngineBase<
      * Whether the cache is used for this Flow Data at all. Where it is not,
      * no result is served from the cache and the processed result is not
      * stored in it. An engine overrides this for a request whose result is
-     * created for that one request, as its Evidence shows before processing.
+     * created for that one request, as its Evidence shows before processing,
+     * and for one whose Evidence lacks a value the result depends on, because
+     * the cache key is made from the Evidence.
      * @param flowData the {@link FlowData} being processed
      * @return true, unless an engine overrides this to keep the request away
      * from the cache
