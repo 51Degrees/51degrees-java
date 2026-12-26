@@ -1277,15 +1277,24 @@ public final class AgentSignatureElement
     }
 
     private void reportUnsupportedAlgorithm(String algorithm, String keyId) {
+        if (Constants.ALGORITHM_HMAC_SHA256.equals(algorithm) == false) {
+            return;
+        }
         // Logging is asked about first, so a key id is not marked as logged
         // when nothing was written. The count is bounded because the key id
-        // is chosen by whoever holds the directory.
-        if (Constants.ALGORITHM_HMAC_SHA256.equals(algorithm) &&
-            logger.isWarnEnabled() &&
+        // is chosen by whoever holds the directory, and every one that has no
+        // warning is debug.
+        if (logger.isWarnEnabled() &&
             sharedSecretKeysLogged.add(keyId)) {
             // A shared secret from an agent points at a misconfigured
             // agent, worth an operator's eye once an hour for each key.
             logger.warn(String.format(
+                Locale.ROOT, Messages.LOG_SHARED_SECRET_ALGORITHM,
+                algorithm, DirectoryFetcher.loggable(keyId)));
+            return;
+        }
+        if (logger.isDebugEnabled()) {
+            logger.debug(String.format(
                 Locale.ROOT, Messages.LOG_SHARED_SECRET_ALGORITHM,
                 algorithm, DirectoryFetcher.loggable(keyId)));
         }

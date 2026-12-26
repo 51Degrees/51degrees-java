@@ -1289,6 +1289,48 @@ public class FetchAndCacheTests {
             warnings.get(0));
     }
 
+    /**
+     * A shared secret under a key id already warned of, or under a new one
+     * once 1,000 were, is a debug message.
+     */
+    @Test
+    public void sharedSecretNotWarnedOfIsADebugMessage() throws Exception {
+        List<String> warnings = messages();
+        List<String> debug = messages();
+        Pipeline pipeline = pipeline(builder(loggers(warnings, debug)));
+        for (int i = 0; i <= 1000; i++) {
+            processSharedSecret(pipeline, i);
+            if (i == 0) {
+                assertEquals(0, sharedSecrets(debug), String.valueOf(debug));
+                processSharedSecret(pipeline, 0);
+                assertEquals(1, sharedSecrets(debug), String.valueOf(debug));
+                assertEquals(1, sharedSecrets(warnings));
+            }
+        }
+        assertEquals(1000, sharedSecrets(warnings));
+        assertEquals(2, sharedSecrets(debug));
+    }
+
+    private static long sharedSecrets(List<String> messages) {
+        return messages.stream().filter(
+            m -> m.contains("shared secret algorithm")).count();
+    }
+
+    private void processSharedSecret(Pipeline pipeline, int agent)
+        throws Exception {
+        RequestSigner.Options options = new RequestSigner.Options();
+        options.signatureAgent = "https://agent" + agent + ".test/keys";
+        options.agentMemberParameters = ";type=jwks_uri";
+        options.keyId = "key" + agent;
+        options.algorithm = "hmac-sha256";
+        http.add(options.signatureAgent, directory("{\"keys\":[" +
+            RequestSigner.ED25519_PUBLIC_JWK.replace(
+                "test-key-ed25519", options.keyId) + "]}"));
+        assertOutcome(process(pipeline, options),
+            Constants.STATUS_UNVERIFIED,
+            Constants.REASON_UNSUPPORTED_ALGORITHM);
+    }
+
     /** The key id of a shared secret has a warning again after an hour. */
     @Test
     public void sharedSecretKeyIdIsForgottenAfterAnHour() throws Exception {
