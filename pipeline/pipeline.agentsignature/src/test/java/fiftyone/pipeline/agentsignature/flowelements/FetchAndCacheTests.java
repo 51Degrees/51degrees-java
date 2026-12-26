@@ -1219,6 +1219,76 @@ public class FetchAndCacheTests {
         assertTrue(warnings.get(1001).contains(added), warnings.get(1001));
     }
 
+    /**
+     * An address has a warning for each kind of document it is fetched as,
+     * whether a request, an agent card or a registry names it, and none when
+     * it fails as the same kind again.
+     */
+    @Test
+    public void addressHasAWarningForEachKindOfDocument() {
+        List<String> warnings = messages();
+        DirectoryFetcher fetcher = new DirectoryFetcher(
+            http,
+            loggers(warnings, messages())
+                .getLogger(AgentSignatureElement.class.getName()),
+            now::get, 1000, null, null, http::resolve, AddressRule::isAllowed);
+        String address = "https://agent.test/a";
+        String card = "https://agent.test/card";
+        http.add(card, new FakeHttpClient.Answer(
+            200, Constants.JSON_MEDIA_TYPE,
+            "{\"client_id\":\"" + card + "\",\"client_name\":\"Agent\"," +
+                "\"jwks_uri\":\"" + address + "\"}"));
+        String[][] fetches = {
+            {address, Constants.AGENT_TYPE_DIRECTORY},
+            {address, Constants.AGENT_TYPE_DIRECTORY},
+            // The card is read, and the keys it names are not.
+            {card, Constants.AGENT_TYPE_CIMD},
+            {address, Constants.AGENT_TYPE_JWKS_URI},
+            {address, Constants.AGENT_TYPE_CIMD},
+            {address, Constants.AGENT_TYPE_CIMD},
+            {address, Constants.AGENT_TYPE_DIRECTORY},
+        };
+        int[] expected = {1, 1, 2, 2, 3, 3, 3};
+        for (int i = 0; i < fetches.length; i++) {
+            fetcher.fetch(fetches[i][0], fetches[i][1], 5000);
+            assertEquals(expected[i], warnings.size(), i + " " + warnings);
+        }
+        // A registry names the card.
+        fetcher.fetchCard(address, DirectoryFetcher.Deadline.in(5000));
+        assertEquals(3, warnings.size(), String.valueOf(warnings));
+    }
+
+    /**
+     * The keys a card names that can't be connected to are warned of at
+     * their own address.
+     */
+    @Test
+    public void unreachableKeysOfACardAreWarnedOfAtTheirAddress() {
+        List<String> warnings = messages();
+        String address = "https://unknown.test/keys";
+        String card = "https://agent.test/card";
+        DirectoryFetcher fetcher = new DirectoryFetcher(
+            http,
+            loggers(warnings, messages())
+                .getLogger(AgentSignatureElement.class.getName()),
+            now::get, 1000, null, null,
+            host -> {
+                if (host.equals("unknown.test")) {
+                    throw new java.net.UnknownHostException(host);
+                }
+                return http.resolve(host);
+            },
+            AddressRule::isAllowed);
+        http.add(card, new FakeHttpClient.Answer(
+            200, Constants.JSON_MEDIA_TYPE,
+            "{\"client_id\":\"" + card + "\",\"client_name\":\"Agent\"," +
+                "\"jwks_uri\":\"" + address + "\"}"));
+        fetcher.fetch(card, Constants.AGENT_TYPE_CIMD, 5000);
+        assertEquals(1, warnings.size(), String.valueOf(warnings));
+        assertTrue(warnings.get(0).contains("'" + address + "'"),
+            warnings.get(0));
+    }
+
     /** The key id of a shared secret has a warning again after an hour. */
     @Test
     public void sharedSecretKeyIdIsForgottenAfterAnHour() throws Exception {

@@ -77,7 +77,7 @@ final class DirectoryFetcher {
     private final HostResolver hostResolver;
     private final Predicate<InetAddress> addressRule;
     private final String userAgent;
-    /** The addresses, as they are logged, that a warning was written for. */
+    /** The document keys that a warning was written for. */
     private final WarnedKeys failuresLogged;
 
     /**
@@ -138,10 +138,9 @@ final class DirectoryFetcher {
     }
 
     /**
-     * Construct a fetcher that remembers the addresses it warned of in the
+     * Construct a fetcher that remembers the documents it warned of in the
      * given keys.
-     * @param failuresLogged the addresses, as they are logged, that a
-     *                       warning was written for
+     * @param failuresLogged the document keys that a warning was written for
      */
     DirectoryFetcher(
         HttpClient httpClient,
@@ -316,7 +315,19 @@ final class DirectoryFetcher {
      * @return the keys, or an entry describing why they could not be had
      */
     DirectoryEntry fetch(String url, String type, long timeoutMillis) {
-        Deadline deadline = Deadline.in(timeoutMillis);
+        return fetch(url, type, null, Deadline.in(timeoutMillis));
+    }
+
+    /**
+     * Obtain the keys the given address leads to, for a request or for the
+     * agent card that names it, so a failure is logged against the address
+     * that failed and what it was fetched as.
+     */
+    private DirectoryEntry fetch(
+        String url,
+        String type,
+        AgentCard card,
+        Deadline deadline) {
         try {
             if (isSafeUrl(url) == false) {
                 return notFetched(url, REFUSED);
@@ -324,7 +335,7 @@ final class DirectoryFetcher {
             if (Constants.AGENT_TYPE_CIMD.equals(type)) {
                 return fetchCardAndKeys(url, deadline);
             }
-            return fetchDirectory(url, type, null, deadline);
+            return fetchDirectory(url, type, card, deadline);
         } catch (RefusedAddressException exception) {
             return notFetched(url, REFUSED);
         } catch (NotStartedException exception) {
@@ -333,12 +344,12 @@ final class DirectoryFetcher {
             // is dated at the start of 1970, as a fetch the cache refused
             // is, so it counts as old at once and is not remembered. The
             // agent's next request tries again.
-            logFailure(Messages.LOG_DIRECTORY_FETCH_FAILED,
-                url, exception.getMessage(), exception.timedOut);
+            logFailure(Messages.LOG_DIRECTORY_FETCH_FAILED, url,
+                exception.timedOut ? type : null, exception.getMessage());
             return DirectoryEntry.failed(Instant.EPOCH, exception.getMessage());
         } catch (IOException | RuntimeException exception) {
             if (isNetworkFailure(exception)) {
-                return failed(url, describe(exception, deadline));
+                return failed(url, type, describe(exception, deadline));
             }
             throw exception instanceof RuntimeException ?
                 (RuntimeException) exception :
@@ -373,11 +384,12 @@ final class DirectoryFetcher {
         try {
             return fetchCardOrNotStarted(url, deadline);
         } catch (RefusedAddressException exception) {
-            logFailure(Messages.LOG_CARD_FETCH_FAILED, url, REFUSED, false);
+            logFailure(Messages.LOG_CARD_FETCH_FAILED, url, null, REFUSED);
             return null;
         } catch (NotStartedException exception) {
-            logFailure(Messages.LOG_CARD_FETCH_FAILED,
-                url, exception.getMessage(), exception.timedOut);
+            logFailure(Messages.LOG_CARD_FETCH_FAILED, url,
+                exception.timedOut ? Constants.AGENT_TYPE_CIMD : null,
+                exception.getMessage());
             return null;
         }
     }
@@ -501,14 +513,16 @@ final class DirectoryFetcher {
         throws IOException {
         AgentCard card = fetchCardOrNotStarted(url, deadline);
         if (card == null) {
-            return failed(url, "the agent card could not be read");
+            return failed(url, Constants.AGENT_TYPE_CIMD,
+                "the agent card could not be read");
         }
         if (card.getJwks() != null) {
             return DirectoryEntry.succeeded(
                 card.getJwks(), card, clock.get(), null);
         }
         if (card.getJwksUri() == null || card.getJwksUri().isEmpty()) {
-            return failed(url, "the agent card names no keys");
+            return failed(url, Constants.AGENT_TYPE_CIMD,
+                "the agent card names no keys");
         }
         // The card was fetched because of a header the sender wrote, so the
         // address it names is checked in the same way as the header's own.
@@ -516,7 +530,7 @@ final class DirectoryFetcher {
             return notFetched(url, "the agent card names an address that may " +
                 "not be fetched");
         }
-        return fetchDirectory(
+        return fetch(
             card.getJwksUri(), Constants.AGENT_TYPE_JWKS_URI, card, deadline);
     }
 
@@ -528,7 +542,7 @@ final class DirectoryFetcher {
         try (Response response = send(
             url, Constants.DIRECTORY_MEDIA_TYPE, deadline)) {
             if (response.getStatus() != HttpURLConnection.HTTP_OK) {
-                return failed(url, "the response status was " +
+                return failed(url, type, "the response status was " +
                     response.getStatus());
             }
             // The well known path is what ties a key set to a domain, so a
@@ -536,22 +550,22 @@ final class DirectoryFetcher {
             // that was asked for. The protocol draft says a verifier must
             // not follow a redirect here.
             if (wasRedirected(response, url)) {
-                return failed(url, "the request was redirected");
+                return failed(url, type, "the request was redirected");
             }
             String mediaType = response.getMediaType();
             if (isAcceptableMediaType(mediaType, type) == false) {
-                return failed(url, "the media type was '" +
+                return failed(url, type, "the media type was '" +
                     (mediaType == null ? "absent" : loggable(mediaType)) +
                     "'");
             }
             byte[] body = response.readBody();
             if (body == null) {
-                return failed(url, "the document was too long to read");
+                return failed(url, type, "the document was too long to read");
             }
             KeyDirectory directory = KeyDirectory.tryParse(
                 new String(body, StandardCharsets.UTF_8));
             if (directory == null) {
-                return failed(url, "the directory could not be read");
+                return failed(url, type, "the directory could not be read");
             }
             reportMillisecondTimes(url, directory);
             String failure = verifyResponseSignature(
@@ -560,7 +574,7 @@ final class DirectoryFetcher {
                 body,
                 directory);
             if (failure != null) {
-                return failed(url, failure);
+                return failed(url, type, failure);
             }
             return DirectoryEntry.succeeded(
                 directory,
@@ -1037,8 +1051,8 @@ final class DirectoryFetcher {
         return null;
     }
 
-    private DirectoryEntry failed(String url, String reason) {
-        logFailure(url, reason);
+    private DirectoryEntry failed(String url, String type, String reason) {
+        logFailure(Messages.LOG_DIRECTORY_FETCH_FAILED, url, type, reason);
         return DirectoryEntry.failed(clock.get(), reason);
     }
 
@@ -1055,37 +1069,43 @@ final class DirectoryFetcher {
      * Log at debug level that no fetch was tried for an address.
      */
     void logNotFetched(String url, String reason) {
-        logFailure(Messages.LOG_DIRECTORY_FETCH_FAILED, url, reason, false);
-    }
-
-    private void logFailure(String url, String reason) {
-        logFailure(Messages.LOG_DIRECTORY_FETCH_FAILED, url, reason, true);
+        logFailure(Messages.LOG_DIRECTORY_FETCH_FAILED, url, null, reason);
     }
 
     private void logCardFailure(String url, String reason) {
-        logFailure(Messages.LOG_CARD_FETCH_FAILED, url, reason, true);
+        logFailure(Messages.LOG_CARD_FETCH_FAILED, url,
+            Constants.AGENT_TYPE_CIMD, reason);
+    }
+
+    /**
+     * The key of a document in the cache, and among those warned of, which
+     * is the type its address is fetched as and then the address.
+     */
+    static String documentKey(String type, String url) {
+        return type + " " + url;
     }
 
     /**
      * Log a directory or card that could not be read. The first failure of
-     * each address is a warning, for as many addresses as
+     * each address and type is a warning, for as many of them as
      * {@link AgentSignatureElement#MAXIMUM_LOGGED_KEYS}, and every other is
      * debug, because the address comes from the request. So is one no fetch
-     * was tried for, which doesn't count towards the limit. The addresses
-     * are forgotten every
-     * {@link AgentSignatureElement#WARNED_RESET_MINUTES}.
+     * was tried for, which doesn't count towards the limit. They are
+     * forgotten every {@link AgentSignatureElement#WARNED_RESET_MINUTES}.
+     * @param type what the address was fetched as, or null where no fetch
+     *             was tried
      */
     private void logFailure(
         String message,
         String url,
-        String reason,
-        boolean tried) {
+        String type,
+        String reason) {
         if (logger == null) {
             return;
         }
         String address = loggable(url);
-        if (tried && logger.isWarnEnabled() &&
-            failuresLogged.add(address)) {
+        if (type != null && logger.isWarnEnabled() &&
+            failuresLogged.add(documentKey(type, url))) {
             logger.warn(String.format(
                 Locale.ROOT, message, address, reason));
         } else if (logger.isDebugEnabled()) {
