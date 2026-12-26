@@ -173,6 +173,7 @@ public final class AgentSignatureElement
     private final List<String> registries;
     private final ThreadPoolExecutor executor;
     private final ThreadPoolExecutor resolver;
+    private final ThreadPoolExecutor clientThreads;
     private final ScheduledThreadPoolExecutor timer;
     private final DirectoryFetcher fetcher;
     /**
@@ -248,6 +249,12 @@ public final class AgentSignatureElement
         // waiting at its time limit.
         resolver = bounded(
             configuration.maximumLookups, "agent-signature-lookup");
+        // What the client does runs on a thread of its own too, as one given
+        // to the builder may not stop at the fetch's time limit. No more of
+        // them run at once than fetches may.
+        clientThreads = bounded(Integer.MAX_VALUE, "agent-signature-client");
+        ClientRequests clientRequests = new ClientRequests(
+            clientThreads, configuration.maximumFetches);
         timer = new ScheduledThreadPoolExecutor(
             1, daemonThreads("agent-signature-timer"));
         timer.setRemoveOnCancelPolicy(true);
@@ -260,7 +267,8 @@ public final class AgentSignatureElement
             resolver,
             configuration.hostResolver,
             AddressRule::isAllowed,
-            new WarnedKeys(configuration.nanoTime));
+            new WarnedKeys(configuration.nanoTime),
+            clientRequests);
         registryFetcher = new DirectoryFetcher(
             httpClient,
             logger,
@@ -270,7 +278,8 @@ public final class AgentSignatureElement
             resolver,
             configuration.hostResolver,
             AddressRule::isAllowed,
-            new WarnedKeys(configuration.nanoTime));
+            new WarnedKeys(configuration.nanoTime),
+            clientRequests);
         cache = new DirectoryCache(
             fetcher,
             clock,
@@ -291,7 +300,9 @@ public final class AgentSignatureElement
             timer,
             resolver,
             configuration.hostResolver,
-            AddressRule::isAllowed));
+            AddressRule::isAllowed,
+            new WarnedKeys(configuration.nanoTime),
+            clientRequests));
     }
 
     /**
@@ -796,6 +807,7 @@ public final class AgentSignatureElement
         if (resolver != null) {
             resolver.shutdownNow();
         }
+        clientThreads.shutdownNow();
         timer.shutdownNow();
     }
 

@@ -95,6 +95,9 @@ final class FakeHttpClient implements HttpClient {
     private final Map<String, AtomicInteger> requestsTo =
         new ConcurrentHashMap<>();
     private volatile CountDownLatch held = new CountDownLatch(0);
+    private final CountDownLatch stuck = new CountDownLatch(1);
+    private volatile String stuckUrl;
+    private volatile boolean stuckBody;
     private final Map<String, InetAddress[]> names = new ConcurrentHashMap<>();
     private final Map<String, AtomicInteger> lookups =
         new ConcurrentHashMap<>();
@@ -186,6 +189,28 @@ final class FakeHttpClient implements HttpClient {
 
     void release() {
         held.countDown();
+        stuck.countDown();
+    }
+
+    /**
+     * Hold the response of one address, or its body, until
+     * {@link #release()}, whether or not the connection is closed or the
+     * thread interrupted, as a client that ignores its time limit does.
+     */
+    void stick(String url, boolean body) {
+        stuckUrl = url;
+        stuckBody = body;
+    }
+
+    private void waitWhileStuck(String url, boolean body) {
+        while (url.equals(stuckUrl) && body == stuckBody) {
+            try {
+                stuck.await();
+                return;
+            } catch (InterruptedException e) {
+                // The client pays no heed to it.
+            }
+        }
     }
 
     /** @return the number of connections to the address closed */
@@ -246,7 +271,8 @@ final class FakeHttpClient implements HttpClient {
                 try {
                     // Wait as a slow server would, until released or until
                     // the fetcher gives up and disconnects.
-                    while (held.await(10, TimeUnit.MILLISECONDS) == false) {
+                    while (url.toString().equals(stuckUrl) == false &&
+                        held.await(10, TimeUnit.MILLISECONDS) == false) {
                         if (disconnected) {
                             throw new SocketException("Socket closed");
                         }
@@ -327,6 +353,7 @@ final class FakeHttpClient implements HttpClient {
 
         @Override
         public int getResponseCode() throws IOException {
+            waitWhileStuck(url.toString(), false);
             return answer().status;
         }
 
@@ -353,6 +380,7 @@ final class FakeHttpClient implements HttpClient {
 
         @Override
         public InputStream getInputStream() throws IOException {
+            waitWhileStuck(url.toString(), true);
             return new ByteArrayInputStream(answer().body);
         }
     }

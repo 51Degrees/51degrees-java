@@ -79,6 +79,8 @@ final class DirectoryFetcher {
     private final String userAgent;
     /** The document keys that a warning was written for. */
     private final WarnedKeys failuresLogged;
+    /** Runs what the client does, or null to run it on the fetch's thread. */
+    private final ClientRequests clientRequests;
 
     /**
      * Looks a host name up, giving every address it has. The tests give
@@ -152,7 +154,29 @@ final class DirectoryFetcher {
         HostResolver hostResolver,
         Predicate<InetAddress> addressRule,
         WarnedKeys failuresLogged) {
+        this(httpClient, logger, clock, maxResponseBytes, timer, resolver,
+            hostResolver, addressRule, failuresLogged, null);
+    }
+
+    /**
+     * Construct a fetcher that waits for the client no longer than a fetch's
+     * time limit.
+     * @param clientRequests runs what the client does, or null to run it on
+     *                       the fetch's own thread
+     */
+    DirectoryFetcher(
+        HttpClient httpClient,
+        Logger logger,
+        Supplier<Instant> clock,
+        int maxResponseBytes,
+        ScheduledExecutorService timer,
+        ExecutorService resolver,
+        HostResolver hostResolver,
+        Predicate<InetAddress> addressRule,
+        WarnedKeys failuresLogged,
+        ClientRequests clientRequests) {
         this.failuresLogged = failuresLogged;
+        this.clientRequests = clientRequests;
         this.hostResolver = hostResolver;
         this.addressRule = addressRule;
         this.httpClient = httpClient;
@@ -211,6 +235,8 @@ final class DirectoryFetcher {
         private final HttpURLConnection connection;
         private final ScheduledFuture<?> watchdog;
         private final int status;
+        /** Whether the client was still reading the body as time ran out. */
+        private boolean abandoned = false;
 
         Response(HttpURLConnection connection, ScheduledFuture<?> watchdog)
             throws IOException {
@@ -260,13 +286,30 @@ final class DirectoryFetcher {
         }
 
         /**
+         * Read the body within the fetch's time limit.
+         * @return the bytes, or null when the body is longer than the limit
+         */
+        byte[] readBody(Deadline deadline) throws IOException {
+            if (clientRequests == null) {
+                return readBody();
+            }
+            try {
+                return clientRequests.within(
+                    this::readBody, late -> disconnect(), deadline);
+            } catch (ClientRequests.AbandonedException e) {
+                abandoned = true;
+                throw e;
+            }
+        }
+
+        /**
          * Read the body, giving up once more bytes have arrived than the
          * limit allows. The address fetched is chosen by whoever sent the
          * request, so the body cannot be read into memory whole on the
          * promise that a well behaved server sends a small one.
          * @return the bytes, or null when the body is longer than the limit
          */
-        byte[] readBody() throws IOException {
+        private byte[] readBody() throws IOException {
             // A declared length over the limit is refused before anything
             // is read, and the read below still counts the bytes, because a
             // response may declare no length or one it then exceeds.
@@ -293,8 +336,19 @@ final class DirectoryFetcher {
             }
         }
 
+        /**
+         * Close the connection, unless the client is still reading from it,
+         * as closing it can wait for the read. The watchdog closes that one,
+         * and so does the thread that reads it.
+         */
         @Override
         public void close() {
+            if (abandoned == false) {
+                disconnect();
+            }
+        }
+
+        private void disconnect() {
             if (watchdog != null) {
                 watchdog.cancel(false);
             }
@@ -419,7 +473,7 @@ final class DirectoryFetcher {
                 logCardFailure(url, "the request was redirected");
                 return null;
             }
-            byte[] bytes = response.readBody();
+            byte[] bytes = response.readBody(deadline);
             if (bytes == null) {
                 logCardFailure(url, "the card was too long to read");
                 return null;
@@ -464,7 +518,7 @@ final class DirectoryFetcher {
                     response.getStatus());
                 return new ArrayList<>();
             }
-            byte[] bytes = response.readBody();
+            byte[] bytes = response.readBody(deadline);
             if (bytes == null) {
                 logRegistryFailure(url, "the registry was too long to read");
                 return new ArrayList<>();
@@ -563,7 +617,7 @@ final class DirectoryFetcher {
                     (mediaType == null ? "absent" : loggable(mediaType)) +
                     "'");
             }
-            byte[] body = response.readBody();
+            byte[] body = response.readBody(deadline);
             if (body == null) {
                 return failed(url, type, "the document was too long to read");
             }
@@ -632,9 +686,27 @@ final class DirectoryFetcher {
 
     /**
      * Open a connection held to the first of the given checked addresses,
-     * and wait for its status and headers.
+     * and wait within the fetch's time limit for its status and headers.
      */
     private Response open(
+        URL address,
+        String accept,
+        List<InetAddress> checked,
+        Deadline deadline) throws IOException {
+        if (clientRequests == null) {
+            return connect(address, accept, checked, deadline);
+        }
+        return clientRequests.within(
+            () -> connect(address, accept, checked, deadline),
+            late -> {
+                if (late != null) {
+                    late.close();
+                }
+            },
+            deadline);
+    }
+
+    private Response connect(
         URL address,
         String accept,
         List<InetAddress> checked,

@@ -1739,6 +1739,119 @@ public class FetchAndCacheTests {
             String.valueOf(debug));
     }
 
+    /**
+     * A fetch whose client ignores the time limit ends at the limit, with one
+     * warning that names the request that stalled. The client keeps its place
+     * among the fetches running until it returns, and what it returns then
+     * changes nothing and writes no message.
+     */
+    @Test
+    public void clientThatIgnoresTheTimeLimitIsWarnedOfAtTheLimit()
+        throws Exception {
+        String keys = "https://agent.test/keys";
+        String card = "https://agent.test/card";
+        String[][] cases = {
+            {RequestSigner.SIGNATURE_AGENT_ORIGIN, "", DIRECTORY, "headers"},
+            {RequestSigner.SIGNATURE_AGENT_ORIGIN, "", DIRECTORY, "body"},
+            {card, ";type=cimd", card, "headers"},
+            {card, ";type=cimd", keys, "headers"},
+        };
+        for (String[] test : cases) {
+            String name = test[2] + " " + test[3];
+            FakeHttpClient client = new FakeHttpClient();
+            client.add(DIRECTORY, directory(DIRECTORY_JSON));
+            client.add(keys, directory(DIRECTORY_JSON));
+            client.add(card, new FakeHttpClient.Answer(
+                200, Constants.JSON_MEDIA_TYPE,
+                "{\"client_id\":\"" + card + "\",\"client_name\":\"Agent\"," +
+                    "\"jwks_uri\":\"" + keys + "\"}"));
+            client.addStatus("https://other.test" + Constants.DIRECTORY_PATH,
+                500);
+            client.stick(test[2], "body".equals(test[3]));
+            List<String> warnings = messages();
+            List<String> debug = messages();
+            Pipeline pipeline = pipeline(builder(loggers(warnings, debug))
+                .setHttpClient(client)
+                .setHostResolver(client::resolve)
+                .setWaitBudget(3000)
+                .setFetchTimeout(300)
+                .setMaximumFetches(1));
+            RequestSigner.Options options = new RequestSigner.Options();
+            options.signatureAgent = test[0];
+            options.agentMemberParameters = test[1];
+            RequestSigner.Options other = new RequestSigner.Options();
+            other.signatureAgent = "https://other.test";
+            try {
+                assertOutcome(process(pipeline, options),
+                    Constants.STATUS_UNVERIFIED,
+                    Constants.REASON_DIRECTORY_UNAVAILABLE);
+                assertEquals(1, warnings.size(), name + " " + warnings);
+                assertTrue(warnings.get(0).contains("'" + test[2] +
+                    "' could not be read because the fetch took longer than " +
+                    "the time limit"), warnings.get(0));
+                // The only place is still taken.
+                process(pipeline, other);
+                assertEquals(1, warnings.size(), name + " " + warnings);
+            } finally {
+                client.release();
+            }
+            // Once the client returns, the place is free, so the other
+            // agent's directory is asked for and has its own warning.
+            for (int i = 0; i < 200 && warnings.size() < 2; i++) {
+                Thread.sleep(10);
+                process(pipeline, other);
+            }
+            assertEquals(2, warnings.size(), name + " " + warnings);
+            assertTrue(warnings.get(1).contains("https://other.test"),
+                warnings.get(1));
+            assertOutcome(process(pipeline, options),
+                Constants.STATUS_UNVERIFIED,
+                Constants.REASON_DIRECTORY_UNAVAILABLE);
+            assertEquals(card.equals(test[2]) ? 1 : 0,
+                containing(debug, "'" + test[2] + "'").size(),
+                name + " " + debug);
+        }
+    }
+
+    /**
+     * A registry card whose client ignores the time limit has its warning at
+     * the limit, and the read of the registry goes on.
+     */
+    @Test
+    public void registryCardWhoseClientIgnoresTheTimeLimitIsWarnedOf()
+        throws Exception {
+        List<String> warnings = messages();
+        String stuck = "https://stuck.test/card";
+        addRegistry(java.util.Arrays.asList(stuck, addCard("good")));
+        http.stick(stuck, false);
+        pipeline(builder(loggers(warnings, messages()))
+            .setRegistry(REGISTRY)
+            .setFetchTimeout(300));
+        Thread reader = new Thread(() -> {
+            try {
+                readRegistries();
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        reader.start();
+        reader.join(3000);
+        boolean ended = reader.isAlive() == false;
+        List<String> written = new ArrayList<>(
+            java.util.Arrays.asList(warnings.toArray(new String[0])));
+        http.release();
+        reader.join(5000);
+        assertTrue(ended, "the registry read should end at the time limit");
+        assertEquals(2, written.size(), String.valueOf(written));
+        assertTrue(written.get(0).contains("'" + stuck + "' could not be read " +
+            "because the fetch took longer than the time limit"),
+            written.get(0));
+        assertTrue(written.get(1).startsWith("1 of the 2 agent cards"),
+            written.get(1));
+        assertEquals(1, http.getRequestCount("https://good.test/card"));
+        assertEquals(written, new ArrayList<>(warnings));
+    }
+
     // Bounds.
 
     @Test
