@@ -259,7 +259,9 @@ final class SignatureVerifier {
                 : curve == null ? null : curve.toLowerCase(Locale.ROOT);
         }
         if ("EC".equals(type)) {
-            return "P-256".equals(curve)
+            // The name in another case still says which algorithm the key is
+            // for, and verifyEcdsa does not read a key written that way.
+            return "P-256".equalsIgnoreCase(curve)
                 ? Constants.ALGORITHM_ECDSA_P256_SHA256
                 : curve == null ? null : curve.toLowerCase(Locale.ROOT);
         }

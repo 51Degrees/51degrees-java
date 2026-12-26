@@ -62,9 +62,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.SynchronousQueue;
@@ -105,6 +103,13 @@ public final class AgentSignatureElement
      * fetcher remembers as many addresses that could not be read.
      */
     static final int MAXIMUM_LOGGED_KEYS = 1000;
+
+    /**
+     * How long the key ids and the addresses warned of are remembered, from
+     * the first for each kind of warning. They are then forgotten, so each
+     * can have a warning again.
+     */
+    static final int WARNED_RESET_MINUTES = 60;
 
     /**
      * The number of signatures carrying the Web Bot Auth tag that one
@@ -168,13 +173,17 @@ public final class AgentSignatureElement
     private final List<String> registries;
     private final ThreadPoolExecutor executor;
     private final ThreadPoolExecutor resolver;
+    private final ThreadPoolExecutor clientThreads;
     private final ScheduledThreadPoolExecutor timer;
     private final DirectoryFetcher fetcher;
+    /**
+     * Reads the registries and their cards, and remembers the cards it
+     * warned of apart from the addresses that requests name.
+     */
+    private final DirectoryFetcher registryFetcher;
     private final DirectoryCache cache;
-    private final Set<String> sharedSecretKeysLogged =
-        Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
-    private final Set<String> pendingDirectoriesLogged =
-        Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
+    private final WarnedKeys sharedSecretKeysLogged;
+    private final WarnedKeys pendingDirectoriesLogged;
     private volatile CompletableFuture<Map<String, AgentCard>> cardsByKeyUrl;
     private volatile boolean closing = false;
 
@@ -188,7 +197,7 @@ public final class AgentSignatureElement
         Logger logger,
         ElementDataFactory<IAgentSignatureData> dataFactory,
         AgentSignatureConfiguration configuration) {
-        super(logger, dataFactory);
+        super(GuardedLogger.of(logger), dataFactory);
         trustForwardedEvidence = configuration.trustForwardedEvidence;
         allowLegacySignatureAgent = configuration.allowLegacySignatureAgent;
         allowInlineDirectory = configuration.allowInlineDirectory;
@@ -198,7 +207,9 @@ public final class AgentSignatureElement
         maxLifetimeMillis = configuration.maxLifetimeMillis;
         reachabilityCheckUrl = configuration.reachabilityCheckUrl;
         clock = configuration.clock;
-        registries = configuration.registriesToRead(logger);
+        sharedSecretKeysLogged = new WarnedKeys(configuration.nanoTime);
+        pendingDirectoriesLogged = new WarnedKeys(configuration.nanoTime);
+        registries = configuration.registriesToRead(this.logger);
         evidenceKeyFilter = new AgentSignatureEvidenceKeyFilter(
             trustForwardedEvidence);
 
@@ -238,18 +249,37 @@ public final class AgentSignatureElement
         // waiting at its time limit.
         resolver = bounded(
             configuration.maximumLookups, "agent-signature-lookup");
+        // What the client does runs on a thread of its own too, as one given
+        // to the builder may not stop at the fetch's time limit. No more of
+        // them run at once than fetches may.
+        clientThreads = bounded(Integer.MAX_VALUE, "agent-signature-client");
+        ClientRequests clientRequests = new ClientRequests(
+            clientThreads, configuration.maximumFetches);
         timer = new ScheduledThreadPoolExecutor(
             1, daemonThreads("agent-signature-timer"));
         timer.setRemoveOnCancelPolicy(true);
         fetcher = new DirectoryFetcher(
             httpClient,
-            logger,
+            this.logger,
             clock,
             configuration.maxResponseBytes,
             timer,
             resolver,
             configuration.hostResolver,
-            AddressRule::isAllowed);
+            AddressRule::isAllowed,
+            new WarnedKeys(configuration.nanoTime),
+            clientRequests);
+        registryFetcher = new DirectoryFetcher(
+            httpClient,
+            this.logger,
+            clock,
+            configuration.maxResponseBytes,
+            timer,
+            resolver,
+            configuration.hostResolver,
+            AddressRule::isAllowed,
+            new WarnedKeys(configuration.nanoTime),
+            clientRequests);
         cache = new DirectoryCache(
             fetcher,
             clock,
@@ -259,7 +289,20 @@ public final class AgentSignatureElement
             fetchTimeoutMillis,
             configuration.concurrency,
             executor);
-        startReachabilityCheck();
+        // The reachability check logs its own outcome, so its fetcher logs
+        // nothing, and leaves the address's warning to the first request
+        // that names it.
+        startReachabilityCheck(new DirectoryFetcher(
+            httpClient,
+            null,
+            clock,
+            configuration.maxResponseBytes,
+            timer,
+            resolver,
+            configuration.hostResolver,
+            AddressRule::isAllowed,
+            new WarnedKeys(configuration.nanoTime),
+            clientRequests));
     }
 
     /**
@@ -314,7 +357,7 @@ public final class AgentSignatureElement
      * nothing, because an element that reached the network while being
      * built would stop a site starting when the network was down.
      */
-    private void startReachabilityCheck() {
+    private void startReachabilityCheck(DirectoryFetcher quiet) {
         if (reachabilityCheckUrl == null || reachabilityCheckUrl.isEmpty()) {
             return;
         }
@@ -322,7 +365,7 @@ public final class AgentSignatureElement
         try {
             executor.execute(() -> {
                 try {
-                    DirectoryEntry entry = fetcher.fetch(
+                    DirectoryEntry entry = quiet.fetch(
                         url, Constants.AGENT_TYPE_DIRECTORY, fetchTimeoutMillis);
                     if (entry.isSuccess()) {
                         logger.info(String.format(
@@ -764,6 +807,7 @@ public final class AgentSignatureElement
         if (resolver != null) {
             resolver.shutdownNow();
         }
+        clientThreads.shutdownNow();
         timer.shutdownNow();
     }
 
@@ -1223,17 +1267,24 @@ public final class AgentSignatureElement
             // own, so a slow card doesn't keep the cards after it from
             // being fetched.
             for (String registry : registries) {
-                for (String cardUrl : fetcher.fetchRegistry(
+                List<String> listed = registryFetcher.fetchRegistry(
                     registry,
-                    DirectoryFetcher.Deadline.in(fetchTimeoutMillis))) {
-                    AgentCard card = fetcher.fetchCard(
+                    DirectoryFetcher.Deadline.in(fetchTimeoutMillis));
+                int notRead = 0;
+                for (String cardUrl : listed) {
+                    AgentCard card = registryFetcher.fetchCard(
                         cardUrl,
                         DirectoryFetcher.Deadline.in(fetchTimeoutMillis));
-                    if (card != null &&
-                        card.getJwksUri() != null &&
+                    if (card == null) {
+                        notRead++;
+                    } else if (card.getJwksUri() != null &&
                         card.getJwksUri().isEmpty() == false) {
                         result.put(card.getJwksUri(), card);
                     }
+                }
+                if (notRead > 0) {
+                    registryFetcher.logCardsNotRead(
+                        registry, notRead, listed.size());
                 }
             }
         } catch (RuntimeException exception) {
@@ -1260,37 +1311,44 @@ public final class AgentSignatureElement
     }
 
     private void reportUnsupportedAlgorithm(String algorithm, String keyId) {
+        if (Constants.ALGORITHM_HMAC_SHA256.equals(algorithm) == false) {
+            return;
+        }
         // Logging is asked about first, so a key id is not marked as logged
         // when nothing was written. The count is bounded because the key id
-        // is chosen by whoever holds the directory.
-        if (Constants.ALGORITHM_HMAC_SHA256.equals(algorithm) &&
-            logger.isWarnEnabled() &&
-            sharedSecretKeysLogged.size() < MAXIMUM_LOGGED_KEYS &&
-            sharedSecretKeysLogged.add(keyId == null ? "" : keyId)) {
+        // is chosen by whoever holds the directory, and every one that has no
+        // warning is debug.
+        if (logger.isWarnEnabled() &&
+            sharedSecretKeysLogged.add(keyId)) {
             // A shared secret from an agent points at a misconfigured
-            // agent, worth an operator's eye once for each key.
+            // agent, worth an operator's eye once an hour for each key.
             logger.warn(String.format(
                 Locale.ROOT, Messages.LOG_SHARED_SECRET_ALGORITHM,
-                algorithm, keyId));
+                algorithm, DirectoryFetcher.loggable(keyId)));
+            return;
+        }
+        if (logger.isDebugEnabled()) {
+            logger.debug(String.format(
+                Locale.ROOT, Messages.LOG_SHARED_SECRET_ALGORITHM,
+                algorithm, DirectoryFetcher.loggable(keyId)));
         }
     }
 
     private void logDirectoryPending(String keyUrl) {
-        // The first Timeout for each directory is a warning, so a slow or
-        // unreachable directory shows in production logs. Every one after
+        // The first Timeout an hour for each directory is a warning, so a slow
+        // or unreachable directory shows in production logs. Every one after
         // that is debug, because one line per request would drown the log.
         if (logger.isWarnEnabled() &&
-            pendingDirectoriesLogged.size() < MAXIMUM_LOGGED_KEYS &&
-            pendingDirectoriesLogged.add(keyUrl == null ? "" : keyUrl)) {
+            pendingDirectoriesLogged.add(keyUrl)) {
             logger.warn(String.format(
                 Locale.ROOT, Messages.LOG_DIRECTORY_PENDING,
-                keyUrl, waitBudgetMillis));
+                DirectoryFetcher.loggable(keyUrl), waitBudgetMillis));
             return;
         }
         if (logger.isDebugEnabled()) {
             logger.debug(String.format(
                 Locale.ROOT, Messages.LOG_DIRECTORY_PENDING,
-                keyUrl, waitBudgetMillis));
+                DirectoryFetcher.loggable(keyUrl), waitBudgetMillis));
         }
     }
 

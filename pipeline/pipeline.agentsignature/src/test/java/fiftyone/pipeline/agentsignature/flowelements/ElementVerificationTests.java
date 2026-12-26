@@ -515,6 +515,34 @@ public class ElementVerificationTests {
     }
 
     /**
+     * A Host that starts with a colon names no host, so neither '@authority'
+     * nor '@target-uri' can be rebuilt.
+     */
+    @Test
+    public void hostThatStartsWithAColonIsComponentUnavailable()
+        throws Exception {
+        serveKey();
+        Pipeline pipeline = pipeline(builder());
+        for (String host : new String[]{
+            ":443", ":", ":8443", " :443", "::1"}) {
+            for (String component : new String[]{
+                "@authority", "@target-uri"}) {
+                Map<String, Object> evidence =
+                    signed(new RequestSigner.Options());
+                evidence.put("header.host", host);
+                evidence.put("server.request-path", "/p");
+                evidence.put("server.request-query", "");
+                evidence.put("header.signature-input",
+                    evidence.get("header.signature-input").toString()
+                        .replace("\"@authority\"", "\"" + component + "\""));
+                assertOutcome(process(pipeline, evidence),
+                    Constants.STATUS_UNVERIFIED,
+                    Constants.REASON_COMPONENT_UNAVAILABLE);
+            }
+        }
+    }
+
+    /**
      * A component with sf, bs or tr can't be rebuilt, with a key or
      * without one, so the signature is Unverified with ComponentUnavailable.
      */
@@ -624,6 +652,33 @@ public class ElementVerificationTests {
             Constants.REASON_SIGNATURE_MISMATCH);
         assertEquals("ed25519",
             result(data).getAgentSignatureAlgorithm().getValue());
+    }
+
+    /**
+     * An EC key whose curve is P-256 in another case can't be read. One on
+     * another curve is for another algorithm than the signature names.
+     */
+    @Test
+    public void ecKeyWithItsCurveInAnotherCaseIsSignatureMismatch()
+        throws Exception {
+        String[][] cases = {
+            {"p-256", Constants.STATUS_INVALID,
+                Constants.REASON_SIGNATURE_MISMATCH},
+            {"P-384", Constants.STATUS_UNVERIFIED,
+                Constants.REASON_UNSUPPORTED_ALGORITHM},
+        };
+        for (String[] c : cases) {
+            http.addDirectory(
+                RequestSigner.SIGNATURE_AGENT_DIRECTORY_URL,
+                "{\"kty\":\"EC\",\"crv\":\"" + c[0] + "\",\"kid\":\"k\"," +
+                    "\"x\":\"DIbIFztEMPD1C7DV2C-ACWnA_qELyoQZi8wj7r1dUUk\"," +
+                    "\"y\":\"6OvRC6QScFkweId2jgM8dI5S4mo6l6VTxY0VyC3l6gA\"}");
+            RequestSigner.Options options = new RequestSigner.Options();
+            options.keyId = "k";
+            options.algorithm = "ecdsa-p256-sha256";
+            assertOutcome(process(pipeline(builder()), signed(options)),
+                c[1], c[2]);
+        }
     }
 
     @Test

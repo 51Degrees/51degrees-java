@@ -75,6 +75,8 @@ final class Messages {
     static final String LOG_REGISTRY_FETCH_FAILED =
         "The agent card registry at '%s' could not be read because %s. The " +
         "signature status is unaffected.";
+    static final String LOG_REGISTRY_CARDS_NOT_READ =
+        "%d of the %d agent cards in the registry at '%s' could not be read.";
     static final String LOG_MILLISECOND_KEY_TIMES =
         "The key directory at '%s' carried key times in milliseconds where " +
         "the standard uses seconds, so the times were divided by 1,000.";

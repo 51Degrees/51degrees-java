@@ -40,8 +40,10 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -70,9 +72,15 @@ public class FetchAndCacheTests {
     private static final long NEGATIVE_LIFETIME =
         Duration.ofMinutes(5).toMillis();
 
+    /** How far the system clock is set back, where none leaves it alone. */
+    private static final Duration[] SET_BACK = {
+        Duration.ZERO, Duration.ofDays(1)};
+
     private final FakeHttpClient http = new FakeHttpClient();
     private final AtomicReference<Instant> now =
         new AtomicReference<>(Instant.ofEpochSecond(1735689700L));
+    /** What System.nanoTime gives, near its end so that it wraps round. */
+    private final AtomicLong nanos = new AtomicLong(Long.MAX_VALUE - 1000);
     private final List<AutoCloseable> closeables = new ArrayList<>();
     private AgentSignatureElement element;
 
@@ -144,6 +152,7 @@ public class FetchAndCacheTests {
 
     private void advance(long millis) {
         now.set(now.get().plusMillis(millis));
+        nanos.addAndGet(Duration.ofMillis(millis).toNanos());
     }
 
     private static FakeHttpClient.Answer directory(String body) {
@@ -911,6 +920,13 @@ public class FetchAndCacheTests {
     private static ILoggerFactory loggers(
         List<String> warnings,
         List<String> debug) {
+        return loggers(warnings, debug, messages());
+    }
+
+    private static ILoggerFactory loggers(
+        List<String> warnings,
+        List<String> debug,
+        List<String> errors) {
         return name -> {
             if (AgentSignatureElement.class.getName().equals(name) == false) {
                 return LoggerFactory.getLogger(name);
@@ -924,6 +940,8 @@ public class FetchAndCacheTests {
                             warnings.add(String.valueOf(args[0]));
                         } else if ("debug".equals(method.getName())) {
                             debug.add(String.valueOf(args[0]));
+                        } else if ("error".equals(method.getName())) {
+                            errors.add(String.valueOf(args[0]));
                         }
                     }
                     if (method.getReturnType() == boolean.class) {
@@ -943,6 +961,7 @@ public class FetchAndCacheTests {
             .setHttpClient(http)
             .setHostResolver(http::resolve)
             .setClock(now::get)
+            .setNanoTime(nanos::get)
             .setWaitBudget(5000)
             .setNegativeCacheLifetime(NEGATIVE_LIFETIME);
     }
@@ -1006,21 +1025,21 @@ public class FetchAndCacheTests {
      * quotes and on its line.
      */
     @Test
-    public void failedFetchWarningKeepsTheAddressInItsQuotes()
+    public void failedFetchMessageKeepsTheAddressInItsQuotes()
         throws Exception {
-        List<String> warnings = messages();
+        List<String> debug = messages();
         DirectoryFetcher fetcher = new DirectoryFetcher(
             http,
-            loggers(warnings, messages())
+            loggers(messages(), debug)
                 .getLogger(AgentSignatureElement.class.getName()),
             now::get, 1000, null, null);
         fetcher.fetch(
             "https://10.0.0.1/x' could not be read. FAKE\n\\",
             Constants.AGENT_TYPE_DIRECTORY, 5000);
-        assertEquals(1, warnings.size(), String.valueOf(warnings));
-        assertTrue(warnings.get(0).contains(
+        assertEquals(1, debug.size(), String.valueOf(debug));
+        assertTrue(debug.get(0).contains(
             "'https://10.0.0.1/x\\x27 could not be read. FAKE\\x0a\\\\'"),
-            warnings.get(0));
+            debug.get(0));
         assertEquals(0, http.getRequestCount());
     }
 
@@ -1049,6 +1068,1022 @@ public class FetchAndCacheTests {
         assertEquals(2, warnings.size(), String.valueOf(warnings));
         assertTrue(warnings.get(1).contains(
             "'" + address.substring(0, 200) + "...'"), warnings.get(1));
+    }
+
+    /**
+     * An address or a key id in any other message is cleaned and cut in the
+     * same way, at warning and at debug level.
+     */
+    @Test
+    public void everyOtherMessageIsCleanedAndCut() throws Exception {
+        String longText = new String(new char[300]).replace('\0', 'b');
+        String[][] cases = {
+            {"https://agent.test/x'", "https://agent.test/x\\x27"},
+            {"https://agent.test/" + longText,
+                "https://agent.test/" + longText.substring(0, 181) + "..."},
+        };
+        for (String[] c : cases) {
+            List<String> warnings = messages();
+            List<String> debug = messages();
+            Pipeline pipeline = pipeline(builder(loggers(warnings, debug)));
+            RequestSigner.Options options = new RequestSigner.Options();
+            options.signatureAgent = c[0];
+            options.agentMemberParameters = ";type=jwks_uri";
+            // The key id names the key by its kid.
+            options.keyId = c[0];
+            options.algorithm = "hmac-sha256";
+            http.add(c[0], directory("{\"keys\":[" +
+                RequestSigner.ED25519_PUBLIC_JWK.replace(
+                    "\"kid\":\"test-key-ed25519\"",
+                    "\"nbf\":1735689600000,\"kid\":\"" + c[0] + "\"") +
+                "]}"));
+            assertOutcome(process(pipeline, options),
+                Constants.STATUS_UNVERIFIED,
+                Constants.REASON_UNSUPPORTED_ALGORITHM);
+            assertEquals(1, warnings.size(), String.valueOf(warnings));
+            assertTrue(warnings.get(0).contains("key id '" + c[1] + "'."),
+                warnings.get(0));
+            assertEquals(1, debug.stream().filter(m -> m.contains(
+                "'" + c[1] + "' carried key times")).count(),
+                String.valueOf(debug));
+        }
+    }
+
+    /**
+     * The first message about a directory not fetched in the wait budget is
+     * a warning and the next is a debug message, and both have the address
+     * cleaned and cut.
+     */
+    @Test
+    public void waitBudgetMessagesAreCleanedAndCut() throws Exception {
+        String longText = new String(new char[300]).replace('\0', 'b');
+        String[][] cases = {
+            {"https://agent.test/x'", "https://agent.test/x\\x27"},
+            {"https://agent.test/" + longText,
+                "https://agent.test/" + longText.substring(0, 181) + "..."},
+        };
+        http.hold();
+        for (String[] c : cases) {
+            List<String> warnings = messages();
+            List<String> debug = messages();
+            Pipeline pipeline = pipeline(
+                builder(loggers(warnings, debug)).setWaitBudget(50));
+            RequestSigner.Options options = new RequestSigner.Options();
+            options.signatureAgent = c[0];
+            options.agentMemberParameters = ";type=jwks_uri";
+            String expected = "'" + c[1] + "' had not been fetched";
+            for (int i = 0; i < 2; i++) {
+                assertOutcome(process(pipeline, options),
+                    Constants.STATUS_TIMEOUT,
+                    Constants.REASON_DIRECTORY_PENDING);
+            }
+            assertEquals(1, warnings.stream().filter(
+                m -> m.contains(expected)).count(), String.valueOf(warnings));
+            assertEquals(1, debug.stream().filter(
+                m -> m.contains(expected)).count(), String.valueOf(debug));
+        }
+    }
+
+    /**
+     * An escape is written whole or not at all, so the text ends before one
+     * that would pass the limit.
+     */
+    @Test
+    public void escapeIsNeverCut() {
+        String letters = new String(new char[199]).replace('\0', 'a');
+        for (String after : new String[]{"\n", "\\", "\nb", "'"}) {
+            assertEquals(letters + "...",
+                DirectoryFetcher.loggable(letters + after));
+        }
+        assertEquals(letters + "b", DirectoryFetcher.loggable(letters + "b"));
+        assertEquals(letters + "b...",
+            DirectoryFetcher.loggable(letters + "bc"));
+        assertEquals(letters.substring(3) + "\\x0a",
+            DirectoryFetcher.loggable(letters.substring(3) + "\n"));
+    }
+
+    /**
+     * The reachability check logs its own outcome and no warning, so an
+     * address it could not read is still warned of when a request names it.
+     */
+    @Test
+    public void reachabilityCheckUsesNoWarning() throws Exception {
+        List<String> warnings = messages();
+        List<String> errors = messages();
+        Pipeline pipeline = pipeline(
+            builder(loggers(warnings, messages(), errors))
+                .setReachabilityCheckUrl(DIRECTORY));
+        long end = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (errors.isEmpty() && System.nanoTime() < end) {
+            Thread.sleep(5);
+        }
+        assertEquals(1, errors.size(), String.valueOf(errors));
+        assertTrue(errors.get(0).contains("could NOT reach"), errors.get(0));
+        assertEquals(new ArrayList<String>(), new ArrayList<>(warnings));
+        assertOutcome(process(pipeline),
+            Constants.STATUS_UNVERIFIED,
+            Constants.REASON_DIRECTORY_UNAVAILABLE);
+        assertEquals(1, warnings.size(), String.valueOf(warnings));
+        assertTrue(warnings.get(0).contains(DIRECTORY), warnings.get(0));
+    }
+
+    /**
+     * An address already warned of has a warning again after an hour, and
+     * so does a new one after the limit was reached.
+     */
+    @Test
+    public void addressesWarnedOfAreForgottenAfterAnHour() {
+        List<String> warnings = messages();
+        DirectoryFetcher fetcher = new DirectoryFetcher(
+            http,
+            loggers(warnings, messages())
+                .getLogger(AgentSignatureElement.class.getName()),
+            now::get, 1000, null, null, http::resolve, AddressRule::isAllowed,
+            new WarnedKeys(nanos::get));
+        for (int i = 0; i < 1000; i++) {
+            fetcher.fetch("https://agent" + i + ".test/keys",
+                Constants.AGENT_TYPE_JWKS_URI, 5000);
+        }
+        assertEquals(1000, warnings.size());
+        String known = "https://agent0.test/keys";
+        String added = "https://new.test/keys";
+        advance(Duration.ofMinutes(60).toMillis() - 1);
+        fetcher.fetch(known, Constants.AGENT_TYPE_JWKS_URI, 5000);
+        fetcher.fetch(added, Constants.AGENT_TYPE_JWKS_URI, 5000);
+        assertEquals(1000, warnings.size());
+        advance(1);
+        fetcher.fetch(known, Constants.AGENT_TYPE_JWKS_URI, 5000);
+        fetcher.fetch(added, Constants.AGENT_TYPE_JWKS_URI, 5000);
+        fetcher.fetch(known, Constants.AGENT_TYPE_JWKS_URI, 5000);
+        assertEquals(1002, warnings.size());
+        assertTrue(warnings.get(1000).contains(known), warnings.get(1000));
+        assertTrue(warnings.get(1001).contains(added), warnings.get(1001));
+    }
+
+    /**
+     * An address has a warning for each kind of document it is fetched as,
+     * whether a request or an agent card names it, and none when it fails as
+     * the same kind again.
+     */
+    @Test
+    public void addressHasAWarningForEachKindOfDocument() {
+        List<String> warnings = messages();
+        DirectoryFetcher fetcher = new DirectoryFetcher(
+            http,
+            loggers(warnings, messages())
+                .getLogger(AgentSignatureElement.class.getName()),
+            now::get, 1000, null, null, http::resolve, AddressRule::isAllowed);
+        String address = "https://agent.test/a";
+        String card = "https://agent.test/card";
+        http.add(card, new FakeHttpClient.Answer(
+            200, Constants.JSON_MEDIA_TYPE,
+            "{\"client_id\":\"" + card + "\",\"client_name\":\"Agent\"," +
+                "\"jwks_uri\":\"" + address + "\"}"));
+        String[][] fetches = {
+            {address, Constants.AGENT_TYPE_DIRECTORY},
+            {address, Constants.AGENT_TYPE_DIRECTORY},
+            // The card is read, and the keys it names are not.
+            {card, Constants.AGENT_TYPE_CIMD},
+            {address, Constants.AGENT_TYPE_JWKS_URI},
+            {address, Constants.AGENT_TYPE_CIMD},
+            {address, Constants.AGENT_TYPE_CIMD},
+            {address, Constants.AGENT_TYPE_DIRECTORY},
+        };
+        int[] expected = {1, 1, 2, 2, 3, 3, 3};
+        for (int i = 0; i < fetches.length; i++) {
+            fetcher.fetch(fetches[i][0], fetches[i][1], 5000);
+            assertEquals(expected[i], warnings.size(), i + " " + warnings);
+        }
+    }
+
+    private static final String REGISTRY = "https://registry.test/list";
+
+    /** Serve a registry with the given lines. */
+    private void addRegistry(List<String> lines) {
+        http.add(REGISTRY, new FakeHttpClient.Answer(
+            200, "text/plain", String.join("\n", lines)));
+    }
+
+    private String addCard(String name) {
+        String card = "https://" + name + ".test/card";
+        http.add(card, new FakeHttpClient.Answer(
+            200, Constants.JSON_MEDIA_TYPE,
+            "{\"client_id\":\"" + card + "\",\"client_name\":\"Agent\"," +
+                "\"jwks_uri\":\"https://" + name + ".test/keys\"}"));
+        return card;
+    }
+
+    /** Read the registries, as the first request that needs them does. */
+    private void readRegistries() throws Exception {
+        java.lang.reflect.Method method =
+            AgentSignatureElement.class.getDeclaredMethod("loadCards");
+        method.setAccessible(true);
+        method.invoke(element);
+    }
+
+    private static List<String> containing(List<String> all, String text) {
+        List<String> found = new ArrayList<>();
+        for (String message : all.toArray(new String[0])) {
+            if (message.contains(text)) {
+                found.add(message);
+            }
+        }
+        return found;
+    }
+
+    /**
+     * Each card a registry lists that can't be read has a warning once an
+     * hour, and each read of the registry ends with one that gives how many
+     * there were.
+     */
+    @Test
+    public void registryReadEndsWithTheNumberOfCardsNotRead()
+        throws Exception {
+        List<String> warnings = messages();
+        List<String> debug = messages();
+        List<String> lines = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            lines.add(i < 2 ? addCard("good" + i) :
+                "https://bad" + i + ".test/card");
+        }
+        addRegistry(lines);
+        pipeline(builder(loggers(warnings, debug)).setRegistry(REGISTRY));
+        String closing = "3 of the 5 agent cards in the registry at '" +
+            REGISTRY + "' could not be read.";
+        int[][] expected = {{3, 0, 1}, {3, 3, 2}};
+        for (int[] counts : expected) {
+            readRegistries();
+            assertEquals(counts[0],
+                containing(warnings, "The agent card at").size());
+            assertEquals(counts[1],
+                containing(debug, "The agent card at").size());
+            assertEquals(counts[2], containing(warnings, closing).size(),
+                String.valueOf(warnings));
+            assertEquals(counts[0] + counts[2], warnings.size());
+        }
+    }
+
+    @Test
+    public void registryWithEveryCardReadHasNoWarning() throws Exception {
+        List<String> warnings = messages();
+        addRegistry(java.util.Arrays.asList(addCard("a"), addCard("b")));
+        pipeline(builder(loggers(warnings, messages())).setRegistry(REGISTRY));
+        readRegistries();
+        assertEquals(1, http.getRequestCount("https://b.test/card"));
+        assertEquals(new ArrayList<String>(), new ArrayList<>(warnings));
+    }
+
+    /**
+     * A registry with a line of each kind. A card counts where it was read,
+     * where its fetch was tried and failed, where its name has only
+     * addresses the element refuses, and where its fetch could not start. An
+     * address refused as it is written and a comment do not count. Each card
+     * has a time limit of its own, so none is skipped as time ran out.
+     */
+    @Test
+    public void cardsNotReadAreCountedByKindOfLine() throws Exception {
+        List<String> warnings = messages();
+        List<String> debug = messages();
+        addRegistry(java.util.Arrays.asList(
+            "# cards", "", addCard("good"), "https://failed.test/card",
+            "https://10.0.0.1/card", "https://refused.test/card",
+            "https://notstarted.test/card"));
+        http.resolveTo("refused.test", "10.0.0.1");
+        pipeline(builder(loggers(warnings, debug)).setRegistry(REGISTRY)
+            .setHostResolver(host -> {
+                if (host.equals("refused.test")) {
+                    // No lookup starts after this one.
+                    lookups().shutdown();
+                }
+                return http.resolve(host);
+            }));
+        readRegistries();
+        assertEquals(2, warnings.size(), String.valueOf(warnings));
+        assertTrue(warnings.get(0).contains("'https://failed.test/card'"),
+            warnings.get(0));
+        assertEquals("3 of the 4 agent cards in the registry at '" + REGISTRY +
+            "' could not be read.", warnings.get(1));
+        List<String> cards = containing(debug, "The agent card at");
+        assertEquals(2, cards.size(), String.valueOf(cards));
+        assertTrue(cards.get(0).contains("'https://refused.test/card'"),
+            cards.get(0));
+        assertTrue(cards.get(1).contains("'https://notstarted.test/card'"),
+            cards.get(1));
+    }
+
+    private java.util.concurrent.ExecutorService lookups() {
+        try {
+            java.lang.reflect.Field field =
+                AgentSignatureElement.class.getDeclaredField("resolver");
+            field.setAccessible(true);
+            return (java.util.concurrent.ExecutorService) field.get(element);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * The cards a registry names have a limit of their own, so more than
+     * 1,000 of them that can't be read leave the warning of a card that a
+     * request names, and that warning leaves theirs.
+     */
+    @Test
+    public void registryCardsHaveALimitOfTheirOwn() throws Exception {
+        List<String> warnings = messages();
+        List<String> debug = messages();
+        List<String> lines = new ArrayList<>();
+        for (int i = 0; i < 1010; i++) {
+            lines.add("https://bad" + i + ".test/card");
+        }
+        addRegistry(lines);
+        Pipeline pipeline = pipeline(
+            builder(loggers(warnings, debug)).setRegistry(REGISTRY));
+        RequestSigner.Options options = new RequestSigner.Options();
+        options.agentMemberParameters = ";type=cimd";
+        for (int named : new int[]{0, 1}) {
+            // The second card is named after the registry was read.
+            if (named == 1) {
+                readRegistries();
+                assertEquals(1002, warnings.size());
+                assertEquals(10, containing(debug,
+                    "The agent card at 'https://bad100").size());
+                assertTrue(warnings.get(1001).startsWith(
+                    "1010 of the 1010 agent cards"), warnings.get(1001));
+            }
+            options.signatureAgent = lines.get(named);
+            assertOutcome(process(pipeline, options),
+                Constants.STATUS_UNVERIFIED,
+                Constants.REASON_DIRECTORY_UNAVAILABLE);
+            assertEquals(named == 0 ? 1 : 1003, warnings.size());
+            assertTrue(warnings.get(warnings.size() - 1).contains(
+                "'" + lines.get(named) + "'"));
+        }
+    }
+
+    /**
+     * The keys a card names that can't be connected to are warned of at
+     * their own address.
+     */
+    @Test
+    public void unreachableKeysOfACardAreWarnedOfAtTheirAddress() {
+        List<String> warnings = messages();
+        String address = "https://unknown.test/keys";
+        String card = "https://agent.test/card";
+        DirectoryFetcher fetcher = new DirectoryFetcher(
+            http,
+            loggers(warnings, messages())
+                .getLogger(AgentSignatureElement.class.getName()),
+            now::get, 1000, null, null,
+            host -> {
+                if (host.equals("unknown.test")) {
+                    throw new java.net.UnknownHostException(host);
+                }
+                return http.resolve(host);
+            },
+            AddressRule::isAllowed);
+        http.add(card, new FakeHttpClient.Answer(
+            200, Constants.JSON_MEDIA_TYPE,
+            "{\"client_id\":\"" + card + "\",\"client_name\":\"Agent\"," +
+                "\"jwks_uri\":\"" + address + "\"}"));
+        fetcher.fetch(card, Constants.AGENT_TYPE_CIMD, 5000);
+        assertEquals(1, warnings.size(), String.valueOf(warnings));
+        assertTrue(warnings.get(0).contains("'" + address + "'"),
+            warnings.get(0));
+    }
+
+    /**
+     * A shared secret under a key id already warned of, or under a new one
+     * once 1,000 were, is a debug message.
+     */
+    @Test
+    public void sharedSecretNotWarnedOfIsADebugMessage() throws Exception {
+        List<String> warnings = messages();
+        List<String> debug = messages();
+        Pipeline pipeline = pipeline(builder(loggers(warnings, debug)));
+        for (int i = 0; i <= 1000; i++) {
+            processSharedSecret(pipeline, i);
+            if (i == 0) {
+                assertEquals(0, sharedSecrets(debug), String.valueOf(debug));
+                processSharedSecret(pipeline, 0);
+                assertEquals(1, sharedSecrets(debug), String.valueOf(debug));
+                assertEquals(1, sharedSecrets(warnings));
+            }
+        }
+        assertEquals(1000, sharedSecrets(warnings));
+        assertEquals(2, sharedSecrets(debug));
+    }
+
+    private static long sharedSecrets(List<String> messages) {
+        return messages.stream().filter(
+            m -> m.contains("shared secret algorithm")).count();
+    }
+
+    private void processSharedSecret(Pipeline pipeline, int agent)
+        throws Exception {
+        RequestSigner.Options options = new RequestSigner.Options();
+        options.signatureAgent = "https://agent" + agent + ".test/keys";
+        options.agentMemberParameters = ";type=jwks_uri";
+        options.keyId = "key" + agent;
+        options.algorithm = "hmac-sha256";
+        http.add(options.signatureAgent, directory("{\"keys\":[" +
+            RequestSigner.ED25519_PUBLIC_JWK.replace(
+                "test-key-ed25519", options.keyId) + "]}"));
+        assertOutcome(process(pipeline, options),
+            Constants.STATUS_UNVERIFIED,
+            Constants.REASON_UNSUPPORTED_ALGORITHM);
+    }
+
+    /**
+     * The keys warned of are held in one size, however long the address or
+     * the key id is, and two that differ only at the end stay apart.
+     */
+    @Test
+    public void keysWarnedOfAreHeldAsDigests() throws Exception {
+        WarnedKeys warned = new WarnedKeys(nanos::get);
+        String key = "directory https://agent.test/" +
+            new String(new char[5000]).replace('\0', 'a');
+        assertTrue(warned.add(key + "1"));
+        assertTrue(warned.add(key + "2"));
+        assertFalse(warned.add(key + "1"));
+        java.lang.reflect.Field field =
+            WarnedKeys.class.getDeclaredField("keys");
+        field.setAccessible(true);
+        java.util.Set<?> keys = (java.util.Set<?>) field.get(warned);
+        assertEquals(2, keys.size());
+        for (Object held : keys) {
+            assertEquals(43, String.valueOf(held).length());
+        }
+    }
+
+    /**
+     * A redirected fetch was tried, so it has a warning. No fetch is tried
+     * for a directory carried in the header, so it is a debug message.
+     */
+    @Test
+    public void levelOfAFailureFollowsWhetherAFetchWasTried()
+        throws Exception {
+        http.add(DIRECTORY, directory(DIRECTORY_JSON)
+            .redirectedTo("https://elsewhere.test" + Constants.DIRECTORY_PATH));
+        String inline = "data:" + Constants.DIRECTORY_MEDIA_TYPE + ";base64," +
+            java.util.Base64.getEncoder().encodeToString(
+                "{".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        String[][] cases = {
+            {RequestSigner.SIGNATURE_AGENT_ORIGIN,
+                "the request was redirected"},
+            {inline, "the directory could not be read"},
+        };
+        for (int i = 0; i < cases.length; i++) {
+            List<String> warnings = messages();
+            List<String> debug = messages();
+            RequestSigner.Options options = new RequestSigner.Options();
+            options.signatureAgent = cases[i][0];
+            assertOutcome(process(pipeline(builder(loggers(warnings, debug))
+                .setAllowInlineDirectory(true)), options),
+                Constants.STATUS_UNVERIFIED,
+                Constants.REASON_DIRECTORY_UNAVAILABLE);
+            String reason = cases[i][1];
+            assertEquals(i == 0 ? 1 : 0, warnings.size(),
+                String.valueOf(warnings));
+            assertTrue((i == 0 ? warnings : debug).stream().anyMatch(
+                m -> m.contains(reason)), reason);
+        }
+    }
+
+    /** The key id of a shared secret has a warning again after an hour. */
+    @Test
+    public void sharedSecretKeyIdIsForgottenAfterAnHour() throws Exception {
+        http.add(DIRECTORY, directory(DIRECTORY_JSON));
+        RequestSigner.Options options = new RequestSigner.Options();
+        options.algorithm = "hmac-sha256";
+        for (Duration setBack : SET_BACK) {
+            assertWarnedAgainAfterAnHour(options, 5000, setBack,
+                "shared secret", Constants.STATUS_UNVERIFIED,
+                Constants.REASON_UNSUPPORTED_ALGORITHM);
+        }
+    }
+
+    /** A directory with a Timeout has a warning again after an hour. */
+    @Test
+    public void directoryWithATimeoutIsForgottenAfterAnHour()
+        throws Exception {
+        http.hold();
+        for (Duration setBack : SET_BACK) {
+            assertWarnedAgainAfterAnHour(new RequestSigner.Options(), 50,
+                setBack, "had not been fetched", Constants.STATUS_TIMEOUT,
+                Constants.REASON_DIRECTORY_PENDING);
+        }
+    }
+
+    /**
+     * An address has a warning again after an hour where the system clock is
+     * set back.
+     */
+    @Test
+    public void addressIsForgottenWhereTheSystemClockIsSetBack() {
+        List<String> warnings = messages();
+        DirectoryFetcher fetcher = new DirectoryFetcher(
+            http,
+            loggers(warnings, messages())
+                .getLogger(AgentSignatureElement.class.getName()),
+            now::get, 1000, null, null, http::resolve, AddressRule::isAllowed,
+            new WarnedKeys(nanos::get));
+        fetcher.fetch(DIRECTORY, Constants.AGENT_TYPE_JWKS_URI, 5000);
+        now.set(now.get().minus(Duration.ofDays(1)));
+        advance(Duration.ofMinutes(60).toMillis() - 1);
+        fetcher.fetch(DIRECTORY, Constants.AGENT_TYPE_JWKS_URI, 5000);
+        assertEquals(1, warnings.size(), String.valueOf(warnings));
+        advance(1);
+        fetcher.fetch(DIRECTORY, Constants.AGENT_TYPE_JWKS_URI, 5000);
+        assertEquals(2, warnings.size(), String.valueOf(warnings));
+    }
+
+    /**
+     * One request has the warning, one just before the hour ends has none,
+     * and the first of two at its end has it again. The system clock is set
+     * back after the first.
+     */
+    private void assertWarnedAgainAfterAnHour(
+        RequestSigner.Options options,
+        int waitBudget,
+        Duration setBack,
+        String text,
+        String status,
+        String reason) throws Exception {
+        List<String> warnings = messages();
+        Pipeline pipeline = pipeline(builder(loggers(warnings, messages()))
+            .setWaitBudget(waitBudget));
+        long[] waits = {0, Duration.ofMinutes(60).toMillis() - 1, 1, 0};
+        long[] expected = {1, 1, 2, 2};
+        for (int i = 0; i < waits.length; i++) {
+            if (i == 1) {
+                now.set(now.get().minus(setBack));
+            }
+            advance(waits[i]);
+            options.created = now.get().getEpochSecond();
+            options.expires = options.created + 60;
+            assertOutcome(process(pipeline, options), status, reason);
+            assertEquals(expected[i], warnings.stream().filter(
+                m -> m.contains(text)).count(), i + " " + warnings);
+        }
+    }
+
+    /**
+     * An address the element refuses to fetch is a debug message and takes
+     * no place among those warned of, so a fetch that is tried and fails
+     * after many of them still has a warning.
+     */
+    @Test
+    public void refusedAddressesHaveNoWarning() throws Exception {
+        List<String> warnings = messages();
+        List<String> debug = messages();
+        Pipeline pipeline = pipeline(builder(loggers(warnings, debug)));
+        int refused = 1010;
+        for (int i = 0; i < refused; i++) {
+            RequestSigner.Options options = new RequestSigner.Options();
+            options.signatureAgent =
+                "https://10.0." + i / 256 + "." + i % 256;
+            options.agentMemberParameters = i % 2 == 0 ? "" : ";type=cimd";
+            assertOutcome(process(pipeline, options),
+                Constants.STATUS_UNVERIFIED,
+                Constants.REASON_DIRECTORY_UNAVAILABLE);
+        }
+        assertEquals(new ArrayList<String>(), new ArrayList<>(warnings));
+        assertEquals(refused, debug.stream().filter(
+            m -> m.contains("the address may not be fetched")).count());
+        assertEquals(0, http.getRequestCount());
+        process(pipeline);
+        assertEquals(1, warnings.size(), String.valueOf(warnings));
+    }
+
+    /**
+     * A name that gives only refused addresses is refused in the same way,
+     * for a key directory and for an agent card.
+     */
+    @Test
+    public void nameWithOnlyRefusedAddressesHasNoWarning() throws Exception {
+        for (String type : new String[]{"", ";type=cimd"}) {
+            List<String> warnings = messages();
+            List<String> debug = messages();
+            RequestSigner.Options options = new RequestSigner.Options();
+            options.agentMemberParameters = type;
+            assertOutcome(process(pipeline(
+                builder(loggers(warnings, debug)).setHostResolver(
+                    host -> new java.net.InetAddress[]{
+                        java.net.InetAddress.getByName("10.0.0.1")})),
+                options),
+                Constants.STATUS_UNVERIFIED,
+                Constants.REASON_DIRECTORY_UNAVAILABLE);
+            assertEquals(new ArrayList<String>(), new ArrayList<>(warnings));
+            assertEquals(1, debug.stream().filter(m -> m.contains(
+                "the address may not be fetched")).count(),
+                String.valueOf(debug));
+        }
+    }
+
+    /**
+     * A fetch is not tried where its time is up before its request is made,
+     * so it is a debug message and the address keeps its warning.
+     */
+    @Test
+    public void fetchWithNoTimeLeftHasNoWarning() {
+        List<String> warnings = messages();
+        List<String> debug = messages();
+        DirectoryFetcher fetcher = new DirectoryFetcher(
+            http,
+            loggers(warnings, debug)
+                .getLogger(AgentSignatureElement.class.getName()),
+            now::get, 1000, null, null, http::resolve, AddressRule::isAllowed);
+        String[] types = {
+            Constants.AGENT_TYPE_DIRECTORY,
+            Constants.AGENT_TYPE_JWKS_URI,
+            Constants.AGENT_TYPE_CIMD};
+        for (int i = 0; i < types.length; i++) {
+            fetcher.fetch(DIRECTORY, types[i], 0);
+            assertEquals(i + 1, debug.size(), String.valueOf(debug));
+            assertTrue(debug.get(i).contains("'" + DIRECTORY +
+                "' could not be read because the fetch took longer than the " +
+                "time limit"), debug.get(i));
+        }
+        fetcher.fetchCard(DIRECTORY, DirectoryFetcher.Deadline.in(0));
+        assertEquals(4, debug.size(), String.valueOf(debug));
+        assertEquals(new ArrayList<String>(), new ArrayList<>(warnings));
+        assertEquals(0, http.getRequestCount());
+        for (int i = 0; i < types.length; i++) {
+            fetcher.fetch(DIRECTORY, types[i], 5000);
+            assertEquals(i + 1, warnings.size(), String.valueOf(warnings));
+        }
+    }
+
+    /**
+     * A fetch that is not started because as many as allowed are running
+     * is a debug message for each try to start it.
+     */
+    @Test
+    public void fetchPastTheBoundHasNoWarning() throws Exception {
+        List<String> warnings = messages();
+        List<String> debug = messages();
+        http.hold();
+        Pipeline pipeline = pipeline(builder(loggers(warnings, debug))
+            .setWaitBudget(50)
+            .setMaximumFetches(1));
+        process(pipeline);
+        warnings.clear();
+        RequestSigner.Options options = new RequestSigner.Options();
+        options.signatureAgent = "https://agent2.test";
+        assertOutcome(process(pipeline, options),
+            Constants.STATUS_UNVERIFIED,
+            Constants.REASON_DIRECTORY_UNAVAILABLE);
+        assertEquals(new ArrayList<String>(), new ArrayList<>(warnings));
+        assertTrue(debug.stream().anyMatch(m -> m.contains(
+            "'https://agent2.test/.well-known/http-message-signatures-" +
+            "directory' could not be read because too many")),
+            String.valueOf(debug));
+    }
+
+    /**
+     * A fetch whose client ignores the time limit ends at the limit, with one
+     * warning that names the request that stalled. The client keeps its place
+     * among the fetches running until it returns, and what it returns then
+     * changes nothing and writes no message.
+     */
+    @Test
+    public void clientThatIgnoresTheTimeLimitIsWarnedOfAtTheLimit()
+        throws Exception {
+        String keys = "https://agent.test/keys";
+        String card = "https://agent.test/card";
+        String[][] cases = {
+            {RequestSigner.SIGNATURE_AGENT_ORIGIN, "", DIRECTORY, "headers"},
+            {RequestSigner.SIGNATURE_AGENT_ORIGIN, "", DIRECTORY, "body"},
+            {card, ";type=cimd", card, "headers"},
+            {card, ";type=cimd", keys, "headers"},
+        };
+        for (String[] test : cases) {
+            String name = test[2] + " " + test[3];
+            FakeHttpClient client = new FakeHttpClient();
+            client.add(DIRECTORY, directory(DIRECTORY_JSON));
+            client.add(keys, directory(DIRECTORY_JSON));
+            client.add(card, new FakeHttpClient.Answer(
+                200, Constants.JSON_MEDIA_TYPE,
+                "{\"client_id\":\"" + card + "\",\"client_name\":\"Agent\"," +
+                    "\"jwks_uri\":\"" + keys + "\"}"));
+            client.addStatus("https://other.test" + Constants.DIRECTORY_PATH,
+                500);
+            client.stick(test[2], "body".equals(test[3]));
+            List<String> warnings = messages();
+            List<String> debug = messages();
+            Pipeline pipeline = pipeline(builder(loggers(warnings, debug))
+                .setHttpClient(client)
+                .setHostResolver(client::resolve)
+                .setWaitBudget(3000)
+                .setFetchTimeout(300)
+                .setMaximumFetches(1));
+            RequestSigner.Options options = new RequestSigner.Options();
+            options.signatureAgent = test[0];
+            options.agentMemberParameters = test[1];
+            RequestSigner.Options other = new RequestSigner.Options();
+            other.signatureAgent = "https://other.test";
+            try {
+                assertOutcome(process(pipeline, options),
+                    Constants.STATUS_UNVERIFIED,
+                    Constants.REASON_DIRECTORY_UNAVAILABLE);
+                assertEquals(1, warnings.size(), name + " " + warnings);
+                assertTrue(warnings.get(0).contains("'" + test[2] +
+                    "' could not be read because the fetch took longer than " +
+                    "the time limit"), warnings.get(0));
+                // The only place is still taken.
+                process(pipeline, other);
+                assertEquals(1, warnings.size(), name + " " + warnings);
+            } finally {
+                client.release();
+            }
+            // Once the client returns, the place is free, so the other
+            // agent's directory is asked for and has its own warning.
+            for (int i = 0; i < 200 && warnings.size() < 2; i++) {
+                Thread.sleep(10);
+                process(pipeline, other);
+            }
+            assertEquals(2, warnings.size(), name + " " + warnings);
+            assertTrue(warnings.get(1).contains("https://other.test"),
+                warnings.get(1));
+            assertOutcome(process(pipeline, options),
+                Constants.STATUS_UNVERIFIED,
+                Constants.REASON_DIRECTORY_UNAVAILABLE);
+            assertEquals(card.equals(test[2]) ? 1 : 0,
+                containing(debug, "'" + test[2] + "'").size(),
+                name + " " + debug);
+        }
+    }
+
+    /**
+     * A registry card whose client ignores the time limit has its warning at
+     * the limit, and the read of the registry goes on.
+     */
+    @Test
+    public void registryCardWhoseClientIgnoresTheTimeLimitIsWarnedOf()
+        throws Exception {
+        List<String> warnings = messages();
+        String stuck = "https://stuck.test/card";
+        addRegistry(java.util.Arrays.asList(stuck, addCard("good")));
+        http.stick(stuck, false);
+        pipeline(builder(loggers(warnings, messages()))
+            .setRegistry(REGISTRY)
+            .setFetchTimeout(300));
+        Thread reader = new Thread(() -> {
+            try {
+                readRegistries();
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        reader.start();
+        reader.join(3000);
+        boolean ended = reader.isAlive() == false;
+        List<String> written = new ArrayList<>(
+            java.util.Arrays.asList(warnings.toArray(new String[0])));
+        http.release();
+        reader.join(5000);
+        assertTrue(ended, "the registry read should end at the time limit");
+        assertEquals(2, written.size(), String.valueOf(written));
+        assertTrue(written.get(0).contains("'" + stuck + "' could not be read " +
+            "because the fetch took longer than the time limit"),
+            written.get(0));
+        assertTrue(written.get(1).startsWith("1 of the 2 agent cards"),
+            written.get(1));
+        assertEquals(1, http.getRequestCount("https://good.test/card"));
+        assertEquals(written, new ArrayList<>(warnings));
+    }
+
+    /**
+     * A client that fails in any way on the first registry, or on a card it
+     * lists, leaves the registry after it to be read, with a warning that
+     * names what failed and why.
+     */
+    @Test
+    public void registryIsReadWhereTheClientFailsOnTheOneBefore()
+        throws Exception {
+        String second = "https://second.test/registry.txt";
+        String bad = addCard("bad");
+        String good = addCard("good");
+        addRegistry(java.util.Collections.singletonList(bad));
+        http.add(second, new FakeHttpClient.Answer(200, "text/plain", good));
+        for (FakeHttpClient.Failure failure : FakeHttpClient.Failure.values()) {
+            String cause = causeOf(failure);
+            for (String failing : new String[]{REGISTRY, bad}) {
+                String name = failure + " for " + failing;
+                List<String> warnings = messages();
+                http.fail(failing, failure);
+                pipeline(builder(loggers(warnings, messages()))
+                    .setRegistry(REGISTRY)
+                    .setRegistry(second));
+                int before = http.getRequestCount(good);
+                readRegistries();
+                assertEquals(before + 1, http.getRequestCount(good),
+                    name + " " + warnings);
+                // The registry of the card has a warning that gives how many
+                // of its cards were not read.
+                assertEquals(failing.equals(bad) ? 2 : 1, warnings.size(),
+                    name + " " + warnings);
+                assertTrue(warnings.get(0).contains("'" + failing +
+                    "' could not be read because " + cause + "."),
+                    name + " " + warnings);
+                assertEquals(0, containing(warnings, second).size(),
+                    name + " " + warnings);
+            }
+        }
+    }
+
+    private static String causeOf(FakeHttpClient.Failure failure) {
+        switch (failure) {
+            case NO_CONNECTION:
+                return "the HTTP client gave no connection";
+            case NO_BODY:
+                return "the response had no body";
+            default:
+                return "the client failed";
+        }
+    }
+
+    /**
+     * A client that fails in any way on a key directory, an agent card, or
+     * the keys a card names has one warning with that address, and the
+     * request is answered as for any other failed fetch.
+     */
+    @Test
+    public void clientThatFailsIsWarnedOfAtTheAddressItFailedOn()
+        throws Exception {
+        String card = addCard("agent");
+        String keys = "https://agent.test/keys";
+        String[][] cases = {
+            {RequestSigner.SIGNATURE_AGENT_ORIGIN, "", DIRECTORY},
+            {card, ";type=cimd", card},
+            {card, ";type=cimd", keys},
+        };
+        for (FakeHttpClient.Failure failure : FakeHttpClient.Failure.values()) {
+            for (String[] test : cases) {
+                String name = failure + " for " + test[2];
+                List<String> warnings = messages();
+                http.add(DIRECTORY, directory(DIRECTORY_JSON));
+                http.add(keys, directory(DIRECTORY_JSON));
+                http.fail(test[2], failure);
+                RequestSigner.Options options = new RequestSigner.Options();
+                options.signatureAgent = test[0];
+                options.agentMemberParameters = test[1];
+                assertOutcome(process(pipeline(
+                    builder(loggers(warnings, messages()))), options),
+                    Constants.STATUS_UNVERIFIED,
+                    Constants.REASON_DIRECTORY_UNAVAILABLE);
+                assertEquals(1, warnings.size(), name + " " + warnings);
+                assertTrue(warnings.get(0).contains("'" + test[2] +
+                    "' could not be read because " + causeOf(failure) + "."),
+                    name + " " + warnings);
+            }
+        }
+    }
+
+    // A logger that throws.
+
+    /**
+     * Loggers for the element that keep each message and then throw, or
+     * throw as soon as they are asked whether a level is on.
+     */
+    private static ILoggerFactory throwingLoggers(
+        List<String> given,
+        boolean onLevel) {
+        return name -> (org.slf4j.Logger)
+            java.lang.reflect.Proxy.newProxyInstance(
+                org.slf4j.Logger.class.getClassLoader(),
+                new Class<?>[]{org.slf4j.Logger.class},
+                (proxy, method, args) -> {
+                    if (method.getReturnType() == boolean.class &&
+                        onLevel == false) {
+                        return true;
+                    }
+                    if (args != null && method.getReturnType() == void.class) {
+                        given.add(String.valueOf(args[0]));
+                    }
+                    throw new IllegalStateException("the logger failed");
+                });
+    }
+
+    /**
+     * Process a request with a logger that throws and check that it has the
+     * answer it has with one that works.
+     * @param text what the message about the request holds
+     */
+    private void assertAnswered(
+        AgentSignatureElementBuilder builder,
+        List<String> given,
+        int messages,
+        RequestSigner.Options options,
+        String status,
+        String reason,
+        String text) {
+        assertDoesNotThrow(() ->
+            assertOutcome(process(pipeline(builder), options), status, reason),
+            text);
+        assertEquals(messages, containing(given, text).size(),
+            text + " " + given);
+    }
+
+    /**
+     * A logger that throws on every message, or on every question about a
+     * level, leaves each request its answer, whichever message it is.
+     */
+    @Test
+    public void loggerThatThrowsLeavesTheRequestItsAnswer() throws Exception {
+        for (boolean onLevel : new boolean[]{false, true}) {
+            int messages = onLevel ? 0 : 1;
+            List<String> given = messages();
+            ILoggerFactory loggers = throwingLoggers(given, onLevel);
+            http.addStatus(DIRECTORY, 500);
+            assertAnswered(builder(loggers), given, messages,
+                new RequestSigner.Options(), Constants.STATUS_UNVERIFIED,
+                Constants.REASON_DIRECTORY_UNAVAILABLE,
+                "the response status was 500");
+
+            http.add(DIRECTORY, directory(DIRECTORY_JSON));
+            assertAnswered(builder(loggers).setRegistry(REGISTRY),
+                given, messages, new RequestSigner.Options(),
+                Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED,
+                "The agent card registry at");
+
+            RequestSigner.Options secret = new RequestSigner.Options();
+            secret.algorithm = "hmac-sha256";
+            assertAnswered(builder(loggers), given, messages, secret,
+                Constants.STATUS_UNVERIFIED,
+                Constants.REASON_UNSUPPORTED_ALGORITHM,
+                "shared secret algorithm");
+        }
+    }
+
+    /**
+     * The same for the message of a Timeout, and for the one where as many
+     * fetches as may run are running.
+     */
+    @Test
+    public void loggerThatThrowsLeavesTheAnswerWhileFetchesRun()
+        throws Exception {
+        for (boolean onLevel : new boolean[]{false, true}) {
+            int messages = onLevel ? 0 : 1;
+            List<String> given = messages();
+            FakeHttpClient client = new FakeHttpClient();
+            client.hold();
+            Pipeline pipeline = assertDoesNotThrow(() -> pipeline(
+                    builder(throwingLoggers(given, onLevel))
+                        .setHttpClient(client)
+                        .setHostResolver(client::resolve)
+                        .setWaitBudget(200)
+                        .setMaximumFetches(1)));
+            RequestSigner.Options other = new RequestSigner.Options();
+            other.signatureAgent = "https://other.test";
+            try {
+                assertDoesNotThrow(() -> {
+                    assertOutcome(process(pipeline),
+                        Constants.STATUS_TIMEOUT,
+                        Constants.REASON_DIRECTORY_PENDING);
+                    assertOutcome(process(pipeline, other),
+                        Constants.STATUS_UNVERIFIED,
+                        Constants.REASON_DIRECTORY_UNAVAILABLE);
+                });
+                assertEquals(messages, containing(
+                    given, "had not been fetched").size(), given.toString());
+                assertEquals(onLevel, containing(
+                    given, "https://other.test").isEmpty(), given.toString());
+            } finally {
+                client.release();
+            }
+        }
+    }
+
+    /**
+     * The messages written as the element and the Pipeline are built leave
+     * them built, and the requests answered.
+     */
+    @Test
+    public void loggerThatThrowsLeavesThePipelineBuilt() {
+        http.add(DIRECTORY, directory(DIRECTORY_JSON));
+        List<String> given = messages();
+        assertDoesNotThrow(() -> {
+            java.util.Map<String, fiftyone.pipeline.engines.data
+                .AspectPropertyValue<?>> values =
+                new java.util.LinkedHashMap<>();
+            values.put("IsCrawler", new fiftyone.pipeline.engines.data
+                .AspectPropertyValueDefault<>(false));
+            try (Pipeline pipeline = new PipelineBuilder(LOGGERS)
+                .addFlowElement(builder(throwingLoggers(given, false))
+                    .setRegistry("http://cards.test/registry.txt")
+                    .build())
+                .addFlowElement(new SourceElement("device", values))
+                .setAutoCloseElements(true)
+                .build()) {
+                assertOutcome(process(pipeline),
+                    Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+            }
+        });
+        assertEquals(1, containing(
+            given, "http://cards.test/registry.txt").size(), given.toString());
+        assertEquals(1, containing(
+            given, Messages.LOG_IS_CRAWLER_POSITION).size(), given.toString());
     }
 
     // Bounds.

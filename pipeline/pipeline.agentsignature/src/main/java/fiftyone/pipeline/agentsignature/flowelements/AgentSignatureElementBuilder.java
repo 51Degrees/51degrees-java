@@ -31,6 +31,7 @@ import org.slf4j.ILoggerFactory;
 import org.slf4j.Logger;
 
 import java.time.Instant;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -299,6 +300,16 @@ public class AgentSignatureElementBuilder {
     }
 
     /**
+     * Replace System.nanoTime for the keys warned of, for the tests.
+     * @param nanoTime gives a time in nanoseconds
+     * @return this builder
+     */
+    AgentSignatureElementBuilder setNanoTime(LongSupplier nanoTime) {
+        configuration.nanoTime = nanoTime;
+        return this;
+    }
+
+    /**
      * Replace the way host names are looked up, for the tests.
      * @param resolver gives the addresses of a host name
      * @return this builder
@@ -314,8 +325,8 @@ public class AgentSignatureElementBuilder {
      * @return a new element
      */
     public AgentSignatureElement build() {
-        final Logger dataLogger =
-            loggerFactory.getLogger(AgentSignatureData.class.getName());
+        final Logger dataLogger = GuardedLogger.of(
+            loggerFactory.getLogger(AgentSignatureData.class.getName()));
         return new AgentSignatureElement(
             loggerFactory.getLogger(AgentSignatureElement.class.getName()),
             (flowData, flowElement) ->

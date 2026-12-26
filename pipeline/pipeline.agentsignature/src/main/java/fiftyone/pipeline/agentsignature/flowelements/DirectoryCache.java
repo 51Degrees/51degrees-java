@@ -184,7 +184,7 @@ final class DirectoryCache implements AutoCloseable {
         // sender writes both. Keyed on the address alone, a request naming
         // another agent's key address under the wrong type would cache a
         // failure that then answers the real agent's requests.
-        String key = type + " " + url;
+        String key = DirectoryFetcher.documentKey(type, url);
         // The cache does not replace an entry that is already there, so
         // every thread that races here reads back the same slot and only
         // that slot's fetch is started. The entry put in can also be
@@ -224,12 +224,12 @@ final class DirectoryCache implements AutoCloseable {
             // nothing reaches the Pipeline. The entry is dated at the start
             // of 1970, so it counts as old at once and is not remembered:
             // the next request for this agent tries again.
+            String reason = closed ?
+                "the element has been closed" :
+                "too many key directory fetches are running";
+            fetcher.logNotFetched(url, reason);
             CompletableFuture<DirectoryEntry> failed = new CompletableFuture<>();
-            failed.complete(DirectoryEntry.failed(
-                Instant.EPOCH,
-                closed ?
-                    "the element has been closed" :
-                    "too many key directory fetches are running"));
+            failed.complete(DirectoryEntry.failed(Instant.EPOCH, reason));
             return failed;
         }
         fetchCount.incrementAndGet();
