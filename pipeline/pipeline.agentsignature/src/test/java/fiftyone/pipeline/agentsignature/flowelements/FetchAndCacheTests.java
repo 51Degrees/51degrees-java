@@ -911,6 +911,13 @@ public class FetchAndCacheTests {
     private static ILoggerFactory loggers(
         List<String> warnings,
         List<String> debug) {
+        return loggers(warnings, debug, messages());
+    }
+
+    private static ILoggerFactory loggers(
+        List<String> warnings,
+        List<String> debug,
+        List<String> errors) {
         return name -> {
             if (AgentSignatureElement.class.getName().equals(name) == false) {
                 return LoggerFactory.getLogger(name);
@@ -924,6 +931,8 @@ public class FetchAndCacheTests {
                             warnings.add(String.valueOf(args[0]));
                         } else if ("debug".equals(method.getName())) {
                             debug.add(String.valueOf(args[0]));
+                        } else if ("error".equals(method.getName())) {
+                            errors.add(String.valueOf(args[0]));
                         }
                     }
                     if (method.getReturnType() == boolean.class) {
@@ -1141,6 +1150,31 @@ public class FetchAndCacheTests {
             DirectoryFetcher.loggable(letters + "bc"));
         assertEquals(letters.substring(3) + "\\x0a",
             DirectoryFetcher.loggable(letters.substring(3) + "\n"));
+    }
+
+    /**
+     * The reachability check logs its own outcome and no warning, so an
+     * address it could not read is still warned of when a request names it.
+     */
+    @Test
+    public void reachabilityCheckUsesNoWarning() throws Exception {
+        List<String> warnings = messages();
+        List<String> errors = messages();
+        Pipeline pipeline = pipeline(
+            builder(loggers(warnings, messages(), errors))
+                .setReachabilityCheckUrl(DIRECTORY));
+        long end = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (errors.isEmpty() && System.nanoTime() < end) {
+            Thread.sleep(5);
+        }
+        assertEquals(1, errors.size(), String.valueOf(errors));
+        assertTrue(errors.get(0).contains("could NOT reach"), errors.get(0));
+        assertEquals(new ArrayList<String>(), new ArrayList<>(warnings));
+        assertOutcome(process(pipeline),
+            Constants.STATUS_UNVERIFIED,
+            Constants.REASON_DIRECTORY_UNAVAILABLE);
+        assertEquals(1, warnings.size(), String.valueOf(warnings));
+        assertTrue(warnings.get(0).contains(DIRECTORY), warnings.get(0));
     }
 
     // Bounds.

@@ -259,7 +259,18 @@ public final class AgentSignatureElement
             fetchTimeoutMillis,
             configuration.concurrency,
             executor);
-        startReachabilityCheck();
+        // The reachability check logs its own outcome, so its fetcher logs
+        // nothing, and leaves the address's warning to the first request
+        // that names it.
+        startReachabilityCheck(new DirectoryFetcher(
+            httpClient,
+            null,
+            clock,
+            configuration.maxResponseBytes,
+            timer,
+            resolver,
+            configuration.hostResolver,
+            AddressRule::isAllowed));
     }
 
     /**
@@ -314,7 +325,7 @@ public final class AgentSignatureElement
      * nothing, because an element that reached the network while being
      * built would stop a site starting when the network was down.
      */
-    private void startReachabilityCheck() {
+    private void startReachabilityCheck(DirectoryFetcher quiet) {
         if (reachabilityCheckUrl == null || reachabilityCheckUrl.isEmpty()) {
             return;
         }
@@ -322,7 +333,7 @@ public final class AgentSignatureElement
         try {
             executor.execute(() -> {
                 try {
-                    DirectoryEntry entry = fetcher.fetch(
+                    DirectoryEntry entry = quiet.fetch(
                         url, Constants.AGENT_TYPE_DIRECTORY, fetchTimeoutMillis);
                     if (entry.isSuccess()) {
                         logger.info(String.format(
