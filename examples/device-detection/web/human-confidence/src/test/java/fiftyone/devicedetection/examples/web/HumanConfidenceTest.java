@@ -26,9 +26,15 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import fiftyone.devicedetection.examples.shared.ExampleProcess;
 import fiftyone.devicedetection.examples.shared.FindOutMore;
+import fiftyone.pipeline.cloudrequestengine.flowelements.HumanConfidenceElementBuilder;
+import fiftyone.pipeline.core.data.EvidenceKeyFilterWhitelist;
+import fiftyone.pipeline.core.data.FlowData;
+import fiftyone.pipeline.core.flowelements.Pipeline;
+import fiftyone.pipeline.core.flowelements.PipelineBuilder;
 import org.json.JSONObject;
 import org.junit.After;
 import org.junit.Test;
+import org.slf4j.LoggerFactory;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -42,6 +48,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -261,6 +268,39 @@ public class HumanConfidenceTest {
         assertNull(passiveForm.get("authorization"));
         assertNull(passiveForm.get("x-other"));
         assertNull(passiveForm.get("x"));
+    }
+
+    /**
+     * A header the cloud isn't known to read is left out of the Evidence,
+     * and is in the one value that holds the whole request, where the Cloud
+     * Request Engine finds it once it knows what the cloud reads.
+     */
+    @Test
+    public void headersNotKnownToBeReadAreKeptInTheRequest()
+            throws Exception {
+        Map<String, List<String>> headers = new HashMap<>();
+        headers.put("User-agent", Collections.singletonList("Test Agent"));
+        headers.put("Accept", Arrays.asList("text/html", "*/*"));
+        try (Pipeline pipeline = new PipelineBuilder(
+                        LoggerFactory.getILoggerFactory())
+                .addFlowElement(new HumanConfidenceElementBuilder(
+                        LoggerFactory.getILoggerFactory()).build())
+                .build();
+                FlowData data = pipeline.createFlowData()) {
+            HumanConfidence.addHeaders(data,
+                    new EvidenceKeyFilterWhitelist(
+                            Collections.singletonList("header.accept")),
+                    headers);
+
+            assertNull(data.getEvidence().get("header.user-agent"));
+            assertEquals("text/html,*/*",
+                    data.getEvidence().get("header.accept"));
+            Map<?, ?> request = (Map<?, ?>) data.getEvidence().get(
+                    HumanConfidence.HTTP_REQUEST_EVIDENCE);
+            assertEquals(2, request.size());
+            assertEquals("Test Agent", request.get("header.user-agent"));
+            assertEquals("text/html,*/*", request.get("header.accept"));
+        }
     }
 
     @Test

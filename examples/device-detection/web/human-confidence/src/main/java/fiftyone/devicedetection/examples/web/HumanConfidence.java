@@ -34,6 +34,7 @@ import fiftyone.pipeline.cloudrequestengine.flowelements.HumanConfidenceElementB
 import fiftyone.pipeline.cloudrequestengine.flowelements.HumanConfidencePage;
 import fiftyone.pipeline.core.data.AccessiblePropertyMetaData;
 import fiftyone.pipeline.core.data.ElementData;
+import fiftyone.pipeline.core.data.EvidenceKeyFilter;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.core.flowelements.PipelineBuilder;
@@ -52,6 +53,8 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -159,6 +162,9 @@ public class HumanConfidence {
 
     /** The parameter the page sends its page id as. */
     public static final String PAGE_PARAMETER = "humanconfidencepage";
+
+    /** The Evidence that holds the whole request, which is never sent. */
+    static final String HTTP_REQUEST_EVIDENCE = "server.http-request";
 
     private static final String PAGE = "/human-confidence/page.html";
     private static final String CSS = "/human-confidence/examples-main.min.css";
@@ -433,16 +439,8 @@ public class HumanConfidence {
             String pageId) throws IOException {
         JSONObject result = new JSONObject();
         try (FlowData data = pipeline.createFlowData()) {
-            for (Map.Entry<String, List<String>> header
-                    : exchange.getRequestHeaders().entrySet()) {
-                String key = "header."
-                        + header.getKey().toLowerCase(Locale.ROOT);
-                // Only the headers the cloud reads, so headers such as
-                // Authorization stay on this server.
-                if (engine.getEvidenceKeyFilter().include(key)) {
-                    data.addEvidence(key, String.join(",", header.getValue()));
-                }
-            }
+            addHeaders(data, engine.getEvidenceKeyFilter(),
+                    exchange.getRequestHeaders());
             // Behind a load balancer or CDN, use the visitor's address it
             // passes on.
             data.addEvidence("server.client-ip",
@@ -464,6 +462,36 @@ public class HumanConfidence {
             result = failed(e);
         }
         reply(exchange, 200, "application/json", bytes(result.toString()));
+    }
+
+    /**
+     * Adds the visitor's headers that the cloud reads to the Evidence. All
+     * of them are also added as one value under
+     * {@link #HTTP_REQUEST_EVIDENCE}, as the 51Degrees web integration adds
+     * them. The Cloud Request Engine never sends that value. Where the cloud
+     * didn't answer when the engine was built, so what it reads isn't known
+     * yet, the engine takes the headers the cloud reads from there once it
+     * has asked again.
+     * @param data the Flow Data to add to
+     * @param accepted the keys the cloud reads, as far as they are known
+     * @param headers the request's headers
+     */
+    static void addHeaders(FlowData data, EvidenceKeyFilter accepted,
+            Map<String, List<String>> headers) {
+        Map<String, Object> request = new HashMap<>();
+        for (Map.Entry<String, List<String>> header : headers.entrySet()) {
+            String key = "header."
+                    + header.getKey().toLowerCase(Locale.ROOT);
+            String value = String.join(",", header.getValue());
+            request.put(key, value);
+            // Only the headers the cloud reads, so headers such as
+            // Authorization stay on this server.
+            if (accepted.include(key)) {
+                data.addEvidence(key, value);
+            }
+        }
+        data.addEvidence(HTTP_REQUEST_EVIDENCE,
+                Collections.unmodifiableMap(request));
     }
 
     /** What the page is told when the properties can't be read. */
