@@ -484,6 +484,24 @@ public class ElementVerificationTests {
             Constants.REASON_KEY_EXPIRED);
     }
 
+    /**
+     * A key that names no curve is not an Ed25519 key, so the signature does
+     * not check out, and the algorithm the signature named is reported.
+     */
+    @Test
+    public void keyWithNoCurveIsSignatureMismatch() throws Exception {
+        http.addDirectory(RequestSigner.SIGNATURE_AGENT_DIRECTORY_URL,
+            RequestSigner.ED25519_PUBLIC_JWK.replace(
+                "\"crv\":\"Ed25519\",", ""));
+        RequestSigner.Options options = new RequestSigner.Options();
+        options.keyId = "test-key-ed25519";
+        FlowData data = process(pipeline(builder()), signed(options));
+        assertOutcome(data, Constants.STATUS_INVALID,
+            Constants.REASON_SIGNATURE_MISMATCH);
+        assertEquals("ed25519",
+            result(data).getAgentSignatureAlgorithm().getValue());
+    }
+
     @Test
     public void algorithmTheKeyIsNotForIsUnsupportedAlgorithm()
         throws Exception {
