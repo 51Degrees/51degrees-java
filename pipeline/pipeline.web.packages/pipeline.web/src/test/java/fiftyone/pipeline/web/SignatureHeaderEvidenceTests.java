@@ -241,8 +241,9 @@ public class SignatureHeaderEvidenceTests {
 
     /**
      * A server that gives the whole target as the request URI has the same
-     * host Evidence. Any user information in the target is left out, and a
-     * target that names no host gives none, whatever the Host header says.
+     * host Evidence. Any user information in the target is left out. An http
+     * or https target that names no host gives none, whatever the Host header
+     * says, and with any other scheme the Host header stays.
      */
     @Test
     public void AbsoluteTarget_GivenAsTheRequestUri_ItsAuthorityIsTheHost() {
@@ -258,6 +259,10 @@ public class SignatureHeaderEvidenceTests {
             {"http://:8080/a", null},
             {"http:///a", null},
             {"http://?a@b", null},
+            {"HTTPS://user@/a", null},
+            {"file:///a", "other.example"},
+            {"file://user@/a", "other.example"},
+            {"ftp://target.example/a", "target.example"},
             {"/a?u=http://target.example/", "other.example"},
             {"*", "other.example"},
         };

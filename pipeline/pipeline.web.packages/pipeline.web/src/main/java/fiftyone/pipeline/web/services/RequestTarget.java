@@ -76,16 +76,18 @@ final class RequestTarget {
 
     /** The scheme, and all up to the path, the query, or the fragment. */
     private static final Pattern ABSOLUTE = Pattern.compile(
-        "^[A-Za-z][A-Za-z0-9+.-]*://([^/?#]*)");
+        "^([A-Za-z][A-Za-z0-9+.-]*)://([^/?#]*)");
 
     private RequestTarget() {
     }
 
     /**
      * The host and any port of the target, as sent and without any user
-     * information, which ends at the last @. It is empty where the target
-     * names no host, and null where the target is not in absolute form or
-     * the server does not give it.
+     * information, which ends at the last @. It is empty where an http or
+     * https target names no host, which RFC 9110 section 4.2.1 does not
+     * allow. It is null where a target of another scheme names none, where
+     * the target is not in absolute form, and where the server does not give
+     * it.
      */
     static String authority(HttpServletRequest request) {
         String target = jettyTarget(request);
@@ -100,10 +102,15 @@ final class RequestTarget {
         if (matcher.find() == false) {
             return null;
         }
-        String sent = matcher.group(1);
+        String sent = matcher.group(2);
         String authority = sent.substring(sent.lastIndexOf('@') + 1);
         // A port alone names no host.
-        return authority.startsWith(":") ? "" : authority;
+        if (authority.isEmpty() == false && authority.startsWith(":") == false) {
+            return authority;
+        }
+        String scheme = matcher.group(1);
+        return "http".equalsIgnoreCase(scheme) ||
+            "https".equalsIgnoreCase(scheme) ? "" : null;
     }
 
     private static String jettyTarget(ServletRequest request) {
