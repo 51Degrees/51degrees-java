@@ -176,8 +176,8 @@ public final class AgentSignatureElement
     private final ScheduledThreadPoolExecutor timer;
     private final DirectoryFetcher fetcher;
     private final DirectoryCache cache;
-    private final WarnedKeys sharedSecretKeysLogged = new WarnedKeys();
-    private final WarnedKeys pendingDirectoriesLogged = new WarnedKeys();
+    private final WarnedKeys sharedSecretKeysLogged;
+    private final WarnedKeys pendingDirectoriesLogged;
     private volatile CompletableFuture<Map<String, AgentCard>> cardsByKeyUrl;
     private volatile boolean closing = false;
 
@@ -201,6 +201,8 @@ public final class AgentSignatureElement
         maxLifetimeMillis = configuration.maxLifetimeMillis;
         reachabilityCheckUrl = configuration.reachabilityCheckUrl;
         clock = configuration.clock;
+        sharedSecretKeysLogged = new WarnedKeys(configuration.nanoTime);
+        pendingDirectoriesLogged = new WarnedKeys(configuration.nanoTime);
         registries = configuration.registriesToRead(logger);
         evidenceKeyFilter = new AgentSignatureEvidenceKeyFilter(
             trustForwardedEvidence);
@@ -252,7 +254,8 @@ public final class AgentSignatureElement
             timer,
             resolver,
             configuration.hostResolver,
-            AddressRule::isAllowed);
+            AddressRule::isAllowed,
+            new WarnedKeys(configuration.nanoTime));
         cache = new DirectoryCache(
             fetcher,
             clock,
@@ -1279,7 +1282,7 @@ public final class AgentSignatureElement
         // is chosen by whoever holds the directory.
         if (Constants.ALGORITHM_HMAC_SHA256.equals(algorithm) &&
             logger.isWarnEnabled() &&
-            sharedSecretKeysLogged.add(keyId, clock.get())) {
+            sharedSecretKeysLogged.add(keyId)) {
             // A shared secret from an agent points at a misconfigured
             // agent, worth an operator's eye once an hour for each key.
             logger.warn(String.format(
@@ -1293,7 +1296,7 @@ public final class AgentSignatureElement
         // or unreachable directory shows in production logs. Every one after
         // that is debug, because one line per request would drown the log.
         if (logger.isWarnEnabled() &&
-            pendingDirectoriesLogged.add(keyUrl, clock.get())) {
+            pendingDirectoriesLogged.add(keyUrl)) {
             logger.warn(String.format(
                 Locale.ROOT, Messages.LOG_DIRECTORY_PENDING,
                 DirectoryFetcher.loggable(keyUrl), waitBudgetMillis));

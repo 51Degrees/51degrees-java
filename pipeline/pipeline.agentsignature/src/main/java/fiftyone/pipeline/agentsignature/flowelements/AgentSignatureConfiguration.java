@@ -34,6 +34,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -87,6 +88,11 @@ final class AgentSignatureConfiguration {
      * signatures whose times are fixed can be checked whatever the date.
      */
     Supplier<Instant> clock = Instant::now;
+    /**
+     * The time that the keys warned of are remembered by, which setting the
+     * system clock does not change. The tests replace it.
+     */
+    LongSupplier nanoTime = System::nanoTime;
     /**
      * Looks host names up before a fetch. The tests replace it so that a
      * name can be given any address.

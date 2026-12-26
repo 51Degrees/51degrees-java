@@ -31,6 +31,7 @@ import org.slf4j.ILoggerFactory;
 import org.slf4j.Logger;
 
 import java.time.Instant;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -295,6 +296,16 @@ public class AgentSignatureElementBuilder {
      */
     AgentSignatureElementBuilder setClock(Supplier<Instant> clock) {
         configuration.clock = clock;
+        return this;
+    }
+
+    /**
+     * Replace System.nanoTime for the keys warned of, for the tests.
+     * @param nanoTime gives a time in nanoseconds
+     * @return this builder
+     */
+    AgentSignatureElementBuilder setNanoTime(LongSupplier nanoTime) {
+        configuration.nanoTime = nanoTime;
         return this;
     }
 

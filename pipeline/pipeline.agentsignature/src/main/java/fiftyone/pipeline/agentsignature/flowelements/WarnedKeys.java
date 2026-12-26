@@ -22,33 +22,42 @@
 
 package fiftyone.pipeline.agentsignature.flowelements;
 
-import java.time.Duration;
-import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 
 /**
  * The keys, such as addresses or key ids, that one kind of warning was
  * written for. It holds up to {@link AgentSignatureElement#MAXIMUM_LOGGED_KEYS}
  * of them, and forgets them all
- * {@link AgentSignatureElement#WARNED_RESET_MINUTES} after the first.
+ * {@link AgentSignatureElement#WARNED_RESET_MINUTES} after the first. The time
+ * is System.nanoTime, so setting the system clock does not change it.
  */
 final class WarnedKeys {
 
     private final Set<String> keys = new HashSet<>();
-    /** When the first of the keys was added, or null for none. */
-    private Instant since;
+    private final LongSupplier nanoTime;
+    /** The nanoTime at which the first of the keys was added. */
+    private long since;
+
+    /**
+     * @param nanoTime gives System.nanoTime, which the tests replace
+     */
+    WarnedKeys(LongSupplier nanoTime) {
+        this.nanoTime = nanoTime;
+    }
 
     /**
      * Add a key, which is then to have a warning.
      * @param key the key, where null is the same as empty
-     * @param now the time now
      * @return true where the key was added, and false where it was there
      * already or there are as many as there may be
      */
-    synchronized boolean add(String key, Instant now) {
-        if (since == null || Duration.between(since, now).toMinutes() >=
-            AgentSignatureElement.WARNED_RESET_MINUTES) {
+    synchronized boolean add(String key) {
+        long now = nanoTime.getAsLong();
+        if (keys.isEmpty() || now - since >= TimeUnit.MINUTES.toNanos(
+            AgentSignatureElement.WARNED_RESET_MINUTES)) {
             keys.clear();
             since = now;
         }

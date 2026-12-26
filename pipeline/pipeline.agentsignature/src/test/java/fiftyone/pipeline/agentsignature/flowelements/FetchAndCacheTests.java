@@ -40,6 +40,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -70,9 +71,15 @@ public class FetchAndCacheTests {
     private static final long NEGATIVE_LIFETIME =
         Duration.ofMinutes(5).toMillis();
 
+    /** How far the system clock is set back, where none leaves it alone. */
+    private static final Duration[] SET_BACK = {
+        Duration.ZERO, Duration.ofDays(1)};
+
     private final FakeHttpClient http = new FakeHttpClient();
     private final AtomicReference<Instant> now =
         new AtomicReference<>(Instant.ofEpochSecond(1735689700L));
+    /** What System.nanoTime gives, near its end so that it wraps round. */
+    private final AtomicLong nanos = new AtomicLong(Long.MAX_VALUE - 1000);
     private final List<AutoCloseable> closeables = new ArrayList<>();
     private AgentSignatureElement element;
 
@@ -144,6 +151,7 @@ public class FetchAndCacheTests {
 
     private void advance(long millis) {
         now.set(now.get().plusMillis(millis));
+        nanos.addAndGet(Duration.ofMillis(millis).toNanos());
     }
 
     private static FakeHttpClient.Answer directory(String body) {
@@ -952,6 +960,7 @@ public class FetchAndCacheTests {
             .setHttpClient(http)
             .setHostResolver(http::resolve)
             .setClock(now::get)
+            .setNanoTime(nanos::get)
             .setWaitBudget(5000)
             .setNegativeCacheLifetime(NEGATIVE_LIFETIME);
     }
@@ -1188,7 +1197,8 @@ public class FetchAndCacheTests {
             http,
             loggers(warnings, messages())
                 .getLogger(AgentSignatureElement.class.getName()),
-            now::get, 1000, null, null, http::resolve, AddressRule::isAllowed);
+            now::get, 1000, null, null, http::resolve, AddressRule::isAllowed,
+            new WarnedKeys(nanos::get));
         for (int i = 0; i < 1000; i++) {
             fetcher.fetch("https://agent" + i + ".test/keys",
                 Constants.AGENT_TYPE_JWKS_URI, 5000);
@@ -1215,9 +1225,11 @@ public class FetchAndCacheTests {
         http.add(DIRECTORY, directory(DIRECTORY_JSON));
         RequestSigner.Options options = new RequestSigner.Options();
         options.algorithm = "hmac-sha256";
-        assertWarnedAgainAfterAnHour(options, 5000, "shared secret",
-            Constants.STATUS_UNVERIFIED,
-            Constants.REASON_UNSUPPORTED_ALGORITHM);
+        for (Duration setBack : SET_BACK) {
+            assertWarnedAgainAfterAnHour(options, 5000, setBack,
+                "shared secret", Constants.STATUS_UNVERIFIED,
+                Constants.REASON_UNSUPPORTED_ALGORITHM);
+        }
     }
 
     /** A directory with a Timeout has a warning again after an hour. */
@@ -1225,18 +1237,45 @@ public class FetchAndCacheTests {
     public void directoryWithATimeoutIsForgottenAfterAnHour()
         throws Exception {
         http.hold();
-        assertWarnedAgainAfterAnHour(new RequestSigner.Options(),
-            50, "had not been fetched",
-            Constants.STATUS_TIMEOUT, Constants.REASON_DIRECTORY_PENDING);
+        for (Duration setBack : SET_BACK) {
+            assertWarnedAgainAfterAnHour(new RequestSigner.Options(), 50,
+                setBack, "had not been fetched", Constants.STATUS_TIMEOUT,
+                Constants.REASON_DIRECTORY_PENDING);
+        }
+    }
+
+    /**
+     * An address has a warning again after an hour where the system clock is
+     * set back.
+     */
+    @Test
+    public void addressIsForgottenWhereTheSystemClockIsSetBack() {
+        List<String> warnings = messages();
+        DirectoryFetcher fetcher = new DirectoryFetcher(
+            http,
+            loggers(warnings, messages())
+                .getLogger(AgentSignatureElement.class.getName()),
+            now::get, 1000, null, null, http::resolve, AddressRule::isAllowed,
+            new WarnedKeys(nanos::get));
+        fetcher.fetch(DIRECTORY, Constants.AGENT_TYPE_JWKS_URI, 5000);
+        now.set(now.get().minus(Duration.ofDays(1)));
+        advance(Duration.ofMinutes(60).toMillis() - 1);
+        fetcher.fetch(DIRECTORY, Constants.AGENT_TYPE_JWKS_URI, 5000);
+        assertEquals(1, warnings.size(), String.valueOf(warnings));
+        advance(1);
+        fetcher.fetch(DIRECTORY, Constants.AGENT_TYPE_JWKS_URI, 5000);
+        assertEquals(2, warnings.size(), String.valueOf(warnings));
     }
 
     /**
      * One request has the warning, one just before the hour ends has none,
-     * and the first of two at its end has it again.
+     * and the first of two at its end has it again. The system clock is set
+     * back after the first.
      */
     private void assertWarnedAgainAfterAnHour(
         RequestSigner.Options options,
         int waitBudget,
+        Duration setBack,
         String text,
         String status,
         String reason) throws Exception {
@@ -1246,6 +1285,9 @@ public class FetchAndCacheTests {
         long[] waits = {0, Duration.ofMinutes(60).toMillis() - 1, 1, 0};
         long[] expected = {1, 1, 2, 2};
         for (int i = 0; i < waits.length; i++) {
+            if (i == 1) {
+                now.set(now.get().minus(setBack));
+            }
             advance(waits[i]);
             options.created = now.get().getEpochSecond();
             options.expires = options.created + 60;

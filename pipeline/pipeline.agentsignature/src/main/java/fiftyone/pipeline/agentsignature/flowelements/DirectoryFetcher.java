@@ -78,7 +78,7 @@ final class DirectoryFetcher {
     private final Predicate<InetAddress> addressRule;
     private final String userAgent;
     /** The addresses, as they are logged, that a warning was written for. */
-    private final WarnedKeys failuresLogged = new WarnedKeys();
+    private final WarnedKeys failuresLogged;
 
     /**
      * Looks a host name up, giving every address it has. The tests give
@@ -133,6 +133,27 @@ final class DirectoryFetcher {
         ExecutorService resolver,
         HostResolver hostResolver,
         Predicate<InetAddress> addressRule) {
+        this(httpClient, logger, clock, maxResponseBytes, timer, resolver,
+            hostResolver, addressRule, new WarnedKeys(System::nanoTime));
+    }
+
+    /**
+     * Construct a fetcher that remembers the addresses it warned of in the
+     * given keys.
+     * @param failuresLogged the addresses, as they are logged, that a
+     *                       warning was written for
+     */
+    DirectoryFetcher(
+        HttpClient httpClient,
+        Logger logger,
+        Supplier<Instant> clock,
+        int maxResponseBytes,
+        ScheduledExecutorService timer,
+        ExecutorService resolver,
+        HostResolver hostResolver,
+        Predicate<InetAddress> addressRule,
+        WarnedKeys failuresLogged) {
+        this.failuresLogged = failuresLogged;
         this.hostResolver = hostResolver;
         this.addressRule = addressRule;
         this.httpClient = httpClient;
@@ -1064,7 +1085,7 @@ final class DirectoryFetcher {
         }
         String address = loggable(url);
         if (tried && logger.isWarnEnabled() &&
-            failuresLogged.add(address, clock.get())) {
+            failuresLogged.add(address)) {
             logger.warn(String.format(
                 Locale.ROOT, message, address, reason));
         } else if (logger.isDebugEnabled()) {
