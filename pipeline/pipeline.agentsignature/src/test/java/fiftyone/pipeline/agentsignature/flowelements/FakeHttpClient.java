@@ -97,6 +97,7 @@ final class FakeHttpClient implements HttpClient {
     private volatile CountDownLatch held = new CountDownLatch(0);
     private final CountDownLatch stuck = new CountDownLatch(1);
     private volatile String stuckUrl;
+    private final AtomicInteger stuckRequests = new AtomicInteger();
     private volatile String failingUrl;
     private volatile Failure failure;
     private volatile boolean stuckBody;
@@ -218,6 +219,9 @@ final class FakeHttpClient implements HttpClient {
     }
 
     private void waitWhileStuck(String url, boolean body) {
+        if (url.equals(stuckUrl) && body == stuckBody) {
+            stuckRequests.incrementAndGet();
+        }
         while (url.equals(stuckUrl) && body == stuckBody) {
             try {
                 stuck.await();
@@ -226,6 +230,11 @@ final class FakeHttpClient implements HttpClient {
                 // The client pays no heed to it.
             }
         }
+    }
+
+    /** @return the number of requests that were held by stick */
+    int getStuckCount() {
+        return stuckRequests.get();
     }
 
     /** @return the number of connections to the address closed */

@@ -81,6 +81,8 @@ final class DirectoryFetcher {
     private final WarnedKeys failuresLogged;
     /** Runs what the client does, or null to run it on the fetch's thread. */
     private final ClientRequests clientRequests;
+    /** Whether the element is closed, which stops the fetches running. */
+    private volatile boolean closed = false;
 
     /**
      * Looks a host name up, giving every address it has. The tests give
@@ -1119,6 +1121,15 @@ final class DirectoryFetcher {
         return null;
     }
 
+    /**
+     * Log every failure from now on at debug level. Closing the element stops
+     * the fetches running, which is an ordinary shutdown rather than an
+     * address that can't be read.
+     */
+    void close() {
+        closed = true;
+    }
+
     private DirectoryEntry failed(String url, String type, String reason) {
         logFailure(Messages.LOG_DIRECTORY_FETCH_FAILED, url, type, reason);
         return DirectoryEntry.failed(clock.get(), reason);
@@ -1160,8 +1171,9 @@ final class DirectoryFetcher {
      * each address and type is a warning, for as many of them as
      * {@link AgentSignatureElement#MAXIMUM_LOGGED_KEYS}, and every other is
      * debug, because the address comes from the request. So is one no fetch
-     * was tried for, which doesn't count towards the limit. They are
-     * forgotten every {@link AgentSignatureElement#WARNED_RESET_MINUTES}.
+     * was tried for, and one after the element is closed, neither of which
+     * counts towards the limit. They are forgotten every
+     * {@link AgentSignatureElement#WARNED_RESET_MINUTES}.
      * @param type what the address was fetched as, or null where no fetch
      *             was tried
      */
@@ -1174,7 +1186,7 @@ final class DirectoryFetcher {
             return;
         }
         String address = loggable(url);
-        if (type != null && logger.isWarnEnabled() &&
+        if (type != null && closed == false && logger.isWarnEnabled() &&
             failuresLogged.add(documentKey(type, url))) {
             logger.warn(String.format(
                 Locale.ROOT, message, address, reason));
@@ -1246,10 +1258,8 @@ final class DirectoryFetcher {
     }
 
     private void logRegistryFailure(String url, String reason) {
-        if (logger != null && logger.isWarnEnabled()) {
-            logger.warn(String.format(
-                Locale.ROOT, Messages.LOG_REGISTRY_FETCH_FAILED, url, reason));
-        }
+        logRegistry(String.format(
+            Locale.ROOT, Messages.LOG_REGISTRY_FETCH_FAILED, url, reason));
     }
 
     /**
@@ -1260,10 +1270,23 @@ final class DirectoryFetcher {
      * @param listed how many it lists
      */
     void logCardsNotRead(String url, int notRead, int listed) {
-        if (logger != null && logger.isWarnEnabled()) {
-            logger.warn(String.format(
-                Locale.ROOT, Messages.LOG_REGISTRY_CARDS_NOT_READ,
-                notRead, listed, url));
+        logRegistry(String.format(
+            Locale.ROOT, Messages.LOG_REGISTRY_CARDS_NOT_READ,
+            notRead, listed, url));
+    }
+
+    /**
+     * Log a message about a registry, which the operator configured, so it is
+     * a warning every time until the element is closed.
+     */
+    private void logRegistry(String message) {
+        if (logger == null) {
+            return;
+        }
+        if (closed == false && logger.isWarnEnabled()) {
+            logger.warn(message);
+        } else if (closed && logger.isDebugEnabled()) {
+            logger.debug(message);
         }
     }
 

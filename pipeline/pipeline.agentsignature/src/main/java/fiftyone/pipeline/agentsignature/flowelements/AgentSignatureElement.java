@@ -798,6 +798,9 @@ public final class AgentSignatureElement
         // Read by the start up check, which would otherwise report an
         // ordinary shutdown as a deployment that cannot reach the keys.
         closing = true;
+        // Before the fetches are stopped, so none of them writes a warning.
+        fetcher.close();
+        registryFetcher.close();
         try {
             cache.close();
         } catch (IOException e) {

@@ -1323,6 +1323,92 @@ public class FetchAndCacheTests {
         }
     }
 
+    /**
+     * Closing the element stops the fetches running, and each is logged at
+     * debug level, because a shutdown says nothing about the address.
+     */
+    @Test
+    public void closingTheElementWritesNoWarningForAFetchItStops()
+        throws Exception {
+        List<String> warnings = messages();
+        List<String> debug = messages();
+        http.hold();
+        Pipeline pipeline = pipeline(builder(loggers(warnings, debug))
+            .setWaitBudget(10).setFetchTimeout(30000));
+        assertOutcome(process(pipeline),
+            Constants.STATUS_TIMEOUT, Constants.REASON_DIRECTORY_PENDING);
+
+        pipeline.close();
+
+        String failed = "'" + DIRECTORY + "' could not be read because";
+        awaitMessage(warnings, debug, failed);
+        assertEquals(1, containing(debug, failed).size(),
+            String.valueOf(debug));
+        assertEquals(0, containing(warnings, "could not be read").size(),
+            String.valueOf(warnings));
+    }
+
+    /**
+     * A registry whose read, or the read of a card it lists, is stopped by
+     * closing the element is logged at debug level too.
+     */
+    @Test
+    public void closingTheElementWritesNoWarningForARegistryItStops()
+        throws Exception {
+        for (boolean onACard : new boolean[] {false, true}) {
+            FakeHttpClient client = new FakeHttpClient();
+            String card = "https://held.test/card";
+            client.add(REGISTRY, new FakeHttpClient.Answer(
+                200, "text/plain", card));
+            client.stick(onACard ? card : REGISTRY, false);
+            List<String> warnings = messages();
+            List<String> debug = messages();
+            Pipeline pipeline = pipeline(builder(loggers(warnings, debug))
+                .setHttpClient(client)
+                .setHostResolver(client::resolve)
+                .setRegistry(REGISTRY)
+                .setFetchTimeout(30000));
+            Thread reader = new Thread(() -> {
+                try {
+                    readRegistries();
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            });
+            reader.start();
+            String stopped = onACard ? card : REGISTRY;
+            for (int i = 0; i < 2000 &&
+                client.getStuckCount() == 0; i++) {
+                Thread.sleep(5);
+            }
+            try {
+                pipeline.close();
+                reader.interrupt();
+                reader.join(20000);
+            } finally {
+                client.release();
+            }
+            assertEquals(1,
+                containing(debug, "'" + stopped + "' could not be read").size(),
+                String.valueOf(debug));
+            assertEquals(onACard ? 1 : 0,
+                containing(debug, "1 of the 1 agent cards").size(),
+                String.valueOf(debug));
+            assertEquals(new ArrayList<String>(), new ArrayList<>(warnings));
+        }
+    }
+
+    /** Wait until either list has a message that contains the text. */
+    private static void awaitMessage(
+        List<String> warnings,
+        List<String> debug,
+        String text) throws InterruptedException {
+        for (int i = 0; i < 2000 && containing(warnings, text).isEmpty() &&
+            containing(debug, text).isEmpty(); i++) {
+            Thread.sleep(5);
+        }
+    }
+
     @Test
     public void registryWithEveryCardReadHasNoWarning() throws Exception {
         List<String> warnings = messages();
