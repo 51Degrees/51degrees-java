@@ -429,6 +429,16 @@ public class ElementVerificationTests {
             Constants.REASON_COMPONENT_UNAVAILABLE);
     }
 
+    @Test
+    public void hostOfOnlySpacesIsComponentUnavailable() throws Exception {
+        serveKey();
+        Map<String, Object> evidence = signed(new RequestSigner.Options());
+        evidence.put("header.host", " ");
+        FlowData data = process(pipeline(builder()), evidence);
+        assertOutcome(data, Constants.STATUS_UNVERIFIED,
+            Constants.REASON_COMPONENT_UNAVAILABLE);
+    }
+
     /**
      * A component with sf, bs or tr can't be rebuilt, with a key or
      * without one, so the signature is Unverified with ComponentUnavailable.

@@ -171,13 +171,17 @@ final class SignatureBase {
      * @param host the value of the Host header
      * @param scheme the scheme of the request, used only to decide which
      *               port is the default one. May be null.
-     * @return the authority, or null when there is no host
+     * @return the authority, or null when there is no host, which a value
+     * of only spaces is
      */
     static String buildAuthority(String host, String scheme) {
         if (host == null || host.isEmpty()) {
             return null;
         }
         String authority = host.trim().toLowerCase(Locale.ROOT);
+        if (authority.isEmpty()) {
+            return null;
+        }
         String defaultPort = "http".equals(scheme) ? ":80" : ":443";
         // An IPv6 host is written in square brackets and may carry a port
         // after the closing bracket, so only look for the port separator
