@@ -225,7 +225,7 @@ final class DirectoryCache implements AutoCloseable {
             // of 1970, so it counts as old at once and is not remembered:
             // the next request for this agent tries again.
             String reason = closed ?
-                "the element has been closed" :
+                Messages.ELEMENT_CLOSED :
                 "too many key directory fetches are running";
             fetcher.logNotFetched(url, reason);
             CompletableFuture<DirectoryEntry> failed = new CompletableFuture<>();

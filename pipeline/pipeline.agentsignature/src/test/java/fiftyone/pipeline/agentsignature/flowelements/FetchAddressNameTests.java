@@ -150,6 +150,28 @@ public class FetchAddressNameTests {
             AddressRule::isAllowed);
     }
 
+    /** Once the lookup threads are stopped, a fetch gives the close. */
+    @Test
+    public void lookupAfterTheThreadsStopSaysThatTheElementWasClosed() {
+        java.util.concurrent.ExecutorService resolver =
+            java.util.concurrent.Executors.newCachedThreadPool();
+        resolver.shutdownNow();
+        DirectoryFetcher fetcher = new DirectoryFetcher(
+            http,
+            LoggerFactory.getLogger(FetchAddressNameTests.class),
+            () -> NOW,
+            Constants.DEFAULT_MAX_RESPONSE_BYTES,
+            null,
+            resolver,
+            http::resolve,
+            AddressRule::isAllowed);
+        DirectoryEntry entry = fetcher.fetch(
+            "https://" + HOST + "/keys",
+            Constants.AGENT_TYPE_DIRECTORY,
+            30000);
+        assertEquals("the element has been closed", entry.getFailureReason());
+    }
+
     @Test
     public void nameThatResolvesToAPrivateAddressIsNotFetched()
         throws Exception {

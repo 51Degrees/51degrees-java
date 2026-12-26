@@ -69,6 +69,8 @@ final class Messages {
         "status with the DirectoryUnavailable reason, because no agent's " +
         "keys can be fetched. Signature checking is effectively switched " +
         "off until this is fixed.";
+    /** The reason of a fetch that the closed element did not start. */
+    static final String ELEMENT_CLOSED = "the element has been closed";
     static final String LOG_CARD_FETCH_FAILED =
         "The agent card at '%s' could not be read because %s. The signature " +
         "status is unaffected.";

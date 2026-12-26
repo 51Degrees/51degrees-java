@@ -788,7 +788,10 @@ final class DirectoryFetcher {
             lookup = resolver.submit(() -> hostResolver.resolve(host));
         } catch (RuntimeException | OutOfMemoryError e) {
             throw new NotStartedException(
-                "too many host names are being looked up", false);
+                resolver.isShutdown() ?
+                    Messages.ELEMENT_CLOSED :
+                    "too many host names are being looked up",
+                false);
         }
         try {
             InetAddress[] found = lookup.get(
@@ -1257,7 +1260,12 @@ final class DirectoryFetcher {
         }
     }
 
-    private void logRegistryFailure(String url, String reason) {
+    /**
+     * Log that a registry could not be read.
+     * @param url the registry address
+     * @param reason why it could not be read
+     */
+    void logRegistryFailure(String url, String reason) {
         logRegistry(String.format(
             Locale.ROOT, Messages.LOG_REGISTRY_FETCH_FAILED, url, reason));
     }

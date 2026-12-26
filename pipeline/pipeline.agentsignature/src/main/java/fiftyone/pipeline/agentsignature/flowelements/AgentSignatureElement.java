@@ -1276,6 +1276,12 @@ public final class AgentSignatureElement
         }
     }
 
+    /**
+     * Read every registry and the cards it lists, one after another. Closing
+     * the element ends the read. Each registry left unread then has a debug
+     * line that says so, and the cards left unread are in the count of the
+     * registry being read.
+     */
     private Map<String, AgentCard> loadCards() {
         Map<String, AgentCard> result = new HashMap<>();
         try {
@@ -1283,17 +1289,27 @@ public final class AgentSignatureElement
             // own, so a slow card doesn't keep the cards after it from
             // being fetched.
             for (String registry : registries) {
+                if (closing) {
+                    registryFetcher.logRegistryFailure(
+                        registry, "the element was closed before it was read");
+                    continue;
+                }
                 List<String> listed = registryFetcher.fetchRegistry(
                     registry,
                     DirectoryFetcher.Deadline.in(fetchTimeoutMillis));
-                int notRead = 0;
+                int notRead = listed.size();
                 for (String cardUrl : listed) {
+                    if (closing) {
+                        break;
+                    }
                     AgentCard card = registryFetcher.fetchCard(
                         cardUrl,
                         DirectoryFetcher.Deadline.in(fetchTimeoutMillis));
                     if (card == null) {
-                        notRead++;
-                    } else if (card.getJwksUri() != null &&
+                        continue;
+                    }
+                    notRead--;
+                    if (card.getJwksUri() != null &&
                         card.getJwksUri().isEmpty() == false) {
                         result.put(card.getJwksUri(), card);
                     }
@@ -1306,11 +1322,8 @@ public final class AgentSignatureElement
         } catch (RuntimeException exception) {
             // A registry that cannot be read costs a request nothing more
             // than the card Properties.
-            logger.warn(String.format(
-                Locale.ROOT,
-                Messages.LOG_REGISTRY_FETCH_FAILED,
-                String.join(", ", registries),
-                exception.getMessage()));
+            registryFetcher.logRegistryFailure(
+                String.join(", ", registries), exception.getMessage());
         }
         return result;
     }

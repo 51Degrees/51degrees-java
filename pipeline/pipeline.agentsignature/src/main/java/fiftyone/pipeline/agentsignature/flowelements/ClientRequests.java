@@ -63,7 +63,7 @@ final class ClientRequests {
      * @return what the call returned
      * @throws AbandonedException where the call hadn't returned in time
      * @throws DirectoryFetcher.NotStartedException where as many requests as
-     * may run at once are running
+     * may run at once are running, or the element has been closed
      * @throws IOException where the call threw it
      */
     <T> T within(
@@ -145,9 +145,12 @@ final class ClientRequests {
         }
     }
 
-    private static IOException notStarted() {
+    private IOException notStarted() {
         return new DirectoryFetcher.NotStartedException(
-            "too many key directory fetches are running", false);
+            threads.isShutdown() ?
+                Messages.ELEMENT_CLOSED :
+                "too many key directory fetches are running",
+            false);
     }
 
     /** Thrown where the wait for the client ended before it returned. */

@@ -1398,6 +1398,56 @@ public class FetchAndCacheTests {
         }
     }
 
+    /**
+     * A registry the closed element did not reach has a debug line that gives
+     * the close as its reason. A card it did not reach has no line of its own
+     * and is in the count of its registry.
+     */
+    @Test
+    public void registryLeftUnreadByACloseSaysThatTheElementWasClosed()
+        throws Exception {
+        String next = "https://next.test/list";
+        String held = "https://held.test/card";
+        String after = addCard("after");
+        addRegistry(java.util.Arrays.asList(held, after));
+        http.stick(held, false);
+        List<String> warnings = messages();
+        List<String> debug = messages();
+        Pipeline pipeline = pipeline(builder(loggers(warnings, debug))
+            .setRegistry(REGISTRY)
+            .setRegistry(next)
+            .setFetchTimeout(30000));
+        Thread reader = new Thread(() -> {
+            try {
+                readRegistries();
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        reader.start();
+        for (int i = 0; i < 2000 && http.getStuckCount() == 0; i++) {
+            Thread.sleep(5);
+        }
+        try {
+            pipeline.close();
+            reader.interrupt();
+            reader.join(20000);
+        } finally {
+            http.release();
+        }
+        assertFalse(reader.isAlive());
+        assertEquals(1, containing(debug, "The agent card registry at '" +
+            next + "' could not be read because the element was closed " +
+            "before it was read.").size(), String.valueOf(debug));
+        assertEquals(1, containing(debug, "2 of the 2 agent cards").size(),
+            String.valueOf(debug));
+        assertEquals(0, containing(debug, after).size(),
+            String.valueOf(debug));
+        assertEquals(0, http.getRequestCount(after));
+        assertEquals(0, http.getRequestCount(next));
+        assertEquals(new ArrayList<String>(), new ArrayList<>(warnings));
+    }
+
     /** Wait until either list has a message that contains the text. */
     private static void awaitMessage(
         List<String> warnings,
