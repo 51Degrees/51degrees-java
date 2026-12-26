@@ -26,9 +26,11 @@ import fiftyone.common.testhelpers.TestLogger;
 import fiftyone.common.testhelpers.TestLoggerFactory;
 import fiftyone.pipeline.cloudrequestengine.CloudDiscoveryState;
 import fiftyone.pipeline.cloudrequestengine.CloudRequestException;
+import fiftyone.pipeline.cloudrequestengine.data.CloudRequestData;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.core.flowelements.PipelineBuilder;
+import fiftyone.pipeline.engines.configuration.CacheConfiguration;
 import fiftyone.pipeline.engines.services.HttpClient;
 import fiftyone.pipeline.engines.services.HttpClientDefault;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,11 +49,13 @@ import java.net.ConnectException;
 import java.net.HttpURLConnection;
 import java.net.SocketTimeoutException;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -65,6 +69,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -498,6 +503,74 @@ public class CloudRequestEngineDiscoveryTests {
     }
 
     /**
+     * The web integration keeps a value of the request only where the
+     * Pipeline's filter accepts its key, and the filter accepts none before
+     * discovery has completed. The first request after a failed discovery
+     * still sends the cloud service the values it accepts, and no others,
+     * once the retry has fetched the keys.
+     */
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { EVIDENCE_KEYS, PROPERTIES })
+    public void Process_WebRequestBeforeDiscovery_SendsWhatIsAccepted(
+        String failed) throws Exception {
+        answers.put(failed, UNREACHABLE);
+        CloudRequestEngine engine = build();
+        answers.put(failed, 200);
+
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+                .addFlowElement(engine)
+                .build();
+             FlowData data = pipeline.createFlowData()) {
+            addWebRequest(data, "iPhone");
+            data.process();
+
+            assertEquals("iPhone",
+                data.getEvidence().get("header.user-agent"));
+            assertNull(data.getEvidence().get("cookie.basket"));
+        }
+
+        List<String> sent = sentData();
+        assertEquals(1, sent.size(), sent.toString());
+        assertTrue(sent.get(0).toLowerCase(Locale.ROOT)
+            .contains("user-agent=iphone"), sent.get(0));
+        assertFalse(sent.get(0).contains("basket"), sent.get(0));
+    }
+
+    /**
+     * Two web requests whose Evidence was collected before discovery had
+     * completed each get their own answer from an engine with a results
+     * cache, because neither has the Evidence a cache key is made from when
+     * the cache is read.
+     */
+    @Test
+    public void Process_WebRequestsBeforeDiscovery_ShareNoCachedResult()
+        throws Exception {
+        answers.put(EVIDENCE_KEYS, UNREACHABLE);
+        CloudRequestEngine engine = builder()
+            .setCache(new CacheConfiguration(100))
+            .build();
+        answers.put(EVIDENCE_KEYS, 200);
+
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+                .addFlowElement(engine)
+                .build();
+             FlowData first = pipeline.createFlowData();
+             FlowData second = pipeline.createFlowData()) {
+            addWebRequest(first, "iPhone");
+            addWebRequest(second, "Android");
+            first.process();
+            first.get(CloudRequestData.class).getJsonResponse();
+            second.process();
+            second.get(CloudRequestData.class).getJsonResponse();
+        }
+
+        List<String> sent = sentData();
+        assertEquals(2, sent.size(), sent.toString());
+        assertTrue(sent.get(0).contains("iPhone"), sent.get(0));
+        assertTrue(sent.get(1).contains("Android"), sent.get(1));
+    }
+
+    /**
      * While discovery still fails no data request is sent, and the failure
      * is recorded as SuppressProcessExceptions says.
      */
@@ -596,6 +669,35 @@ public class CloudRequestEngineDiscoveryTests {
         builder.build();
 
         assertNull(builder.getDiscoveryState());
+    }
+
+    /**
+     * Offer a request's values as the web integration does. Each is
+     * recorded in the view of the request, and added as Evidence only where
+     * the Pipeline accepts its key.
+     */
+    private static void addWebRequest(FlowData data, String userAgent) {
+        Map<String, Object> request = new HashMap<>();
+        request.put("header.User-Agent", userAgent);
+        request.put("cookie.basket", "3");
+        data.addEvidence("server.http-request", request);
+        for (Map.Entry<String, Object> value : request.entrySet()) {
+            if (data.getEvidenceKeyFilter().include(value.getKey())) {
+                data.addEvidence(value.getKey(), value.getValue());
+            }
+        }
+    }
+
+    /** The body of each data request sent, in the order they were sent. */
+    private List<String> sentData() throws IOException {
+        ArgumentCaptor<byte[]> sent = ArgumentCaptor.forClass(byte[].class);
+        verify(httpClient, atLeast(0)).postData(
+            any(HttpURLConnection.class), anyMap(), sent.capture());
+        List<String> bodies = new ArrayList<>();
+        for (byte[] body : sent.getAllValues()) {
+            bodies.add(new String(body, StandardCharsets.UTF_8));
+        }
+        return bodies;
     }
 
     private CloudRequestEngineBuilder builder() {

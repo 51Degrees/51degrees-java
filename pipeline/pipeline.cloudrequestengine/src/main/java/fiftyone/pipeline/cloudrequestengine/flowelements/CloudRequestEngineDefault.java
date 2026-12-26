@@ -315,6 +315,12 @@ public class CloudRequestEngineDefault
         { "server", "fiftyone", "location" };
 
     /**
+     * True once discovery has failed when the engine was built, so Evidence
+     * can have been collected before the accepted keys were known.
+     */
+    private volatile boolean discoveryDeferred = false;
+
+    /**
      * Held while the discovery requests are made, so that concurrent first
      * uses make them once.
      */
@@ -685,6 +691,7 @@ public class CloudRequestEngineDefault
         for (int i = 1; i < failures.size(); i++) {
             first.addSuppressed(failures.get(i));
         }
+        discoveryDeferred = true;
         logger.warn(MessageDiscoveryDeferred, first);
     }
 
@@ -1068,13 +1075,64 @@ public class CloudRequestEngineDefault
      * A request with Evidence named humanconfidence, under any key, whose
      * value is neither empty nor only white space, is neither served from
      * nor stored in the cache, because a sealed result redeems once. See
-     * the caching specification, "Values created for one request".
+     * the caching specification, "Values created for one request". Nor is a
+     * request whose Evidence was collected before the accepted keys were
+     * known, because the cache key would be made without the values
+     * {@link #addWebRequestEvidence(FlowData)} adds.
      * @param flowData the Flow Data being processed
-     * @return false where the Evidence holds a humanconfidence value
+     * @return false where the Evidence holds a humanconfidence value or
+     * lacks an accepted value of the web request
      */
     @Override
     protected boolean isCacheUsed(FlowData flowData) {
-        return holdsHumanConfidence(flowData) == false;
+        return holdsHumanConfidence(flowData) == false &&
+            (discoveryDeferred == false || (hasLoadedProperties() &&
+                missingWebRequestEvidence(flowData).isEmpty()));
+    }
+
+    /**
+     * Add the values of the web request that the web integration left out
+     * of the Evidence because the accepted keys were not known when it
+     * collected them. It keeps a value only where the Pipeline's filter
+     * accepts the key, and until discovery has completed the filter accepts
+     * none of this engine's keys. It records every value in the view of the
+     * request it adds as {@link #HTTP_REQUEST_KEY}, which this reads. Called
+     * once discovery has completed, and does nothing for an engine whose
+     * discovery completed when it was built.
+     * @param flowData the Flow Data being processed
+     */
+    private void addWebRequestEvidence(FlowData flowData) {
+        if (discoveryDeferred) {
+            flowData.addEvidence(missingWebRequestEvidence(flowData));
+        }
+    }
+
+    /**
+     * The values in the view of the web request whose keys the Pipeline
+     * accepts and the Evidence does not hold.
+     * @param flowData the Flow Data being processed
+     * @return the values by Evidence key, empty where there are none or the
+     * Evidence holds no view of a web request
+     */
+    private static Map<String, Object> missingWebRequestEvidence(
+        FlowData flowData) {
+        Map<String, Object> missing = new HashMap<>();
+        Map<String, Object> evidence = flowData.getEvidence().asKeyMap();
+        Object request = evidence.get(HTTP_REQUEST_KEY);
+        if (request instanceof Map) {
+            EvidenceKeyFilter accepted = flowData.getEvidenceKeyFilter();
+            for (Map.Entry<?, ?> value : ((Map<?, ?>) request).entrySet()) {
+                if (value.getKey() instanceof String &&
+                    value.getValue() != null) {
+                    String key = (String) value.getKey();
+                    if (evidence.containsKey(key) == false &&
+                        accepted.include(key)) {
+                        missing.put(key, value.getValue());
+                    }
+                }
+            }
+        }
+        return missing;
     }
 
     /**
@@ -1391,6 +1449,8 @@ public class CloudRequestEngineDefault
             request.setHeldBack();
             throw e;
         }
+
+        addWebRequestEvidence(data);
 
         // A sealed Human Confidence result is redeemed only with the License
         // Key and the transaction kept for the page it came from. Otherwise
