@@ -26,12 +26,15 @@ import fiftyone.pipeline.agentsignature.Constants;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -388,6 +391,186 @@ public class ParsingTests {
         assertNull(
             SignatureAgentEntry.tryParse(header, true),
             "The header '" + header + "' should not be read.");
+    }
+
+    /**
+     * RFC 3986 allows no space in a URI, so a member with one before or
+     * after its address is not read, whatever its type.
+     */
+    @ParameterizedTest(name = "''{0}''")
+    @ValueSource(strings = {
+        " https://agent.test",
+        "https://agent.test ",
+        "https://agent.test/ ",
+        " data:application/http-message-signatures-directory+json,a",
+    })
+    public void signatureAgentWithASpaceAroundTheAddressIsUnreadable(
+        String address) {
+        String quoted = "\"" + address + "\"";
+        assertNull(SignatureAgentEntry.tryParse(quoted, true));
+        assertNull(SignatureAgentEntry.tryParse("agent1=" + quoted, true));
+        assertNull(SignatureAgentEntry.tryParse(
+            "agent1=" + quoted + ";type=jwks_uri", true));
+        assertNull(SignatureAgentEntry.tryParse(
+            "agent1=" + quoted + ";type=cimd", true));
+    }
+
+    /**
+     * A member of type directory is a bare origin with at most the path
+     * '/', so any other path is not read, even one that RFC 3986 section
+     * 5.2.4 would shorten to '/'.
+     */
+    @ParameterizedTest(name = "''{0}''")
+    @ValueSource(strings = {
+        "//", "///", "/.", "/./", "/..", "/a/..", "/a/../", "/a",
+    })
+    public void directoryAddressWithAPathIsUnreadable(String path) {
+        String quoted = "\"https://agent.test" + path + "\"";
+        assertNull(SignatureAgentEntry.tryParse(quoted, true));
+        assertNull(SignatureAgentEntry.tryParse("agent1=" + quoted, true));
+        assertNull(SignatureAgentEntry.tryParse(
+            "agent1=" + quoted + ";type=directory", true));
+    }
+
+    /**
+     * A member of type directory is read with no path and with the path
+     * '/', and both give the same key address.
+     */
+    @ParameterizedTest(name = "''{0}''")
+    @ValueSource(strings = {"", "/"})
+    public void directoryAddressWithNoPathIsRead(String path) {
+        List<SignatureAgentEntry> entries = SignatureAgentEntry.tryParse(
+            "agent1=\"https://agent.test" + path + "\"", true);
+        assertNotNull(entries);
+        assertEquals(
+            "https://agent.test" + Constants.DIRECTORY_PATH,
+            entries.get(0).getKeyUrl());
+    }
+
+    /**
+     * A host is labels of letters, digits, hyphens and underscores between
+     * single dots, each starting with a letter or a digit, or an IPv6
+     * address with no zone id, and a port is a number up to 65535.
+     */
+    @ParameterizedTest(name = "''{0}''")
+    @ValueSource(strings = {
+        ".", "a..b", ".a", "a..", "*", "a*b", "a%67ent", "%61", "a+b", "a~b",
+        "-a", "-a.b", "a.-b", "_a", "a._b", "a!b", "a'b", "a(b)", "a,b",
+        "a;b", "a=b", "a$b", "a&b", "a%00b",
+        "[fe80::1%25eth0]", "[fe80::1%eth0]", "[::1", "[::1]a", "[]",
+        "a:65536", "a:4294967739", "a:b", ":443", "[::1]:65536",
+    })
+    public void signatureAgentWithAnotherHostIsUnreadable(String host) {
+        for (String type : new String[]{
+            "", ";type=directory", ";type=jwks_uri", ";type=cimd"}) {
+            assertNull(SignatureAgentEntry.tryParse(
+                "agent1=\"https://" + host + "\"" + type, true),
+                host + type);
+        }
+    }
+
+    /**
+     * A name or an IPv6 address gives the key address, in lower case and
+     * with its default port taken off.
+     */
+    @ParameterizedTest(name = "''{0}''")
+    @CsvSource({
+        "a, a", "a., a.", "a-, a-", "a-.b, a-.b", "a_, a_", "a_b, a_b",
+        "xn--a, xn--a", "1.2.3.256, 1.2.3.256", "127.1, 127.1",
+        "A.Test, a.test", "[::1], [::1]", "[::FFFF:8.8.8.8], [::ffff:8.8.8.8]",
+        "a:, a", "a:443, a", "a:0443, a", "a:000000443, a", "a:0, a:0",
+        "a_b:65535, a_b:65535", "[::1]:8443, [::1]:8443",
+    })
+    public void signatureAgentHostIsRead(String host, String expected) {
+        List<SignatureAgentEntry> entries = SignatureAgentEntry.tryParse(
+            "agent1=\"https://" + host + "\"", true);
+        assertNotNull(entries);
+        assertEquals("https://" + expected + Constants.DIRECTORY_PATH,
+            entries.get(0).getKeyUrl());
+    }
+
+    /**
+     * A label has 63 characters at most, and the whole name has no limit.
+     */
+    @Test
+    public void signatureAgentLabelHas63CharactersAtMost() {
+        String label = new String(new char[63]).replace('\0', 'a');
+        StringBuilder name = new StringBuilder(label);
+        for (int i = 0; i < 9; i++) {
+            name.append('.').append(label);
+        }
+        for (String host : new String[]{label, label + ".test", name + "."}) {
+            assertNotNull(SignatureAgentEntry.tryParse(
+                "agent1=\"https://" + host + "\"", true), host);
+        }
+        for (String host : new String[]{
+            label + "a", label + "a.test", "test." + label + "a"}) {
+            assertNull(SignatureAgentEntry.tryParse(
+                "agent1=\"https://" + host + "\"", true), host);
+        }
+    }
+
+    /**
+     * An address of type jwks_uri or cimd that holds a character RFC 3986
+     * does not allow is not a URI, and one that holds only allowed
+     * characters is used as it was sent.
+     */
+    @Test
+    public void addressOfKeysIsAUri() {
+        for (String type : new String[]{";type=jwks_uri", ";type=cimd"}) {
+            for (String path : new String[]{
+                "/a|b", "/%", "/a?b=%zz", "/a^b", "/a?b[0]=c", "/a#[b]",
+                "/a[b]", "/a?b={c}"}) {
+                assertNull(SignatureAgentEntry.tryParse(
+                    "agent1=\"https://agent.test" + path + "\"" + type,
+                    true), path + type);
+            }
+            String address =
+                "https://agent.test/a%7Cb/~c;d=(e)?f=g/h?i&j=!$'*+,@:";
+            List<SignatureAgentEntry> entries = SignatureAgentEntry.tryParse(
+                "agent1=\"" + address + "\"" + type, true);
+            assertNotNull(entries);
+            assertEquals(address, entries.get(0).getKeyUrl());
+        }
+    }
+
+    /**
+     * A 'data:' URI states the directory media type and nothing longer, and
+     * its base64 holds no space.
+     */
+    @ParameterizedTest(name = "''{0}''")
+    @ValueSource(strings = {
+        "data:application/http-message-signatures-directory+jsonx,a",
+        "data:application/http-message-signatures-directory+json ,a",
+        "data:application/http-message-signatures-directory+json ;a=b,a",
+        "data:application/http-message-signatures-directory+json;base64,Y Q==",
+        "data:application/http-message-signatures-directory+json;base64,YQ== ",
+        "data:application/http-message-signatures-directory+json;base64,YQ  ",
+    })
+    public void inlineDirectoryOfAnotherFormIsUnreadable(String address) {
+        String quoted = "\"" + address + "\"";
+        assertNull(SignatureAgentEntry.tryParse(quoted, true));
+        assertNull(SignatureAgentEntry.tryParse("agent1=" + quoted, true));
+    }
+
+    /**
+     * The media type of a 'data:' URI is read in any case and with
+     * parameters after it.
+     */
+    @ParameterizedTest(name = "''{0}''")
+    @ValueSource(strings = {
+        "data:application/http-message-signatures-directory+json,a",
+        "data:Application/HTTP-message-signatures-directory+JSON,a",
+        "data:application/http-message-signatures-directory+json;a=b,a",
+        "data:application/http-message-signatures-directory+json;base64,YQ==",
+        "data:application/http-message-signatures-directory+json;a=b;base64,YQ==",
+    })
+    public void inlineDirectoryIsRead(String address) {
+        List<SignatureAgentEntry> entries = SignatureAgentEntry.tryParse(
+            "agent1=\"" + address + "\"", true);
+        assertNotNull(entries);
+        assertArrayEquals(
+            new byte[]{'a'}, entries.get(0).getInlineDirectory());
     }
 
     /**

@@ -44,9 +44,11 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
@@ -77,6 +79,8 @@ final class DirectoryFetcher {
     private final HostResolver hostResolver;
     private final Predicate<InetAddress> addressRule;
     private final String userAgent;
+    /** The addresses, as they are logged, that a warning was written for. */
+    private final Set<String> failuresLogged = new HashSet<>();
 
     /**
      * Looks a host name up, giving every address it has. The tests give
@@ -511,7 +515,8 @@ final class DirectoryFetcher {
             String mediaType = response.getMediaType();
             if (isAcceptableMediaType(mediaType, type) == false) {
                 return failed(url, "the media type was '" +
-                    (mediaType == null ? "absent" : mediaType) + "'");
+                    (mediaType == null ? "absent" : loggable(mediaType)) +
+                    "'");
             }
             byte[] body = response.readBody();
             if (body == null) {
@@ -1011,16 +1016,102 @@ final class DirectoryFetcher {
     }
 
     private void logFailure(String url, String reason) {
-        if (logger != null && logger.isWarnEnabled()) {
-            logger.warn(String.format(
-                Locale.ROOT, Messages.LOG_DIRECTORY_FETCH_FAILED, url, reason));
-        }
+        logFailure(Messages.LOG_DIRECTORY_FETCH_FAILED, url, reason);
     }
 
     private void logCardFailure(String url, String reason) {
-        if (logger != null && logger.isWarnEnabled()) {
+        logFailure(Messages.LOG_CARD_FETCH_FAILED, url, reason);
+    }
+
+    /**
+     * Log a directory or card that could not be read. The first failure of
+     * each address is a warning, for as many addresses as
+     * {@link AgentSignatureElement#MAXIMUM_LOGGED_KEYS}, and every other is
+     * debug, because the address comes from the request.
+     */
+    private void logFailure(String message, String url, String reason) {
+        if (logger == null) {
+            return;
+        }
+        String address = loggable(url);
+        boolean warn = false;
+        if (logger.isWarnEnabled()) {
+            synchronized (failuresLogged) {
+                warn = failuresLogged.size() <
+                    AgentSignatureElement.MAXIMUM_LOGGED_KEYS &&
+                    failuresLogged.add(address);
+            }
+        }
+        if (warn) {
             logger.warn(String.format(
-                Locale.ROOT, Messages.LOG_CARD_FETCH_FAILED, url, reason));
+                Locale.ROOT, message, address, reason));
+        } else if (logger.isDebugEnabled()) {
+            logger.debug(String.format(
+                Locale.ROOT, message, address, reason));
+        }
+    }
+
+    /** The most characters of a text from outside that are logged. */
+    static final int MAXIMUM_LOGGED_CHARACTERS = 200;
+
+    /**
+     * Write text that a request or a response chose as the log carries it.
+     * Each character that does not print is written as an escape, so the
+     * entry stays on one line, and so is a quote mark, because the message
+     * puts the text in quotes. A backslash is written as two, so an escape
+     * and the same characters sent as text read apart. Text longer
+     * than {@link #MAXIMUM_LOGGED_CHARACTERS} is cut there and ends in
+     * '...'.
+     * @param text the text
+     * @return the text to log
+     */
+    static String loggable(String text) {
+        if (text == null) {
+            return "";
+        }
+        StringBuilder result = new StringBuilder();
+        int length = 0;
+        for (int i = 0; i < text.length();) {
+            int character = text.codePointAt(i);
+            i += Character.charCount(character);
+            String written;
+            if (character == '\\') {
+                written = "\\\\";
+            } else if (character != '\'' && isPrintable(character)) {
+                written = new String(Character.toChars(character));
+            } else {
+                written = String.format(Locale.ROOT,
+                    character < 0x100 ? "\\x%02x" :
+                        character < 0x10000 ? "\\u%04x" : "\\U%08x",
+                    character);
+            }
+            int count = written.codePointCount(0, written.length());
+            if (length + count > MAXIMUM_LOGGED_CHARACTERS) {
+                // An escape that crosses the limit is cut with the text.
+                return result.append(written, 0, count == 1 ? 0 :
+                    MAXIMUM_LOGGED_CHARACTERS - length)
+                    .append("...").toString();
+            }
+            result.append(written);
+            length += count;
+        }
+        return result.toString();
+    }
+
+    private static boolean isPrintable(int character) {
+        switch (Character.getType(character)) {
+            case Character.CONTROL:
+            case Character.FORMAT:
+            case Character.SURROGATE:
+            case Character.PRIVATE_USE:
+            case Character.UNASSIGNED:
+            case Character.LINE_SEPARATOR:
+            case Character.PARAGRAPH_SEPARATOR:
+                return false;
+            case Character.SPACE_SEPARATOR:
+                return character == ' ';
+            default:
+                return true;
         }
     }
 
@@ -1083,7 +1174,7 @@ final class DirectoryFetcher {
         }
         return exception.getMessage() == null ?
             exception.getClass().getSimpleName() :
-            exception.getMessage();
+            loggable(exception.getMessage());
     }
 
     /**
@@ -1165,7 +1256,7 @@ final class DirectoryFetcher {
                 return null;
             }
             String value = headers.get(name);
-            return value == null ? null : value.trim();
+            return value == null ? null : SignatureBase.trim(value);
         }
     }
 }

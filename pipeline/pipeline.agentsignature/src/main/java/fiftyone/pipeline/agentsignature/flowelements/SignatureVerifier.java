@@ -68,6 +68,9 @@ final class SignatureVerifier {
     /** The length of an Ed25519 public key in bytes. */
     private static final int ED25519_KEY_SIZE = 32;
 
+    /** The length of an Ed25519 signature, R then S, in bytes. */
+    private static final int ED25519_SIGNATURE_SIZE = 64;
+
     /** The length of a P-256 coordinate, and of r and s, in bytes. */
     private static final int P256_SIZE = 32;
 
@@ -274,8 +277,19 @@ final class SignatureVerifier {
         JsonWebKey key,
         byte[] signatureBase,
         byte[] signature) {
+        // RFC 7518 and RFC 8037 compare the names of the key type and the
+        // curve with regard to case, and require the curve.
+        if ("OKP".equals(key.getKeyType()) == false ||
+            "Ed25519".equals(key.getCurve()) == false) {
+            return false;
+        }
         byte[] publicKey = Base64Url.tryDecode(key.getX());
         if (publicKey == null || publicKey.length != ED25519_KEY_SIZE) {
+            return false;
+        }
+        // RFC 8032 section 5.1.7 splits the signature into two halves of 32
+        // bytes each, so it is 64 bytes on every Java version.
+        if (signature.length != ED25519_SIGNATURE_SIZE) {
             return false;
         }
         Boolean result = verifyEd25519WithJdk(
@@ -299,9 +313,17 @@ final class SignatureVerifier {
         JsonWebKey key,
         byte[] signatureBase,
         byte[] signature) throws GeneralSecurityException {
+        if ("RSA".equals(key.getKeyType()) == false) {
+            return false;
+        }
         byte[] modulus = Base64Url.tryDecode(key.getModulus());
         byte[] exponent = Base64Url.tryDecode(key.getExponent());
         if (modulus == null || exponent == null) {
+            return false;
+        }
+        // RFC 7518 section 6.3.1.1 has the modulus use the fewest bytes, so
+        // one with a leading zero byte is not a key.
+        if (modulus.length > 0 && modulus[0] == 0) {
             return false;
         }
         BigInteger n = new BigInteger(1, modulus);
@@ -328,6 +350,10 @@ final class SignatureVerifier {
         JsonWebKey key,
         byte[] signatureBase,
         byte[] signature) throws GeneralSecurityException {
+        if ("EC".equals(key.getKeyType()) == false ||
+            "P-256".equals(key.getCurve()) == false) {
+            return false;
+        }
         byte[] x = Base64Url.tryDecode(key.getX());
         byte[] y = Base64Url.tryDecode(key.getY());
         if (x == null || y == null || P256 == null ||

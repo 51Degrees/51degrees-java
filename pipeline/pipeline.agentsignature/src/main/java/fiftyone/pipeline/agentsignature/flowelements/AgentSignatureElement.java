@@ -101,9 +101,10 @@ public final class AgentSignatureElement
 
     /**
      * The number of key ids, and of directories, remembered for the once
-     * only warnings, after which no more are remembered or written.
+     * only warnings, after which no more are remembered or written. The
+     * fetcher remembers as many addresses that could not be read.
      */
-    private static final int MAXIMUM_LOGGED_KEYS = 1000;
+    static final int MAXIMUM_LOGGED_KEYS = 1000;
 
     /**
      * The number of signatures carrying the Web Bot Auth tag that one
@@ -1438,7 +1439,7 @@ public final class AgentSignatureElement
                 return label == null ?
                     null : resolveDictionaryMember(name, header, label);
             }
-            return header.trim();
+            return SignatureBase.trim(header);
         }
 
         private String resolveDerived(String name, SfItem component) {
@@ -1455,12 +1456,12 @@ public final class AgentSignatureElement
                     return SignatureBase.buildAuthority(
                         host,
                         scheme == null ?
-                            null : scheme.trim().toLowerCase(Locale.ROOT));
+                            null : SignatureBase.trimAndLower(scheme));
                 }
                 case "@scheme": {
                     String protocol = getHeader(Constants.EVIDENCE_PROTOCOL_NAME);
                     return protocol == null ?
-                        null : protocol.trim().toLowerCase(Locale.ROOT);
+                        null : SignatureBase.trimAndLower(protocol);
                 }
                 case "@method": {
                     // RFC 9421 section 2.2.1 takes the method as the request
@@ -1507,9 +1508,9 @@ public final class AgentSignatureElement
             if (scheme == null || host == null || path == null || query == null) {
                 return null;
             }
-            String lower = scheme.trim().toLowerCase(Locale.ROOT);
+            String lower = SignatureBase.trimAndLower(scheme);
             String authority = SignatureBase.buildAuthority(host, lower);
-            if (authority == null) {
+            if (lower == null || authority == null) {
                 return null;
             }
             return lower + "://" + authority +

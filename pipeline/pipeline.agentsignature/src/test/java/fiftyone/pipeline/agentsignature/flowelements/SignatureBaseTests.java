@@ -74,12 +74,42 @@ public class SignatureBaseTests {
     }
 
     /**
-     * With no host there is no authority to build.
+     * Only a space and a tab are taken from the ends of the host, so any
+     * other character stays part of it.
+     */
+    @Test
+    public void onlySpacesAndTabsAreTrimmed() {
+        assertEquals("example.com",
+            SignatureBase.buildAuthority("\t example.com \t", "https"));
+        for (String kept : new String[]{
+            "\u000b", "\f", "\r", "\n", "\0"}) {
+            assertEquals("example.com" + kept,
+                SignatureBase.buildAuthority("example.com" + kept, "https"));
+        }
+    }
+
+    /**
+     * A host holding a character outside ASCII gives no authority, one that
+     * lowering the case turns into an ASCII letter included.
+     */
+    @Test
+    public void hostOutsideAsciiGivesNoAuthority() {
+        for (String host : new String[]{
+            "\u00e9.com", "example.com\u00a0", "\u2003example.com",
+            "\u212a.com"}) {
+            assertNull(SignatureBase.buildAuthority(host, "https"));
+        }
+    }
+
+    /**
+     * With no host, or one of only spaces, there is no authority to build.
      */
     @Test
     public void noHostGivesNoAuthority() {
         assertNull(SignatureBase.buildAuthority(null, "https"));
         assertNull(SignatureBase.buildAuthority("", "https"));
+        assertNull(SignatureBase.buildAuthority(" ", "https"));
+        assertNull(SignatureBase.buildAuthority(" \t ", null));
     }
 
     /**
@@ -241,5 +271,31 @@ public class SignatureBaseTests {
             tooLong));
         assertTrue(tooLong[0]);
         assertEquals(Arrays.asList("@authority", "host"), read);
+    }
+
+    /**
+     * Where the parameters alone pass the limit, a first component that
+     * can't be rebuilt is reported as that and not as a base too long, and
+     * a first component that can be rebuilt gives a base too long.
+     */
+    @Test
+    public void firstComponentIsReadBeforeTheLimitIsCompared() {
+        SfDictionary input = StructuredFieldParser.tryParseDictionary(
+            "sig1=(\"@authority\");created=1");
+        assertNotNull(input);
+        List<SfItem> components = input.get("sig1").getInnerList();
+        String parameters = new String(
+            new char[SignatureBase.MAXIMUM_BASE_BYTES]).replace('\0', 'a');
+        boolean[] tooLong = new boolean[1];
+        assertNull(SignatureBase.tryBuild(
+            components, parameters, (name, component) -> null, tooLong));
+        assertFalse(tooLong[0]);
+        assertNull(SignatureBase.tryBuild(
+            components, parameters, (name, component) -> "a", tooLong));
+        assertTrue(tooLong[0]);
+        assertNull(SignatureBase.tryBuild(
+            new ArrayList<SfItem>(), parameters,
+            (name, component) -> null, tooLong));
+        assertTrue(tooLong[0]);
     }
 }

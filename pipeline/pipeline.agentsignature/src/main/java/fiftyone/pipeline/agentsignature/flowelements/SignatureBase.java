@@ -57,9 +57,8 @@ final class SignatureBase {
      * identifiers are the same when their strict serializations are, so
      * two legal spellings of one identifier are the same identifier, and
      * identifiers whose parameters differ are not. A component that is not
-     * a string is not an identifier, and is left for
-     * {@link #tryBuild(List, String, ComponentResolver, boolean[])} to
-     * refuse.
+     * a string is compared in the same way, so a list that repeats one is
+     * found here too.
      * @param components the covered components
      * @return true where an identifier occurs more than once
      * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L366-L374">Specification</a>
@@ -67,9 +66,8 @@ final class SignatureBase {
     static boolean repeatsAnIdentifier(List<SfItem> components) {
         Set<String> seen = new HashSet<>();
         for (SfItem component : components) {
-            if (component.getValue() instanceof String &&
-                seen.add(StructuredFieldSerializer.serialize(component)) ==
-                    false) {
+            if (seen.add(StructuredFieldSerializer.serialize(component)) ==
+                false) {
                 return true;
             }
         }
@@ -85,8 +83,9 @@ final class SignatureBase {
      *                        'Signature-Input' header
      * @param resolver the source of the component values
      * @return the signature base, or null where a component is not a
-     * string, is listed twice or can't be rebuilt, or where the base would
-     * be longer than {@link #MAXIMUM_BASE_BYTES}
+     * string, is listed twice, can't be rebuilt or has a value holding a
+     * character outside ASCII, or where the base would be longer than
+     * {@link #MAXIMUM_BASE_BYTES}
      */
     static String tryBuild(
         List<SfItem> components,
@@ -99,10 +98,12 @@ final class SignatureBase {
      * Build the signature base, as {@link #tryBuild(List, String,
      * ComponentResolver)} does, saying where it fails for its length. Every
      * identifier is checked before any value is read. The length of the
-     * base is then added up, the '@signature-params' line first and then
-     * each line as its value is read, and the base is built only where the
-     * total stays within {@link #MAXIMUM_BASE_BYTES}. Once the total passes
-     * the limit no further value is read.
+     * base is then added up, starting from the '@signature-params'
+     * line and adding each line as its value is read, and the base is built
+     * only where the total stays within {@link #MAXIMUM_BASE_BYTES}. The
+     * total is compared once a value has been read, so a first component
+     * that can't be rebuilt is reported as that. Once the total passes the
+     * limit no further value is read.
      * @param components the covered components
      * @param signatureParams the signature parameters
      * @param resolver the source of the component values
@@ -130,10 +131,6 @@ final class SignatureBase {
         String paramsLine =
             "\"" + SIGNATURE_PARAMS_NAME + "\": " + signatureParams;
         long length = paramsLine.length();
-        if (length > MAXIMUM_BASE_BYTES) {
-            tooLong[0] = true;
-            return null;
-        }
         // RFC 9421 section 2.5 writes each component identifier in its
         // strict serialization, so the line starts the way a compliant
         // signer wrote it whatever legal spelling the header used.
@@ -144,7 +141,9 @@ final class SignatureBase {
             identifiers[i] = StructuredFieldSerializer.serialize(component);
             values[i] = resolver.tryResolve(
                 (String) component.getValue(), component);
-            if (values[i] == null) {
+            // The base is ASCII, so a value holding any other character
+            // can't be rebuilt.
+            if (values[i] == null || isAscii(values[i]) == false) {
                 return null;
             }
             // The identifier, the colon and space, the value and the
@@ -154,6 +153,11 @@ final class SignatureBase {
                 tooLong[0] = true;
                 return null;
             }
+        }
+        if (length > MAXIMUM_BASE_BYTES) {
+            // Only a list with no component reaches here over the limit.
+            tooLong[0] = true;
+            return null;
         }
         StringBuilder builder = new StringBuilder((int) length);
         for (int i = 0; i < identifiers.length; i++) {
@@ -167,19 +171,65 @@ final class SignatureBase {
     }
 
     /**
+     * Take the spaces and tabs from both ends of a value, which RFC 9110
+     * section 5.6.3 defines as the white space around one. No other
+     * character is taken.
+     * @param value the value as the request carried it
+     * @return the value with no space or tab at either end
+     */
+    static String trim(String value) {
+        int start = 0;
+        int end = value.length();
+        while (start < end && isSpaceOrTab(value.charAt(start))) {
+            start++;
+        }
+        while (end > start && isSpaceOrTab(value.charAt(end - 1))) {
+            end--;
+        }
+        return value.substring(start, end);
+    }
+
+    /**
+     * Trim a value and lower its case. The characters are looked at first,
+     * because lowering the case turns the Kelvin sign U+212A into a 'k'.
+     * @param value the value as the request carried it
+     * @return the value, or null when it holds a character outside ASCII
+     */
+    static String trimAndLower(String value) {
+        return isAscii(value) ? trim(value).toLowerCase(Locale.ROOT) : null;
+    }
+
+    private static boolean isAscii(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            if (value.charAt(i) > 0x7F) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isSpaceOrTab(char value) {
+        return value == ' ' || value == '\t';
+    }
+
+    /**
      * Build the '@authority' derived component from the value of the Host
      * header, as RFC 9421 section 2.2.3 describes. The host is lower cased
      * and a port that is the default for the scheme is removed.
      * @param host the value of the Host header
      * @param scheme the scheme of the request, used only to decide which
      *               port is the default one. May be null.
-     * @return the authority, or null when there is no host
+     * @return the authority, or null when there is no host, which a value
+     * of only spaces is, or when it holds a character outside ASCII
      */
     static String buildAuthority(String host, String scheme) {
         if (host == null || host.isEmpty()) {
             return null;
         }
-        String authority = host.trim().toLowerCase(Locale.ROOT);
+        String authority = trimAndLower(host);
+        if (authority == null || authority.isEmpty()) {
+            return null;
+        }
         String defaultPort = "http".equals(scheme) ? ":80" : ":443";
         // An IPv6 host is written in square brackets and may carry a port
         // after the closing bracket, so only look for the port separator

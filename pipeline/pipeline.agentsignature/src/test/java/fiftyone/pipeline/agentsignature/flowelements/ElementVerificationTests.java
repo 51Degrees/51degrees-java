@@ -430,6 +430,91 @@ public class ElementVerificationTests {
     }
 
     /**
+     * A header value and the scheme are trimmed of spaces and tabs and of
+     * nothing else, so the base with any other character left on differs
+     * from the one signed.
+     */
+    @Test
+    public void headerAndSchemeAreTrimmedOfSpacesAndTabsOnly()
+        throws Exception {
+        serveKey();
+        Pipeline pipeline = pipeline(builder());
+        String params = "(\"@authority\" \"@scheme\" \"protocol\" " +
+            "\"signature-agent\");created=" + RequestSigner.CREATED +
+            ";expires=" + RequestSigner.EXPIRES + ";keyid=\"" +
+            RequestSigner.ED25519_THUMBPRINT + "\";tag=\"web-bot-auth\"";
+        String agent = "agent1=\"" + RequestSigner.SIGNATURE_AGENT_ORIGIN +
+            "\"";
+        Map<String, Object> evidence = new LinkedHashMap<>();
+        evidence.put("header.host", "example.com");
+        evidence.put("header.signature-agent", agent);
+        evidence.put("header.signature-input", "sig1=" + params);
+        evidence.put("header.signature", "sig1=:" + RequestSigner.signBase(
+            "\"@authority\": example.com\n\"@scheme\": https\n" +
+            "\"protocol\": https\n\"signature-agent\": " + agent +
+            "\n\"@signature-params\": " + params) + ":");
+        evidence.put("header.protocol", "\t https \t");
+        assertOutcome(process(pipeline, evidence),
+            Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+        for (String kept : new String[]{"\u000b", "\f", "\u001f"}) {
+            evidence.put("header.protocol", "https" + kept);
+            assertOutcome(process(pipeline, evidence),
+                Constants.STATUS_INVALID,
+                Constants.REASON_SIGNATURE_MISMATCH);
+        }
+    }
+
+    /**
+     * A covered value holding a character outside ASCII can't be rebuilt,
+     * wherever it comes from. A value the signature does not cover changes
+     * nothing.
+     */
+    @Test
+    public void valueOutsideAsciiIsComponentUnavailable() throws Exception {
+        serveKey();
+        Pipeline pipeline = pipeline(builder());
+        String[][] cases = {
+            {"@path", "server.request-path", "/caf\u00e9"},
+            {"@query", "server.request-query", "a=\u00e9"},
+            {"@method", "server.request-method", "G\u00c9T"},
+            {"@scheme", "header.protocol", "https\u00a0"},
+            {"protocol", "header.protocol", "https\u00a0"},
+            {"@target-uri", "header.protocol", "\u00a0https"},
+            {"@target-uri", "server.request-path", "/caf\u00e9"},
+            {"host", "header.host", "example.com\u2003"},
+        };
+        for (String[] item : cases) {
+            Map<String, Object> evidence = signed(new RequestSigner.Options());
+            evidence.put("server.request-method", "GET");
+            evidence.put("server.request-path", "/");
+            evidence.put("server.request-query", "");
+            evidence.put(item[1], item[2]);
+            String input = (String) evidence.get("header.signature-input");
+            evidence.put("header.signature-input", input.replaceFirst(
+                "\\(", "(\"" + item[0] + "\" "));
+            FlowData data = process(pipeline, evidence);
+            assertEquals(Constants.REASON_COMPONENT_UNAVAILABLE,
+                result(data).getAgentSignatureReason().getValue(), item[0]);
+            assertEquals(Constants.STATUS_UNVERIFIED,
+                result(data).getAgentSignature().getValue(), item[0]);
+        }
+        Map<String, Object> evidence = signed(new RequestSigner.Options());
+        evidence.put("server.request-path", "/caf\u00e9");
+        assertOutcome(process(pipeline, evidence),
+            Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+    }
+
+    @Test
+    public void hostOfOnlySpacesIsComponentUnavailable() throws Exception {
+        serveKey();
+        Map<String, Object> evidence = signed(new RequestSigner.Options());
+        evidence.put("header.host", " ");
+        FlowData data = process(pipeline(builder()), evidence);
+        assertOutcome(data, Constants.STATUS_UNVERIFIED,
+            Constants.REASON_COMPONENT_UNAVAILABLE);
+    }
+
+    /**
      * A component with sf, bs or tr can't be rebuilt, with a key or
      * without one, so the signature is Unverified with ComponentUnavailable.
      */
@@ -452,6 +537,45 @@ public class ElementVerificationTests {
                     "key " + label + " with " + form);
             }
         }
+    }
+
+    /**
+     * A component listed twice is Malformed whatever its type, and that is
+     * found before the missing created is.
+     */
+    @Test
+    public void repeatedComponentThatIsNotAStringIsMalformed()
+        throws Exception {
+        serveKey();
+        Pipeline pipeline = pipeline(builder());
+        for (String repeated : new String[]{"1 1", "1 01", "a a"}) {
+            Map<String, Object> evidence = signed(new RequestSigner.Options());
+            String input = ((String) evidence.get("header.signature-input"))
+                .replaceFirst("\\(", "(" + repeated + " ");
+            for (String value : new String[]{
+                input,
+                input.replace(";created=" + RequestSigner.CREATED, "")}) {
+                evidence.put("header.signature-input", value);
+                assertOutcome(process(pipeline, evidence),
+                    Constants.STATUS_INVALID, Constants.REASON_MALFORMED);
+            }
+        }
+    }
+
+    /**
+     * A single component that is not a string can't be rebuilt.
+     */
+    @Test
+    public void componentThatIsNotAStringIsComponentUnavailable()
+        throws Exception {
+        serveKey();
+        Map<String, Object> evidence = signed(new RequestSigner.Options());
+        evidence.put("header.signature-input",
+            ((String) evidence.get("header.signature-input"))
+                .replaceFirst("\\(", "(1 "));
+        assertOutcome(process(pipeline(builder()), evidence),
+            Constants.STATUS_UNVERIFIED,
+            Constants.REASON_COMPONENT_UNAVAILABLE);
     }
 
     @Test
@@ -482,6 +606,24 @@ public class ElementVerificationTests {
             signed(new RequestSigner.Options()));
         assertOutcome(data, Constants.STATUS_INVALID,
             Constants.REASON_KEY_EXPIRED);
+    }
+
+    /**
+     * A key that names no curve is not an Ed25519 key, so the signature does
+     * not check out, and the algorithm the signature named is reported.
+     */
+    @Test
+    public void keyWithNoCurveIsSignatureMismatch() throws Exception {
+        http.addDirectory(RequestSigner.SIGNATURE_AGENT_DIRECTORY_URL,
+            RequestSigner.ED25519_PUBLIC_JWK.replace(
+                "\"crv\":\"Ed25519\",", ""));
+        RequestSigner.Options options = new RequestSigner.Options();
+        options.keyId = "test-key-ed25519";
+        FlowData data = process(pipeline(builder()), signed(options));
+        assertOutcome(data, Constants.STATUS_INVALID,
+            Constants.REASON_SIGNATURE_MISMATCH);
+        assertEquals("ed25519",
+            result(data).getAgentSignatureAlgorithm().getValue());
     }
 
     @Test

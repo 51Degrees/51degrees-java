@@ -50,6 +50,9 @@ final class SignatureAgentEntry {
 
     private static final int MAXIMUM_PORT = 65535;
 
+    /** The most characters in one label of a host name. */
+    private static final int MAXIMUM_LABEL = 63;
+
     private final String label;
 
     private final String value;
@@ -194,10 +197,9 @@ final class SignatureAgentEntry {
             return null;
         }
 
-        // An absolute URI starts with its scheme. Leading and trailing
-        // spaces are not part of the address.
-        String address = value.trim();
-        String scheme = readScheme(address);
+        // An absolute URI starts with its scheme, and RFC 3986 allows no
+        // space in it, before it or after it.
+        String scheme = readScheme(value);
         if (scheme == null) {
             return null;
         }
@@ -223,12 +225,13 @@ final class SignatureAgentEntry {
 
         URI uri;
         try {
-            uri = new URI(address);
+            uri = new URI(value);
         } catch (URISyntaxException e) {
             return null;
         }
         Authority authority = Authority.read(uri);
-        if (authority == null) {
+        if (authority == null || hasBracket(uri.getRawQuery()) ||
+            hasBracket(uri.getRawFragment())) {
             return null;
         }
 
@@ -239,8 +242,9 @@ final class SignatureAgentEntry {
             // domain. The check matters because the path is added by
             // joining text, so a member ending in '#' or '?' would turn the
             // well known path into a fragment or a query and let the sender
-            // choose the whole address fetched.
-            String path = uri.normalize().getRawPath();
+            // choose the whole address fetched. The path is compared as it
+            // was sent, so '//', '/.' and '/a/..' are not the path '/'.
+            String path = uri.getRawPath();
             if ((path != null && path.isEmpty() == false &&
                     path.equals("/") == false) ||
                 uri.getRawQuery() != null ||
@@ -258,6 +262,15 @@ final class SignatureAgentEntry {
         }
 
         return new SignatureAgentEntry(label, value, type, keyUrl, null);
+    }
+
+    /**
+     * Whether a query or a fragment holds a square bracket, which RFC 3986
+     * section 3.4 does not allow there and Java's URI class reads.
+     */
+    private static boolean hasBracket(String part) {
+        return part != null &&
+            (part.indexOf('[') >= 0 || part.indexOf(']') >= 0);
     }
 
     /**
@@ -299,8 +312,11 @@ final class SignatureAgentEntry {
         }
         // An empty media type means 'text/plain', which is not a key
         // directory, so the media type has to be stated and has to be the
-        // directory one.
-        if (metadata.toLowerCase(Locale.ROOT).startsWith(
+        // directory one. RFC 2397 writes each parameter after a semicolon
+        // with no space, so the type ends there or at the comma.
+        int end = metadata.indexOf(';');
+        String mediaType = end < 0 ? metadata : metadata.substring(0, end);
+        if (mediaType.equalsIgnoreCase(
             Constants.DIRECTORY_MEDIA_TYPE) == false) {
             return null;
         }
@@ -310,26 +326,18 @@ final class SignatureAgentEntry {
     }
 
     /**
-     * Decode standard base64, where white space anywhere is ignored, the
-     * remaining characters must make whole groups of four, and any other
-     * character makes the text unreadable.
+     * Decode standard base64, where the characters must make whole groups
+     * of four and any character outside the alphabet, white space among
+     * them, makes the text unreadable, as RFC 4648 section 3.3 has it.
      * @param payload the base64 text
      * @return the bytes, or null when the text is not base64
      */
     private static byte[] decodeBase64(String payload) {
-        StringBuilder compact = new StringBuilder(payload.length());
-        for (int i = 0; i < payload.length(); i++) {
-            char current = payload.charAt(i);
-            if (current != ' ' && current != '\t' &&
-                current != '\r' && current != '\n') {
-                compact.append(current);
-            }
-        }
-        if (compact.length() % 4 != 0) {
+        if (payload.length() % 4 != 0) {
             return null;
         }
         try {
-            return Base64.getDecoder().decode(compact.toString());
+            return Base64.getDecoder().decode(payload);
         } catch (IllegalArgumentException e) {
             return null;
         }
@@ -400,62 +408,84 @@ final class SignatureAgentEntry {
         }
 
         /**
-         * Read the authority of an address. Where the URI class reads the
-         * authority as a server, its host and port are used. A host name
-         * the URI class does not read as a server, such as one holding an
-         * underscore, is read from the authority text instead.
+         * Read the authority of an address from its text. The host is a
+         * name, as {@link #isName(String)} has it, or an IPv6 address in
+         * square brackets with no zone id. The port is digits that make a
+         * number from 0 to 65535, and an empty port is read as none.
          * @param uri the address
          * @return the authority, or null when the address names no host or
          * an impossible port
          */
         static Authority read(URI uri) {
             String raw = uri.getRawAuthority();
-            if (raw == null || raw.isEmpty()) {
+            if (raw == null) {
                 return null;
             }
-            if (uri.getHost() != null) {
-                int port = uri.getPort();
-                if (port > MAXIMUM_PORT) {
-                    return null;
-                }
-                return new Authority(
-                    uri.getHost().toLowerCase(Locale.ROOT),
-                    port,
-                    uri.getRawUserInfo() != null);
-            }
-            boolean hasUserInfo = false;
             int at = raw.lastIndexOf('@');
-            if (at >= 0) {
-                hasUserInfo = true;
-                raw = raw.substring(at + 1);
-            }
-            String host = raw;
-            int port = -1;
-            int colon = raw.lastIndexOf(':');
-            if (colon >= 0 && raw.indexOf(']') < colon) {
-                host = raw.substring(0, colon);
-                String digits = raw.substring(colon + 1);
-                if (digits.isEmpty() == false) {
-                    for (int i = 0; i < digits.length(); i++) {
-                        if (digits.charAt(i) < '0' ||
-                            digits.charAt(i) > '9') {
-                            return null;
-                        }
-                    }
-                    if (digits.length() > 5) {
-                        return null;
-                    }
-                    port = Integer.parseInt(digits);
-                    if (port > MAXIMUM_PORT) {
-                        return null;
-                    }
-                }
-            }
-            if (host.isEmpty()) {
+            String server = raw.substring(at + 1);
+            int colon = server.indexOf(':', server.lastIndexOf(']') + 1);
+            String host = colon < 0 ? server : server.substring(0, colon);
+            int port = colon < 0 ? -1 : readPort(server.substring(colon + 1));
+            // The URI class has checked the address inside any brackets,
+            // and a zone id is written after a percent sign.
+            boolean isHost = host.startsWith("[") ?
+                uri.getHost() != null && host.indexOf('%') < 0 :
+                isName(host);
+            if (isHost == false || port > MAXIMUM_PORT) {
                 return null;
             }
-            return new Authority(
-                host.toLowerCase(Locale.ROOT), port, hasUserInfo);
+            return new Authority(host.toLowerCase(Locale.ROOT), port, at >= 0);
+        }
+
+        /**
+         * Whether a host is one or more labels of ASCII letters, digits,
+         * hyphens and underscores, each starting with a letter or a digit
+         * and of 63 characters at most, separated by single dots, with at
+         * most one dot at the end. An IPv4 address is read as a name here.
+         */
+        private static boolean isName(String host) {
+            int labelLength = 0;
+            for (int i = 0; i < host.length(); i++) {
+                char current = host.charAt(i);
+                if (current == '.') {
+                    if (labelLength == 0) {
+                        return false;
+                    }
+                    labelLength = 0;
+                } else if ((current >= 'a' && current <= 'z') ||
+                    (current >= 'A' && current <= 'Z') ||
+                    (current >= '0' && current <= '9') ||
+                    (labelLength > 0 &&
+                        (current == '-' || current == '_'))) {
+                    labelLength++;
+                    if (labelLength > MAXIMUM_LABEL) {
+                        return false;
+                    }
+                } else {
+                    return false;
+                }
+            }
+            return host.isEmpty() == false;
+        }
+
+        /**
+         * @return the port, -1 where the text is empty, or a number over
+         * the highest port where the text is no port
+         */
+        private static int readPort(String digits) {
+            if (digits.isEmpty()) {
+                return -1;
+            }
+            int port = 0;
+            for (int i = 0; i < digits.length(); i++) {
+                char current = digits.charAt(i);
+                if (current < '0' || current > '9') {
+                    return MAXIMUM_PORT + 1;
+                }
+                port = Math.min(
+                    port * 10 + (current - '0'), MAXIMUM_PORT + 1);
+            }
+            return port;
         }
     }
 }

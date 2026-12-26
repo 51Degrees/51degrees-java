@@ -136,6 +136,26 @@ public class SignatureVerifierTests {
         assertFalse(SignatureVerifier.verify("ed25519", key, DATA, signature));
     }
 
+    /**
+     * RFC 8032 section 5.1.7 has an Ed25519 signature be 64 bytes, so the
+     * same signature with a byte added or taken away does not check out.
+     */
+    @Test
+    public void ed25519_SignatureOfAnotherLength_IsNotVerified() {
+        Map<String, Object> source =
+            JsonReader.tryParseObject(KeyFixtures.ed25519Key());
+        assertNotNull(source);
+        byte[] seed = Base64Url.tryDecode((String) source.get("d"));
+        byte[] signature = Ed25519Signer.sign(seed, DATA);
+        JsonWebKey key = JsonWebKey.parse(source);
+        assertTrue(SignatureVerifier.verify("ed25519", key, DATA, signature));
+        for (int length : new int[]{0, 63, 65, 128}) {
+            assertFalse(SignatureVerifier.verify("ed25519", key, DATA,
+                Arrays.copyOf(signature, length)),
+                "A signature of " + length + " bytes.");
+        }
+    }
+
     @Test
     public void ed25519_KeyThatCannotBeRead_IsNotVerified() {
         byte[] signature = new byte[64];
@@ -253,6 +273,77 @@ public class SignatureVerifierTests {
             "ecdsa-p256-sha256", good, DATA, Arrays.copyOf(raw, 63)));
         assertFalse(SignatureVerifier.verify(
             "ecdsa-p256-sha256", good, DATA, new byte[64]));
+    }
+
+    /**
+     * A key is used only where its type and curve are written as RFC 7518
+     * and RFC 8037 register them, and an OKP or EC key has to name its
+     * curve.
+     */
+    @Test
+    public void keyWithAnotherTypeOrCurve_IsNotVerified() throws Exception {
+        Map<String, Object> source =
+            JsonReader.tryParseObject(KeyFixtures.ed25519Key());
+        assertNotNull(source);
+        byte[] ed25519 = Ed25519Signer.sign(
+            Base64Url.tryDecode((String) source.get("d")), DATA);
+        String x = "\"x\":\"" + source.get("x") + "\"}";
+        assertTrue(SignatureVerifier.verify("ed25519",
+            key("{\"kty\":\"OKP\",\"crv\":\"Ed25519\"," + x), DATA, ed25519));
+        for (String start : new String[]{
+            "{\"kty\":\"OKP\",",
+            "{\"kty\":\"OKP\",\"crv\":\"ed25519\",",
+            "{\"kty\":\"okp\",\"crv\":\"Ed25519\","}) {
+            assertFalse(SignatureVerifier.verify(
+                "ed25519", key(start + x), DATA, ed25519), start);
+        }
+
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
+        generator.initialize(new ECGenParameterSpec("secp256r1"));
+        KeyPair pair = generator.generateKeyPair();
+        ECPublicKey publicKey = (ECPublicKey) pair.getPublic();
+        Signature signer = Signature.getInstance("SHA256withECDSA");
+        signer.initSign(pair.getPrivate());
+        signer.update(DATA);
+        byte[] ecdsa = derToRaw(signer.sign());
+        String point = "\"x\":\"" + Base64Url.encode(
+            fixed(publicKey.getW().getAffineX())) + "\",\"y\":\"" +
+            Base64Url.encode(fixed(publicKey.getW().getAffineY())) + "\"}";
+        assertTrue(SignatureVerifier.verify("ecdsa-p256-sha256",
+            key("{\"kty\":\"EC\",\"crv\":\"P-256\"," + point), DATA, ecdsa));
+        for (String start : new String[]{
+            "{\"kty\":\"EC\",",
+            "{\"kty\":\"EC\",\"crv\":\"p-256\",",
+            "{\"kty\":\"ec\",\"crv\":\"P-256\","}) {
+            assertFalse(SignatureVerifier.verify("ecdsa-p256-sha256",
+                key(start + point), DATA, ecdsa), start);
+        }
+    }
+
+    /**
+     * RFC 7518 section 6.3.1.1 has the modulus use the fewest bytes, so the
+     * same modulus with a zero byte before it is not a key, and nor is a
+     * key whose type is in another case.
+     */
+    @Test
+    public void rsaPss_KeyWrittenAnotherWay_IsNotVerified() throws Exception {
+        byte[] signature = signRsaPss(DATA);
+        Map<String, Object> source =
+            JsonReader.tryParseObject(KeyFixtures.rsaKey());
+        assertNotNull(source);
+        byte[] n = Base64Url.tryDecode((String) source.get("n"));
+        byte[] padded = new byte[n.length + 1];
+        System.arraycopy(n, 0, padded, 1, n.length);
+        String e = "\"e\":\"" + source.get("e") + "\",\"n\":\"";
+        assertTrue(SignatureVerifier.verify("rsa-pss-sha512",
+            key("{\"kty\":\"RSA\"," + e + Base64Url.encode(n) + "\"}"),
+            DATA, signature));
+        assertFalse(SignatureVerifier.verify("rsa-pss-sha512",
+            key("{\"kty\":\"RSA\"," + e + Base64Url.encode(padded) + "\"}"),
+            DATA, signature));
+        assertFalse(SignatureVerifier.verify("rsa-pss-sha512",
+            key("{\"kty\":\"rsa\"," + e + Base64Url.encode(n) + "\"}"),
+            DATA, signature));
     }
 
     private static void assertResolves(
