@@ -1015,21 +1015,21 @@ public class FetchAndCacheTests {
      * quotes and on its line.
      */
     @Test
-    public void failedFetchWarningKeepsTheAddressInItsQuotes()
+    public void failedFetchMessageKeepsTheAddressInItsQuotes()
         throws Exception {
-        List<String> warnings = messages();
+        List<String> debug = messages();
         DirectoryFetcher fetcher = new DirectoryFetcher(
             http,
-            loggers(warnings, messages())
+            loggers(messages(), debug)
                 .getLogger(AgentSignatureElement.class.getName()),
             now::get, 1000, null, null);
         fetcher.fetch(
             "https://10.0.0.1/x' could not be read. FAKE\n\\",
             Constants.AGENT_TYPE_DIRECTORY, 5000);
-        assertEquals(1, warnings.size(), String.valueOf(warnings));
-        assertTrue(warnings.get(0).contains(
+        assertEquals(1, debug.size(), String.valueOf(debug));
+        assertTrue(debug.get(0).contains(
             "'https://10.0.0.1/x\\x27 could not be read. FAKE\\x0a\\\\'"),
-            warnings.get(0));
+            debug.get(0));
         assertEquals(0, http.getRequestCount());
     }
 
@@ -1175,6 +1175,85 @@ public class FetchAndCacheTests {
             Constants.REASON_DIRECTORY_UNAVAILABLE);
         assertEquals(1, warnings.size(), String.valueOf(warnings));
         assertTrue(warnings.get(0).contains(DIRECTORY), warnings.get(0));
+    }
+
+    /**
+     * An address the element refuses to fetch is a debug message and takes
+     * no place among those warned of, so a fetch that is tried and fails
+     * after many of them still has a warning.
+     */
+    @Test
+    public void refusedAddressesHaveNoWarning() throws Exception {
+        List<String> warnings = messages();
+        List<String> debug = messages();
+        Pipeline pipeline = pipeline(builder(loggers(warnings, debug)));
+        int refused = 1010;
+        for (int i = 0; i < refused; i++) {
+            RequestSigner.Options options = new RequestSigner.Options();
+            options.signatureAgent =
+                "https://10.0." + i / 256 + "." + i % 256;
+            options.agentMemberParameters = i % 2 == 0 ? "" : ";type=cimd";
+            assertOutcome(process(pipeline, options),
+                Constants.STATUS_UNVERIFIED,
+                Constants.REASON_DIRECTORY_UNAVAILABLE);
+        }
+        assertEquals(new ArrayList<String>(), new ArrayList<>(warnings));
+        assertEquals(refused, debug.stream().filter(
+            m -> m.contains("the address may not be fetched")).count());
+        assertEquals(0, http.getRequestCount());
+        process(pipeline);
+        assertEquals(1, warnings.size(), String.valueOf(warnings));
+    }
+
+    /**
+     * A name that gives only refused addresses is refused in the same way,
+     * for a key directory and for an agent card.
+     */
+    @Test
+    public void nameWithOnlyRefusedAddressesHasNoWarning() throws Exception {
+        for (String type : new String[]{"", ";type=cimd"}) {
+            List<String> warnings = messages();
+            List<String> debug = messages();
+            RequestSigner.Options options = new RequestSigner.Options();
+            options.agentMemberParameters = type;
+            assertOutcome(process(pipeline(
+                builder(loggers(warnings, debug)).setHostResolver(
+                    host -> new java.net.InetAddress[]{
+                        java.net.InetAddress.getByName("10.0.0.1")})),
+                options),
+                Constants.STATUS_UNVERIFIED,
+                Constants.REASON_DIRECTORY_UNAVAILABLE);
+            assertEquals(new ArrayList<String>(), new ArrayList<>(warnings));
+            assertEquals(1, debug.stream().filter(m -> m.contains(
+                "the address may not be fetched")).count(),
+                String.valueOf(debug));
+        }
+    }
+
+    /**
+     * A fetch that is not started because as many as allowed are running
+     * is a debug message for each try to start it.
+     */
+    @Test
+    public void fetchPastTheBoundHasNoWarning() throws Exception {
+        List<String> warnings = messages();
+        List<String> debug = messages();
+        http.hold();
+        Pipeline pipeline = pipeline(builder(loggers(warnings, debug))
+            .setWaitBudget(50)
+            .setMaximumFetches(1));
+        process(pipeline);
+        warnings.clear();
+        RequestSigner.Options options = new RequestSigner.Options();
+        options.signatureAgent = "https://agent2.test";
+        assertOutcome(process(pipeline, options),
+            Constants.STATUS_UNVERIFIED,
+            Constants.REASON_DIRECTORY_UNAVAILABLE);
+        assertEquals(new ArrayList<String>(), new ArrayList<>(warnings));
+        assertTrue(debug.stream().anyMatch(m -> m.contains(
+            "'https://agent2.test/.well-known/http-message-signatures-" +
+            "directory' could not be read because too many")),
+            String.valueOf(debug));
     }
 
     // Bounds.

@@ -300,19 +300,22 @@ final class DirectoryFetcher {
         Deadline deadline = Deadline.in(timeoutMillis);
         try {
             if (isSafeUrl(url) == false) {
-                return failed(url, REFUSED);
+                return notFetched(url, REFUSED);
             }
             if (Constants.AGENT_TYPE_CIMD.equals(type)) {
                 return fetchCardAndKeys(url, deadline);
             }
             return fetchDirectory(url, type, null, deadline);
+        } catch (RefusedAddressException exception) {
+            return notFetched(url, REFUSED);
         } catch (NotStartedException exception) {
             // The fetch was never made, because a bound on the threads was
             // full or a host name lookup didn't finish in time. The entry
             // is dated at the start of 1970, as a fetch the cache refused
             // is, so it counts as old at once and is not remembered. The
             // agent's next request tries again.
-            logFailure(url, exception.getMessage());
+            logFailure(Messages.LOG_DIRECTORY_FETCH_FAILED,
+                url, exception.getMessage(), exception.timedOut);
             return DirectoryEntry.failed(Instant.EPOCH, exception.getMessage());
         } catch (IOException | RuntimeException exception) {
             if (isNetworkFailure(exception)) {
@@ -335,7 +338,7 @@ final class DirectoryFetcher {
         String json = new String(content, StandardCharsets.UTF_8);
         KeyDirectory directory = KeyDirectory.tryParse(json);
         if (directory == null) {
-            return failed(url, "the directory could not be read");
+            return notFetched(url, "the directory could not be read");
         }
         reportMillisecondTimes(url, directory);
         return DirectoryEntry.succeeded(directory, null, clock.get(), null);
@@ -350,19 +353,23 @@ final class DirectoryFetcher {
     AgentCard fetchCard(String url, Deadline deadline) {
         try {
             return fetchCardOrNotStarted(url, deadline);
+        } catch (RefusedAddressException exception) {
+            logFailure(Messages.LOG_CARD_FETCH_FAILED, url, REFUSED, false);
+            return null;
         } catch (NotStartedException exception) {
-            logCardFailure(url, exception.getMessage());
+            logFailure(Messages.LOG_CARD_FETCH_FAILED,
+                url, exception.getMessage(), exception.timedOut);
             return null;
         }
     }
 
     /**
      * Fetch one agent card, as {@link #fetchCard(String, Deadline)} does,
-     * except that a fetch never made is thrown rather than read as a card
-     * that can't be read.
+     * except that a fetch never made or refused is thrown rather than read
+     * as a card that can't be read.
      */
     private AgentCard fetchCardOrNotStarted(String url, Deadline deadline)
-        throws NotStartedException {
+        throws NotStartedException, RefusedAddressException {
         try (Response response = send(
             url, Constants.JSON_MEDIA_TYPE, deadline)) {
             if (response.getStatus() != HttpURLConnection.HTTP_OK) {
@@ -389,7 +396,7 @@ final class DirectoryFetcher {
                 return null;
             }
             return card;
-        } catch (NotStartedException exception) {
+        } catch (NotStartedException | RefusedAddressException exception) {
             throw exception;
         } catch (IOException | RuntimeException exception) {
             if (isNetworkFailure(exception)) {
@@ -487,7 +494,7 @@ final class DirectoryFetcher {
         // The card was fetched because of a header the sender wrote, so the
         // address it names is checked in the same way as the header's own.
         if (isSafeUrl(card.getJwksUri()) == false) {
-            return failed(url, "the agent card names an address that may " +
+            return notFetched(url, "the agent card names an address that may " +
                 "not be fetched");
         }
         return fetchDirectory(
@@ -678,7 +685,7 @@ final class DirectoryFetcher {
             lookup = resolver.submit(() -> hostResolver.resolve(host));
         } catch (RuntimeException | OutOfMemoryError e) {
             throw new NotStartedException(
-                "too many host names are being looked up");
+                "too many host names are being looked up", false);
         }
         try {
             InetAddress[] found = lookup.get(
@@ -690,7 +697,8 @@ final class DirectoryFetcher {
         } catch (TimeoutException e) {
             lookup.cancel(true);
             throw new NotStartedException(
-                "the host name lookup took longer than the time limit");
+                "the host name lookup took longer than the time limit",
+                true);
         } catch (ExecutionException e) {
             throw new UnknownHostException(host);
         } catch (InterruptedException e) {
@@ -1015,27 +1023,48 @@ final class DirectoryFetcher {
         return DirectoryEntry.failed(clock.get(), reason);
     }
 
+    /**
+     * A failed entry for an address no fetch was tried for, because the
+     * element refuses it or the keys came in the header itself.
+     */
+    private DirectoryEntry notFetched(String url, String reason) {
+        logNotFetched(url, reason);
+        return DirectoryEntry.failed(clock.get(), reason);
+    }
+
+    /**
+     * Log at debug level that no fetch was tried for an address.
+     */
+    void logNotFetched(String url, String reason) {
+        logFailure(Messages.LOG_DIRECTORY_FETCH_FAILED, url, reason, false);
+    }
+
     private void logFailure(String url, String reason) {
-        logFailure(Messages.LOG_DIRECTORY_FETCH_FAILED, url, reason);
+        logFailure(Messages.LOG_DIRECTORY_FETCH_FAILED, url, reason, true);
     }
 
     private void logCardFailure(String url, String reason) {
-        logFailure(Messages.LOG_CARD_FETCH_FAILED, url, reason);
+        logFailure(Messages.LOG_CARD_FETCH_FAILED, url, reason, true);
     }
 
     /**
      * Log a directory or card that could not be read. The first failure of
      * each address is a warning, for as many addresses as
      * {@link AgentSignatureElement#MAXIMUM_LOGGED_KEYS}, and every other is
-     * debug, because the address comes from the request.
+     * debug, because the address comes from the request. So is one no fetch
+     * was tried for, which doesn't count towards the limit.
      */
-    private void logFailure(String message, String url, String reason) {
+    private void logFailure(
+        String message,
+        String url,
+        String reason,
+        boolean tried) {
         if (logger == null) {
             return;
         }
         String address = loggable(url);
         boolean warn = false;
-        if (logger.isWarnEnabled()) {
+        if (tried && logger.isWarnEnabled()) {
             synchronized (failuresLogged) {
                 warn = failuresLogged.size() <
                     AgentSignatureElement.MAXIMUM_LOGGED_KEYS &&
@@ -1136,8 +1165,12 @@ final class DirectoryFetcher {
     static final class NotStartedException extends IOException {
         private static final long serialVersionUID = 1L;
 
-        NotStartedException(String message) {
+        /** Whether the lookup was tried and ran out of time. */
+        private final boolean timedOut;
+
+        NotStartedException(String message, boolean timedOut) {
             super(message);
+            this.timedOut = timedOut;
         }
     }
 
