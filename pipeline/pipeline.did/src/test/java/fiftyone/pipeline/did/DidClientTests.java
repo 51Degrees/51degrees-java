@@ -1740,10 +1740,10 @@ public class DidClientTests {
     @Test(timeout = 10000)
     public void redeem_LongSealedResultAndKeyAreHidden() {
         for (String sealed : new String[] {
-                String.join("", Collections.nCopies(100_000, "Ab1.")),
+                String.join("", Collections.nCopies(250_000, "Ab1.")),
                 // Every place in it starts a long part match.
-                String.join("", Collections.nCopies(200_000, "a")) + "+"
-                    + String.join("", Collections.nCopies(200_000, "a")) }) {
+                String.join("", Collections.nCopies(500_000, "a")) + "+"
+                    + String.join("", Collections.nCopies(500_000, "a")) }) {
             transport.queue(400, "{\"errors\":[\"Refused " + sealed
                 + " and " + TEST_LICENCE + ".\"]}");
 
@@ -1754,6 +1754,35 @@ public class DidClientTests {
             assertEquals("Refused [hidden] and [hidden].",
                 error.getMessage());
         }
+    }
+
+    /**
+     * A page can guess the words around the key in an answer, and send them
+     * with part of the key as its sealed result. No part of the key is left
+     * where the two overlap or touch.
+     */
+    @Test
+    public void redeem_SealedResultOverlapsTheKey_NoPartIsLeft() {
+        String after = " for this account of yours, sorry";
+        String last = TEST_LICENCE.substring(TEST_LICENCE.length() - 1);
+        String[][] cases = {
+            { last + after, "The license key [hidden]" },
+            { "The license key " + TEST_LICENCE.charAt(0),
+                "[hidden]" + after } };
+        for (String[] sealedAndShown : cases) {
+            transport.queue(400, "{\"errors\":[\"The license key "
+                + TEST_LICENCE + after + "\"]}");
+
+            IllegalArgumentException error = failure(
+                IllegalArgumentException.class,
+                licensedClient().redeem(validDid, sealedAndShown[0], "abc"));
+
+            assertEquals(sealedAndShown[1], error.getMessage());
+        }
+        assertEquals("is [hidden].",
+            new HiddenText("abcabc").hide("is abcabcabc."));
+        assertEquals("a [hidden] b",
+            new HiddenText("KEYONE", "KEYTWO").hide("a KEYONEKEYTWO b"));
     }
 
     private static void assertHoldsNoKey(Throwable error) {

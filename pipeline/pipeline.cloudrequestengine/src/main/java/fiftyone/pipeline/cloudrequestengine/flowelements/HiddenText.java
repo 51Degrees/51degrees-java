@@ -68,7 +68,7 @@ final class HiddenText {
     private final Set<String> values = new LinkedHashSet<String>();
 
     /**
-     * Every form of every value, the longest first, or null until they are
+     * Every form of every value, or null until they are
      * needed.
      */
     private volatile List<Sought> forms;
@@ -111,9 +111,10 @@ final class HiddenText {
     /**
      * The text with each value replaced, as written, URL encoded as a form
      * encodes it, percent encoded with a space as {@code %20}, and JSON
-     * escaped as org.json, Newtonsoft and System.Text.Json write it. The
-     * longest form goes first, so a value that holds another is replaced
-     * whole.
+     * escaped as org.json, Newtonsoft and System.Text.Json write it. Each
+     * is looked for in the text as it came, and matches that overlap or
+     * touch are replaced as one, so hiding one value can't leave part of
+     * another.
      * @param text the text, or null
      * @return the text without the values
      */
@@ -127,28 +128,28 @@ final class HiddenText {
             for (String value : values) {
                 all.addAll(formsOf(value));
             }
-            found = longestFirst(all);
+            found = soughtFor(all);
             forms = found;
         }
-        String result = text;
         String lower = lowerCase(text);
+        List<int[]> matches = new ArrayList<int[]>();
         for (Sought form : found) {
-            int end = form.endIn(lower, 0);
-            if (end < 0) {
-                continue;
-            }
-            StringBuilder shown = new StringBuilder(result.length());
-            int copied = 0;
-            while (end >= 0) {
-                shown.append(result, copied, end - form.length())
-                    .append(HIDDEN);
-                copied = end;
-                end = form.endIn(lower, copied);
-            }
-            result = shown.append(result, copied, result.length()).toString();
-            lower = lowerCase(result);
+            form.addMatches(lower, matches);
         }
-        return result;
+        if (matches.isEmpty()) {
+            return text;
+        }
+        matches.sort((a, b) -> Integer.compare(a[0], b[0]));
+        StringBuilder shown = new StringBuilder(text.length());
+        int copied = -1;
+        for (int[] match : matches) {
+            if (match[0] > copied) {
+                shown.append(text, Math.max(copied, 0), match[0])
+                    .append(HIDDEN);
+            }
+            copied = Math.max(copied, match[1]);
+        }
+        return shown.append(text, copied, text.length()).toString();
     }
 
     /**
@@ -211,7 +212,7 @@ final class HiddenText {
                 }
                 runs.add(longest);
             }
-            found = longestFirst(runs);
+            found = soughtFor(runs);
             plainRuns = found;
         }
         String lower = lowerCase(json);
@@ -261,7 +262,7 @@ final class HiddenText {
         }
     }
 
-    private static List<Sought> longestFirst(Set<String> texts) {
+    private static List<Sought> soughtFor(Set<String> texts) {
         Set<String> lower = new LinkedHashSet<String>();
         for (String text : texts) {
             lower.add(lowerCase(text));
@@ -270,7 +271,6 @@ final class HiddenText {
         for (String text : lower) {
             result.add(new Sought(text));
         }
-        result.sort((a, b) -> b.length() - a.length());
         return result;
     }
 
@@ -315,6 +315,24 @@ final class HiddenText {
 
         int length() {
             return text.length();
+        }
+
+        /**
+         * Adds where each match starts and ends, the ones that overlap
+         * included.
+         */
+        void addMatches(String searched, List<int[]> matches) {
+            if (text.length() > searched.length()) {
+                return;
+            }
+            int matched = 0;
+            for (int i = 0; i < searched.length(); i++) {
+                matched = next(matched, searched.charAt(i));
+                if (matched == text.length()) {
+                    matches.add(new int[] { i + 1 - matched, i + 1 });
+                    matched = shorter[matched - 1];
+                }
+            }
         }
 
         /** Where the first match from the position given ends, or -1. */

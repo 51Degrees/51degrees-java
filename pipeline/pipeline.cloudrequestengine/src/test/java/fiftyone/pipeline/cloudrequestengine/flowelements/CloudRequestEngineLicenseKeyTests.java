@@ -964,6 +964,31 @@ public class CloudRequestEngineLicenseKeyTests {
     }
 
     /**
+     * A page can guess the words around the key in an answer, and send them
+     * with part of the key as its sealed result. No part of the key is left
+     * where the two overlap or touch.
+     */
+    @Test
+    public void Process_SealedResultOverlapsTheKey_NoPartIsLeft() {
+        String key = "TESTKEYNOTREALABCDEFGH1234";
+        String after = " for this account of yours, sorry";
+        String[][] cases = {
+            { "4" + after, "The license key [hidden]" },
+            { "The license key T", "[hidden]" + after },
+            { "NOTREAL", "The license key [hidden]" + after } };
+        for (String[] sealedAndShown : cases) {
+            assertEquals(sealedAndShown[1], new HiddenText(key)
+                .and(Collections.singletonList(sealedAndShown[0]))
+                .hide("The license key " + key + after));
+        }
+        assertEquals("is [hidden].",
+            new HiddenText("abcabc").hide("is abcabcabc."));
+        assertEquals("a [hidden] b", new HiddenText("KEYONE")
+            .and(Collections.singletonList("KEYTWO"))
+            .hide("a KEYONEKEYTWO b"));
+    }
+
+    /**
      * A sealed result comes from the browser, so it can be of any length.
      * One that is very long is hidden, beside the key, and soon.
      */
@@ -971,10 +996,10 @@ public class CloudRequestEngineLicenseKeyTests {
     public void Process_FailedAnswerRepeatsALongSealedResult_BothHidden()
         throws Exception {
         for (String sealed : new String[] {
-                String.join("", Collections.nCopies(100_000, "Ab1.")),
+                String.join("", Collections.nCopies(250_000, "Ab1.")),
                 // Every place in it starts a long part match.
-                String.join("", Collections.nCopies(200_000, "a")) + "+" +
-                    String.join("", Collections.nCopies(200_000, "a")) }) {
+                String.join("", Collections.nCopies(500_000, "a")) + "+" +
+                    String.join("", Collections.nCopies(500_000, "a")) }) {
             cloud.dataStatus = 400;
             cloud.dataResponse = "{\"errors\":[\"Refused " + sealed +
                 " and " + SYMBOL_KEY + ".\"]}";
