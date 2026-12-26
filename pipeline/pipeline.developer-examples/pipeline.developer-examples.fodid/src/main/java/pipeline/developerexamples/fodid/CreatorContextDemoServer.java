@@ -29,6 +29,8 @@ import fiftyone.pipeline.did.DidClient;
 import fiftyone.pipeline.did.DidHttpException;
 import fiftyone.pipeline.did.DidNotSupportedException;
 import fiftyone.pipeline.did.FodId;
+import fiftyone.pipeline.did.HumanConfidence;
+import fiftyone.pipeline.did.Outcome;
 import fiftyone.pipeline.did.RedeemResult;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -42,7 +44,9 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.format.DateTimeFormatter;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -79,10 +83,13 @@ import java.util.concurrent.CompletionException;
  * The browser creates the 51Did and calls {@code verify-full}, so the
  * cloud observes the browser's live connection, then the page hands the
  * encrypted result to this server, which redeems it with the licence key.
- * A fresh transaction value is issued per page load and bound through
- * both steps by the cloud. A production server would also remember the value it
- * issued and reject a redemption carrying any other, which this demo
- * keeps out of scope. Once the 51Did has validated, the page offers a link
+ * This server makes a random transaction value for each session, keeps
+ * it, and puts it in the page, which sends it in the client script request
+ * and in {@code verify-full}. The cloud binds the sealed result to it. The
+ * server redeems with its own value, and never with one the page sends.
+ * The value stays the same for the whole session, as the 51Degrees client
+ * script keeps what it learned for the browser's session too. Once the
+ * 51Did has validated, the page offers a link
  * carrying the same identifier. Opened in a different browser, the
  * signature still verifies but the creator context does not validate,
  * which is a copied or stolen identifier caught at presentation with
@@ -135,6 +142,26 @@ public class CreatorContextDemoServer {
 
     static final String RESOURCE = env("_51DEGREES_RESOURCE_KEY");
     static final String LICENCE = env("_51DEGREES_LICENSE_KEY");
+
+    /** The cookie that names the session the transaction value is kept in. */
+    static final String SESSION_COOKIE = "fodid_session";
+
+    /** The most sessions kept at once. The oldest goes first. */
+    static final int MAX_SESSIONS = 10000;
+
+    /**
+     * The transaction value of each session, keyed by session id. Kept on the server, so the value used to redeem
+     * is always one this server made. This map stands in for a real site's
+     * own session store, which would also expire its sessions.
+     */
+    static final Map<String, String> SESSIONS = Collections.synchronizedMap(
+        new LinkedHashMap<String, String>() {
+            @Override
+            protected boolean removeEldestEntry(
+                    Map.Entry<String, String> eldest) {
+                return size() > MAX_SESSIONS;
+            }
+        });
 
     /**
      * The one client, built at start-up and shared by every request,
@@ -210,17 +237,23 @@ public class CreatorContextDemoServer {
             exchange.close();
             return;
         }
-        byte[] random = new byte[16];
-        new SecureRandom().nextBytes(random);
+        // The session's transaction value, made here and kept here.
+        String[] session = session(
+            cookie(exchange.getRequestHeaders().getFirst("Cookie")));
         String page = new String(
             resource("page.html"), StandardCharsets.UTF_8);
         byte[] body = page
             .replace("__RESOURCE__", RESOURCE)
-            .replace("__TRANSACTION__", hex(random))
+            .replace("__TRANSACTION__", session[1])
             .replace("__API__", client.getEndpoint())
             .getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().set(
             "Content-Type", "text/html; charset=utf-8");
+        // The page carries this session's transaction value, so no cache
+        // may give it to another visitor.
+        exchange.getResponseHeaders().set("Cache-Control", "no-store");
+        exchange.getResponseHeaders().set("Set-Cookie", SESSION_COOKIE + "="
+            + session[0] + "; Path=/; HttpOnly; SameSite=Strict");
         exchange.sendResponseHeaders(200, body.length);
         exchange.getResponseBody().write(body);
         exchange.close();
@@ -229,14 +262,72 @@ public class CreatorContextDemoServer {
     static void redeem(HttpExchange exchange) {
         Map<String, String> query = parse(
             exchange.getRequestURI().getRawQuery());
+        // The session's own value. The page sends none.
+        String transaction = transaction(
+            cookie(exchange.getRequestHeaders().getFirst("Cookie")));
+        if (transaction == null) {
+            // Nothing this server made to redeem with, so the cloud is
+            // not asked, and the visitor counts as Medium.
+            act(HumanConfidence.MEDIUM);
+            write(exchange, Answer.json(400, errors("This session has no "
+                + "transaction value to redeem with. Load the page again.")));
+            return;
+        }
         // The route hands the exchange to the client's future and returns,
         // so the web server's own thread is free while the cloud is asked.
         redeem(
             client,
             decode(valueOr(query, "51did")),
             decode(named(query, "sealedResult", "result")),
-            decode(named(query, "transaction", "challenge")))
+            transaction)
             .thenAccept(answer -> write(exchange, answer));
+    }
+
+    /**
+     * The session named by the cookie, where this server still holds it, or
+     * a new session with a new random transaction value.
+     * @param id the session id from the cookie, or null
+     * @return the session id and its transaction value
+     */
+    static String[] session(String id) {
+        if (id != null) {
+            String transaction = SESSIONS.get(id);
+            if (transaction != null) {
+                return new String[] {id, transaction};
+            }
+        }
+        SecureRandom random = new SecureRandom();
+        byte[] idBytes = new byte[16];
+        byte[] transactionBytes = new byte[32];
+        random.nextBytes(idBytes);
+        random.nextBytes(transactionBytes);
+        String[] session = {hex(idBytes), hex(transactionBytes)};
+        SESSIONS.put(session[0], session[1]);
+        return session;
+    }
+
+    /**
+     * The session's transaction value, which stays the same for the whole
+     * session.
+     * @param id the session id from the cookie, or null
+     * @return the value, or null where this server holds no such session
+     */
+    static String transaction(String id) {
+        return id == null ? null : SESSIONS.get(id);
+    }
+
+    /** The session id in a Cookie header, or null where there is none. */
+    static String cookie(String header) {
+        if (header == null) {
+            return null;
+        }
+        for (String pair : header.split(";")) {
+            String text = pair.trim();
+            if (text.startsWith(SESSION_COOKIE + "=")) {
+                return text.substring(SESSION_COOKIE.length() + 1);
+            }
+        }
+        return null;
     }
 
     /**
@@ -289,7 +380,7 @@ public class CreatorContextDemoServer {
      * added, {@code serverSignature}, being this server's own offline
      * check. The page ignores fields it does not know. The Human Confidence
      * Value the redemption returns is for this server to act on, so it is
-     * never sent to the page.
+     * never sent to the page. See {@link #humanConfidence(RedeemResult)}.
      */
     static CompletableFuture<Answer> redeem(
             DidClient client, String did, String sealedResult,
@@ -298,17 +389,50 @@ public class CreatorContextDemoServer {
         try {
             fodId = FodId.fromBase64(did);
         } catch (OwidException notA51Did) {
+            act(HumanConfidence.MEDIUM);
             return CompletableFuture.completedFuture(Answer.json(400, errors(
                 "'" + did + "' is not a valid Base64-encoded 51Did.")));
         } catch (IllegalArgumentException notA51Did) {
+            act(HumanConfidence.MEDIUM);
             return CompletableFuture.completedFuture(Answer.json(400, errors(
                 "'" + did + "' is not a valid Base64-encoded 51Did.")));
         }
         return client.verifySignature(fodId)
             .thenCompose(genuine -> client
                 .redeem(fodId, sealedResult, transaction)
-                .thenApply(redeemed -> toAnswer(redeemed, genuine)))
-            .exceptionally(CreatorContextDemoServer::failed);
+                .thenApply(redeemed -> {
+                    act(humanConfidence(redeemed));
+                    return toAnswer(redeemed, genuine);
+                }))
+            .exceptionally(failure -> {
+                // No redemption to read, so the visitor counts as Medium.
+                act(HumanConfidence.MEDIUM);
+                return failed(failure);
+            });
+    }
+
+    /**
+     * This server acts on Human Confidence here, before the page is
+     * answered. The demo writes it to the server's own console. Your server
+     * would decide what the visitor gets.
+     */
+    static void act(HumanConfidence value) {
+        System.out.println("Human Confidence for this redemption: "
+            + value.getValue());
+    }
+
+    /**
+     * The Human Confidence this server acts on. A status other than
+     * {@code success}, or a success with no High, Medium or Low, counts as
+     * Medium.
+     */
+    static HumanConfidence humanConfidence(RedeemResult redeemed) {
+        HumanConfidence value = redeemed.getHumanConfidence();
+        if (redeemed.getOutcome() == Outcome.SUCCESS
+                && value != null && value != HumanConfidence.ABSENT) {
+            return value;
+        }
+        return HumanConfidence.MEDIUM;
     }
 
     /** The cloud's answer and this server's own check, as one answer. */

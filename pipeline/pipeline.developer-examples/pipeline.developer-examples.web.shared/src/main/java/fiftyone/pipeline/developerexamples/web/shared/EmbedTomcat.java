@@ -95,7 +95,7 @@ public class EmbedTomcat {
     /**
      * The folder that holds the path given, being the folder Java runs in
      * or the nearest folder above it that has the path below it. So an
-     * example runs from the repository root, as AGENTS.md says, and also
+     * example runs from the repository root, and also
      * from pipeline/ or from the example's own folder.
      * @param start the folder to start from
      * @param path a path from the repository root

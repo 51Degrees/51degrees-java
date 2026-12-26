@@ -240,9 +240,9 @@ public class CreatorContextPageTests {
     }
 
     /**
-     * The page asks the cloud for the client script, with the usage and
-     * the email address on its address, and takes the identifier from
-     * what the script reports.
+     * The page asks the cloud for the client script, with the usage, the
+     * email address and the session's transaction value on its address,
+     * and takes the identifier from what the script reports.
      */
     @Test
     public void The_Identifier_Comes_From_The_Client_Script() throws Exception {
@@ -255,6 +255,8 @@ public class CreatorContextPageTests {
         assertTrue(scripts.get(0).contains("id.usage=non-marketing"),
             scripts.get(0));
         assertTrue(scripts.get(0).contains("id.email="), scripts.get(0));
+        assertTrue(scripts.get(0).contains("&transaction=test-transaction"),
+            scripts.get(0));
         assertEquals("created for this browser", row(record, "s-create"));
     }
 
@@ -311,8 +313,9 @@ public class CreatorContextPageTests {
         assertEquals(1, redeem.size());
         assertTrue(redeem.get(0).contains("&sealedResult=sealed-result"),
             redeem.get(0));
-        assertTrue(redeem.get(0).contains("&transaction=test-transaction"),
-            redeem.get(0));
+        // The server redeems with the value it keeps for the session, so
+        // the page sends none.
+        assertFalse(redeem.get(0).contains("transaction="), redeem.get(0));
         assertEquals("verified", row(record, "s-signature"));
         assertEquals("verified", row(record, "s-context"));
     }
@@ -338,7 +341,7 @@ public class CreatorContextPageTests {
     /**
      * Against a service that reads only {@code challenge} and answers only
      * {@code result}, the page still gets a result bound to its transaction
-     * value and hands it to its own server with that value.
+     * value and hands it to its own server.
      */
     @Test
     public void Verify_And_Redeem_Work_With_A_Service_That_Reads_Only_Old_Names()
@@ -352,9 +355,8 @@ public class CreatorContextPageTests {
         }
         assertEquals(1, redeem.size());
         assertTrue(redeem.get(0).contains(
-            "&sealedResult=sealed-for-test-transaction&"), redeem.get(0));
-        assertTrue(redeem.get(0).contains("&transaction=test-transaction"),
-            redeem.get(0));
+            "&sealedResult=sealed-for-test-transaction"), redeem.get(0));
+        assertFalse(redeem.get(0).contains("transaction="), redeem.get(0));
         assertEquals("verified", row(record, "s-context"));
     }
 
