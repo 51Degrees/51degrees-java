@@ -1178,6 +1178,38 @@ public class FetchAndCacheTests {
     }
 
     /**
+     * An address already warned of has a warning again after an hour, and
+     * so does a new one after the limit was reached.
+     */
+    @Test
+    public void addressesWarnedOfAreForgottenAfterAnHour() {
+        List<String> warnings = messages();
+        DirectoryFetcher fetcher = new DirectoryFetcher(
+            http,
+            loggers(warnings, messages())
+                .getLogger(AgentSignatureElement.class.getName()),
+            now::get, 1000, null, null, http::resolve, AddressRule::isAllowed);
+        for (int i = 0; i < 1000; i++) {
+            fetcher.fetch("https://agent" + i + ".test/keys",
+                Constants.AGENT_TYPE_JWKS_URI, 5000);
+        }
+        assertEquals(1000, warnings.size());
+        String known = "https://agent0.test/keys";
+        String added = "https://new.test/keys";
+        advance(Duration.ofMinutes(60).toMillis() - 1);
+        fetcher.fetch(known, Constants.AGENT_TYPE_JWKS_URI, 5000);
+        fetcher.fetch(added, Constants.AGENT_TYPE_JWKS_URI, 5000);
+        assertEquals(1000, warnings.size());
+        advance(1);
+        fetcher.fetch(known, Constants.AGENT_TYPE_JWKS_URI, 5000);
+        fetcher.fetch(added, Constants.AGENT_TYPE_JWKS_URI, 5000);
+        fetcher.fetch(known, Constants.AGENT_TYPE_JWKS_URI, 5000);
+        assertEquals(1002, warnings.size());
+        assertTrue(warnings.get(1000).contains(known), warnings.get(1000));
+        assertTrue(warnings.get(1001).contains(added), warnings.get(1001));
+    }
+
+    /**
      * An address the element refuses to fetch is a debug message and takes
      * no place among those warned of, so a fetch that is tried and fails
      * after many of them still has a warning.

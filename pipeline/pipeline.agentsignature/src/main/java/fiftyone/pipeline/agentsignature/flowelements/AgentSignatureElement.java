@@ -107,6 +107,13 @@ public final class AgentSignatureElement
     static final int MAXIMUM_LOGGED_KEYS = 1000;
 
     /**
+     * How long the fetcher remembers the addresses it warned of, from the
+     * first of them. It then forgets them all, so each can have a warning
+     * again.
+     */
+    static final int WARNED_ADDRESSES_RESET_MINUTES = 60;
+
+    /**
      * The number of signatures carrying the Web Bot Auth tag that one
      * request checks. The protocol draft's reverse proxy case sends two, so
      * three leaves room for a longer chain. All of them share the request's
