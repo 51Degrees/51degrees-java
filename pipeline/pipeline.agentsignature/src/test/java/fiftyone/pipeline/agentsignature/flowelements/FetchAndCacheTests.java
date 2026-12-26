@@ -1209,6 +1209,52 @@ public class FetchAndCacheTests {
         assertTrue(warnings.get(1001).contains(added), warnings.get(1001));
     }
 
+    /** The key id of a shared secret has a warning again after an hour. */
+    @Test
+    public void sharedSecretKeyIdIsForgottenAfterAnHour() throws Exception {
+        http.add(DIRECTORY, directory(DIRECTORY_JSON));
+        RequestSigner.Options options = new RequestSigner.Options();
+        options.algorithm = "hmac-sha256";
+        assertWarnedAgainAfterAnHour(options, 5000, "shared secret",
+            Constants.STATUS_UNVERIFIED,
+            Constants.REASON_UNSUPPORTED_ALGORITHM);
+    }
+
+    /** A directory with a Timeout has a warning again after an hour. */
+    @Test
+    public void directoryWithATimeoutIsForgottenAfterAnHour()
+        throws Exception {
+        http.hold();
+        assertWarnedAgainAfterAnHour(new RequestSigner.Options(),
+            50, "had not been fetched",
+            Constants.STATUS_TIMEOUT, Constants.REASON_DIRECTORY_PENDING);
+    }
+
+    /**
+     * One request has the warning, one just before the hour ends has none,
+     * and the first of two at its end has it again.
+     */
+    private void assertWarnedAgainAfterAnHour(
+        RequestSigner.Options options,
+        int waitBudget,
+        String text,
+        String status,
+        String reason) throws Exception {
+        List<String> warnings = messages();
+        Pipeline pipeline = pipeline(builder(loggers(warnings, messages()))
+            .setWaitBudget(waitBudget));
+        long[] waits = {0, Duration.ofMinutes(60).toMillis() - 1, 1, 0};
+        long[] expected = {1, 1, 2, 2};
+        for (int i = 0; i < waits.length; i++) {
+            advance(waits[i]);
+            options.created = now.get().getEpochSecond();
+            options.expires = options.created + 60;
+            assertOutcome(process(pipeline, options), status, reason);
+            assertEquals(expected[i], warnings.stream().filter(
+                m -> m.contains(text)).count(), i + " " + warnings);
+        }
+    }
+
     /**
      * An address the element refuses to fetch is a debug message and takes
      * no place among those warned of, so a fetch that is tried and fails

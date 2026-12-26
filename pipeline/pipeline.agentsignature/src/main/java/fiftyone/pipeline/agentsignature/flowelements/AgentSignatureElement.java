@@ -62,9 +62,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.SynchronousQueue;
@@ -107,11 +105,11 @@ public final class AgentSignatureElement
     static final int MAXIMUM_LOGGED_KEYS = 1000;
 
     /**
-     * How long the fetcher remembers the addresses it warned of, from the
-     * first of them. It then forgets them all, so each can have a warning
-     * again.
+     * How long the key ids and the addresses warned of are remembered, from
+     * the first for each kind of warning. They are then forgotten, so each
+     * can have a warning again.
      */
-    static final int WARNED_ADDRESSES_RESET_MINUTES = 60;
+    static final int WARNED_RESET_MINUTES = 60;
 
     /**
      * The number of signatures carrying the Web Bot Auth tag that one
@@ -178,10 +176,8 @@ public final class AgentSignatureElement
     private final ScheduledThreadPoolExecutor timer;
     private final DirectoryFetcher fetcher;
     private final DirectoryCache cache;
-    private final Set<String> sharedSecretKeysLogged =
-        Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
-    private final Set<String> pendingDirectoriesLogged =
-        Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
+    private final WarnedKeys sharedSecretKeysLogged = new WarnedKeys();
+    private final WarnedKeys pendingDirectoriesLogged = new WarnedKeys();
     private volatile CompletableFuture<Map<String, AgentCard>> cardsByKeyUrl;
     private volatile boolean closing = false;
 
@@ -1283,10 +1279,9 @@ public final class AgentSignatureElement
         // is chosen by whoever holds the directory.
         if (Constants.ALGORITHM_HMAC_SHA256.equals(algorithm) &&
             logger.isWarnEnabled() &&
-            sharedSecretKeysLogged.size() < MAXIMUM_LOGGED_KEYS &&
-            sharedSecretKeysLogged.add(keyId == null ? "" : keyId)) {
+            sharedSecretKeysLogged.add(keyId, clock.get())) {
             // A shared secret from an agent points at a misconfigured
-            // agent, worth an operator's eye once for each key.
+            // agent, worth an operator's eye once an hour for each key.
             logger.warn(String.format(
                 Locale.ROOT, Messages.LOG_SHARED_SECRET_ALGORITHM,
                 algorithm, DirectoryFetcher.loggable(keyId)));
@@ -1294,12 +1289,11 @@ public final class AgentSignatureElement
     }
 
     private void logDirectoryPending(String keyUrl) {
-        // The first Timeout for each directory is a warning, so a slow or
-        // unreachable directory shows in production logs. Every one after
+        // The first Timeout an hour for each directory is a warning, so a slow
+        // or unreachable directory shows in production logs. Every one after
         // that is debug, because one line per request would drown the log.
         if (logger.isWarnEnabled() &&
-            pendingDirectoriesLogged.size() < MAXIMUM_LOGGED_KEYS &&
-            pendingDirectoriesLogged.add(keyUrl == null ? "" : keyUrl)) {
+            pendingDirectoriesLogged.add(keyUrl, clock.get())) {
             logger.warn(String.format(
                 Locale.ROOT, Messages.LOG_DIRECTORY_PENDING,
                 DirectoryFetcher.loggable(keyUrl), waitBudgetMillis));

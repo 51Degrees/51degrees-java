@@ -42,14 +42,11 @@ import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
@@ -81,9 +78,7 @@ final class DirectoryFetcher {
     private final Predicate<InetAddress> addressRule;
     private final String userAgent;
     /** The addresses, as they are logged, that a warning was written for. */
-    private final Set<String> failuresLogged = new HashSet<>();
-    /** When the first of those addresses was added, or null for none. */
-    private Instant failuresSince;
+    private final WarnedKeys failuresLogged = new WarnedKeys();
 
     /**
      * Looks a host name up, giving every address it has. The tests give
@@ -1057,7 +1052,7 @@ final class DirectoryFetcher {
      * debug, because the address comes from the request. So is one no fetch
      * was tried for, which doesn't count towards the limit. The addresses
      * are forgotten every
-     * {@link AgentSignatureElement#WARNED_ADDRESSES_RESET_MINUTES}.
+     * {@link AgentSignatureElement#WARNED_RESET_MINUTES}.
      */
     private void logFailure(
         String message,
@@ -1068,22 +1063,8 @@ final class DirectoryFetcher {
             return;
         }
         String address = loggable(url);
-        boolean warn = false;
-        if (tried && logger.isWarnEnabled()) {
-            Instant now = clock.get();
-            synchronized (failuresLogged) {
-                if (failuresSince == null || Duration.between(
-                    failuresSince, now).toMinutes() >=
-                    AgentSignatureElement.WARNED_ADDRESSES_RESET_MINUTES) {
-                    failuresLogged.clear();
-                    failuresSince = now;
-                }
-                warn = failuresLogged.size() <
-                    AgentSignatureElement.MAXIMUM_LOGGED_KEYS &&
-                    failuresLogged.add(address);
-            }
-        }
-        if (warn) {
+        if (tried && logger.isWarnEnabled() &&
+            failuresLogged.add(address, clock.get())) {
             logger.warn(String.format(
                 Locale.ROOT, message, address, reason));
         } else if (logger.isDebugEnabled()) {
