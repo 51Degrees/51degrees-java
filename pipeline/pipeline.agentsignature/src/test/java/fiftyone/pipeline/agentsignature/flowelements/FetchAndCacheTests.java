@@ -880,29 +880,8 @@ public class FetchAndCacheTests {
     @Test
     public void aDirectoryStillBeingFetchedLogsTheWaitBudget()
         throws Exception {
-        List<String> warnings =
-            java.util.Collections.synchronizedList(new ArrayList<String>());
-        ILoggerFactory loggers = name -> {
-            if (AgentSignatureElement.class.getName().equals(name) == false) {
-                return LoggerFactory.getLogger(name);
-            }
-            return (org.slf4j.Logger) java.lang.reflect.Proxy.newProxyInstance(
-                org.slf4j.Logger.class.getClassLoader(),
-                new Class<?>[]{org.slf4j.Logger.class},
-                (proxy, method, args) -> {
-                    if ("warn".equals(method.getName()) &&
-                        args != null && args.length > 0) {
-                        warnings.add(String.valueOf(args[0]));
-                    }
-                    if (method.getReturnType() == boolean.class) {
-                        return "isWarnEnabled".equals(method.getName());
-                    }
-                    if ("getName".equals(method.getName())) {
-                        return name;
-                    }
-                    return null;
-                });
-        };
+        List<String> warnings = messages();
+        ILoggerFactory loggers = loggers(warnings, messages());
         http.hold();
         IAgentSignatureData result = process(pipeline(
             new AgentSignatureElementBuilder(loggers)
@@ -919,6 +898,157 @@ public class FetchAndCacheTests {
             "had not been fetched within this request's wait budget of 300ms"),
             warnings.get(0));
         assertTrue(warnings.get(0).contains(DIRECTORY), warnings.get(0));
+    }
+
+    private static List<String> messages() {
+        return java.util.Collections.synchronizedList(new ArrayList<String>());
+    }
+
+    /**
+     * Loggers that keep the element's warnings and debug messages and drop
+     * everything else.
+     */
+    private static ILoggerFactory loggers(
+        List<String> warnings,
+        List<String> debug) {
+        return name -> {
+            if (AgentSignatureElement.class.getName().equals(name) == false) {
+                return LoggerFactory.getLogger(name);
+            }
+            return (org.slf4j.Logger) java.lang.reflect.Proxy.newProxyInstance(
+                org.slf4j.Logger.class.getClassLoader(),
+                new Class<?>[]{org.slf4j.Logger.class},
+                (proxy, method, args) -> {
+                    if (args != null && args.length > 0) {
+                        if ("warn".equals(method.getName())) {
+                            warnings.add(String.valueOf(args[0]));
+                        } else if ("debug".equals(method.getName())) {
+                            debug.add(String.valueOf(args[0]));
+                        }
+                    }
+                    if (method.getReturnType() == boolean.class) {
+                        return "isWarnEnabled".equals(method.getName()) ||
+                            "isDebugEnabled".equals(method.getName());
+                    }
+                    if ("getName".equals(method.getName())) {
+                        return name;
+                    }
+                    return null;
+                });
+        };
+    }
+
+    private AgentSignatureElementBuilder builder(ILoggerFactory loggers) {
+        return new AgentSignatureElementBuilder(loggers)
+            .setHttpClient(http)
+            .setHostResolver(http::resolve)
+            .setClock(now::get)
+            .setWaitBudget(5000)
+            .setNegativeCacheLifetime(NEGATIVE_LIFETIME);
+    }
+
+    /**
+     * Requests that name 1,010 addresses, none of which can be read, write a
+     * warning for the first 1,000 and a debug message for the rest. The key
+     * directories and the agent cards share the limit.
+     */
+    @Test
+    public void failedFetchesWarnForNoMoreAddressesThanTheLimit()
+        throws Exception {
+        List<String> warnings = messages();
+        List<String> debug = messages();
+        Pipeline pipeline = pipeline(builder(loggers(warnings, debug)));
+        int extra = 10;
+        for (int i = 0; i < 1000 + extra; i++) {
+            RequestSigner.Options options = new RequestSigner.Options();
+            options.signatureAgent = "https://agent" + i + ".test";
+            options.agentMemberParameters = i % 2 == 0 ? "" : ";type=cimd";
+            assertOutcome(process(pipeline, options),
+                Constants.STATUS_UNVERIFIED,
+                Constants.REASON_DIRECTORY_UNAVAILABLE);
+        }
+        assertEquals(1000, warnings.size());
+        assertEquals(1000, new java.util.HashSet<>(warnings).size());
+        String last = "https://agent" + (999 + extra) + ".test";
+        assertTrue(debug.stream().anyMatch(m -> m.contains(last)));
+        assertFalse(warnings.stream().anyMatch(m -> m.contains(last)));
+    }
+
+    /**
+     * An address that fails again once its negative lifetime is over writes
+     * one warning, and a debug message for the second failure. An agent
+     * card that can't be read is one warning too, not one for the card and
+     * one for its keys.
+     */
+    @Test
+    public void addressThatFailsAgainWarnsOnce() throws Exception {
+        for (String type : new String[]{"", ";type=cimd"}) {
+            List<String> warnings = messages();
+            List<String> debug = messages();
+            Pipeline pipeline = pipeline(builder(loggers(warnings, debug)));
+            RequestSigner.Options options = new RequestSigner.Options();
+            options.agentMemberParameters = type;
+            int before = http.getRequestCount();
+            process(pipeline, options);
+            assertEquals(1, warnings.size(), String.valueOf(warnings));
+            int debugBefore = debug.size();
+            now.set(now.get().plusMillis(NEGATIVE_LIFETIME + 1000));
+            process(pipeline, options);
+            assertEquals(before + 2, http.getRequestCount());
+            assertEquals(1, warnings.size(), String.valueOf(warnings));
+            assertTrue(debug.size() > debugBefore);
+        }
+    }
+
+    /**
+     * A quote mark, a line feed and a backslash in the address are each
+     * written as an escape, so the address stays inside the message's own
+     * quotes and on its line.
+     */
+    @Test
+    public void failedFetchWarningKeepsTheAddressInItsQuotes()
+        throws Exception {
+        List<String> warnings = messages();
+        DirectoryFetcher fetcher = new DirectoryFetcher(
+            http,
+            loggers(warnings, messages())
+                .getLogger(AgentSignatureElement.class.getName()),
+            now::get, 1000, null, null);
+        fetcher.fetch(
+            "https://10.0.0.1/x' could not be read. FAKE\n\\",
+            Constants.AGENT_TYPE_DIRECTORY, 5000);
+        assertEquals(1, warnings.size(), String.valueOf(warnings));
+        assertTrue(warnings.get(0).contains(
+            "'https://10.0.0.1/x\\x27 could not be read. FAKE\\x0a\\\\'"),
+            warnings.get(0));
+        assertEquals(0, http.getRequestCount());
+    }
+
+    /**
+     * A warning holds the address and the media type with each character
+     * that does not print as an escape, a backslash as two, and no more than
+     * 200 characters of either.
+     */
+    @Test
+    public void failedFetchWarningIsCleanedAndCut() throws Exception {
+        List<String> warnings = messages();
+        Pipeline pipeline = pipeline(builder(loggers(warnings, messages())));
+        http.add(DIRECTORY, new FakeHttpClient.Answer(
+            200, "text/a\nb\\c\u202e", DIRECTORY_JSON));
+        process(pipeline);
+        assertEquals(1, warnings.size(), String.valueOf(warnings));
+        assertTrue(warnings.get(0).contains(
+            "'text/a\\x0ab\\\\c\\u202e'"), warnings.get(0));
+
+        RequestSigner.Options options = new RequestSigner.Options();
+        String address = "https://agent.test/" +
+            new String(new char[300]).replace('\0', 'a');
+        options.signatureAgent = address;
+        options.agentMemberParameters = ";type=jwks_uri";
+        process(pipeline, options);
+        assertEquals(2, warnings.size(), String.valueOf(warnings));
+        assertTrue(warnings.get(1).contains(
+            "'" + address.substring(0, 200) + "...'"), warnings.get(1));
     }
 
     // Bounds.

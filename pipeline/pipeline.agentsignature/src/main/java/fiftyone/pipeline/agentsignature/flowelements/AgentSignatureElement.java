@@ -101,9 +101,10 @@ public final class AgentSignatureElement
 
     /**
      * The number of key ids, and of directories, remembered for the once
-     * only warnings, after which no more are remembered or written.
+     * only warnings, after which no more are remembered or written. The
+     * fetcher remembers as many addresses that could not be read.
      */
-    private static final int MAXIMUM_LOGGED_KEYS = 1000;
+    static final int MAXIMUM_LOGGED_KEYS = 1000;
 
     /**
      * The number of signatures carrying the Web Bot Auth tag that one
