@@ -97,6 +97,8 @@ final class FakeHttpClient implements HttpClient {
     private volatile CountDownLatch held = new CountDownLatch(0);
     private final CountDownLatch stuck = new CountDownLatch(1);
     private volatile String stuckUrl;
+    private volatile String failingUrl;
+    private volatile Failure failure;
     private volatile boolean stuckBody;
     private final Map<String, InetAddress[]> names = new ConcurrentHashMap<>();
     private final Map<String, AtomicInteger> lookups =
@@ -202,6 +204,19 @@ final class FakeHttpClient implements HttpClient {
         stuckBody = body;
     }
 
+    /** A way in which a client an application supplied can fail. */
+    enum Failure { NO_CONNECTION, CONNECT_THROWS, RESPONSE_THROWS, NO_BODY }
+
+    /** Fail every request to one address. */
+    void fail(String url, Failure how) {
+        failingUrl = url;
+        failure = how;
+    }
+
+    private boolean fails(URL url, Failure how) {
+        return how == failure && url.toString().equals(failingUrl);
+    }
+
     private void waitWhileStuck(String url, boolean body) {
         while (url.equals(stuckUrl) && body == stuckBody) {
             try {
@@ -232,7 +247,10 @@ final class FakeHttpClient implements HttpClient {
 
     @Override
     public HttpURLConnection connect(URL url) {
-        return new Connection(url);
+        if (fails(url, Failure.CONNECT_THROWS)) {
+            throw new NullPointerException("the client failed");
+        }
+        return fails(url, Failure.NO_CONNECTION) ? null : new Connection(url);
     }
 
     @Override
@@ -354,6 +372,9 @@ final class FakeHttpClient implements HttpClient {
         @Override
         public int getResponseCode() throws IOException {
             waitWhileStuck(url.toString(), false);
+            if (fails(url, Failure.RESPONSE_THROWS)) {
+                throw new NullPointerException("the client failed");
+            }
             return answer().status;
         }
 
@@ -381,6 +402,9 @@ final class FakeHttpClient implements HttpClient {
         @Override
         public InputStream getInputStream() throws IOException {
             waitWhileStuck(url.toString(), true);
+            if (fails(url, Failure.NO_BODY)) {
+                return null;
+            }
             return new ByteArrayInputStream(answer().body);
         }
     }

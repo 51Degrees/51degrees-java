@@ -318,6 +318,9 @@ final class DirectoryFetcher {
                 return null;
             }
             try (InputStream stream = connection.getInputStream()) {
+                if (stream == null) {
+                    throw new IOException("the response had no body");
+                }
                 ByteArrayOutputStream held = new ByteArrayOutputStream();
                 byte[] buffer = new byte[8192];
                 int total = 0;
@@ -404,12 +407,7 @@ final class DirectoryFetcher {
                 exception.timedOut ? type : null, exception.getMessage());
             return DirectoryEntry.failed(Instant.EPOCH, exception.getMessage());
         } catch (IOException | RuntimeException exception) {
-            if (isNetworkFailure(exception)) {
-                return failed(url, type, describe(exception, deadline));
-            }
-            throw exception instanceof RuntimeException ?
-                (RuntimeException) exception :
-                new IllegalStateException(exception);
+            return failed(url, type, describe(exception, deadline));
         }
     }
 
@@ -489,13 +487,8 @@ final class DirectoryFetcher {
             FetchTimeoutException exception) {
             throw exception;
         } catch (IOException | RuntimeException exception) {
-            if (isNetworkFailure(exception)) {
-                logCardFailure(url, describe(exception, deadline));
-                return null;
-            }
-            throw exception instanceof RuntimeException ?
-                (RuntimeException) exception :
-                new IllegalStateException(exception);
+            logCardFailure(url, describe(exception, deadline));
+            return null;
         }
     }
 
@@ -525,13 +518,8 @@ final class DirectoryFetcher {
             }
             return parseRegistry(new String(bytes, StandardCharsets.UTF_8));
         } catch (IOException | RuntimeException exception) {
-            if (isNetworkFailure(exception)) {
-                logRegistryFailure(url, describe(exception, deadline));
-                return new ArrayList<>();
-            }
-            throw exception instanceof RuntimeException ?
-                (RuntimeException) exception :
-                new IllegalStateException(exception);
+            logRegistryFailure(url, describe(exception, deadline));
+            return new ArrayList<>();
         }
     }
 
@@ -712,6 +700,9 @@ final class DirectoryFetcher {
         List<InetAddress> checked,
         Deadline deadline) throws IOException {
         HttpURLConnection connection = httpClient.connect(address);
+        if (connection == null) {
+            throw new IOException("the HTTP client gave no connection");
+        }
         if (connection instanceof HttpsURLConnection == false) {
             connection.disconnect();
             throw new IOException(
@@ -1334,18 +1325,6 @@ final class DirectoryFetcher {
         return exception.getMessage() == null ?
             exception.getClass().getSimpleName() :
             loggable(exception.getMessage());
-    }
-
-    /**
-     * Whether an exception is one a fetch is expected to meet. Anything
-     * else is left to the cache, which turns it into a failed entry too.
-     */
-    private static boolean isNetworkFailure(Exception exception) {
-        return exception instanceof IOException ||
-            exception instanceof IllegalStateException ||
-            exception instanceof IllegalArgumentException ||
-            exception instanceof SecurityException ||
-            exception instanceof UnsupportedOperationException;
     }
 
     private static String join(List<String> values) {

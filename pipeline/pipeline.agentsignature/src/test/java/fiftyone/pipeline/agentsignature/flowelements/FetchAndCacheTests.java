@@ -1853,6 +1853,93 @@ public class FetchAndCacheTests {
         assertEquals(written, new ArrayList<>(warnings));
     }
 
+    /**
+     * A client that fails in any way on the first registry, or on a card it
+     * lists, leaves the registry after it to be read, with a warning that
+     * names what failed and why.
+     */
+    @Test
+    public void registryIsReadWhereTheClientFailsOnTheOneBefore()
+        throws Exception {
+        String second = "https://second.test/registry.txt";
+        String bad = addCard("bad");
+        String good = addCard("good");
+        addRegistry(java.util.Collections.singletonList(bad));
+        http.add(second, new FakeHttpClient.Answer(200, "text/plain", good));
+        for (FakeHttpClient.Failure failure : FakeHttpClient.Failure.values()) {
+            String cause = causeOf(failure);
+            for (String failing : new String[]{REGISTRY, bad}) {
+                String name = failure + " for " + failing;
+                List<String> warnings = messages();
+                http.fail(failing, failure);
+                pipeline(builder(loggers(warnings, messages()))
+                    .setRegistry(REGISTRY)
+                    .setRegistry(second));
+                int before = http.getRequestCount(good);
+                readRegistries();
+                assertEquals(before + 1, http.getRequestCount(good),
+                    name + " " + warnings);
+                // The registry of the card has a warning that gives how many
+                // of its cards were not read.
+                assertEquals(failing.equals(bad) ? 2 : 1, warnings.size(),
+                    name + " " + warnings);
+                assertTrue(warnings.get(0).contains("'" + failing +
+                    "' could not be read because " + cause + "."),
+                    name + " " + warnings);
+                assertEquals(0, containing(warnings, second).size(),
+                    name + " " + warnings);
+            }
+        }
+    }
+
+    private static String causeOf(FakeHttpClient.Failure failure) {
+        switch (failure) {
+            case NO_CONNECTION:
+                return "the HTTP client gave no connection";
+            case NO_BODY:
+                return "the response had no body";
+            default:
+                return "the client failed";
+        }
+    }
+
+    /**
+     * A client that fails in any way on a key directory, an agent card, or
+     * the keys a card names has one warning with that address, and the
+     * request is answered as for any other failed fetch.
+     */
+    @Test
+    public void clientThatFailsIsWarnedOfAtTheAddressItFailedOn()
+        throws Exception {
+        String card = addCard("agent");
+        String keys = "https://agent.test/keys";
+        String[][] cases = {
+            {RequestSigner.SIGNATURE_AGENT_ORIGIN, "", DIRECTORY},
+            {card, ";type=cimd", card},
+            {card, ";type=cimd", keys},
+        };
+        for (FakeHttpClient.Failure failure : FakeHttpClient.Failure.values()) {
+            for (String[] test : cases) {
+                String name = failure + " for " + test[2];
+                List<String> warnings = messages();
+                http.add(DIRECTORY, directory(DIRECTORY_JSON));
+                http.add(keys, directory(DIRECTORY_JSON));
+                http.fail(test[2], failure);
+                RequestSigner.Options options = new RequestSigner.Options();
+                options.signatureAgent = test[0];
+                options.agentMemberParameters = test[1];
+                assertOutcome(process(pipeline(
+                    builder(loggers(warnings, messages()))), options),
+                    Constants.STATUS_UNVERIFIED,
+                    Constants.REASON_DIRECTORY_UNAVAILABLE);
+                assertEquals(1, warnings.size(), name + " " + warnings);
+                assertTrue(warnings.get(0).contains("'" + test[2] +
+                    "' could not be read because " + causeOf(failure) + "."),
+                    name + " " + warnings);
+            }
+        }
+    }
+
     // A logger that throws.
 
     /**
