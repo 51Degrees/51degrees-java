@@ -454,6 +454,45 @@ public class ElementVerificationTests {
         }
     }
 
+    /**
+     * A component listed twice is Malformed whatever its type, and that is
+     * found before the missing created is.
+     */
+    @Test
+    public void repeatedComponentThatIsNotAStringIsMalformed()
+        throws Exception {
+        serveKey();
+        Pipeline pipeline = pipeline(builder());
+        for (String repeated : new String[]{"1 1", "1 01", "a a"}) {
+            Map<String, Object> evidence = signed(new RequestSigner.Options());
+            String input = ((String) evidence.get("header.signature-input"))
+                .replaceFirst("\\(", "(" + repeated + " ");
+            for (String value : new String[]{
+                input,
+                input.replace(";created=" + RequestSigner.CREATED, "")}) {
+                evidence.put("header.signature-input", value);
+                assertOutcome(process(pipeline, evidence),
+                    Constants.STATUS_INVALID, Constants.REASON_MALFORMED);
+            }
+        }
+    }
+
+    /**
+     * A single component that is not a string can't be rebuilt.
+     */
+    @Test
+    public void componentThatIsNotAStringIsComponentUnavailable()
+        throws Exception {
+        serveKey();
+        Map<String, Object> evidence = signed(new RequestSigner.Options());
+        evidence.put("header.signature-input",
+            ((String) evidence.get("header.signature-input"))
+                .replaceFirst("\\(", "(1 "));
+        assertOutcome(process(pipeline(builder()), evidence),
+            Constants.STATUS_UNVERIFIED,
+            Constants.REASON_COMPONENT_UNAVAILABLE);
+    }
+
     @Test
     public void tamperedSignatureIsSignatureMismatch() throws Exception {
         serveKey();
