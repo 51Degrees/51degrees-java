@@ -26,6 +26,7 @@ import fiftyone.pipeline.core.data.Evidence;
 import fiftyone.pipeline.core.data.EvidenceKeyFilter;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.web.services.WebRequestEvidenceServiceCore;
+import org.eclipse.jetty.ee8.nested.RebuiltTargetRequest;
 import org.eclipse.jetty.server.Request;
 import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.ServerConnector;
@@ -35,6 +36,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import javax.servlet.ServletRequest;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletRequestWrapper;
 import javax.servlet.http.HttpServletResponse;
@@ -268,6 +270,43 @@ public class SignatureHeaderEvidenceTests {
 
             assertEquals(c[0], c[1], collect(request).get("header.host"));
         }
+    }
+
+    /**
+     * Only Jetty's request class that keeps the target as sent is read, so a
+     * target that another of its classes builds changes no host.
+     */
+    @Test
+    public void RebuiltTarget_TheHostHeaderStays() {
+        RebuiltTargetRequest request = mock(RebuiltTargetRequest.class);
+        when(request.getOriginalURI()).thenReturn("http://example.com/a");
+        when(request.getRequestURI()).thenReturn("/a");
+        when(request.getHeaderNames()).thenReturn(
+            Collections.enumeration(Collections.singletonList("Host")));
+        when(request.getHeader("Host")).thenReturn("example.com:80");
+
+        assertEquals("example.com:80", collect(request).get("header.host"));
+    }
+
+    /**
+     * A wrapper that gives itself as the request inside it has the Evidence
+     * of its own headers.
+     */
+    @Test(timeout = SOCKET_TIMEOUT_MS)
+    public void WrapperOfItself_TheHostHeaderStays() {
+        HttpServletRequest inner = mock(HttpServletRequest.class);
+        when(inner.getRequestURI()).thenReturn("/a");
+        when(inner.getHeaderNames()).thenReturn(
+            Collections.enumeration(Collections.singletonList("Host")));
+        when(inner.getHeader("Host")).thenReturn("example.com");
+        HttpServletRequest wrapper = new HttpServletRequestWrapper(inner) {
+            @Override
+            public ServletRequest getRequest() {
+                return this;
+            }
+        };
+
+        assertEquals("example.com", collect(wrapper).get("header.host"));
     }
 
     /**

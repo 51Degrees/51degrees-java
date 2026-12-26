@@ -22,9 +22,13 @@
 
 package fiftyone.pipeline.web.services;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import javax.servlet.ServletRequest;
 import javax.servlet.ServletRequestWrapper;
 import javax.servlet.http.HttpServletRequest;
+import java.lang.reflect.Method;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -35,12 +39,40 @@ import java.util.regex.Pattern;
  * The servlet API gives no target as sent. Its getServerName is no
  * substitute, because a server or a filter can also set it from its own
  * configuration or from a header that a proxy adds. Tomcat puts the authority
- * in the Host header itself. Jetty keeps the target, which is read here by
- * reflection because the package does not depend on Jetty.
+ * in the Host header itself. Jetty 9 and 10 keep the target as sent, which is
+ * read here by reflection because the package does not depend on Jetty. Jetty
+ * 12 has a request class of another name, which builds the target from the
+ * Host header, so it is not read.
  */
 final class RequestTarget {
 
-    private static final String JETTY_PACKAGE = "org.eclipse.jetty.";
+    private static final Logger logger =
+        LoggerFactory.getLogger(RequestTarget.class);
+
+    private static final String JETTY_REQUEST =
+        "org.eclipse.jetty.server.Request";
+
+    /**
+     * The most wrappers a request is taken out of, so one that wraps itself
+     * ends the search.
+     */
+    private static final int MAX_WRAPPERS = 100;
+
+    /** The method that gives the target, or null, found once for a class. */
+    private static final ClassValue<Method> ORIGINAL_URI =
+        new ClassValue<Method>() {
+            @Override
+            protected Method computeValue(Class<?> type) {
+                try {
+                    return type.getMethod("getOriginalURI");
+                } catch (NoSuchMethodException | RuntimeException e) {
+                    logger.debug(
+                        "This version of Jetty gives no request target, so " +
+                            "the host is the one in the Host header.", e);
+                    return null;
+                }
+            }
+        };
 
     /** The scheme, and all up to the path, the query, or the fragment. */
     private static final Pattern ABSOLUTE = Pattern.compile(
@@ -76,19 +108,24 @@ final class RequestTarget {
 
     private static String jettyTarget(ServletRequest request) {
         ServletRequest inner = request;
-        while (inner instanceof ServletRequestWrapper) {
+        for (int i = 0;
+             i < MAX_WRAPPERS && inner instanceof ServletRequestWrapper;
+             i++) {
             inner = ((ServletRequestWrapper) inner).getRequest();
         }
         if (inner == null ||
-            inner.getClass().getName().startsWith(JETTY_PACKAGE) == false) {
+            JETTY_REQUEST.equals(inner.getClass().getName()) == false) {
+            return null;
+        }
+        Method method = ORIGINAL_URI.get(inner.getClass());
+        if (method == null) {
             return null;
         }
         try {
-            Object target =
-                inner.getClass().getMethod("getOriginalURI").invoke(inner);
+            Object target = method.invoke(inner);
             return target == null ? null : target.toString();
         } catch (ReflectiveOperationException | RuntimeException e) {
-            // A version of Jetty without the method. The Host header stands.
+            // The Host header stands.
             return null;
         }
     }

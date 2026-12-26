@@ -49,6 +49,14 @@ public interface WebRequestEvidenceServiceCore {
     /**
      * Collect all the evidence needed from the request and add to the
      * {@link FlowData} instance.
+     * <p>
+     * The three signature headers are read with getHeaders, so a wrapper that
+     * changes one of them has to override that method. Where the request
+     * target is in absolute form, its host is used in place of the Host
+     * header, including one that a wrapper gives. On Jetty the target is read
+     * from Jetty's own request, which is found inside any
+     * {@link javax.servlet.ServletRequestWrapper} and not inside a request
+     * object of another kind. The Host header is used there.
      * @param flowData to get the {@link FlowData#getEvidenceKeyFilter()} from
      *                 and add the evidence to
      * @param request the {@link HttpServletRequest} to get the evidence from
