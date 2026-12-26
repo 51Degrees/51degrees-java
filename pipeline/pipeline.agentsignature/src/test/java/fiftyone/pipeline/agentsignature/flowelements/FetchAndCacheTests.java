@@ -1519,6 +1519,40 @@ public class FetchAndCacheTests {
     }
 
     /**
+     * A fetch is not tried where its time is up before its request is made,
+     * so it is a debug message and the address keeps its warning.
+     */
+    @Test
+    public void fetchWithNoTimeLeftHasNoWarning() {
+        List<String> warnings = messages();
+        List<String> debug = messages();
+        DirectoryFetcher fetcher = new DirectoryFetcher(
+            http,
+            loggers(warnings, debug)
+                .getLogger(AgentSignatureElement.class.getName()),
+            now::get, 1000, null, null, http::resolve, AddressRule::isAllowed);
+        String[] types = {
+            Constants.AGENT_TYPE_DIRECTORY,
+            Constants.AGENT_TYPE_JWKS_URI,
+            Constants.AGENT_TYPE_CIMD};
+        for (int i = 0; i < types.length; i++) {
+            fetcher.fetch(DIRECTORY, types[i], 0);
+            assertEquals(i + 1, debug.size(), String.valueOf(debug));
+            assertTrue(debug.get(i).contains("'" + DIRECTORY +
+                "' could not be read because the fetch took longer than the " +
+                "time limit"), debug.get(i));
+        }
+        fetcher.fetchCard(DIRECTORY, DirectoryFetcher.Deadline.in(0));
+        assertEquals(4, debug.size(), String.valueOf(debug));
+        assertEquals(new ArrayList<String>(), new ArrayList<>(warnings));
+        assertEquals(0, http.getRequestCount());
+        for (int i = 0; i < types.length; i++) {
+            fetcher.fetch(DIRECTORY, types[i], 5000);
+            assertEquals(i + 1, warnings.size(), String.valueOf(warnings));
+        }
+    }
+
+    /**
      * A fetch that is not started because as many as allowed are running
      * is a debug message for each try to start it.
      */

@@ -338,6 +338,8 @@ final class DirectoryFetcher {
             return fetchDirectory(url, type, card, deadline);
         } catch (RefusedAddressException exception) {
             return notFetched(url, REFUSED);
+        } catch (FetchTimeoutException exception) {
+            return notFetched(url, exception.getMessage());
         } catch (NotStartedException exception) {
             // The fetch was never made, because a bound on the threads was
             // full or a host name lookup didn't finish in time. The entry
@@ -383,8 +385,9 @@ final class DirectoryFetcher {
     AgentCard fetchCard(String url, Deadline deadline) {
         try {
             return fetchCardOrNotStarted(url, deadline);
-        } catch (RefusedAddressException exception) {
-            logFailure(Messages.LOG_CARD_FETCH_FAILED, url, null, REFUSED);
+        } catch (RefusedAddressException | FetchTimeoutException exception) {
+            logFailure(Messages.LOG_CARD_FETCH_FAILED, url, null,
+                exception.getMessage());
             return null;
         } catch (NotStartedException exception) {
             logFailure(Messages.LOG_CARD_FETCH_FAILED, url,
@@ -400,7 +403,8 @@ final class DirectoryFetcher {
      * as a card that can't be read.
      */
     private AgentCard fetchCardOrNotStarted(String url, Deadline deadline)
-        throws NotStartedException, RefusedAddressException {
+        throws NotStartedException, RefusedAddressException,
+        FetchTimeoutException {
         try (Response response = send(
             url, Constants.JSON_MEDIA_TYPE, deadline)) {
             if (response.getStatus() != HttpURLConnection.HTTP_OK) {
@@ -427,7 +431,8 @@ final class DirectoryFetcher {
                 return null;
             }
             return card;
-        } catch (NotStartedException | RefusedAddressException exception) {
+        } catch (NotStartedException | RefusedAddressException |
+            FetchTimeoutException exception) {
             throw exception;
         } catch (IOException | RuntimeException exception) {
             if (isNetworkFailure(exception)) {
@@ -1058,8 +1063,9 @@ final class DirectoryFetcher {
 
     /**
      * A failed entry for an address no fetch was tried for, because the
-     * element refuses it or the keys came in the header itself, or for an
-     * agent card whose keys are at an address the element refuses.
+     * element refuses it, the keys came in the header itself or no time was
+     * left for it, or for an agent card whose keys are at an address the
+     * element refuses.
      */
     private DirectoryEntry notFetched(String url, String reason) {
         logNotFetched(url, reason);
