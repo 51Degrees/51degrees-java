@@ -429,6 +429,41 @@ public class ElementVerificationTests {
             Constants.REASON_COMPONENT_UNAVAILABLE);
     }
 
+    /**
+     * A header value and the scheme are trimmed of spaces and tabs and of
+     * nothing else, so the base with any other character left on differs
+     * from the one signed.
+     */
+    @Test
+    public void headerAndSchemeAreTrimmedOfSpacesAndTabsOnly()
+        throws Exception {
+        serveKey();
+        Pipeline pipeline = pipeline(builder());
+        String params = "(\"@authority\" \"@scheme\" \"protocol\" " +
+            "\"signature-agent\");created=" + RequestSigner.CREATED +
+            ";expires=" + RequestSigner.EXPIRES + ";keyid=\"" +
+            RequestSigner.ED25519_THUMBPRINT + "\";tag=\"web-bot-auth\"";
+        String agent = "agent1=\"" + RequestSigner.SIGNATURE_AGENT_ORIGIN +
+            "\"";
+        Map<String, Object> evidence = new LinkedHashMap<>();
+        evidence.put("header.host", "example.com");
+        evidence.put("header.signature-agent", agent);
+        evidence.put("header.signature-input", "sig1=" + params);
+        evidence.put("header.signature", "sig1=:" + RequestSigner.signBase(
+            "\"@authority\": example.com\n\"@scheme\": https\n" +
+            "\"protocol\": https\n\"signature-agent\": " + agent +
+            "\n\"@signature-params\": " + params) + ":");
+        evidence.put("header.protocol", "\t https \t");
+        assertOutcome(process(pipeline, evidence),
+            Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+        for (String kept : new String[]{"\u000b", "\f", "\u001f"}) {
+            evidence.put("header.protocol", "https" + kept);
+            assertOutcome(process(pipeline, evidence),
+                Constants.STATUS_INVALID,
+                Constants.REASON_SIGNATURE_MISMATCH);
+        }
+    }
+
     @Test
     public void hostOfOnlySpacesIsComponentUnavailable() throws Exception {
         serveKey();

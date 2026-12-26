@@ -74,6 +74,21 @@ public class SignatureBaseTests {
     }
 
     /**
+     * Only a space and a tab are taken from the ends of the host, so any
+     * other character stays part of it.
+     */
+    @Test
+    public void onlySpacesAndTabsAreTrimmed() {
+        assertEquals("example.com",
+            SignatureBase.buildAuthority("\t example.com \t", "https"));
+        for (String kept : new String[]{
+            "\u000b", "\f", "\r", "\n", "\0"}) {
+            assertEquals("example.com" + kept,
+                SignatureBase.buildAuthority("example.com" + kept, "https"));
+        }
+    }
+
+    /**
      * With no host, or one of only spaces, there is no authority to build.
      */
     @Test

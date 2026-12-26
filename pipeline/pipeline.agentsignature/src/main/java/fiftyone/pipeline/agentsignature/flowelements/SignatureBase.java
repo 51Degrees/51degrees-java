@@ -168,6 +168,29 @@ final class SignatureBase {
     }
 
     /**
+     * Take the spaces and tabs from both ends of a value, which RFC 9110
+     * section 5.6.3 defines as the white space around one. No other
+     * character is taken.
+     * @param value the value as the request carried it
+     * @return the value with no space or tab at either end
+     */
+    static String trim(String value) {
+        int start = 0;
+        int end = value.length();
+        while (start < end && isSpaceOrTab(value.charAt(start))) {
+            start++;
+        }
+        while (end > start && isSpaceOrTab(value.charAt(end - 1))) {
+            end--;
+        }
+        return value.substring(start, end);
+    }
+
+    private static boolean isSpaceOrTab(char value) {
+        return value == ' ' || value == '\t';
+    }
+
+    /**
      * Build the '@authority' derived component from the value of the Host
      * header, as RFC 9421 section 2.2.3 describes. The host is lower cased
      * and a port that is the default for the scheme is removed.
@@ -181,7 +204,7 @@ final class SignatureBase {
         if (host == null || host.isEmpty()) {
             return null;
         }
-        String authority = host.trim().toLowerCase(Locale.ROOT);
+        String authority = trim(host).toLowerCase(Locale.ROOT);
         if (authority.isEmpty()) {
             return null;
         }

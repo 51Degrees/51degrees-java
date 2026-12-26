@@ -1438,7 +1438,7 @@ public final class AgentSignatureElement
                 return label == null ?
                     null : resolveDictionaryMember(name, header, label);
             }
-            return header.trim();
+            return SignatureBase.trim(header);
         }
 
         private String resolveDerived(String name, SfItem component) {
@@ -1455,12 +1455,14 @@ public final class AgentSignatureElement
                     return SignatureBase.buildAuthority(
                         host,
                         scheme == null ?
-                            null : scheme.trim().toLowerCase(Locale.ROOT));
+                            null : SignatureBase.trim(scheme)
+                                .toLowerCase(Locale.ROOT));
                 }
                 case "@scheme": {
                     String protocol = getHeader(Constants.EVIDENCE_PROTOCOL_NAME);
                     return protocol == null ?
-                        null : protocol.trim().toLowerCase(Locale.ROOT);
+                        null : SignatureBase.trim(protocol)
+                            .toLowerCase(Locale.ROOT);
                 }
                 case "@method": {
                     // RFC 9421 section 2.2.1 takes the method as the request
@@ -1507,7 +1509,8 @@ public final class AgentSignatureElement
             if (scheme == null || host == null || path == null || query == null) {
                 return null;
             }
-            String lower = scheme.trim().toLowerCase(Locale.ROOT);
+            String lower =
+                SignatureBase.trim(scheme).toLowerCase(Locale.ROOT);
             String authority = SignatureBase.buildAuthority(host, lower);
             if (authority == null) {
                 return null;

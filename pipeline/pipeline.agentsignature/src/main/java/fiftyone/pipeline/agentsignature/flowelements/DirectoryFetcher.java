@@ -1165,7 +1165,7 @@ final class DirectoryFetcher {
                 return null;
             }
             String value = headers.get(name);
-            return value == null ? null : value.trim();
+            return value == null ? null : SignatureBase.trim(value);
         }
     }
 }
