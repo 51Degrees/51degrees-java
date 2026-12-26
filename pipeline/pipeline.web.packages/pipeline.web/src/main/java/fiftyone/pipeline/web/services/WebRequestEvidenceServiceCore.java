@@ -29,6 +29,7 @@ import fiftyone.pipeline.core.data.FlowData;
 import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpSession;
+import java.util.Collections;
 import java.util.Enumeration;
 
 import static fiftyone.pipeline.core.Constants.*;
@@ -72,6 +73,38 @@ public interface WebRequestEvidenceServiceCore {
         private static final String EVIDENCE_REQUEST_QUERY =
             EVIDENCE_SERVER_PREFIX + EVIDENCE_SEPERATOR + "request-query";
 
+        /**
+         * The headers whose value is a structured field, which can be sent in
+         * more than one line and is read whole.
+         */
+        private static final String[] SIGNATURE_HEADERS = {
+            "signature", "signature-input", "signature-agent"
+        };
+
+        private static boolean isSignatureHeader(String name) {
+            for (String header : SIGNATURE_HEADERS) {
+                if (header.equalsIgnoreCase(name)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /**
+         * Every line of a header in the order sent, joined with a comma and
+         * a space. An empty line keeps its comma, so the value is the one
+         * RFC 9110 section 5.2 gives.
+         */
+        private static String allLines(
+            HttpServletRequest request,
+            String name) {
+            Enumeration<String> lines = request.getHeaders(name);
+            if (lines == null || lines.hasMoreElements() == false) {
+                return request.getHeader(name);
+            }
+            return String.join(", ", Collections.list(lines));
+        }
+
         @Override
         public void addEvidenceFromRequest(
             FlowData flowData,
@@ -83,7 +116,12 @@ public interface WebRequestEvidenceServiceCore {
             if (headerNames != null) {
                 while (headerNames.hasMoreElements()) {
                     String headerName = headerNames.nextElement();
-                    String headerValue = request.getHeader(headerName);
+                    String headerValue;
+                    if (isSignatureHeader(headerName)) {
+                        headerValue = allLines(request, headerName);
+                    } else {
+                        headerValue = request.getHeader(headerName);
+                    }
                     String evidenceKey = EVIDENCE_HTTPHEADER_PREFIX +
                         EVIDENCE_SEPERATOR +
                         headerName;

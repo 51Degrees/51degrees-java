@@ -61,6 +61,13 @@
             <groupId>org.mockito</groupId>
             <artifactId>mockito-core</artifactId>
         </dependency>
+        <!-- The server the tests send raw requests to. -->
+        <dependency>
+            <groupId>org.eclipse.jetty</groupId>
+            <artifactId>jetty-server</artifactId>
+            <version>9.4.58.v20250814</version>
+            <scope>test</scope>
+        </dependency>
 
         <!-- JAXB RI, Jakarta XML Binding -->
         <dependency>
