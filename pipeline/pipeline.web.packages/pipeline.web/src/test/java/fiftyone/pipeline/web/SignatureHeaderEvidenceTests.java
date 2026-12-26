@@ -44,6 +44,7 @@ import java.io.InputStreamReader;
 import java.net.InetAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.TreeMap;
@@ -238,19 +239,32 @@ public class SignatureHeaderEvidenceTests {
 
     /**
      * A server that gives the whole target as the request URI has the same
-     * host Evidence. Any user information in the target is left out.
+     * host Evidence. Any user information in the target is left out, and a
+     * target that names no host gives none, whatever the Host header says.
      */
     @Test
     public void AbsoluteTarget_GivenAsTheRequestUri_ItsAuthorityIsTheHost() {
         String[][] cases = {
             {"HTTPS://user@Example.com:8443/a%20b", "Example.com:8443"},
-            {"http://target.example?b", "target.example"},
-            {"/a?u=http://target.example/", null},
-            {"*", null},
+            {"http://user:pass@target.example/a", "target.example"},
+            {"http://a@b@target.example:8080/a", "target.example:8080"},
+            {"http://@target.example/a@b", "target.example"},
+            {"http://target.example?b@c", "target.example"},
+            {"http://user@/a", null},
+            {"http://user:pass@/a", null},
+            {"http://user@:8080/a", null},
+            {"http://:8080/a", null},
+            {"http:///a", null},
+            {"http://?a@b", null},
+            {"/a?u=http://target.example/", "other.example"},
+            {"*", "other.example"},
         };
         for (String[] c : cases) {
             HttpServletRequest request = mock(HttpServletRequest.class);
             when(request.getRequestURI()).thenReturn(c[0]);
+            when(request.getHeaderNames()).thenReturn(
+                Collections.enumeration(Collections.singletonList("Host")));
+            when(request.getHeader("Host")).thenReturn("other.example");
 
             assertEquals(c[0], c[1], collect(request).get("header.host"));
         }

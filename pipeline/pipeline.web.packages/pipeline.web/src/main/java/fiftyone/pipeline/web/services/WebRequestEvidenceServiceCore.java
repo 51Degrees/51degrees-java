@@ -115,24 +115,22 @@ public interface WebRequestEvidenceServiceCore {
             WebRequestEvidence.of(flowData);
 
             // The authority of the request target replaces the Host header,
-            // as RFC 9112 section 3.2.2 requires.
+            // as RFC 9112 section 3.2.2 requires. Where it names no host, the
+            // request has none.
             String authority = RequestTarget.authority(request);
-            boolean hasHost = false;
             Enumeration<String> headerNames = request.getHeaderNames();
             if (headerNames != null) {
                 while (headerNames.hasMoreElements()) {
                     String headerName = headerNames.nextElement();
+                    if (authority != null &&
+                        HOST_HEADER.equalsIgnoreCase(headerName)) {
+                        continue;
+                    }
                     String headerValue;
                     if (isSignatureHeader(headerName)) {
                         headerValue = allLines(request, headerName);
                     } else {
                         headerValue = request.getHeader(headerName);
-                    }
-                    if (HOST_HEADER.equalsIgnoreCase(headerName)) {
-                        hasHost = true;
-                        if (authority != null) {
-                            headerValue = authority;
-                        }
                     }
                     String evidenceKey = EVIDENCE_HTTPHEADER_PREFIX +
                         EVIDENCE_SEPERATOR +
@@ -141,7 +139,7 @@ public interface WebRequestEvidenceServiceCore {
                 }
 
             }
-            if (authority != null && hasHost == false) {
+            if (authority != null && authority.isEmpty() == false) {
                 checkAndAdd(
                     flowData,
                     EVIDENCE_HTTPHEADER_PREFIX +

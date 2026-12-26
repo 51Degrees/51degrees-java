@@ -42,16 +42,18 @@ final class RequestTarget {
 
     private static final String JETTY_PACKAGE = "org.eclipse.jetty.";
 
-    /** The scheme, any user information, and the authority without it. */
+    /** The scheme, and all up to the path, the query, or the fragment. */
     private static final Pattern ABSOLUTE = Pattern.compile(
-        "^[A-Za-z][A-Za-z0-9+.-]*://(?:[^/?#]*@)?([^/?#@]+)");
+        "^[A-Za-z][A-Za-z0-9+.-]*://([^/?#]*)");
 
     private RequestTarget() {
     }
 
     /**
-     * The host and any port of the target, as sent, or null where the target
-     * is not in absolute form or the server does not give it.
+     * The host and any port of the target, as sent and without any user
+     * information, which ends at the last @. It is empty where the target
+     * names no host, and null where the target is not in absolute form or
+     * the server does not give it.
      */
     static String authority(HttpServletRequest request) {
         String target = jettyTarget(request);
@@ -63,7 +65,13 @@ final class RequestTarget {
             return null;
         }
         Matcher matcher = ABSOLUTE.matcher(target);
-        return matcher.find() ? matcher.group(1) : null;
+        if (matcher.find() == false) {
+            return null;
+        }
+        String sent = matcher.group(1);
+        String authority = sent.substring(sent.lastIndexOf('@') + 1);
+        // A port alone names no host.
+        return authority.startsWith(":") ? "" : authority;
     }
 
     private static String jettyTarget(ServletRequest request) {
