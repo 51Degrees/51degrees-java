@@ -163,7 +163,7 @@ public class HumanConfidence {
     /** The parameter the page sends its page id as. */
     public static final String PAGE_PARAMETER = "humanconfidencepage";
 
-    /** The Evidence that holds the whole request, which is never sent. */
+    /** The Evidence that holds all the headers, which is never sent. */
     static final String HTTP_REQUEST_EVIDENCE = "server.http-request";
 
     private static final String PAGE = "/human-confidence/page.html";
@@ -427,10 +427,11 @@ public class HumanConfidence {
      * Processes the visitor's request with the Pipeline, and returns source
      * and humanConfidence from the HumanConfidenceSource and
      * HumanConfidence Properties. The Evidence is the visitor's headers
-     * that the cloud reads, the visitor's IP address, and the sealed value
-     * where the page sent one. The Pipeline's Cloud Request Engine redeems a sealed value,
-     * so this server only reads the two Properties. A Property with no
-     * value is left out, and its reason is given instead.
+     * that the cloud reads, all the headers as one value that is never sent,
+     * the visitor's IP address, and the sealed value where the page sent
+     * one. The Pipeline's Cloud Request Engine redeems a sealed value, so
+     * this server only reads the two Properties. A Property with no value is
+     * left out, and its reason is given instead.
      * @param sealed the sealed value the page sent, or null for the
      *               passive step
      * @param pageId the page id the page sent, or null
@@ -478,7 +479,7 @@ public class HumanConfidence {
      */
     static void addHeaders(FlowData data, EvidenceKeyFilter accepted,
             Map<String, List<String>> headers) {
-        Map<String, Object> request = new HashMap<>();
+        Map<String, Object> request = new RequestHeaders();
         for (Map.Entry<String, List<String>> header : headers.entrySet()) {
             String key = "header."
                     + header.getKey().toLowerCase(Locale.ROOT);
@@ -492,6 +493,19 @@ public class HumanConfidence {
         }
         data.addEvidence(HTTP_REQUEST_EVIDENCE,
                 Collections.unmodifiableMap(request));
+    }
+
+    /**
+     * All the visitor's headers. As text it says how many there are, so code
+     * that prints the Evidence doesn't print them.
+     */
+    private static final class RequestHeaders extends HashMap<String, Object> {
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        public String toString() {
+            return "web request (" + size() + " values)";
+        }
     }
 
     /** What the page is told when the properties can't be read. */

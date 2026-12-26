@@ -14,9 +14,12 @@ console program, because the browser tests only run in a browser.
 The page shows three rows, one for each step.
 
 1. **Passive.** The server processes the visitor's request headers and IP
-   address with the Pipeline, and reads the two properties. It adds only the
-   headers the cloud lists in its `evidencekeys`, so headers such as
-   `Authorization` stay on the server. The Cloud Request Engine names
+   address with the Pipeline, and reads the two properties. It adds the
+   headers the cloud lists in its `evidencekeys` to the Evidence. It also
+   adds all the headers as one value, `server.http-request`, for the Cloud
+   Request Engine to take the listed ones from where the list arrives after
+   the request. That value is never sent, so headers such as `Authorization`
+   stay on the server. The Cloud Request Engine names
    `HumanConfidence` and `HumanConfidenceSource`, so the answer carries both
    whatever properties the Resource Key was saved with.
    `HumanConfidenceSource` is `Passive` and `HumanConfidence` is a plain

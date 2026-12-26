@@ -272,8 +272,9 @@ public class HumanConfidenceTest {
 
     /**
      * A header the cloud isn't known to read is left out of the Evidence,
-     * and is in the one value that holds the whole request, where the Cloud
-     * Request Engine finds it once it knows what the cloud reads.
+     * and is in the one value that holds all the headers, where the Cloud
+     * Request Engine finds it once it knows what the cloud reads. That value
+     * doesn't list the headers when it's printed.
      */
     @Test
     public void headersNotKnownToBeReadAreKeptInTheRequest()
@@ -300,6 +301,7 @@ public class HumanConfidenceTest {
             assertEquals(2, request.size());
             assertEquals("Test Agent", request.get("header.user-agent"));
             assertEquals("text/html,*/*", request.get("header.accept"));
+            assertEquals("web request (2 values)", request.toString());
         }
     }
 
