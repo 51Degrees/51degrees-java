@@ -23,6 +23,7 @@
 package fiftyone.devicedetection.examples.console;
 
 import fiftyone.devicedetection.examples.shared.DataFileHelper;
+import org.junit.AssumptionViolatedException;
 import org.junit.Test;
 
 import java.io.IOException;
@@ -45,7 +46,9 @@ import static org.junit.Assert.assertTrue;
  * this machine, so the test needs no license key and reaches no 51Degrees
  * service. The stand-in lists two products, as the Distributor does for a
  * license key that holds several, and serves a copy of the data file the
- * build fetched, with its published date moved on to tomorrow.
+ * build fetched, with its published date moved on to tomorrow. The TAC data
+ * file needs a license, so where it is not there the tests are skipped with
+ * a message naming the file and the folder it goes in.
  */
 public class UpdateDataFileTest {
 
@@ -161,14 +164,18 @@ public class UpdateDataFileTest {
     }
 
     /**
-     * The data file the build fetched.
+     * The data file the build fetched. Skips the test where it is not
+     * there, as the TAC data file needs a license and is not in the data
+     * repository.
      */
     private static Path fetched(String file) {
         try {
             return DataFileHelper.findDataFile(file).toPath();
         } catch (IllegalArgumentException e) {
-            throw new AssertionError("The test needs the data file '" + file +
-                "', which the build fetches into cxx/data.", e);
+            throw new AssumptionViolatedException("Skipping test, the " +
+                "UpdateDataFile example needs the licensed data file '" +
+                file + "', which was not found. Put it in cxx/data/" + file +
+                " to run this test. " + e.getMessage(), e);
         }
     }
 
