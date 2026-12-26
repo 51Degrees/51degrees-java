@@ -68,6 +68,9 @@ final class SignatureVerifier {
     /** The length of an Ed25519 public key in bytes. */
     private static final int ED25519_KEY_SIZE = 32;
 
+    /** The length of an Ed25519 signature, R then S, in bytes. */
+    private static final int ED25519_SIGNATURE_SIZE = 64;
+
     /** The length of a P-256 coordinate, and of r and s, in bytes. */
     private static final int P256_SIZE = 32;
 
@@ -276,6 +279,11 @@ final class SignatureVerifier {
         byte[] signature) {
         byte[] publicKey = Base64Url.tryDecode(key.getX());
         if (publicKey == null || publicKey.length != ED25519_KEY_SIZE) {
+            return false;
+        }
+        // RFC 8032 section 5.1.7 splits the signature into two halves of 32
+        // bytes each, so it is 64 bytes on every Java version.
+        if (signature.length != ED25519_SIGNATURE_SIZE) {
             return false;
         }
         Boolean result = verifyEd25519WithJdk(

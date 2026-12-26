@@ -136,6 +136,26 @@ public class SignatureVerifierTests {
         assertFalse(SignatureVerifier.verify("ed25519", key, DATA, signature));
     }
 
+    /**
+     * RFC 8032 section 5.1.7 has an Ed25519 signature be 64 bytes, so the
+     * same signature with a byte added or taken away does not check out.
+     */
+    @Test
+    public void ed25519_SignatureOfAnotherLength_IsNotVerified() {
+        Map<String, Object> source =
+            JsonReader.tryParseObject(KeyFixtures.ed25519Key());
+        assertNotNull(source);
+        byte[] seed = Base64Url.tryDecode((String) source.get("d"));
+        byte[] signature = Ed25519Signer.sign(seed, DATA);
+        JsonWebKey key = JsonWebKey.parse(source);
+        assertTrue(SignatureVerifier.verify("ed25519", key, DATA, signature));
+        for (int length : new int[]{0, 63, 65, 128}) {
+            assertFalse(SignatureVerifier.verify("ed25519", key, DATA,
+                Arrays.copyOf(signature, length)),
+                "A signature of " + length + " bytes.");
+        }
+    }
+
     @Test
     public void ed25519_KeyThatCannotBeRead_IsNotVerified() {
         byte[] signature = new byte[64];
