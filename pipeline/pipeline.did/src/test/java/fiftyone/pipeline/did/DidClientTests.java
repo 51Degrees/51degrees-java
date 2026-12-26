@@ -1681,6 +1681,93 @@ public class DidClientTests {
         }
     }
 
+    /** A made-up key setting that holds two keys, one with a symbol. */
+    private static final String TWO_KEYS = "SECRET+KEY123|OTHER KEY456";
+
+    /** The forms a cloud may repeat either of {@link #TWO_KEYS} in. */
+    private static final String[] REPEATED = {
+        "SECRET+KEY123",
+        "secret+key123",
+        "SECRET\\u002BKEY123",
+        "secret\\u002bkey123",
+        "SECRET%2BKEY123",
+        "secret%2bkey123",
+        "other key456",
+        "OTHER+KEY456",
+        "OTHER%20KEY456",
+        "secret+key123|other key456",
+        "SECRET%2BKEY123%7COTHER+KEY456" };
+
+    /**
+     * Each error leaves out each key of a setting that holds several, in
+     * any letter case and in each form the cloud may repeat it in.
+     */
+    @Test
+    public void errors_HideEachKeyInAnyLetterCase() {
+        DidClient twoKeys = DidClient.builder("resource")
+            .licenseKey(TWO_KEYS)
+            .endpoint(ENDPOINT)
+            .transport(transport)
+            .clock(clock)
+            .build();
+        for (String sent : REPEATED) {
+            String errors = "{\"errors\":[\"Refused " + sent + ".\"]}";
+            String detail = "{\"detail\":\"Refused " + sent + ".\"}";
+            for (int status : new int[] { 302, 400, 404, 500 }) {
+                for (String body : new String[] { errors, detail }) {
+                    transport.queue(status, body);
+                    assertHoldsNoKey(failure(Throwable.class,
+                        twoKeys.redeem(validDid, "sealed", "abc")));
+                    transport.queue(status, body);
+                    assertHoldsNoKey(failure(Throwable.class,
+                        twoKeys.verifyDetailed(validDid)));
+                    transport.queue(status, body);
+                    assertHoldsNoKey(failure(Throwable.class,
+                        twoKeys.publicKeys()));
+                }
+            }
+            // An answer whose valid is neither true nor false.
+            transport.queue(200, "{\"valid\":\"" + sent + "\"}");
+            assertHoldsNoKey(failure(Throwable.class,
+                twoKeys.verifyDetailed(validDid)));
+        }
+    }
+
+    /**
+     * A sealed result comes from the browser, so it can be of any length.
+     * One that is very long is hidden, beside the key, and soon.
+     */
+    @Test(timeout = 10000)
+    public void redeem_LongSealedResultAndKeyAreHidden() {
+        for (String sealed : new String[] {
+                String.join("", Collections.nCopies(100_000, "Ab1.")),
+                // Every place in it starts a long part match.
+                String.join("", Collections.nCopies(200_000, "a")) + "+"
+                    + String.join("", Collections.nCopies(200_000, "a")) }) {
+            transport.queue(400, "{\"errors\":[\"Refused " + sealed
+                + " and " + TEST_LICENCE + ".\"]}");
+
+            IllegalArgumentException error = failure(
+                IllegalArgumentException.class,
+                licensedClient().redeem(validDid, sealed, "abc"));
+
+            assertEquals("Refused [hidden] and [hidden].",
+                error.getMessage());
+        }
+    }
+
+    private static void assertHoldsNoKey(Throwable error) {
+        for (Throwable t = error; t != null; t = t.getCause()) {
+            String text = t.toString();
+            if (t instanceof DidHttpException) {
+                text += " " + ((DidHttpException) t).getBody();
+            }
+            text = text.toLowerCase(Locale.ROOT);
+            assertFalse(text, text.contains("key123"));
+            assertFalse(text, text.contains("key456"));
+        }
+    }
+
     private DidClient licensedClient() {
         return DidClient.builder("resource")
             .licenseKey(TEST_LICENCE)

@@ -28,6 +28,7 @@ import fiftyone.pipeline.core.data.FlowError;
 import fiftyone.pipeline.core.exceptions.PipelineConfigurationException;
 import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.core.flowelements.PipelineBuilder;
+import fiftyone.pipeline.engines.data.AspectPropertyValue;
 import fiftyone.pipeline.engines.services.HttpClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,16 +36,20 @@ import org.slf4j.ILoggerFactory;
 import org.slf4j.Logger;
 
 import java.io.IOException;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.io.UnsupportedEncodingException;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
@@ -733,5 +738,287 @@ public class CloudRequestEngineLicenseKeyTests {
         assertEquals("", process(engine));
 
         verify(logger, never()).warn(anyString());
+    }
+
+    // The License Key in an answer.
+
+    /** A made-up key with a symbol that a URL and JSON escape. */
+    private static final String SYMBOL_KEY = "SECRET+KEY123";
+
+    private CloudRequestEngine buildWithKey(String licenseKey)
+        throws Exception {
+        return build(builder()
+            .setLicenseKey(licenseKey)
+            .setRequestedProperties("device.ismobile"));
+    }
+
+    /** The JSON response the engine stores for the answer given. */
+    private String stored(String licenseKey, String answer)
+        throws Exception {
+        cloud.dataResponse = answer;
+        CloudRequestEngine engine = buildWithKey(licenseKey);
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+                .addFlowElement(engine)
+                .build();
+             FlowData data = pipeline.createFlowData()) {
+            data.process();
+            return data.getFromElement(engine).getJsonResponse();
+        }
+    }
+
+    /**
+     * A key the answer repeats, in any letter case and however it is
+     * escaped, is in no value and no reason another engine reads.
+     */
+    @Test
+    public void Process_AnswerRepeatsTheKey_HiddenInValueAndReason()
+        throws Exception {
+        for (String sent : new String[] {
+                "SECRET+KEY123",
+                "secret+key123",
+                "SECRET\\u002BKEY123",
+                "SECRET\\u002bKEY123",
+                "SECRET%2BKEY123",
+                "secret%2bkey123" }) {
+            cloud.propertiesResponse =
+                "{\"Products\":{\"device\":{\"DataTier\":\"t\"," +
+                "\"Properties\":[{\"Name\":\"IsMobile\"," +
+                "\"Type\":\"Boolean\",\"Category\":\"Device\"}," +
+                "{\"Name\":\"Model\",\"Type\":\"String\"," +
+                "\"Category\":\"Device\"}]}}}";
+            cloud.dataResponse = "{\"device\":{\"ismobile\":null," +
+                "\"ismobilenullreason\":\"Not with " + sent + ".\"," +
+                "\"model\":\"Is " + sent + "\"}}";
+            CloudRequestEngine engine = buildWithKey(SYMBOL_KEY);
+            CloudPassThroughEngine device =
+                new CloudPassThroughEngineBuilder(loggerFactory, "device")
+                    .build();
+            try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+                    .addFlowElement(engine)
+                    .addFlowElement(device)
+                    .build();
+                 FlowData data = pipeline.createFlowData()) {
+                data.process();
+
+                AspectPropertyValue<?> isMobile = (AspectPropertyValue<?>)
+                    data.getFromElement(device).get("ismobile");
+                assertFalse(isMobile.hasValue());
+                assertEquals(
+                    "Not with [hidden].", isMobile.getNoValueMessage(), sent);
+                AspectPropertyValue<?> model = (AspectPropertyValue<?>)
+                    data.getFromElement(device).get("model");
+                assertEquals("Is [hidden]", model.getValue(), sent);
+            }
+        }
+    }
+
+    /** A space in a key is percent encoded in two ways. */
+    @Test
+    public void Process_AnswerRepeatsAKeyWithASpace_Hidden()
+        throws Exception {
+        for (String sent : new String[] {
+                "SECRET KEY123", "SECRET%20KEY123", "SECRET+KEY123" }) {
+            assertEquals(
+                "{\"device\":{\"model\":\"[hidden]\"}}",
+                stored("SECRET KEY123",
+                    "{\"device\":{\"model\":\"" + sent + "\"}}"));
+        }
+    }
+
+    /**
+     * Where the setting holds several keys, each one is hidden, as well as
+     * the whole setting.
+     */
+    @Test
+    public void Process_AnswerRepeatsOneOfSeveralKeys_Hidden()
+        throws Exception {
+        for (String keys : new String[] {
+                "FIRSTKEY1|SECONDKEY2",
+                "FIRSTKEY1,SECONDKEY2",
+                "FIRSTKEY1, SECONDKEY2 ,," }) {
+            assertEquals(
+                "{\"device\":{\"a\":\"No [hidden].\"," +
+                    "\"b\":[\"[hidden]\",\"[hidden]\"]}}",
+                stored(keys, "{\"device\":{\"a\":\"No secondkey2.\"," +
+                    "\"b\":[\"FIRSTKEY1\",\"" + keys + "\"]}}"));
+        }
+    }
+
+    /**
+     * Everything but the strings that hold the key is kept as it was sent,
+     * so no number changes.
+     */
+    @Test
+    public void Process_AnswerRepeatsTheKey_NumbersKept() throws Exception {
+        assertEquals(
+            "{ \"device\": {\"id\": 9223372036854775807, " +
+                "\"big\": 123456789012345678901234567890, " +
+                "\"price\": 51.50, \"small\": 1.0E-7, " +
+                "\"path\": \"a\\/b \\u0041\", \"model\": \"[hidden]\"} }",
+            stored(SYMBOL_KEY,
+                "{ \"device\": {\"id\": 9223372036854775807, " +
+                    "\"big\": 123456789012345678901234567890, " +
+                    "\"price\": 51.50, \"small\": 1.0E-7, " +
+                    "\"path\": \"a\\/b \\u0041\", " +
+                    "\"model\": \"" + SYMBOL_KEY + "\"} }"));
+    }
+
+    /** An answer that does not hold the key is the one that was sent. */
+    @Test
+    public void Process_AnswerWithoutTheKey_Unchanged() throws Exception {
+        for (String model : new String[] { "No match", "Secret", "KEY123" }) {
+            String answer = "{ \"device\": {\"price\": 51.50, " +
+                "\"path\": \"a\\/b\", \"model\": \"" + model + "\"} }";
+            assertSame(answer, stored(SYMBOL_KEY, answer));
+        }
+    }
+
+    /**
+     * A member name can go to the page and to a log entry, so it holds no
+     * key either, and no object gets the same name twice.
+     */
+    @Test
+    public void Process_MemberNameIsTheKey_Hidden() throws Exception {
+        assertEquals(
+            "{\"device\":{\"[hidden]\":1,\"[hidden]2\" :2}}",
+            stored(SYMBOL_KEY, "{\"device\":{\"SECRET+KEY123\":1," +
+                "\"secret+key123\" :2}}"));
+    }
+
+    /** A Resource Key is public, so an answer that repeats it is kept. */
+    @Test
+    public void Process_AnswerRepeatsTheResourceKey_Unchanged()
+        throws Exception {
+        cloud.dataResponse =
+            "{\"device\":{\"model\":\"" + RESOURCE_KEY + "\"}}";
+        CloudRequestEngine engine = build(builder()
+            .setResourceKey(RESOURCE_KEY)
+            .setLicenseKey(SYMBOL_KEY));
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+                .addFlowElement(engine)
+                .build();
+             FlowData data = pipeline.createFlowData()) {
+            data.process();
+            assertEquals(
+                cloud.dataResponse,
+                data.getFromElement(engine).getJsonResponse());
+        }
+    }
+
+    /** The failure to read the response, with all it carries, as text. */
+    private String failure(CloudRequestEngine engine) throws Exception {
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+                .setSuppressProcessException(true)
+                .addFlowElement(engine)
+                .build();
+             FlowData data = pipeline.createFlowData()) {
+            data.process();
+            StringWriter text = new StringWriter();
+            // The stack trace prints each cause and suppressed error.
+            assertThrows(
+                RuntimeException.class,
+                () -> data.getFromElement(engine).getJsonResponse())
+                .printStackTrace(new PrintWriter(text, true));
+            return text.toString();
+        }
+    }
+
+    /**
+     * No error or log entry holds the key, in any letter case and however
+     * the answer that fails gives it.
+     */
+    @Test
+    public void Process_FailedAnswerRepeatsTheKey_HiddenInErrorsAndLogs()
+        throws Exception {
+        for (String sent : new String[] {
+                "SECRET+KEY123",
+                "secret+key123",
+                "SECRET\\u002BKEY123",
+                "secret%2bkey123" }) {
+            for (String answer : new String[] {
+                    "{\"errors\":[\"Refused KEY.\"]," +
+                        "\"warnings\":[\"Warned KEY.\"]}",
+                    "{\"errors\":[\"Refused KEY.\",\"Again KEY.\"]}",
+                    // The errors are not a list.
+                    "{\"errors\":\"Refused KEY.\"}",
+                    // There is no errors list, so the body is the message.
+                    "{\"detail\":\"Refused KEY.\"}",
+                    // Not JSON, as a name comes twice.
+                    "{\"KEY\":1,\"KEY\":2}" }) {
+                cloud.dataStatus = 500;
+                cloud.dataResponse = answer.replace("KEY", sent);
+
+                String errors = failure(buildWithKey(SYMBOL_KEY + "|OTHER1"))
+                    .toLowerCase(Locale.ROOT);
+
+                assertTrue(errors.contains("[hidden]"), errors);
+                assertFalse(errors.contains("key123"), errors);
+            }
+        }
+        mockingDetails(logger).getInvocations().forEach(i ->
+            assertFalse(
+                Arrays.deepToString(i.getArguments())
+                    .toLowerCase(Locale.ROOT).contains("key123"),
+                i.toString()));
+        verify(logger, atLeastOnce()).warn("Warned [hidden].");
+    }
+
+    /**
+     * A sealed result comes from the browser, so it can be of any length.
+     * One that is very long is hidden, beside the key, and soon.
+     */
+    @Test
+    public void Process_FailedAnswerRepeatsALongSealedResult_BothHidden()
+        throws Exception {
+        for (String sealed : new String[] {
+                String.join("", Collections.nCopies(100_000, "Ab1.")),
+                // Every place in it starts a long part match.
+                String.join("", Collections.nCopies(200_000, "a")) + "+" +
+                    String.join("", Collections.nCopies(200_000, "a")) }) {
+            cloud.dataStatus = 400;
+            cloud.dataResponse = "{\"errors\":[\"Refused " + sealed +
+                " and " + SYMBOL_KEY + ".\"]}";
+            CloudRequestEngine engine = buildWithKey(SYMBOL_KEY);
+            try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+                    .setSuppressProcessException(true)
+                    .addFlowElement(engine)
+                    .build();
+                 FlowData data = pipeline.createFlowData()) {
+                data.addEvidence(
+                    CloudRequestEngineDefault.SEALED_HUMAN_CONFIDENCE_EVIDENCE,
+                    sealed);
+
+                String message = assertTimeoutPreemptively(
+                    Duration.ofSeconds(10),
+                    () -> {
+                        data.process();
+                        return assertThrows(
+                            RuntimeException.class,
+                            () -> data.getFromElement(engine)
+                                .getJsonResponse()).getMessage();
+                    });
+
+                assertTrue(
+                    message.contains("Refused [hidden] and [hidden]."),
+                    () -> message.substring(
+                        0, Math.min(200, message.length())));
+            }
+        }
+    }
+
+    /** The properties request sends the key, so its answer holds none. */
+    @Test
+    public void Discovery_AnswerRepeatsTheKey_Hidden() throws Exception {
+        cloud.propertiesResponse =
+            "{\"Products\":{\"device\":{\"DataTier\":\"t\",\"Properties\":" +
+            "[{\"Name\":\"IsMobile\",\"Type\":\"Boolean\"," +
+            "\"Category\":\"For " + SYMBOL_KEY + "\"}]}}}";
+
+        CloudRequestEngine engine = buildWithKey(SYMBOL_KEY);
+
+        assertEquals(
+            "For [hidden]",
+            engine.getPublicProperties().get("device").properties.get(0)
+                .category);
     }
 }
