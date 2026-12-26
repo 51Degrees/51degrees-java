@@ -39,7 +39,8 @@ import static fiftyone.pipeline.core.Constants.*;
  * The Pipeline's {@link EvidenceKeyFilter} is used to determine what should be
  * collected from the request. Every value offered, accepted or not, is also
  * added in one {@link WebRequestEvidence} for the usage sharing element,
- * which accepts no Evidence.
+ * which accepts no Evidence, and for the Cloud Request Engine, whose accepted
+ * keys can arrive after the Evidence is collected.
  * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/web-integration.md#populating-evidence">Specification</a>
  */
 public interface WebRequestEvidenceServiceCore {
