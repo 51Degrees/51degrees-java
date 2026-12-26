@@ -529,6 +529,30 @@ public class FetchAndCacheTests {
         }
     }
 
+    /**
+     * A response signature that covers a header holding a character outside
+     * ASCII can't be rebuilt, so the directory is unavailable. The base is
+     * signed as Java writes it in ASCII, with '?' for that character.
+     */
+    @Test
+    public void responseSignatureOverAValueOutsideAsciiIsNotRebuilt()
+        throws Exception {
+        String params = "(\"@authority\";req \"x-directory\");created=1;" +
+            "keyid=\"" + RequestSigner.ED25519_THUMBPRINT +
+            "\";tag=\"http-message-signatures-directory\"";
+        String base = "\"@authority\";req: " +
+            new java.net.URI(DIRECTORY).getHost() +
+            "\n\"x-directory\": caf?\n\"@signature-params\": " + params;
+        http.add(DIRECTORY, directory(DIRECTORY_JSON)
+            .header("x-directory", "caf\u00e9")
+            .header("Signature", "sig=:" +
+                RequestSigner.signBase(base) + ":")
+            .header("Signature-Input", "sig=" + params));
+        assertOutcome(process(pipeline(builder())),
+            Constants.STATUS_UNVERIFIED,
+            Constants.REASON_DIRECTORY_UNAVAILABLE);
+    }
+
     @Test
     public void directoryTagWrittenAsATokenIsAnotherTag() throws Exception {
         JSONObject headers = responseVector().getJSONObject("headers");

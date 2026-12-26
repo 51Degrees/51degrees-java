@@ -1455,14 +1455,12 @@ public final class AgentSignatureElement
                     return SignatureBase.buildAuthority(
                         host,
                         scheme == null ?
-                            null : SignatureBase.trim(scheme)
-                                .toLowerCase(Locale.ROOT));
+                            null : SignatureBase.trimAndLower(scheme));
                 }
                 case "@scheme": {
                     String protocol = getHeader(Constants.EVIDENCE_PROTOCOL_NAME);
                     return protocol == null ?
-                        null : SignatureBase.trim(protocol)
-                            .toLowerCase(Locale.ROOT);
+                        null : SignatureBase.trimAndLower(protocol);
                 }
                 case "@method": {
                     // RFC 9421 section 2.2.1 takes the method as the request
@@ -1509,10 +1507,9 @@ public final class AgentSignatureElement
             if (scheme == null || host == null || path == null || query == null) {
                 return null;
             }
-            String lower =
-                SignatureBase.trim(scheme).toLowerCase(Locale.ROOT);
+            String lower = SignatureBase.trimAndLower(scheme);
             String authority = SignatureBase.buildAuthority(host, lower);
-            if (authority == null) {
+            if (lower == null || authority == null) {
                 return null;
             }
             return lower + "://" + authority +

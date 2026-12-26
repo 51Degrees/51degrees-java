@@ -89,6 +89,19 @@ public class SignatureBaseTests {
     }
 
     /**
+     * A host holding a character outside ASCII gives no authority, one that
+     * lowering the case turns into an ASCII letter included.
+     */
+    @Test
+    public void hostOutsideAsciiGivesNoAuthority() {
+        for (String host : new String[]{
+            "\u00e9.com", "example.com\u00a0", "\u2003example.com",
+            "\u212a.com"}) {
+            assertNull(SignatureBase.buildAuthority(host, "https"));
+        }
+    }
+
+    /**
      * With no host, or one of only spaces, there is no authority to build.
      */
     @Test

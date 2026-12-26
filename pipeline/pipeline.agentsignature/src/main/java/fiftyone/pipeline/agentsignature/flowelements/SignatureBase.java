@@ -83,8 +83,9 @@ final class SignatureBase {
      *                        'Signature-Input' header
      * @param resolver the source of the component values
      * @return the signature base, or null where a component is not a
-     * string, is listed twice or can't be rebuilt, or where the base would
-     * be longer than {@link #MAXIMUM_BASE_BYTES}
+     * string, is listed twice, can't be rebuilt or has a value holding a
+     * character outside ASCII, or where the base would be longer than
+     * {@link #MAXIMUM_BASE_BYTES}
      */
     static String tryBuild(
         List<SfItem> components,
@@ -140,7 +141,9 @@ final class SignatureBase {
             identifiers[i] = StructuredFieldSerializer.serialize(component);
             values[i] = resolver.tryResolve(
                 (String) component.getValue(), component);
-            if (values[i] == null) {
+            // The base is ASCII, so a value holding any other character
+            // can't be rebuilt.
+            if (values[i] == null || isAscii(values[i]) == false) {
                 return null;
             }
             // The identifier, the colon and space, the value and the
@@ -186,6 +189,25 @@ final class SignatureBase {
         return value.substring(start, end);
     }
 
+    /**
+     * Trim a value and lower its case. The characters are looked at first,
+     * because lowering the case turns the Kelvin sign U+212A into a 'k'.
+     * @param value the value as the request carried it
+     * @return the value, or null when it holds a character outside ASCII
+     */
+    static String trimAndLower(String value) {
+        return isAscii(value) ? trim(value).toLowerCase(Locale.ROOT) : null;
+    }
+
+    private static boolean isAscii(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            if (value.charAt(i) > 0x7F) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static boolean isSpaceOrTab(char value) {
         return value == ' ' || value == '\t';
     }
@@ -198,14 +220,14 @@ final class SignatureBase {
      * @param scheme the scheme of the request, used only to decide which
      *               port is the default one. May be null.
      * @return the authority, or null when there is no host, which a value
-     * of only spaces is
+     * of only spaces is, or when it holds a character outside ASCII
      */
     static String buildAuthority(String host, String scheme) {
         if (host == null || host.isEmpty()) {
             return null;
         }
-        String authority = trim(host).toLowerCase(Locale.ROOT);
-        if (authority.isEmpty()) {
+        String authority = trimAndLower(host);
+        if (authority == null || authority.isEmpty()) {
             return null;
         }
         String defaultPort = "http".equals(scheme) ? ":80" : ":443";

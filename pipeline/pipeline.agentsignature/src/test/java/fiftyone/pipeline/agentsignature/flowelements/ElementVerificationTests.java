@@ -464,6 +464,46 @@ public class ElementVerificationTests {
         }
     }
 
+    /**
+     * A covered value holding a character outside ASCII can't be rebuilt,
+     * wherever it comes from. A value the signature does not cover changes
+     * nothing.
+     */
+    @Test
+    public void valueOutsideAsciiIsComponentUnavailable() throws Exception {
+        serveKey();
+        Pipeline pipeline = pipeline(builder());
+        String[][] cases = {
+            {"@path", "server.request-path", "/caf\u00e9"},
+            {"@query", "server.request-query", "a=\u00e9"},
+            {"@method", "server.request-method", "G\u00c9T"},
+            {"@scheme", "header.protocol", "https\u00a0"},
+            {"protocol", "header.protocol", "https\u00a0"},
+            {"@target-uri", "header.protocol", "\u00a0https"},
+            {"@target-uri", "server.request-path", "/caf\u00e9"},
+            {"host", "header.host", "example.com\u2003"},
+        };
+        for (String[] item : cases) {
+            Map<String, Object> evidence = signed(new RequestSigner.Options());
+            evidence.put("server.request-method", "GET");
+            evidence.put("server.request-path", "/");
+            evidence.put("server.request-query", "");
+            evidence.put(item[1], item[2]);
+            String input = (String) evidence.get("header.signature-input");
+            evidence.put("header.signature-input", input.replaceFirst(
+                "\\(", "(\"" + item[0] + "\" "));
+            FlowData data = process(pipeline, evidence);
+            assertEquals(Constants.REASON_COMPONENT_UNAVAILABLE,
+                result(data).getAgentSignatureReason().getValue(), item[0]);
+            assertEquals(Constants.STATUS_UNVERIFIED,
+                result(data).getAgentSignature().getValue(), item[0]);
+        }
+        Map<String, Object> evidence = signed(new RequestSigner.Options());
+        evidence.put("server.request-path", "/caf\u00e9");
+        assertOutcome(process(pipeline, evidence),
+            Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+    }
+
     @Test
     public void hostOfOnlySpacesIsComponentUnavailable() throws Exception {
         serveKey();
