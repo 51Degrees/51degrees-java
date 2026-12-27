@@ -42,7 +42,6 @@ import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -54,8 +53,8 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.LongSupplier;
 import java.util.function.Predicate;
-import java.util.function.Supplier;
 
 /**
  * Fetches an agent's key directory, agent card or card registry over HTTPS.
@@ -70,7 +69,8 @@ final class DirectoryFetcher {
 
     private final HttpClient httpClient;
     private final Logger logger;
-    private final Supplier<Instant> clock;
+    /** Gives the time that the age of an entry is measured from. */
+    private final LongSupplier nanoTime;
     private final int maxResponseBytes;
     private final ScheduledExecutorService timer;
     private final ExecutorService resolver;
@@ -101,7 +101,7 @@ final class DirectoryFetcher {
      * Construct a fetcher.
      * @param httpClient the client to open connections with
      * @param logger the logger, or null
-     * @param clock the source of the current time, which the tests replace
+     * @param nanoTime gives System.nanoTime, which the tests replace
      * @param maxResponseBytes the number of bytes read from a response
      *                         before it is abandoned
      * @param timer closes a connection whose time limit has passed, as a
@@ -114,11 +114,11 @@ final class DirectoryFetcher {
     DirectoryFetcher(
         HttpClient httpClient,
         Logger logger,
-        Supplier<Instant> clock,
+        LongSupplier nanoTime,
         int maxResponseBytes,
         ScheduledExecutorService timer,
         ExecutorService resolver) {
-        this(httpClient, logger, clock, maxResponseBytes, timer, resolver,
+        this(httpClient, logger, nanoTime, maxResponseBytes, timer, resolver,
             InetAddress::getAllByName, AddressRule::isAllowed);
     }
 
@@ -131,14 +131,14 @@ final class DirectoryFetcher {
     DirectoryFetcher(
         HttpClient httpClient,
         Logger logger,
-        Supplier<Instant> clock,
+        LongSupplier nanoTime,
         int maxResponseBytes,
         ScheduledExecutorService timer,
         ExecutorService resolver,
         HostResolver hostResolver,
         Predicate<InetAddress> addressRule) {
-        this(httpClient, logger, clock, maxResponseBytes, timer, resolver,
-            hostResolver, addressRule, new WarnedKeys(System::nanoTime));
+        this(httpClient, logger, nanoTime, maxResponseBytes, timer, resolver,
+            hostResolver, addressRule, new WarnedKeys(nanoTime));
     }
 
     /**
@@ -149,14 +149,14 @@ final class DirectoryFetcher {
     DirectoryFetcher(
         HttpClient httpClient,
         Logger logger,
-        Supplier<Instant> clock,
+        LongSupplier nanoTime,
         int maxResponseBytes,
         ScheduledExecutorService timer,
         ExecutorService resolver,
         HostResolver hostResolver,
         Predicate<InetAddress> addressRule,
         WarnedKeys failuresLogged) {
-        this(httpClient, logger, clock, maxResponseBytes, timer, resolver,
+        this(httpClient, logger, nanoTime, maxResponseBytes, timer, resolver,
             hostResolver, addressRule, failuresLogged, null);
     }
 
@@ -169,7 +169,7 @@ final class DirectoryFetcher {
     DirectoryFetcher(
         HttpClient httpClient,
         Logger logger,
-        Supplier<Instant> clock,
+        LongSupplier nanoTime,
         int maxResponseBytes,
         ScheduledExecutorService timer,
         ExecutorService resolver,
@@ -183,7 +183,7 @@ final class DirectoryFetcher {
         this.addressRule = addressRule;
         this.httpClient = httpClient;
         this.logger = logger;
-        this.clock = clock;
+        this.nanoTime = nanoTime;
         this.maxResponseBytes = maxResponseBytes;
         this.timer = timer;
         this.resolver = resolver;
@@ -401,13 +401,12 @@ final class DirectoryFetcher {
             return notFetched(url, exception.getMessage());
         } catch (NotStartedException exception) {
             // The fetch was never made, because a bound on the threads was
-            // full or a host name lookup didn't finish in time. The entry
-            // is dated at the start of 1970, as a fetch the cache refused
-            // is, so it counts as old at once and is not remembered. The
-            // agent's next request tries again.
+            // full or a host name lookup didn't finish in time. It is not
+            // remembered, so the agent's next request tries again, as it
+            // does after a fetch the cache refused.
             logFailure(Messages.LOG_DIRECTORY_FETCH_FAILED, url,
                 exception.timedOut ? type : null, exception.getMessage());
-            return DirectoryEntry.failed(Instant.EPOCH, exception.getMessage());
+            return DirectoryEntry.notRemembered(exception.getMessage());
         } catch (IOException | RuntimeException exception) {
             return failed(url, type, describe(exception, deadline));
         }
@@ -427,7 +426,7 @@ final class DirectoryFetcher {
             return notFetched(url, "the directory could not be read");
         }
         reportMillisecondTimes(url, directory);
-        return DirectoryEntry.succeeded(directory, null, clock.get(), null);
+        return DirectoryEntry.succeeded(directory, null, nanoTime.getAsLong(), null);
     }
 
     /**
@@ -567,7 +566,7 @@ final class DirectoryFetcher {
         }
         if (card.getJwks() != null) {
             return DirectoryEntry.succeeded(
-                card.getJwks(), card, clock.get(), null);
+                card.getJwks(), card, nanoTime.getAsLong(), null);
         }
         if (card.getJwksUri() == null || card.getJwksUri().isEmpty()) {
             return failed(url, Constants.AGENT_TYPE_CIMD,
@@ -628,7 +627,7 @@ final class DirectoryFetcher {
             return DirectoryEntry.succeeded(
                 directory,
                 card,
-                clock.get(),
+                nanoTime.getAsLong(),
                 maxAgeMillis(response.getHeader("cache-control")));
         }
     }
@@ -1132,7 +1131,7 @@ final class DirectoryFetcher {
 
     private DirectoryEntry failed(String url, String type, String reason) {
         logFailure(Messages.LOG_DIRECTORY_FETCH_FAILED, url, type, reason);
-        return DirectoryEntry.failed(clock.get(), reason);
+        return DirectoryEntry.failed(nanoTime.getAsLong(), reason);
     }
 
     /**
@@ -1143,7 +1142,7 @@ final class DirectoryFetcher {
      */
     private DirectoryEntry notFetched(String url, String reason) {
         logNotFetched(url, reason);
-        return DirectoryEntry.failed(clock.get(), reason);
+        return DirectoryEntry.failed(nanoTime.getAsLong(), reason);
     }
 
     /**

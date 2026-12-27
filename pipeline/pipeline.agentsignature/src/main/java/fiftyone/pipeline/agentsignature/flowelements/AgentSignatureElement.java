@@ -261,7 +261,7 @@ public final class AgentSignatureElement
         fetcher = new DirectoryFetcher(
             httpClient,
             this.logger,
-            clock,
+            configuration.nanoTime,
             configuration.maxResponseBytes,
             timer,
             resolver,
@@ -272,7 +272,7 @@ public final class AgentSignatureElement
         registryFetcher = new DirectoryFetcher(
             httpClient,
             this.logger,
-            clock,
+            configuration.nanoTime,
             configuration.maxResponseBytes,
             timer,
             resolver,
@@ -282,7 +282,7 @@ public final class AgentSignatureElement
             clientRequests);
         cache = new DirectoryCache(
             fetcher,
-            clock,
+            configuration.nanoTime,
             configuration.cacheSize,
             configuration.cacheLifetimeMillis,
             configuration.negativeCacheLifetimeMillis,
@@ -295,7 +295,7 @@ public final class AgentSignatureElement
         startReachabilityCheck(new DirectoryFetcher(
             httpClient,
             null,
-            clock,
+            configuration.nanoTime,
             configuration.maxResponseBytes,
             timer,
             resolver,
