@@ -178,10 +178,12 @@ public interface ClientsidePropertyServiceCore {
 
         /**
          * The cache control value for a response built while processing
-         * recorded errors. A browser may keep it but must ask before using
-         * it again, and with no ETag the next request gets a full response.
+         * recorded errors, or without a value the Pipeline accepts. A
+         * browser may keep it but must ask before using it again, and with
+         * no ETag the next request gets a full response.
          */
-        private static final String FAILED_CACHE_CONTROL = "private, no-cache";
+        private static final String NOT_CACHED_CACHE_CONTROL =
+            "private, no-cache";
 
         /**
          * The digest the ETag holds. Every Java platform provides it.
@@ -259,6 +261,37 @@ public interface ClientsidePropertyServiceCore {
         }
 
         /**
+         * Whether every element knows the Evidence it accepts. Until then
+         * there is no telling which values the ETag is to be made from.
+         */
+        private boolean isAcceptedEvidenceKnown() {
+            getHeadersAffectingJavaScript();
+            return headersComplete;
+        }
+
+        /**
+         * Whether the request carried a value whose key the Pipeline
+         * accepts and which is not in the Evidence. The Cloud Request Engine
+         * can learn the keys it accepts while a request is processed, which
+         * is after the Evidence was collected.
+         */
+        private boolean lacksAcceptedEvidence(FlowData flowData) {
+            Map<String, Object> evidence = flowData.getEvidence().asKeyMap();
+            Object supplied = evidence.get(ShareUsageEvidence.HTTP_REQUEST_KEY);
+            if (supplied instanceof WebRequestEvidence == false) {
+                return false;
+            }
+            EvidenceKeyFilter filter = pipeline.getEvidenceKeyFilter();
+            for (String key : ((WebRequestEvidence) supplied).keySet()) {
+                if (evidence.containsKey(key) == false &&
+                    filter.include(key)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /**
          * Set how many seconds a browser may keep a good response before it
          * asks again, the max-age of the Cache-Control header. The default
          * is {@link fiftyone.pipeline.web.Constants#DEFAULT_CLIENTSIDE_CACHE_MAX_AGE_SECONDS}.
@@ -314,6 +347,10 @@ public interface ClientsidePropertyServiceCore {
             HttpServletResponse response,
             ContentTypes contentType) throws IOException {
             FlowData flowData = flowDataProviderCore.getFlowData(request);
+
+            // Read before the ETag is made, as the keys can arrive between
+            // the two when another request fetches them.
+            boolean known = isAcceptedEvidenceKnown();
             String etag = getETag(flowData);
 
             // A response built while processing recorded errors may lack the
@@ -321,6 +358,11 @@ public interface ClientsidePropertyServiceCore {
             // into a 304 once processing works again.
             Collection<FlowError> errors = flowData.getErrors();
             boolean failed = errors != null && errors.isEmpty() == false;
+
+            // Nor is a response kept that was built without a value the
+            // Pipeline accepts, or while that can't be told.
+            boolean notCached = failed || known == false ||
+                lacksAcceptedEvidence(flowData);
 
             // A Pipeline without the builder for this endpoint is a
             // configuration error, so it is reported before a matching
@@ -357,7 +399,7 @@ public interface ClientsidePropertyServiceCore {
                     break;
             }
 
-            if (ifNoneMatchApplies(request, etag)) {
+            if (known && ifNoneMatchApplies(request, etag)) {
                 answerMatch(request, response, etag);
             } else {
                 // Otherwise, return the requested content to the client.
@@ -378,7 +420,7 @@ public interface ClientsidePropertyServiceCore {
                 setHeaders(
                     response,
                     etag,
-                    failed,
+                    notCached,
                     content,
                     contentType == ContentTypes.JavaScript ? "x-javascript" : "json");
 
@@ -411,7 +453,8 @@ public interface ClientsidePropertyServiceCore {
          * Answer the request if its If-None-Match matches the ETag of the
          * Evidence in the FlowData. A Pipeline without the builder for the
          * endpoint is left to be processed, so that the configuration error
-         * is reported.
+         * is reported, and so is a request that comes before every element
+         * knows the Evidence it accepts, as it has no ETag yet.
          */
         private boolean serveNotModified(
             FlowData flowData,
@@ -419,7 +462,8 @@ public interface ClientsidePropertyServiceCore {
             HttpServletResponse response,
             Class<? extends FlowElement<?, ?>> builder) {
             if (pipeline == null ||
-                flowData.getPipeline().getElement(builder) == null) {
+                flowData.getPipeline().getElement(builder) == null ||
+                isAcceptedEvidenceKnown() == false) {
                 return false;
             }
             String etag = getETag(flowData);
@@ -658,8 +702,9 @@ public interface ClientsidePropertyServiceCore {
          * @param response the {@link HttpServletResponse} to add the response
          *                 headers to
          * @param etag the ETag
-         * @param failed true when processing recorded errors, which sends
-         *               no-cache in place of max-age, and no ETag
+         * @param notCached true for a response the browser is not to use
+         *                  again without asking, which sends no-cache in
+         *                  place of max-age, and no ETag
          * @param content the content, or null if there is none. Its length
          *                in bytes, in the character encoding the response is
          *                written with, is the 'Content-Length' header
@@ -668,7 +713,7 @@ public interface ClientsidePropertyServiceCore {
         private void setHeaders(
             HttpServletResponse response,
             String etag,
-            boolean failed,
+            boolean notCached,
             String content,
             String contentType) {
             response.setContentType("application/" + contentType);
@@ -676,7 +721,7 @@ public interface ClientsidePropertyServiceCore {
                 0 :
                 content.getBytes(characterEncoding(response)).length);
             response.setStatus(200);
-            setCachingHeaders(response, etag, failed);
+            setCachingHeaders(response, etag, notCached);
         }
 
         /**
@@ -694,26 +739,27 @@ public interface ClientsidePropertyServiceCore {
 
         /**
          * Set the headers a 200 and the 304 that stands for it both carry,
-         * which are Vary, Cache-Control, the ETag unless processing recorded
-         * errors, and the CORS header.
+         * which are Vary, Cache-Control, the ETag unless the response is not
+         * cached, and the CORS header.
          * @param response the {@link HttpServletResponse} to add the response
          *                 headers to
          * @param etag the ETag
-         * @param failed true when processing recorded errors, which sends
-         *               no-cache in place of max-age, and no ETag
+         * @param notCached true for a response the browser is not to use
+         *                  again without asking, which sends no-cache in
+         *                  place of max-age, and no ETag
          */
         private void setCachingHeaders(
             HttpServletResponse response,
             String etag,
-            boolean failed) {
+            boolean notCached) {
             // Where no header affects the response there is no Vary header,
             // rather than an empty one.
             List<String> vary = getHeadersAffectingJavaScript();
             if (vary.isEmpty() == false) {
                 response.setHeader("Vary", stringJoin(vary, ","));
             }
-            if (failed) {
-                response.setHeader("Cache-Control", FAILED_CACHE_CONTROL);
+            if (notCached) {
+                response.setHeader("Cache-Control", NOT_CACHED_CACHE_CONTROL);
             } else {
                 response.setHeader("Cache-Control", cacheControl);
                 response.setHeader("ETag", etag);
