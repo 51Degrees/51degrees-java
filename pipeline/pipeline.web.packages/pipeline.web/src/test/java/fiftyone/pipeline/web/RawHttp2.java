@@ -29,6 +29,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.Socket;
+import java.net.SocketException;
 import java.nio.charset.StandardCharsets;
 
 /**
@@ -73,20 +74,21 @@ final class RawHttp2 {
         try (Socket socket = new Socket(
             InetAddress.getLoopbackAddress(), port)) {
             socket.setSoTimeout(SOCKET_TIMEOUT_MS);
+            return isAnswered(socket, block.toByteArray());
+        }
+    }
+
+    private static boolean isAnswered(Socket socket, byte[] block)
+        throws IOException {
+        try {
             OutputStream out = socket.getOutputStream();
             out.write("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".getBytes(
                 StandardCharsets.ISO_8859_1));
             write(out, SETTINGS, 0, 0, new byte[0]);
-            write(out, HEADERS, END_STREAM | END_HEADERS, 1,
-                block.toByteArray());
+            write(out, HEADERS, END_STREAM | END_HEADERS, 1, block);
             DataInputStream in = new DataInputStream(socket.getInputStream());
             while (true) {
-                int start;
-                try {
-                    start = in.readInt();
-                } catch (EOFException e) {
-                    return false;
-                }
+                int start = in.readInt();
                 int type = start & 0xff;
                 int flags = in.readUnsignedByte();
                 in.readInt();
@@ -100,6 +102,10 @@ final class RawHttp2 {
                     return true;
                 }
             }
+        } catch (EOFException | SocketException e) {
+            // A server that closes the connection before it has read all that
+            // was sent resets it.
+            return false;
         }
     }
 
