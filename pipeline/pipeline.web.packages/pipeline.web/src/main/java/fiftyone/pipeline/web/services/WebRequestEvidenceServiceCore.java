@@ -52,8 +52,9 @@ public interface WebRequestEvidenceServiceCore {
      * <p>
      * The three signature headers are read with getHeaders, so a wrapper that
      * changes one of them has to override that method. Where the request
-     * target is in absolute form, its host is used in place of the Host
-     * header, including one that a wrapper gives. On Jetty the target is read
+     * target is in absolute form, or the request is an HTTP/2 one with an
+     * :authority field, its host is used in place of the Host header,
+     * including one that a wrapper gives. On Jetty the target is read
      * from Jetty's own request, which is found inside any
      * {@link javax.servlet.ServletRequestWrapper} and not inside a request
      * object of another kind. The Host header is used there.
@@ -147,8 +148,9 @@ public interface WebRequestEvidenceServiceCore {
             WebRequestEvidence.of(flowData);
 
             // The authority of the request target replaces the Host header,
-            // as RFC 9112 section 3.2.2 requires. Where it names no host, the
-            // request has none.
+            // as RFC 9112 section 3.2.2 requires, and so does the :authority
+            // field of HTTP/2. Where a target names no host, the request has
+            // none.
             String authority = RequestTarget.authority(request);
             Enumeration<String> headerNames = request.getHeaderNames();
             if (headerNames != null) {

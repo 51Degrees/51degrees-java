@@ -126,8 +126,14 @@ public class SignatureHeaderEvidenceTests {
         server.stop();
     }
 
-    /** The Evidence for an element that accepts every key. */
     private Map<String, Object> collect(HttpServletRequest request) {
+        return collect(evidenceService, request);
+    }
+
+    /** The Evidence for an element that accepts every key. */
+    static Map<String, Object> collect(
+        WebRequestEvidenceServiceCore evidenceService,
+        HttpServletRequest request) {
         final Map<String, Object> result =
             new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         FlowData flowData = mock(FlowData.class);

@@ -33,8 +33,14 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Reads the authority of a request target in absolute form, such as
- * example.com:8080 in {@code GET http://example.com:8080/page HTTP/1.1}.
+ * Reads the host a request names outside its Host header, which is the
+ * authority of an HTTP/1.1 target in absolute form, such as example.com:8080
+ * in {@code GET http://example.com:8080/page HTTP/1.1}, or the :authority
+ * field of an HTTP/2 request.
+ * <p>
+ * Over HTTP/2 the server name and port of the server's own request give the
+ * :authority field, and the Host header where there is none, as RFC 9113
+ * section 8.3.1 describes. The rest is about HTTP/1.1.
  * <p>
  * The servlet API gives no target as sent. Its getServerName is no
  * substitute, because a server or a filter can also set it from its own
@@ -78,6 +84,10 @@ final class RequestTarget {
     private static final Pattern ABSOLUTE = Pattern.compile(
         "^([A-Za-z][A-Za-z0-9+.-]*)://([^/?#]*)");
 
+    private static final int HTTP_PORT = 80;
+
+    private static final int HTTPS_PORT = 443;
+
     private RequestTarget() {
     }
 
@@ -87,9 +97,13 @@ final class RequestTarget {
      * https target names no host, which RFC 9110 section 4.2.1 does not
      * allow. It is null where a target of another scheme names none, where
      * the target is not in absolute form, and where the server does not give
-     * it.
+     * it. For HTTP/2 see {@link #http2Authority}.
      */
     static String authority(HttpServletRequest request) {
+        String protocol = request.getProtocol();
+        if (protocol != null && protocol.startsWith("HTTP/2")) {
+            return http2Authority(request);
+        }
         String target = jettyTarget(request);
         if (target == null) {
             // The path alone, except on a server that gives the whole target.
@@ -113,15 +127,64 @@ final class RequestTarget {
             "https".equalsIgnoreCase(scheme) ? "" : null;
     }
 
-    private static String jettyTarget(ServletRequest request) {
+    /**
+     * The host and any port of an HTTP/2 request, or null where the Host
+     * header stands. It stands where it names the same host and port, so its
+     * value stays as sent. The server gives the default port whether or not
+     * it was sent, so that port is left out.
+     */
+    private static String http2Authority(HttpServletRequest request) {
+        ServletRequest inner = unwrap(request);
+        String host = request.getHeader("Host");
+        if (inner == null || (host == null && isJetty(inner))) {
+            // Jetty gives the :authority field as the Host header, so without
+            // one the request names no host.
+            return null;
+        }
+        String authority = inner.getServerName();
+        if (authority == null || authority.isEmpty()) {
+            return null;
+        }
+        int port = inner.getServerPort();
+        int defaultPort = "https".equalsIgnoreCase(inner.getScheme()) ?
+            HTTPS_PORT : HTTP_PORT;
+        if (port > 0 && port != defaultPort) {
+            authority += ":" + port;
+        }
+        if (host != null) {
+            // An empty port and the default one both leave the host alone.
+            String named = host;
+            for (String suffix : new String[] {":" + defaultPort, ":"}) {
+                if (host.endsWith(suffix)) {
+                    named = host.substring(0, host.length() - suffix.length());
+                    break;
+                }
+            }
+            if (named.equalsIgnoreCase(authority)) {
+                return null;
+            }
+        }
+        return authority;
+    }
+
+    /** The server's own request, inside any wrappers. */
+    private static ServletRequest unwrap(ServletRequest request) {
         ServletRequest inner = request;
         for (int i = 0;
              i < MAX_WRAPPERS && inner instanceof ServletRequestWrapper;
              i++) {
             inner = ((ServletRequestWrapper) inner).getRequest();
         }
-        if (inner == null ||
-            JETTY_REQUEST.equals(inner.getClass().getName()) == false) {
+        return inner;
+    }
+
+    private static boolean isJetty(ServletRequest inner) {
+        return JETTY_REQUEST.equals(inner.getClass().getName());
+    }
+
+    private static String jettyTarget(ServletRequest request) {
+        ServletRequest inner = unwrap(request);
+        if (inner == null || isJetty(inner) == false) {
             return null;
         }
         Method method = ORIGINAL_URI.get(inner.getClass());
