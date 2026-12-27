@@ -197,8 +197,10 @@ public class AgentSignatureElementBuilder {
      * The registries are read once for the life of the process, on the
      * first request that needs a card. A registry or card that cannot be
      * fetched then is not tried again until the process restarts, unlike a
-     * key directory, which is fetched again and recovers on its own. Only
-     * the agent card Properties are affected.
+     * key directory, which is fetched again and recovers on its own. A card
+     * is used as soon as it is read, and requests wait for one only in the
+     * first fetch timeout of the read. Only the agent card Properties are
+     * affected.
      * @param url the address, which must be HTTPS
      * @return this builder
      */

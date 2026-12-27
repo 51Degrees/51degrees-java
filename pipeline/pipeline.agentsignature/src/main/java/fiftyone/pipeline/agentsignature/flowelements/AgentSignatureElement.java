@@ -62,14 +62,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
@@ -184,7 +181,7 @@ public final class AgentSignatureElement
     private final DirectoryCache cache;
     private final WarnedKeys sharedSecretKeysLogged;
     private final WarnedKeys pendingDirectoriesLogged;
-    private volatile CompletableFuture<Map<String, AgentCard>> cardsByKeyUrl;
+    private volatile RegistryRead registryRead;
     private volatile boolean closing = false;
 
     /**
@@ -1228,9 +1225,10 @@ public final class AgentSignatureElement
     /**
      * Find the agent card indexed under a key address. The registries are
      * read once, in the background, started by the first request that needs
-     * them. A request waits for them only until waitEnd, the end of its
-     * wait budget, and one that reaches it before they're read gets no
-     * card, because a card never changes whether a signature is valid.
+     * them. A card is used as soon as it is read. A request whose card has
+     * not been read waits for it until waitEnd, the end of its wait budget,
+     * and only in the first fetch timeout of the read. It then gets no card,
+     * because a card never changes whether a signature is valid.
      */
     private AgentCard findCardInRegistries(
         String keyUrl,
@@ -1240,35 +1238,30 @@ public final class AgentSignatureElement
             return null;
         }
         try {
-            CompletableFuture<Map<String, AgentCard>> cards = cardsByKeyUrl;
-            if (cards == null) {
+            RegistryRead read = registryRead;
+            if (read == null) {
                 synchronized (this) {
-                    cards = cardsByKeyUrl;
-                    if (cards == null) {
-                        cards = CompletableFuture.supplyAsync(
-                            this::loadCards, executor);
-                        cardsByKeyUrl = cards;
+                    read = registryRead;
+                    if (read == null) {
+                        RegistryRead started =
+                            new RegistryRead(fetchTimeoutMillis);
+                        executor.execute(() -> {
+                            try {
+                                loadCards(started);
+                            } finally {
+                                started.end();
+                            }
+                        });
+                        read = started;
+                        registryRead = started;
                     }
                 }
             }
-            while (cards.isDone() == false) {
-                long left = TimeUnit.NANOSECONDS.toMillis(
-                    waitEnd - System.nanoTime());
-                if (left <= 0 || data.isStopped()) {
-                    return null;
-                }
-                try {
-                    cards.get(Math.min(left, 20), TimeUnit.MILLISECONDS);
-                } catch (TimeoutException e) {
-                    // Not read yet, so check the stop and wait on.
-                }
-            }
-            Map<String, AgentCard> found = cards.getNow(null);
-            return found == null ? null : found.get(keyUrl);
+            return read.find(keyUrl, waitEnd, data::isStopped);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return null;
-        } catch (ExecutionException | RuntimeException | OutOfMemoryError e) {
+        } catch (RuntimeException | OutOfMemoryError e) {
             // An agent card only adds description to a result that is
             // already decided, so nothing here, a refused or failed thread
             // start among them, is worth failing a request for.
@@ -1277,13 +1270,13 @@ public final class AgentSignatureElement
     }
 
     /**
-     * Read every registry and the cards it lists, one after another. Closing
+     * Read every registry and the cards it lists into read, one after
+     * another. Closing
      * the element ends the read. Each registry left unread then has a debug
      * line that says so, and the cards left unread are in the count of the
      * registry being read.
      */
-    private Map<String, AgentCard> loadCards() {
-        Map<String, AgentCard> result = new HashMap<>();
+    private void loadCards(RegistryRead read) {
         try {
             // Each registry and each card gets the fetch time limit of its
             // own, so a slow card doesn't keep the cards after it from
@@ -1311,7 +1304,7 @@ public final class AgentSignatureElement
                     notRead--;
                     if (card.getJwksUri() != null &&
                         card.getJwksUri().isEmpty() == false) {
-                        result.put(card.getJwksUri(), card);
+                        read.add(card);
                     }
                 }
                 if (notRead > 0) {
@@ -1325,7 +1318,6 @@ public final class AgentSignatureElement
             registryFetcher.logRegistryFailure(
                 String.join(", ", registries), exception.getMessage());
         }
-        return result;
     }
 
     private static AgentSignatureOutcome fail(

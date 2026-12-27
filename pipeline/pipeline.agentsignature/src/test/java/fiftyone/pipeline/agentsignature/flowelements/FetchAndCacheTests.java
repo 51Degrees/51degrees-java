@@ -65,7 +65,7 @@ public class FetchAndCacheTests {
     private static final String DIRECTORY =
         RequestSigner.SIGNATURE_AGENT_DIRECTORY_URL;
 
-    private static final String DIRECTORY_JSON =
+    static final String DIRECTORY_JSON =
         "{\"keys\":[" + RequestSigner.ED25519_PUBLIC_JWK + "]}";
 
     private static final long LIFETIME = Duration.ofHours(1).toMillis();
@@ -663,7 +663,8 @@ public class FetchAndCacheTests {
      * first in the registry, each taking two thirds of the limit, and the
      * card that describes the agent still comes after them. Each slow card
      * leaves 750 ms of its limit to spare, so a loaded machine still meets
-     * it, while the two together pass the limit.
+     * it, while the two together pass the limit. A request waits only in the
+     * first of these limits, so the card describes a later one.
      */
     @Test
     public void slowCardsDoNotKeepLaterCardsFromBeingFetched()
@@ -689,9 +690,14 @@ public class FetchAndCacheTests {
             directory(DIRECTORY_JSON));
         RequestSigner.Options options = new RequestSigner.Options();
         options.signatureAgent = "https://example.com";
-        IAgentSignatureData result = process(
-            pipeline(builder().setRegistry(registry).setFetchTimeout(2250)),
-            options);
+        Pipeline pipeline =
+            pipeline(builder().setRegistry(registry).setFetchTimeout(2250));
+        IAgentSignatureData result = process(pipeline, options);
+        for (int i = 0; i < 2000 &&
+            result.getAgentSignatureName().hasValue() == false; i++) {
+            Thread.sleep(10);
+            result = process(pipeline, options);
+        }
         assertOutcome(result, Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
         assertEquals("Example Bot", result.getAgentSignatureName().getValue());
     }
@@ -909,7 +915,7 @@ public class FetchAndCacheTests {
         assertTrue(warnings.get(0).contains(DIRECTORY), warnings.get(0));
     }
 
-    private static List<String> messages() {
+    static List<String> messages() {
         return java.util.Collections.synchronizedList(new ArrayList<String>());
     }
 
@@ -917,7 +923,7 @@ public class FetchAndCacheTests {
      * Loggers that keep the element's warnings and debug messages and drop
      * everything else.
      */
-    private static ILoggerFactory loggers(
+    static ILoggerFactory loggers(
         List<String> warnings,
         List<String> debug) {
         return loggers(warnings, debug, messages());
@@ -1275,13 +1281,19 @@ public class FetchAndCacheTests {
 
     /** Read the registries, as the first request that needs them does. */
     private void readRegistries() throws Exception {
-        java.lang.reflect.Method method =
-            AgentSignatureElement.class.getDeclaredMethod("loadCards");
-        method.setAccessible(true);
-        method.invoke(element);
+        readRegistries(element);
     }
 
-    private static List<String> containing(List<String> all, String text) {
+    static void readRegistries(AgentSignatureElement element)
+        throws Exception {
+        java.lang.reflect.Method method =
+            AgentSignatureElement.class.getDeclaredMethod(
+                "loadCards", RegistryRead.class);
+        method.setAccessible(true);
+        method.invoke(element, new RegistryRead(0));
+    }
+
+    static List<String> containing(List<String> all, String text) {
         List<String> found = new ArrayList<>();
         for (String message : all.toArray(new String[0])) {
             if (message.contains(text)) {
