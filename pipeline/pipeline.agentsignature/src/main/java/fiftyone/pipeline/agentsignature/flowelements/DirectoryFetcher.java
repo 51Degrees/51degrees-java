@@ -216,11 +216,14 @@ final class DirectoryFetcher {
                 TimeUnit.MILLISECONDS.toNanos(Math.max(0, millis)));
         }
 
-        /** @return the milliseconds left, at least 1 */
+        /**
+         * The time left, rounded up, so that the deadline has passed once a
+         * wait of that length is over.
+         * @return the milliseconds left, at least 1
+         */
         long remainingMillis() {
-            long left = TimeUnit.NANOSECONDS.toMillis(
-                endNanos - System.nanoTime());
-            return Math.max(1, left);
+            long left = endNanos - System.nanoTime();
+            return left <= 0 ? 1 : (left - 1) / 1000000 + 1;
         }
 
         /** @return true once the time is up */

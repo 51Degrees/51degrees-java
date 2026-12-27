@@ -484,6 +484,26 @@ public class CardReadTests {
     }
 
     /**
+     * A wait for the time left ends no earlier than the deadline, so no fetch
+     * starts after one that took all of it.
+     */
+    @Test
+    public void deadlineHasPassedAfterTheTimeLeft() {
+        for (int i = 0; i < 20; i++) {
+            DirectoryFetcher.Deadline deadline =
+                DirectoryFetcher.Deadline.in(5);
+            long left = TimeUnit.MILLISECONDS.toNanos(
+                deadline.remainingMillis());
+            long start = System.nanoTime();
+            while (System.nanoTime() - start < left) {
+                Thread.yield();
+            }
+            assertTrue(deadline.passed());
+        }
+        assertEquals(1, DirectoryFetcher.Deadline.in(0).remainingMillis());
+    }
+
+    /**
      * Where the read ends early in the only registry, one warning says why,
      * before the one that counts the cards. A registry that did not arrive has
      * none to count.
