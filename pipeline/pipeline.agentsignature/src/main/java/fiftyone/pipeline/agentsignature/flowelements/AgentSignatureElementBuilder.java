@@ -300,7 +300,8 @@ public class AgentSignatureElementBuilder {
     }
 
     /**
-     * Replace System.nanoTime for the keys warned of, for the tests.
+     * Replace System.nanoTime for the age of a key directory, a card, a
+     * failed fetch, and a key warned of, for the tests.
      * @param nanoTime gives a time in nanoseconds
      * @return this builder
      */
