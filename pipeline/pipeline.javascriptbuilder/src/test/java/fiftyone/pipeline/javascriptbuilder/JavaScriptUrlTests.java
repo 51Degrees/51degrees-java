@@ -26,14 +26,19 @@ import fiftyone.common.testhelpers.TestLogger;
 import fiftyone.common.testhelpers.TestLoggerFactory;
 import fiftyone.pipeline.core.data.Evidence;
 import fiftyone.pipeline.core.data.EvidenceKeyFilter;
+import fiftyone.pipeline.core.data.EvidenceKeyFilterWhitelist;
 import fiftyone.pipeline.core.data.FlowData;
+import fiftyone.pipeline.core.data.FlowError;
 import fiftyone.pipeline.core.exceptions.PipelineConfigurationException;
+import fiftyone.pipeline.core.exceptions.PipelineDataException;
+import fiftyone.pipeline.core.flowelements.FlowElement;
 import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.core.flowelements.PipelineBuilder;
 import fiftyone.pipeline.engines.fiftyone.flowelements.SequenceElementBuilder;
 import fiftyone.pipeline.javascriptbuilder.flowelements.JavaScriptBuilderElement;
 import fiftyone.pipeline.javascriptbuilder.flowelements.JavaScriptBuilderElementBuilder;
 import fiftyone.pipeline.javascriptbuilder.helpers.AcceptingElement;
+import fiftyone.pipeline.jsonbuilder.data.JsonBuilderData;
 import fiftyone.pipeline.jsonbuilder.flowelements.JsonBuilderElement;
 import fiftyone.pipeline.jsonbuilder.flowelements.JsonBuilderElementBuilder;
 import org.json.JSONObject;
@@ -44,11 +49,18 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.ILoggerFactory;
 import org.slf4j.Logger;
 
-import java.lang.reflect.Method;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
+import java.net.URLDecoder;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -304,13 +316,18 @@ public class JavaScriptUrlTests {
         try (FlowData flowData = pipeline.createFlowData()) {
             flowData.addEvidence("query.field", "a-value");
             flowData.process();
-            Matcher parameters = Pattern
-                .compile("arameters = .*?(\\{(?:\"[^}]*)?\\})").matcher(
-                    flowData.getFromElement(jsElement).getJavaScript());
-            assertTrue(parameters.find(),
-                "No parameters object in the script.");
-            return new JSONObject(parameters.group(1));
+            return parameters(
+                flowData.getFromElement(jsElement).getJavaScript());
         }
+    }
+
+    /** The parameters object in the script. */
+    private static JSONObject parameters(String javaScript) {
+        Matcher parameters = Pattern
+            .compile("arameters = .*?(\\{(?:\"[^}]*)?\\})")
+            .matcher(javaScript);
+        assertTrue(parameters.find(), "No parameters object in the script.");
+        return new JSONObject(parameters.group(1));
     }
 
     /**
@@ -344,11 +361,12 @@ public class JavaScriptUrlTests {
     }
 
     /**
-     * An engine's keys can change when it refreshes, and each script follows
-     * the keys accepted at that time.
+     * A filter that the Pipeline asks for each request can change what it
+     * accepts, as the Cloud Request Engine's does once its list of keys is
+     * known. Each script follows what the filter accepts at that time.
      */
     @Test
-    public void Parameters_FollowTheKeysAcceptedAfterARefresh()
+    public void Parameters_FollowAFilterThatChanges()
         throws Exception {
         AtomicReference<String> accepted = new AtomicReference<>("query.other");
         EvidenceKeyFilter filter = new EvidenceKeyFilter() {
@@ -383,21 +401,281 @@ public class JavaScriptUrlTests {
         }
     }
 
+    private static final EvidenceKeyFilter THROWS = new EvidenceKeyFilter() {
+        @Override
+        public boolean include(String key) {
+            throw new IllegalStateException("The keys are not known.");
+        }
+
+        @Override
+        public Integer order(String key) {
+            throw new IllegalStateException("The keys are not known.");
+        }
+    };
+
     /**
-     * Flow Data that gives no filter accepts nothing.
+     * Runs the JavaScript Builder on Flow Data that gives the answers to the
+     * methods they are for, and accepts the keys given.
+     */
+    private static AcceptingElement running(
+        JavaScriptBuilderElement jsElement,
+        Map<String, Supplier<Object>> answers,
+        String... keys) {
+        return new AcceptingElement(keys) {
+            @Override
+            protected void processInternal(FlowData data) {
+                FlowData answering = (FlowData) Proxy.newProxyInstance(
+                    getClass().getClassLoader(),
+                    new Class<?>[] {FlowData.class},
+                    (proxy, method, arguments) -> {
+                        Supplier<Object> answer =
+                            answers.get(method.getName());
+                        if (answer != null) {
+                            return answer.get();
+                        }
+                        try {
+                            return method.invoke(data, arguments);
+                        } catch (InvocationTargetException e) {
+                            throw e.getCause();
+                        }
+                    });
+                try {
+                    jsElement.process(answering);
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        };
+    }
+
+    /** Every warning logged, by any element. */
+    private List<String> warnings() {
+        List<String> warnings = new ArrayList<>();
+        for (TestLogger logger : loggerFactory.loggers) {
+            warnings.addAll(logger.warningsLogged);
+        }
+        return warnings;
+    }
+
+    /**
+     * An element whose filter throws or is null accepts nothing, on its own
+     * and in a parallel group. The keys of the JavaScript Builder and of the
+     * other elements stay parameters, no error is recorded, and one warning is
+     * logged however many requests there are.
+     */
+    @ParameterizedTest
+    @CsvSource({"true,false", "true,true", "false,false", "false,true"})
+    public void Parameters_AnElementsKeysCannotBeRead_OthersStay(
+        boolean isThrowing,
+        boolean isInGroup) throws Exception {
+        // This filter is not a list, so the Pipeline asks it after the first.
+        EvidenceKeyFilter other = new EvidenceKeyFilter() {
+            @Override
+            public boolean include(String key) {
+                return "query.other".equalsIgnoreCase(key);
+            }
+
+            @Override
+            public Integer order(String key) {
+                return include(key) ? 0 : null;
+            }
+        };
+        AcceptingElement unread =
+            new AcceptingElement(isThrowing ? THROWS : null);
+        AcceptingElement read = new AcceptingElement(other);
+        JavaScriptBuilderElement jsElement = builderElement();
+        // The JSON, and no Promise Property, which are what the script asks
+        // other elements for.
+        JsonBuilderData json = mock(JsonBuilderData.class);
+        when(json.getJson()).thenReturn("{}");
+        Map<String, Supplier<Object>> answers = new HashMap<>();
+        answers.put("get", () -> json);
+        answers.put("getAs", () -> {
+            throw new PipelineDataException("No such Property.");
+        });
+        PipelineBuilder builder = new PipelineBuilder(loggerFactory);
+        if (isInGroup) {
+            builder.addFlowElementsParallel(
+                new FlowElement<?, ?>[] {unread, read});
+        } else {
+            builder.addFlowElement(unread).addFlowElement(read);
+        }
+        JSONObject expected = new JSONObject()
+            .put("other", "kept")
+            .put("fod-js-object-name", "named");
+        try (Pipeline pipeline = builder
+            .addFlowElement(running(jsElement, answers))
+            .setSuppressProcessException(true)
+            .build()) {
+            for (int i = 0; i < 3; i++) {
+                try (FlowData flowData = pipeline.createFlowData()) {
+                    flowData.addEvidence("query.field", "left-out");
+                    flowData.addEvidence("query.other", "kept");
+                    flowData.addEvidence("query.fod-js-object-name", "named");
+                    flowData.process();
+                    for (FlowError error : flowData.getErrors()) {
+                        throw new AssertionError(
+                            "An error was recorded.", error.getThrowable());
+                    }
+                    JSONObject actual = parameters(
+                        flowData.getFromElement(jsElement).getJavaScript());
+                    assertTrue(expected.similar(actual),
+                        "The parameters are " + actual);
+                }
+            }
+        }
+        assertEquals(Collections.singletonList(
+            "The evidence accepted by accepting could not be read, so the " +
+                "JavaScript has no parameters that only it accepts. This is " +
+                "reported once."), warnings());
+    }
+
+    /**
+     * Where the Flow Data's own filter throws or is null, each element is
+     * asked, and one warning is logged.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    public void Parameters_NoFilterFromTheFlowData_ElementsAreAsked(
+        boolean isThrowing) throws Exception {
+        JavaScriptBuilderElement jsElement = builderElement();
+        AcceptingElement runs = running(
+            jsElement,
+            Collections.singletonMap(
+                "getEvidenceKeyFilter", () -> isThrowing ? THROWS : null),
+            "query.other");
+        JSONObject expected = new JSONObject()
+            .put("other", "kept")
+            .put("fod-js-object-name", "named");
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+            .addFlowElement(new SequenceElementBuilder(loggerFactory).build())
+            .addFlowElement(new JsonBuilderElementBuilder(loggerFactory).build())
+            .addFlowElement(runs)
+            .build()) {
+            for (int i = 0; i < 3; i++) {
+                try (FlowData flowData = pipeline.createFlowData()) {
+                    flowData.addEvidence("query.field", "left-out");
+                    flowData.addEvidence("query.other", "kept");
+                    flowData.addEvidence("query.fod-js-object-name", "named");
+                    flowData.process();
+                    JSONObject actual = parameters(
+                        flowData.getFromElement(jsElement).getJavaScript());
+                    assertTrue(expected.similar(actual),
+                        "The parameters are " + actual);
+                }
+            }
+        }
+        assertEquals(Collections.singletonList(
+            "The evidence accepted by the Pipeline could not be read, so the " +
+                "JavaScript has no parameters that only it accepts. This is " +
+                "reported once."), warnings());
+    }
+
+    /** The parameters in the script made for the Evidence given. */
+    private JSONObject parametersFor(
+        EvidenceKeyFilter filter,
+        String... evidence) throws Exception {
+        JavaScriptBuilderElement jsElement = builderElement();
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+            .addFlowElement(new AcceptingElement(filter))
+            .addFlowElement(new SequenceElementBuilder(loggerFactory).build())
+            .addFlowElement(new JsonBuilderElementBuilder(loggerFactory).build())
+            .addFlowElement(jsElement)
+            .build();
+             FlowData flowData = pipeline.createFlowData()) {
+            for (int i = 0; i < evidence.length; i += 2) {
+                flowData.addEvidence(evidence[i], evidence[i + 1]);
+            }
+            flowData.process();
+            return parameters(
+                flowData.getFromElement(jsElement).getJavaScript());
+        }
+    }
+
+    /** Accepts every key. */
+    private static final EvidenceKeyFilter EVERY_KEY = new EvidenceKeyFilter() {
+        @Override
+        public boolean include(String key) {
+            return true;
+        }
+
+        @Override
+        public Integer order(String key) {
+            return 0;
+        }
+    };
+
+    /**
+     * A value that is null is no parameter, and the others are kept. The
+     * Pipeline's own Evidence holds no null, so another kind is given.
      */
     @Test
-    public void Parameters_AreNoneWithoutAFilter() throws Exception {
+    public void Parameters_NullValue_IsLeftOut() throws Exception {
+        Map<String, Object> values = new HashMap<>();
+        values.put("query.field", null);
+        values.put("query.other", "kept");
         Evidence evidence = mock(Evidence.class);
-        when(evidence.asKeyMap()).thenReturn(
-            Collections.<String, Object>singletonMap("query.field", "a-value"));
-        FlowData flowData = mock(FlowData.class);
-        when(flowData.getEvidence()).thenReturn(evidence);
-        Method getParameters = JavaScriptBuilderElement.class
-            .getDeclaredMethod("getParameters", FlowData.class);
-        getParameters.setAccessible(true);
-        assertEquals(Collections.emptyMap(),
-            getParameters.invoke(builderElement(), flowData));
+        when(evidence.asKeyMap()).thenReturn(values);
+        JavaScriptBuilderElement jsElement = builderElement();
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+            .addFlowElement(new SequenceElementBuilder(loggerFactory).build())
+            .addFlowElement(new JsonBuilderElementBuilder(loggerFactory).build())
+            .addFlowElement(running(
+                jsElement,
+                Collections.singletonMap("getEvidence", () -> evidence),
+                "query.field", "query.other"))
+            .build();
+             FlowData flowData = pipeline.createFlowData()) {
+            flowData.process();
+            JSONObject actual = parameters(
+                flowData.getFromElement(jsElement).getJavaScript());
+            assertTrue(new JSONObject().put("other", "kept").similar(actual),
+                "The parameters are " + actual);
+        }
+    }
+
+    /**
+     * With an element that accepts every key, the session id and the sequence
+     * are still left out, and so is a value that is not from the query.
+     */
+    @Test
+    public void Parameters_EveryKeyAccepted_AreTheQueryValues()
+        throws Exception {
+        JSONObject actual = parametersFor(
+            EVERY_KEY,
+            "query.field", "kept",
+            "query.session-id", "12345678-1234-4234-8234-1234567890ab",
+            "query.sequence", "1",
+            "cookie.field", "left-out");
+        assertTrue(new JSONObject().put("field", "kept").similar(actual),
+            "The parameters are " + actual);
+    }
+
+    /** A filter that minds the case of a key decides on the key as added. */
+    @Test
+    public void Parameters_CaseSensitiveFilter_KeyAsAdded() throws Exception {
+        JSONObject actual = parametersFor(
+            new EvidenceKeyFilterWhitelist(
+                Arrays.asList("query.field", "query.other"),
+                Comparator.<String>naturalOrder()),
+            "query.field", "kept", "query.Other", "left-out");
+        assertTrue(new JSONObject().put("field", "kept").similar(actual),
+            "The parameters are " + actual);
+    }
+
+    /** Any text is encoded in the script, and is the same once decoded. */
+    @Test
+    public void Parameters_AnyText_IsEncoded() throws Exception {
+        char[] many = new char[100000];
+        Arrays.fill(many, 'a');
+        for (String value : new String[] {
+            "a\"b'c\\d", "</script>", "a\u2028b\u2029c", "{}\r\n",
+            new String(many)}) {
+            String encoded = parametersFor(EVERY_KEY, "query.field", value)
+                .getString("field");
+            assertTrue(encoded.matches("[A-Za-z0-9.*_+%-]+"), encoded);
+            assertEquals(value, URLDecoder.decode(encoded, "UTF-8"));
+        }
     }
 
     /**

@@ -322,11 +322,20 @@ public class ServerRoutePassThroughTests {
                     scriptParameters(data.get(JavaScriptBuilderData.class)
                         .getJavaScript()));
             }
-            // The next request fetches the list, and the one after it finds
-            // it known.
+            // The next request fetches the list, after its Evidence was
+            // collected without the listed values, so its script has none.
+            // The one after it finds the list known.
             down = false;
+            assertFalse(
+                pipeline.getEvidenceKeyFilter().include("query.client-ip"));
             try (FlowData data = pipeline.createFlowData()) {
                 send(pipeline, data, supplied());
+                assertNoErrors(data);
+                assertTrue(pipeline.getEvidenceKeyFilter()
+                    .include("query.client-ip"), "The list is not known.");
+                assertEquals(Collections.<String, String>emptyMap(),
+                    scriptParameters(data.get(JavaScriptBuilderData.class)
+                        .getJavaScript()));
             }
             try (FlowData data = pipeline.createFlowData()) {
                 send(pipeline, data, supplied());
