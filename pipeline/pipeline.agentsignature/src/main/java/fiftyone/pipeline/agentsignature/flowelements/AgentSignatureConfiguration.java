@@ -80,6 +80,14 @@ final class AgentSignatureConfiguration {
      */
     int maximumLookups = MAXIMUM_LOOKUPS;
 
+    /**
+     * The most time the read of the registries and their cards takes in all,
+     * in milliseconds. The tests lower it.
+     */
+    long registryReadLimitMillis = REGISTRY_READ_LIMIT_MILLIS;
+
+    /** The default for {@link #registryReadLimitMillis}, one hour. */
+    static final long REGISTRY_READ_LIMIT_MILLIS = 60L * 60 * 1000;
     /** The default for {@link #maximumFetches}. */
     static final int MAXIMUM_FETCHES = 64;
     /** The default for {@link #maximumLookups}. */

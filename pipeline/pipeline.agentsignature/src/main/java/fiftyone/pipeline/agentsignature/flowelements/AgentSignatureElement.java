@@ -177,6 +177,7 @@ public final class AgentSignatureElement
     private final boolean allowInlineDirectory;
     private final long waitBudgetMillis;
     private final long fetchTimeoutMillis;
+    private final long registryReadLimitMillis;
     private final long clockSkewMillis;
     private final long maxLifetimeMillis;
     private final String reachabilityCheckUrl;
@@ -219,6 +220,7 @@ public final class AgentSignatureElement
         allowInlineDirectory = configuration.allowInlineDirectory;
         waitBudgetMillis = configuration.waitBudgetMillis;
         fetchTimeoutMillis = configuration.fetchTimeoutMillis;
+        registryReadLimitMillis = configuration.registryReadLimitMillis;
         clockSkewMillis = configuration.clockSkewMillis;
         maxLifetimeMillis = configuration.maxLifetimeMillis;
         reachabilityCheckUrl = configuration.reachabilityCheckUrl;
@@ -1314,7 +1316,8 @@ public final class AgentSignatureElement
      * Read every registry and the cards it lists into read, one after
      * another. Closing the element ends the read, and so does an HTTP client
      * that has not returned from a fetch, or as many host name lookups still
-     * running as the read may leave. Each registry left unread then has a line
+     * running as the read may leave, or the limit on the whole read. Each
+     * registry left unread then has a line
      * that says why, and the cards left unread are in the count of the
      * registry being read.
      */
@@ -1323,25 +1326,29 @@ public final class AgentSignatureElement
             // Each registry and each card gets the fetch time limit of its
             // own, so a slow card doesn't keep the cards after it from
             // being fetched.
+            DirectoryFetcher.Deadline limit =
+                DirectoryFetcher.Deadline.in(registryReadLimitMillis);
             String ended = null;
             for (String registry : registries) {
-                ended = ended == null ? whyTheReadEnds() : ended;
+                ended = ended == null ? whyTheReadEnds(limit) : ended;
                 if (ended != null) {
                     registryFetcher.logRegistryFailure(registry, ended);
                     continue;
                 }
                 List<String> listed = registryFetcher.fetchRegistry(
                     registry,
-                    DirectoryFetcher.Deadline.in(fetchTimeoutMillis));
+                    DirectoryFetcher.Deadline.in(Math.min(
+                        fetchTimeoutMillis, limit.remainingMillis())));
                 int notRead = listed.size();
                 for (String cardUrl : listed) {
-                    ended = whyTheReadEnds();
+                    ended = whyTheReadEnds(limit);
                     if (ended != null) {
                         break;
                     }
                     AgentCard card = registryFetcher.fetchCard(
                         cardUrl,
-                        DirectoryFetcher.Deadline.in(fetchTimeoutMillis));
+                        DirectoryFetcher.Deadline.in(Math.min(
+                            fetchTimeoutMillis, limit.remainingMillis())));
                     if (card == null) {
                         continue;
                     }
@@ -1373,7 +1380,7 @@ public final class AgentSignatureElement
     }
 
     /** Why no more registries and cards are read, or null where they are. */
-    private String whyTheReadEnds() {
+    private String whyTheReadEnds(DirectoryFetcher.Deadline limit) {
         try {
             long graceEnd = System.nanoTime() +
                 TimeUnit.MILLISECONDS.toNanos(GRACE_MILLIS);
@@ -1388,7 +1395,8 @@ public final class AgentSignatureElement
                 Thread.sleep(10);
             }
             if (returned && closing == false) {
-                return null;
+                return limit.passed() ?
+                    "the time to read the registries ran out" : null;
             }
         } catch (InterruptedException e) {
             // Only closing the element interrupts the read.

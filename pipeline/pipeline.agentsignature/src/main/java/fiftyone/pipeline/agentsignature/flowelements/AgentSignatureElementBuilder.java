@@ -200,9 +200,9 @@ public class AgentSignatureElementBuilder {
      * key directory, which is fetched again and recovers on its own. A card
      * is used as soon as it is read, and requests wait for one only in the
      * first fetch timeout of the read. Of two cards that name the same keys,
-     * the first one read is used. The read ends where a client given to
-     * setHttpClient does not stop at the time limit of a fetch. Only the
-     * agent card Properties are affected.
+     * the first one read is used. The read ends one hour after it started,
+     * and where a client given to setHttpClient does not stop at the time
+     * limit of a fetch. Only the agent card Properties are affected.
      * @param url the address, which must be HTTPS
      * @return this builder
      */
@@ -290,6 +290,16 @@ public class AgentSignatureElementBuilder {
      */
     AgentSignatureElementBuilder setMaximumFetches(int maximum) {
         configuration.maximumFetches = maximum;
+        return this;
+    }
+
+    /**
+     * Lower the limit on the whole read of the registries, for the tests.
+     * @param millis the limit in milliseconds
+     * @return this builder
+     */
+    AgentSignatureElementBuilder setRegistryReadLimit(long millis) {
+        configuration.registryReadLimitMillis = millis;
         return this;
     }
 

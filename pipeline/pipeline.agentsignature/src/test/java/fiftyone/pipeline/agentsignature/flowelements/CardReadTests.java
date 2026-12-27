@@ -397,4 +397,35 @@ public class CardReadTests {
             }
         }
     }
+
+    /**
+     * The whole read has one hour. Where that runs out, the read ends, each
+     * registry left unread says why, and the cards already read stay.
+     */
+    @Test
+    public void wholeReadHasALimit() throws Exception {
+        assertEquals(TimeUnit.HOURS.toMillis(1),
+            new AgentSignatureConfiguration().registryReadLimitMillis);
+        String second = "https://second.test/list";
+        String good = "https://good.test/card";
+        List<String> dead = deadCards(2);
+        List<String> cards = new ArrayList<>();
+        cards.add(good);
+        cards.addAll(dead);
+        list(REGISTRY, cards);
+        list(second, dead);
+        http.add(good, card(good, keysOf(AGENT)));
+        start(builder().setRegistry(second).setRegistryReadLimit(2000)
+            .setFetchTimeout(60000));
+        assertEquals(good, verified(AGENT));
+        awaitWarnings(3);
+        assertTrue(warnings.get(1).startsWith("2 of the 3 agent cards"),
+            warnings.get(1));
+        assertTrue(warnings.get(2).contains("'" + second + "' could not be " +
+            "read because the time to read the registries ran out."),
+            warnings.get(2));
+        assertEquals(0, http.getRequestCount(dead.get(1)));
+        assertEquals(0, http.getRequestCount(second));
+        assertEquals(good, verified(AGENT));
+    }
 }
