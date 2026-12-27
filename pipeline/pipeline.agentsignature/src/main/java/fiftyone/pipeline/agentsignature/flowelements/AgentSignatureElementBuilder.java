@@ -200,8 +200,9 @@ public class AgentSignatureElementBuilder {
      * key directory, which is fetched again and recovers on its own. A card
      * is used as soon as it is read, and requests wait for one only in the
      * first fetch timeout of the read. Of two cards that name the same keys,
-     * the first one read is used. Only the agent card Properties are
-     * affected.
+     * the first one read is used. The read ends where a client given to
+     * setHttpClient does not stop at the time limit of a fetch. Only the
+     * agent card Properties are affected.
      * @param url the address, which must be HTTPS
      * @return this builder
      */

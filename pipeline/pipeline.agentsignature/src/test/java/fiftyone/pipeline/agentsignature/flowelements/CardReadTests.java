@@ -34,6 +34,7 @@ import org.slf4j.LoggerFactory;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -229,5 +230,171 @@ public class CardReadTests {
                     "was read first.").size(), String.valueOf(debug));
         }
         assertEquals(new ArrayList<String>(), new ArrayList<>(warnings));
+    }
+
+    /**
+     * The read ends where the client does not return from a fetch, so a
+     * registry with more cards like that than there are places for fetches
+     * leaves every place to the key directories. What was left has one
+     * message for each registry.
+     */
+    @Test
+    public void readEndsWhereTheClientDoesNotReturn() throws Exception {
+        String second = "https://second.test/list";
+        List<String> cards = new ArrayList<>();
+        for (int i = 0;
+            i < AgentSignatureConfiguration.MAXIMUM_FETCHES + 16; i++) {
+            String url = "https://stuck" + i + ".test/card";
+            cards.add(url);
+            http.stick(url, false);
+        }
+        list(REGISTRY, cards);
+        list(second, java.util.Collections.singletonList(
+            "https://good.test/card"));
+        start(builder().setRegistry(second).setFetchTimeout(1000));
+        assertNull(verified(AGENT));
+        awaitWarnings(3);
+        assertEquals(1, http.getStuckCount());
+        assertNull(verified(OTHER_AGENT));
+        assertTrue(warnings.get(0).contains("'" + cards.get(0) +
+            "' could not be read because the fetch took longer than the " +
+            "time limit"), warnings.get(0));
+        assertTrue(warnings.get(1).startsWith(cards.size() + " of the " +
+            cards.size() + " agent cards"), warnings.get(1));
+        assertTrue(warnings.get(2).contains("'" + second + "' could not be " +
+            "read because an earlier fetch was still running."),
+            warnings.get(2));
+        assertEquals(0, http.getRequestCount(second));
+    }
+
+    private void awaitWarnings(int count) throws InterruptedException {
+        for (int i = 0; i < 4000 && warnings.size() < count; i++) {
+            Thread.sleep(5);
+        }
+        assertEquals(count, warnings.size(), String.valueOf(warnings));
+    }
+
+    /**
+     * A client that returns a little after the limit of a fetch leaves the
+     * read going, and what it returned is left out.
+     */
+    @Test
+    public void readGoesOnWhereTheClientReturnsLate() throws Exception {
+        String late = "https://late.test/card";
+        String next = "https://next.test/card";
+        list(REGISTRY, java.util.Arrays.asList(late, next));
+        http.add(late, card(late, keysOf(AGENT)));
+        http.add(next, card(next, keysOf(OTHER_AGENT)));
+        http.stick(late, false);
+        start(builder().setFetchTimeout(2000));
+        assertNull(verified(AGENT));
+        // The warning is written at the limit, and the client returns then.
+        awaitWarnings(1);
+        http.release();
+        await(next);
+        for (int i = 0; i < 4000 && verified(OTHER_AGENT) == null; i++) {
+            Thread.sleep(5);
+        }
+        assertEquals(next, verified(OTHER_AGENT));
+        assertNull(verified(AGENT));
+    }
+
+    /**
+     * The registries are read also where key directories hold every place for
+     * fetches, as the read has a place of its own.
+     */
+    @Test
+    public void registriesAreReadWhereKeyDirectoriesHoldEveryPlace()
+        throws Exception {
+        String good = "https://good.test/card";
+        list(REGISTRY, java.util.Collections.singletonList(good));
+        http.add(good, card(good, keysOf(AGENT)));
+        // One directory whose client does not return holds the only place.
+        String stuck = "https://stuck.test";
+        http.stick(keysOf(stuck), false);
+        start(builder().setMaximumFetches(1)
+            .setWaitBudget(10).setFetchTimeout(1000));
+        RequestSigner.Options options = new RequestSigner.Options();
+        options.signatureAgent = stuck;
+        RequestSigner.Signed signed = RequestSigner.sign(options);
+        try (FlowData data = pipeline.createFlowData()) {
+            data.addEvidence("header.host", "example.com");
+            data.addEvidence("header.protocol", "https");
+            data.addEvidence("header.signature", signed.signature);
+            data.addEvidence("header.signature-input", signed.signatureInput);
+            data.addEvidence("header.signature-agent", signed.signatureAgent);
+            data.process();
+        }
+        for (int i = 0; i < 4000 && http.getStuckCount() == 0; i++) {
+            Thread.sleep(5);
+        }
+        assertEquals(1, http.getStuckCount());
+        assertEquals(0, http.getRequestCount(REGISTRY));
+        FetchAndCacheTests.readRegistries(element);
+        assertEquals(1, http.getRequestCount(good), String.valueOf(warnings));
+    }
+
+    /**
+     * A host name lookup can't be stopped, so the read goes on past one that
+     * does not end, and past three. Where a fourth does not end either, the
+     * read ends, and a registry left unread has a message that says why. The
+     * signatures of agents are checked all the while.
+     */
+    @Test
+    public void readEndsWhereFourLookupsDoNotReturn() throws Exception {
+        for (int stuck : new int[]{1, 3, 4}) {
+            String second = "https://second.test/list";
+            String good = "https://good.test/card";
+            CountDownLatch end = new CountDownLatch(1);
+            List<String> cards = new ArrayList<>();
+            for (int i = 0; i < stuck; i++) {
+                cards.add("https://lost" + i + ".test/card");
+            }
+            cards.add(good);
+            list(REGISTRY, cards);
+            list(second, java.util.Collections.singletonList(good));
+            http.add(good, card(good, keysOf(AGENT)));
+            warnings.clear();
+            int before = http.getRequestCount(good);
+            int readBefore = http.getRequestCount(second);
+            start(builder().setRegistry(second).setFetchTimeout(300)
+                .setHostResolver(host -> {
+                while (host.startsWith("lost") && end.getCount() > 0) {
+                    try {
+                        end.await();
+                    } catch (InterruptedException e) {
+                        // A lookup pays no heed to it.
+                    }
+                }
+                return http.resolve(host);
+            }));
+            try {
+                // The first registry's cards and then the second registry.
+                int count = stuck == 4 ? 6 : stuck + 1;
+                for (int i = 0; i < 2000 && (warnings.size() < count ||
+                    (stuck < 4 && http.getRequestCount(good) - before < 2));
+                    i++) {
+                    verified(i % 2 == 0 ? AGENT : OTHER_AGENT);
+                    Thread.sleep(5);
+                }
+                assertEquals(count, warnings.size(), String.valueOf(warnings));
+                assertTrue(warnings.get(stuck).startsWith(
+                    (stuck == 4 ? 5 : stuck) + " of the " + (stuck + 1) +
+                        " agent cards"), String.valueOf(warnings));
+                if (stuck == 4) {
+                    assertTrue(warnings.get(5).contains("'" + second +
+                        "' could not be read because an earlier fetch was " +
+                        "still running."), warnings.get(5));
+                }
+                assertEquals(stuck == 4 ? 0 : 2,
+                    http.getRequestCount(good) - before);
+                assertEquals(stuck == 4 ? 0 : 1,
+                    http.getRequestCount(second) - readBefore);
+                assertEquals(stuck == 4 ? null : good, verified(AGENT));
+            } finally {
+                end.countDown();
+                pipeline.close();
+            }
+        }
     }
 }

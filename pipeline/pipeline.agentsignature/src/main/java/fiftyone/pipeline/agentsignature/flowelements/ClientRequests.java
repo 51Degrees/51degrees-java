@@ -43,6 +43,7 @@ import java.util.function.Consumer;
 final class ClientRequests {
 
     private final ExecutorService threads;
+    private final int maximum;
     private final Semaphore places;
 
     /**
@@ -51,7 +52,22 @@ final class ClientRequests {
      */
     ClientRequests(ExecutorService threads, int maximum) {
         this.threads = threads;
-        this.places = new Semaphore(Math.max(1, maximum));
+        this.maximum = Math.max(1, maximum);
+        this.places = new Semaphore(this.maximum);
+    }
+
+    /**
+     * Wait for the client to return from every call.
+     * @param millis how long to wait at most
+     * @return false where it had not returned from one by then
+     */
+    boolean awaitReturn(long millis) throws InterruptedException {
+        if (places.tryAcquire(
+            maximum, millis, TimeUnit.MILLISECONDS) == false) {
+            return false;
+        }
+        places.release(maximum);
+        return true;
     }
 
     /**

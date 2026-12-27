@@ -1522,7 +1522,8 @@ public class FetchAndCacheTests {
     private java.util.concurrent.ExecutorService lookups() {
         try {
             java.lang.reflect.Field field =
-                AgentSignatureElement.class.getDeclaredField("resolver");
+                AgentSignatureElement.class.getDeclaredField(
+                    "registryLookups");
             field.setAccessible(true);
             return (java.util.concurrent.ExecutorService) field.get(element);
         } catch (ReflectiveOperationException e) {
@@ -1960,45 +1961,6 @@ public class FetchAndCacheTests {
                 containing(debug, "'" + test[2] + "'").size(),
                 name + " " + debug);
         }
-    }
-
-    /**
-     * A registry card whose client ignores the time limit has its warning at
-     * the limit, and the read of the registry goes on.
-     */
-    @Test
-    public void registryCardWhoseClientIgnoresTheTimeLimitIsWarnedOf()
-        throws Exception {
-        List<String> warnings = messages();
-        String stuck = "https://stuck.test/card";
-        addRegistry(java.util.Arrays.asList(stuck, addCard("good")));
-        http.stick(stuck, false);
-        pipeline(builder(loggers(warnings, messages()))
-            .setRegistry(REGISTRY)
-            .setFetchTimeout(300));
-        Thread reader = new Thread(() -> {
-            try {
-                readRegistries();
-            } catch (Exception e) {
-                throw new IllegalStateException(e);
-            }
-        });
-        reader.start();
-        reader.join(3000);
-        boolean ended = reader.isAlive() == false;
-        List<String> written = new ArrayList<>(
-            java.util.Arrays.asList(warnings.toArray(new String[0])));
-        http.release();
-        reader.join(5000);
-        assertTrue(ended, "the registry read should end at the time limit");
-        assertEquals(2, written.size(), String.valueOf(written));
-        assertTrue(written.get(0).contains("'" + stuck + "' could not be read " +
-            "because the fetch took longer than the time limit"),
-            written.get(0));
-        assertTrue(written.get(1).startsWith("1 of the 2 agent cards"),
-            written.get(1));
-        assertEquals(1, http.getRequestCount("https://good.test/card"));
-        assertEquals(written, new ArrayList<>(warnings));
     }
 
     /**

@@ -62,6 +62,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadFactory;
@@ -156,6 +157,19 @@ public final class AgentSignatureElement
     private static final AspectPropertyValue<String> NO_CARD =
         FixedValue.none(Messages.NO_VALUE_NO_CARD);
 
+    /**
+     * How long after the end of a fetch the read of the registries waits for
+     * the HTTP client to return from it. A client that stops by itself
+     * returns at about the same moment.
+     */
+    private static final long GRACE_MILLIS = 1000;
+
+    /**
+     * The most host name lookups that the read of the registries leaves
+     * running. One can't be stopped, so the read goes on past it.
+     */
+    private static final int MAXIMUM_REGISTRY_LOOKUPS = 4;
+
     private final EvidenceKeyFilter evidenceKeyFilter;
     private final List<ElementPropertyMetaData> properties;
     private final boolean trustForwardedEvidence;
@@ -171,6 +185,11 @@ public final class AgentSignatureElement
     private final ThreadPoolExecutor executor;
     private final ThreadPoolExecutor resolver;
     private final ThreadPoolExecutor clientThreads;
+    /** Reads the registries, so the read takes no thread of a fetch. */
+    private final ThreadPoolExecutor registryReader;
+    /** Looks up the host names of the registries and their cards. */
+    private final ThreadPoolExecutor registryLookups;
+    private final ClientRequests registryRequests;
     private final ScheduledThreadPoolExecutor timer;
     private final DirectoryFetcher fetcher;
     /**
@@ -252,6 +271,26 @@ public final class AgentSignatureElement
         clientThreads = bounded(Integer.MAX_VALUE, "agent-signature-client");
         ClientRequests clientRequests = new ClientRequests(
             clientThreads, configuration.maximumFetches);
+        // The read of the registries fetches one address at a time and has
+        // threads and a place of its own, so it takes none from the key
+        // directories.
+        registryReader = bounded(1, "agent-signature-registry");
+        registryLookups = bounded(
+            MAXIMUM_REGISTRY_LOOKUPS, "agent-signature-registry-lookup");
+        // A lookup thread takes a moment to be free again once it has given
+        // its answer, so the next lookup waits for one.
+        registryLookups.setRejectedExecutionHandler((task, pool) -> {
+            try {
+                if (pool.isShutdown() == false && pool.getQueue().offer(
+                    task, GRACE_MILLIS, TimeUnit.MILLISECONDS)) {
+                    return;
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            throw new RejectedExecutionException();
+        });
+        registryRequests = new ClientRequests(clientThreads, 1);
         timer = new ScheduledThreadPoolExecutor(
             1, daemonThreads("agent-signature-timer"));
         timer.setRemoveOnCancelPolicy(true);
@@ -272,11 +311,11 @@ public final class AgentSignatureElement
             clock,
             configuration.maxResponseBytes,
             timer,
-            resolver,
+            registryLookups,
             configuration.hostResolver,
             AddressRule::isAllowed,
             new WarnedKeys(configuration.nanoTime),
-            clientRequests);
+            registryRequests);
         cache = new DirectoryCache(
             fetcher,
             clock,
@@ -817,6 +856,8 @@ public final class AgentSignatureElement
             logger.debug("The key directory cache did not close cleanly.", e);
         }
         executor.shutdownNow();
+        registryReader.shutdownNow();
+        registryLookups.shutdownNow();
         if (resolver != null) {
             resolver.shutdownNow();
         }
@@ -1245,7 +1286,7 @@ public final class AgentSignatureElement
                     if (read == null) {
                         RegistryRead started =
                             new RegistryRead(fetchTimeoutMillis);
-                        executor.execute(() -> {
+                        registryReader.execute(() -> {
                             try {
                                 loadCards(started);
                             } finally {
@@ -1271,9 +1312,10 @@ public final class AgentSignatureElement
 
     /**
      * Read every registry and the cards it lists into read, one after
-     * another. Closing
-     * the element ends the read. Each registry left unread then has a debug
-     * line that says so, and the cards left unread are in the count of the
+     * another. Closing the element ends the read, and so does an HTTP client
+     * that has not returned from a fetch, or as many host name lookups still
+     * running as the read may leave. Each registry left unread then has a line
+     * that says why, and the cards left unread are in the count of the
      * registry being read.
      */
     private void loadCards(RegistryRead read) {
@@ -1281,10 +1323,11 @@ public final class AgentSignatureElement
             // Each registry and each card gets the fetch time limit of its
             // own, so a slow card doesn't keep the cards after it from
             // being fetched.
+            String ended = null;
             for (String registry : registries) {
-                if (closing) {
-                    registryFetcher.logRegistryFailure(
-                        registry, "the element was closed before it was read");
+                ended = ended == null ? whyTheReadEnds() : ended;
+                if (ended != null) {
+                    registryFetcher.logRegistryFailure(registry, ended);
                     continue;
                 }
                 List<String> listed = registryFetcher.fetchRegistry(
@@ -1292,7 +1335,8 @@ public final class AgentSignatureElement
                     DirectoryFetcher.Deadline.in(fetchTimeoutMillis));
                 int notRead = listed.size();
                 for (String cardUrl : listed) {
-                    if (closing) {
+                    ended = whyTheReadEnds();
+                    if (ended != null) {
                         break;
                     }
                     AgentCard card = registryFetcher.fetchCard(
@@ -1326,6 +1370,33 @@ public final class AgentSignatureElement
             registryFetcher.logRegistryFailure(
                 String.join(", ", registries), exception.getMessage());
         }
+    }
+
+    /** Why no more registries and cards are read, or null where they are. */
+    private String whyTheReadEnds() {
+        try {
+            long graceEnd = System.nanoTime() +
+                TimeUnit.MILLISECONDS.toNanos(GRACE_MILLIS);
+            boolean returned = closing ||
+                registryRequests.awaitReturn(GRACE_MILLIS);
+            while (closing == false && registryLookups.getActiveCount() >=
+                MAXIMUM_REGISTRY_LOOKUPS) {
+                if (graceEnd - System.nanoTime() <= 0) {
+                    returned = false;
+                    break;
+                }
+                Thread.sleep(10);
+            }
+            if (returned && closing == false) {
+                return null;
+            }
+        } catch (InterruptedException e) {
+            // Only closing the element interrupts the read.
+            Thread.currentThread().interrupt();
+        }
+        return closing ?
+            "the element was closed before it was read" :
+            "an earlier fetch was still running";
     }
 
     private static AgentSignatureOutcome fail(

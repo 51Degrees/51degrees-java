@@ -66,16 +66,17 @@ final class AgentSignatureConfiguration {
     final List<String> registries = new ArrayList<>();
     int concurrency = Runtime.getRuntime().availableProcessors();
     /**
-     * The most key directory, agent card and registry fetches that run at
+     * The most key directory and agent card fetches for requests that run at
      * once, each on a thread of its own. A request that would start one
      * more reports Unverified with reason DirectoryUnavailable, as a
-     * request whose fetch fails does. The tests lower it.
+     * request whose fetch fails does. The read of the registries is not among
+     * them. The tests lower it.
      */
     int maximumFetches = MAXIMUM_FETCHES;
     /**
-     * The most host name lookups that run at once. A lookup can't be
-     * stopped, so the threads that wait on one are bounded as the fetches
-     * are.
+     * The most host name lookups for requests that run at once. A lookup
+     * can't be stopped, so the threads that wait on one are bounded as the
+     * fetches are.
      */
     int maximumLookups = MAXIMUM_LOOKUPS;
 
