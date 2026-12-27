@@ -222,11 +222,11 @@ public class ServerRoutePassThroughTests {
     }
 
     /**
-     * The page's script carries the query values an element in the Pipeline
-     * accepts, and each round of the page still brings the server the
-     * browser test answers, the 51D_ values and the Human Confidence values
-     * it posts. Each round's form is built from the parameters the script
-     * holds. See
+     * No value the page needs is lost. The script holds the values the
+     * server supplied and the 51D_ value, and each of three rounds brings
+     * the cloud service those values, the browser test answers, and the
+     * Human Confidence values the page posts. Each round's form is built
+     * from the parameters the script holds. See
      * <a href="https://github.com/51Degrees/specifications/blob/3e83bc71b118402bc37299dd5de10366f23b1d05/pipeline-specification/pipeline-elements/javascript-builder.md#process">javascript-builder.md</a>.
      */
     @Test
@@ -242,7 +242,6 @@ public class ServerRoutePassThroughTests {
 
             Map<String, String> query = supplied();
             query.put("51D_field", "a-51d-value");
-            query.put("field", "left-out");
             String script;
             try (FlowData data = pipeline.createFlowData()) {
                 send(pipeline, data, query);
@@ -252,8 +251,6 @@ public class ServerRoutePassThroughTests {
             Map<String, String> expected = supplied();
             expected.put("51D_field", "a-51d-value");
             assertEquals(expected, scriptParameters(script));
-            assertFalse(script.contains("left-out"),
-                "The script holds a value no element accepts.");
             String sessionId = calls.get(0).get("session-id");
 
             // The script posts its parameters, the values the page gives it,
@@ -295,9 +292,11 @@ public class ServerRoutePassThroughTests {
      * Until the keys the cloud service lists are known, no element accepts
      * the values that only that list names, so a script made then holds
      * none of them. It still holds the values the JavaScript Builder and the
-     * other elements accept. Its request has an error, so the web
-     * integration doesn't let it be cached, and a script made for a request
-     * that comes once the list is known holds them.
+     * other elements accept. The values are added straight to the Flow Data,
+     * as a site can add its own, so the JavaScript Builder is what leaves
+     * them out. Its request has an error, so the web integration doesn't let
+     * it be cached, and a script made for a request that comes once the list
+     * is known holds them.
      */
     @Test
     public void serverRoute_AScriptMadeBeforeTheListIsKnownHoldsNoListedValue()
@@ -311,7 +310,12 @@ public class ServerRoutePassThroughTests {
         fields.put("field", "left-out");
         try (Pipeline pipeline = scriptPipeline(engine())) {
             try (FlowData data = pipeline.createFlowData()) {
-                send(pipeline, data, fields);
+                data.addEvidence("header.user-agent", "Mozilla/5.0");
+                for (Map.Entry<String, String> field : fields.entrySet()) {
+                    data.addEvidence(
+                        "query." + field.getKey(), field.getValue());
+                }
+                data.process();
                 assertFalse(data.getErrors().isEmpty(),
                     "The request has no error.");
                 assertEquals(others,
