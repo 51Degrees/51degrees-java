@@ -27,6 +27,9 @@ import com.sun.net.httpserver.HttpServer;
 import fiftyone.common.testhelpers.TestLoggerFactory;
 import fiftyone.pipeline.cloudrequestengine.flowelements.CloudPassThroughEngineBuilder;
 import fiftyone.pipeline.cloudrequestengine.flowelements.CloudRequestEngineBuilder;
+import fiftyone.pipeline.cloudrequestengine.flowelements.CloudRequestEngineDefault;
+import fiftyone.pipeline.cloudrequestengine.flowelements.HumanConfidenceElementBuilder;
+import fiftyone.pipeline.cloudrequestengine.flowelements.HumanConfidencePage;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.data.FlowError;
 import fiftyone.pipeline.core.flowelements.Pipeline;
@@ -34,6 +37,7 @@ import fiftyone.pipeline.core.flowelements.PipelineBuilder;
 import fiftyone.pipeline.engines.fiftyone.flowelements.SequenceElementBuilder;
 import fiftyone.pipeline.javascriptbuilder.data.JavaScriptBuilderData;
 import fiftyone.pipeline.javascriptbuilder.flowelements.JavaScriptBuilderElementBuilder;
+import fiftyone.pipeline.javascriptbuilder.helpers.AcceptingElement;
 import fiftyone.pipeline.jsonbuilder.data.JsonBuilderData;
 import fiftyone.pipeline.jsonbuilder.flowelements.JsonBuilderElementBuilder;
 import org.json.JSONArray;
@@ -55,6 +59,8 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -90,6 +96,8 @@ public class ServerRoutePassThroughTests {
 
     private TestLoggerFactory loggerFactory;
     private HttpServer cloud;
+    /** Fails every request to the stand-in. */
+    private volatile boolean down = false;
     private final List<Map<String, String>> calls =
         Collections.synchronizedList(new ArrayList<Map<String, String>>());
 
@@ -213,6 +221,194 @@ public class ServerRoutePassThroughTests {
         }
     }
 
+    /**
+     * The page's script carries the query values an element in the Pipeline
+     * accepts, and each round of the page still brings the server the
+     * browser test answers, the 51D_ values and the Human Confidence values
+     * it posts. Each round's form is built from the parameters the script
+     * holds. See
+     * <a href="https://github.com/51Degrees/specifications/blob/3e83bc71b118402bc37299dd5de10366f23b1d05/pipeline-specification/pipeline-elements/javascript-builder.md#process">javascript-builder.md</a>.
+     */
+    @Test
+    public void serverRoute_ThePageKeepsItsValuesOnEveryRound()
+            throws Exception {
+        CloudRequestEngineDefault engine = engine();
+        try (Pipeline pipeline = scriptPipeline(engine)) {
+            HumanConfidencePage page = engine.newHumanConfidencePage();
+            String address = page.scriptAddress("https://cloud.example.test/");
+            String transaction = parse(
+                address.substring(address.indexOf('?') + 1)).get("transaction");
+            assertNotNull(transaction, address);
+
+            Map<String, String> query = supplied();
+            query.put("51D_field", "a-51d-value");
+            query.put("field", "left-out");
+            String script;
+            try (FlowData data = pipeline.createFlowData()) {
+                send(pipeline, data, query);
+                assertNoErrors(data);
+                script = data.get(JavaScriptBuilderData.class).getJavaScript();
+            }
+            Map<String, String> expected = supplied();
+            expected.put("51D_field", "a-51d-value");
+            assertEquals(expected, scriptParameters(script));
+            assertFalse(script.contains("left-out"),
+                "The script holds a value no element accepts.");
+            String sessionId = calls.get(0).get("session-id");
+
+            // The script posts its parameters, the values the page gives it,
+            // and the session id and sequence. The page gives the sealed
+            // result once.
+            for (int round = 1; round <= 3; round++) {
+                Map<String, String> form = scriptParameters(script);
+                form.put(ANSWER, "3z|answers");
+                form.put("session-id", sessionId);
+                form.put("sequence", Integer.toString(round));
+                if (round == 2) {
+                    form.put("humanconfidence", "a-made-up-sealed-value");
+                    form.put("humanconfidencepage", page.getId());
+                }
+                try (FlowData data = pipeline.createFlowData()) {
+                    send(pipeline, data, form);
+                    assertNoErrors(data);
+                }
+                assertEquals(round + 1, calls.size());
+                Map<String, String> sent = calls.get(round);
+                for (Map.Entry<String, String> value : expected.entrySet()) {
+                    assertEquals(value.getValue(), sent.get(value.getKey()),
+                        value.getKey() + " in round " + round);
+                }
+                assertEquals("3z|answers", sent.get(ANSWER));
+                assertEquals(sessionId, sent.get("session-id"));
+                assertEquals(
+                    Integer.toString(round + 1), sent.get("sequence"));
+                assertEquals(round == 2 ? "a-made-up-sealed-value" : null,
+                    sent.get("humanconfidence"));
+                assertEquals(round == 2 ? transaction : null,
+                    sent.get("transaction"));
+                assertFalse(sent.containsKey("humanconfidencepage"));
+            }
+        }
+    }
+
+    /**
+     * Until the keys the cloud service lists are known, no element accepts
+     * the values that only that list names, so a script made then holds
+     * none of them. It still holds the values the JavaScript Builder and the
+     * other elements accept. Its request has an error, so the web
+     * integration doesn't let it be cached, and a script made for a request
+     * that comes once the list is known holds them.
+     */
+    @Test
+    public void serverRoute_AScriptMadeBeforeTheListIsKnownHoldsNoListedValue()
+            throws Exception {
+        down = true;
+        Map<String, String> others = new LinkedHashMap<>();
+        others.put("fod-js-object-name", "named");
+        others.put("mark", "kept");
+        Map<String, String> fields = new LinkedHashMap<>(supplied());
+        fields.putAll(others);
+        fields.put("field", "left-out");
+        try (Pipeline pipeline = scriptPipeline(engine())) {
+            try (FlowData data = pipeline.createFlowData()) {
+                send(pipeline, data, fields);
+                assertFalse(data.getErrors().isEmpty(),
+                    "The request has no error.");
+                assertEquals(others,
+                    scriptParameters(data.get(JavaScriptBuilderData.class)
+                        .getJavaScript()));
+            }
+            // The next request fetches the list, and the one after it finds
+            // it known.
+            down = false;
+            try (FlowData data = pipeline.createFlowData()) {
+                send(pipeline, data, supplied());
+            }
+            try (FlowData data = pipeline.createFlowData()) {
+                send(pipeline, data, supplied());
+                assertNoErrors(data);
+                assertEquals(supplied(),
+                    scriptParameters(data.get(JavaScriptBuilderData.class)
+                        .getJavaScript()));
+            }
+        }
+    }
+
+    /** A Cloud Request Engine that asks the stand-in, with no recovery. */
+    private CloudRequestEngineDefault engine() throws Exception {
+        return (CloudRequestEngineDefault)
+            new CloudRequestEngineBuilder(loggerFactory)
+                .setResourceKey("rk")
+                .setLicenseKey("a-license-key")
+                .setRecoverySeconds(0)
+                .setEndpoint("http://127.0.0.1:"
+                    + cloud.getAddress().getPort() + "/api/v4/")
+                .build();
+    }
+
+    /** A Pipeline that serves the script over the engine given. */
+    private Pipeline scriptPipeline(CloudRequestEngineDefault engine)
+            throws Exception {
+        return new PipelineBuilder(loggerFactory)
+            .addFlowElement(new SequenceElementBuilder(loggerFactory).build())
+            .addFlowElement(engine)
+            .addFlowElement(new HumanConfidenceElementBuilder(loggerFactory)
+                .setRequestEngine(engine).build())
+            .addFlowElement(new AcceptingElement("query.mark"))
+            .addFlowElement(new JsonBuilderElementBuilder(loggerFactory)
+                .build())
+            .addFlowElement(new JavaScriptBuilderElementBuilder(loggerFactory)
+                .setEndpoint("/json").setMinify(false).build())
+            .setSuppressProcessException(true)
+            .build();
+    }
+
+    /**
+     * Processes a request that sends the fields given. The server takes the
+     * ones the Pipeline's filter accepts, as the web integration does, and
+     * adds none of its own.
+     */
+    private static void send(
+            Pipeline pipeline, FlowData data, Map<String, String> fields)
+            throws Exception {
+        data.addEvidence("header.user-agent", "Mozilla/5.0");
+        for (Map.Entry<String, String> field : fields.entrySet()) {
+            String key = "query." + field.getKey();
+            if (pipeline.getEvidenceKeyFilter().include(key)) {
+                data.addEvidence(key, field.getValue());
+            }
+        }
+        data.process();
+    }
+
+    /** What a server knows of the visitor, given in the script's address. */
+    private static Map<String, String> supplied() {
+        Map<String, String> values = new LinkedHashMap<>();
+        values.put("client-ip", VISITOR);
+        values.put("ja4", JA4);
+        values.put("h2", H2);
+        return values;
+    }
+
+    /**
+     * The parameters a script holds, as the values of the form body it
+     * posts. The script encodes nothing again.
+     */
+    private static Map<String, String> scriptParameters(String script)
+            throws IOException {
+        Matcher found = Pattern
+            .compile("renderedParameters = .*?(\\{(\"[^}]*)?\\})")
+            .matcher(script);
+        assertTrue(found.find(), "No parameters object in the script.");
+        JSONObject encoded = new JSONObject(found.group(1));
+        Map<String, String> parameters = new LinkedHashMap<>();
+        for (String name : encoded.keySet()) {
+            parameters.put(URLDecoder.decode(name, "UTF-8"),
+                URLDecoder.decode(encoded.getString(name), "UTF-8"));
+        }
+        return parameters;
+    }
+
     /** Fails with every error the Flow Data recorded, if there are any. */
     private static void assertNoErrors(FlowData data) {
         StringBuilder errors = new StringBuilder();
@@ -247,6 +443,11 @@ public class ServerRoutePassThroughTests {
     private void answer(HttpExchange exchange) throws IOException {
         String path = exchange.getRequestURI().getPath();
         String body;
+        if (down) {
+            exchange.sendResponseHeaders(503, -1);
+            exchange.close();
+            return;
+        }
         if (path.endsWith("evidencekeys")) {
             body = new JSONArray(Arrays.asList(
                 "header.User-Agent", "query.client-ip", "query.ja4",

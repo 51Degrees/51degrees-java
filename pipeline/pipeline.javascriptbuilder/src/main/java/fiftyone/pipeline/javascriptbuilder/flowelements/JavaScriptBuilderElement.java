@@ -549,6 +549,13 @@ public class JavaScriptBuilderElement
                     "query.humanconfidence",
                     "query.humanconfidencepage")));
 
+    /**
+     * The query Evidence the script is configured with, being each value
+     * whose key an element in the Pipeline accepts, other than those in
+     * {@link #EXCLUDED_PARAMETERS}. There are none where the Flow Data gives
+     * no filter. See
+     * <a href="https://github.com/51Degrees/specifications/blob/3e83bc71b118402bc37299dd5de10366f23b1d05/pipeline-specification/pipeline-elements/javascript-builder.md#process">javascript-builder.md</a>.
+     */
     private Map<String, String> getParameters(FlowData data) throws UnsupportedEncodingException {
         HashMap<String, String> parameters = new HashMap<>();
 
@@ -556,6 +563,10 @@ public class JavaScriptBuilderElement
                 .getEvidence()
                 .asKeyMap();
 
+        EvidenceKeyFilter accepted = data.getEvidenceKeyFilter();
+        if (accepted == null) {
+            return parameters;
+        }
         // The prefix with its separator, so that a key such as "querystring"
         // is not taken for a query parameter.
         String queryPrefix = EVIDENCE_QUERY_PREFIX + EVIDENCE_SEPERATOR;
@@ -565,7 +576,8 @@ public class JavaScriptBuilderElement
             if(entry.getKey().regionMatches(true, 0,
                     queryPrefix, 0, queryPrefix.length()) &&
                     EXCLUDED_PARAMETERS.contains(
-                        entry.getKey().toLowerCase(Locale.ROOT)) == false){
+                        entry.getKey().toLowerCase(Locale.ROOT)) == false &&
+                    accepted.include(entry.getKey())){
                 String key = entry.getKey().substring(entry.getKey().indexOf(EVIDENCE_SEPERATOR) + 1);
                 key = URLEncoder.encode(key, "UTF-8");
                 String value = URLEncoder.encode(entry.getValue().toString(), "UTF-8");

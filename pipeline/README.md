@@ -123,6 +123,10 @@ Each creates one Flow Data for each request, processes it, and closes it when
 the request ends. Application code reads it through `FlowDataProviderCore` or
 `FlowDataProvider`.
 
+The script's callbacks carry a value from the script's address, such as
+`?tenant=acme`, only where a Flow Element in the Pipeline accepts its key,
+which is `query.tenant`.
+
 ### Flow Data and threads
 
 A Flow Data cannot be used by two threads at once. A servlet or a controller

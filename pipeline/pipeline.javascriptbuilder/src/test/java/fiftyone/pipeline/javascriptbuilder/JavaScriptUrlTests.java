@@ -24,6 +24,8 @@ package fiftyone.pipeline.javascriptbuilder;
 
 import fiftyone.common.testhelpers.TestLogger;
 import fiftyone.common.testhelpers.TestLoggerFactory;
+import fiftyone.pipeline.core.data.Evidence;
+import fiftyone.pipeline.core.data.EvidenceKeyFilter;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.exceptions.PipelineConfigurationException;
 import fiftyone.pipeline.core.flowelements.Pipeline;
@@ -31,8 +33,10 @@ import fiftyone.pipeline.core.flowelements.PipelineBuilder;
 import fiftyone.pipeline.engines.fiftyone.flowelements.SequenceElementBuilder;
 import fiftyone.pipeline.javascriptbuilder.flowelements.JavaScriptBuilderElement;
 import fiftyone.pipeline.javascriptbuilder.flowelements.JavaScriptBuilderElementBuilder;
+import fiftyone.pipeline.javascriptbuilder.helpers.AcceptingElement;
 import fiftyone.pipeline.jsonbuilder.flowelements.JsonBuilderElement;
 import fiftyone.pipeline.jsonbuilder.flowelements.JsonBuilderElementBuilder;
+import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -40,8 +44,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.ILoggerFactory;
 import org.slf4j.Logger;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -84,6 +91,8 @@ public class JavaScriptUrlTests {
         try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
             .addFlowElement(new SequenceElementBuilder(loggerFactory).build())
             .addFlowElement(new JsonBuilderElementBuilder(loggerFactory).build())
+            .addFlowElement(new AcceptingElement(
+                "query.user-agent", "query.id.usage"))
             .addFlowElement(jsElement)
             .build();
              FlowData flowData = pipeline.createFlowData()) {
@@ -161,6 +170,8 @@ public class JavaScriptUrlTests {
         try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
             .addFlowElement(new SequenceElementBuilder(loggerFactory).build())
             .addFlowElement(new JsonBuilderElementBuilder(loggerFactory).build())
+            .addFlowElement(new AcceptingElement(
+                "query.extra", "query.other"))
             .addFlowElement(jsElement)
             .build();
              FlowData flowData = pipeline.createFlowData()) {
@@ -208,6 +219,8 @@ public class JavaScriptUrlTests {
         try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
             .addFlowElement(new SequenceElementBuilder(loggerFactory).build())
             .addFlowElement(jsonElement)
+            .addFlowElement(new AcceptingElement("query.humanconfidence",
+                "query.humanconfidencepage", "query.mark"))
             .addFlowElement(jsElement)
             .build();
              FlowData flowData = pipeline.createFlowData()) {
@@ -223,6 +236,168 @@ public class JavaScriptUrlTests {
             assertFalse(output.contains("a-sealed-result"), output);
             assertFalse(output.contains("a-page-id"), output);
         }
+    }
+
+    /**
+     * The parameters are the query values an element in the Pipeline
+     * accepts, the JavaScript Builder's own included, without the session
+     * id and the sequence. See
+     * <a href="https://github.com/51Degrees/specifications/blob/3e83bc71b118402bc37299dd5de10366f23b1d05/pipeline-specification/pipeline-elements/javascript-builder.md#process">javascript-builder.md</a>.
+     */
+    @Test
+    public void Parameters_AreTheQueryValuesThePipelineAccepts()
+        throws Exception {
+        JavaScriptBuilderElement jsElement =
+            new JavaScriptBuilderElementBuilder(loggerFactory)
+                .setEndpoint("/json")
+                .setHost("example.com")
+                .setProtocol("https")
+                .setMinify(false)
+                .build();
+        String javaScript;
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+            .addFlowElement(new SequenceElementBuilder(loggerFactory).build())
+            .addFlowElement(new JsonBuilderElementBuilder(loggerFactory).build())
+            .addFlowElement(new AcceptingElement(
+                "query.accepted", "header.x-field"))
+            .addFlowElement(jsElement)
+            .build();
+             FlowData flowData = pipeline.createFlowData()) {
+            flowData.addEvidence("header.x-field", "a-header");
+            flowData.addEvidence("Query.Accepted", "kept");
+            flowData.addEvidence("query.field", "left-out");
+            flowData.addEvidence("query.51D_field", "left-out");
+            flowData.addEvidence("query.fod-js-object-name", "named");
+            flowData.addEvidence("query.session-id",
+                "12345678-1234-4234-8234-1234567890ab");
+            flowData.addEvidence("query.sequence", "1");
+            flowData.process();
+            javaScript = flowData.getFromElement(jsElement).getJavaScript();
+        }
+        Matcher parameters = Pattern
+            .compile("arameters = .*?(\\{\"[^}]*\\})").matcher(javaScript);
+        assertTrue(parameters.find(), "No parameters object in the script.");
+        JSONObject expected = new JSONObject()
+            .put("Accepted", "kept")
+            .put("fod-js-object-name", "named");
+        assertTrue(expected.similar(new JSONObject(parameters.group(1))),
+            "The parameters are " + parameters.group(1));
+        assertFalse(javaScript.contains("left-out"),
+            "The script holds a value no element accepts.");
+    }
+
+    private JavaScriptBuilderElement builderElement() throws Exception {
+        return new JavaScriptBuilderElementBuilder(loggerFactory)
+            .setEndpoint("/json")
+            .setHost("example.com")
+            .setProtocol("https")
+            .setMinify(false)
+            .build();
+    }
+
+    /**
+     * The parameters in the script made for a request with query.field.
+     */
+    private static JSONObject fieldParameters(
+        Pipeline pipeline,
+        JavaScriptBuilderElement jsElement) throws Exception {
+        try (FlowData flowData = pipeline.createFlowData()) {
+            flowData.addEvidence("query.field", "a-value");
+            flowData.process();
+            Matcher parameters = Pattern
+                .compile("arameters = .*?(\\{(?:\"[^}]*)?\\})").matcher(
+                    flowData.getFromElement(jsElement).getJavaScript());
+            assertTrue(parameters.find(),
+                "No parameters object in the script.");
+            return new JSONObject(parameters.group(1));
+        }
+    }
+
+    /**
+     * A value is a parameter wherever the element that accepts it is in the
+     * Pipeline.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"before", "after", "nowhere"})
+    public void Parameters_AreAcceptedByAnElementAnywhere(String place)
+        throws Exception {
+        JavaScriptBuilderElement jsElement = builderElement();
+        PipelineBuilder builder = new PipelineBuilder(loggerFactory)
+            .addFlowElement(new SequenceElementBuilder(loggerFactory).build())
+            .addFlowElement(new JsonBuilderElementBuilder(loggerFactory).build());
+        if (place.equals("before")) {
+            builder.addFlowElement(new AcceptingElement("query.field"));
+        }
+        builder.addFlowElement(jsElement);
+        if (place.equals("after")) {
+            builder.addFlowElement(new AcceptingElement("query.field"));
+        }
+        JSONObject expected = new JSONObject();
+        if (place.equals("nowhere") == false) {
+            expected.put("field", "a-value");
+        }
+        try (Pipeline pipeline = builder.build()) {
+            JSONObject actual = fieldParameters(pipeline, jsElement);
+            assertTrue(expected.similar(actual),
+                "The parameters are " + actual);
+        }
+    }
+
+    /**
+     * An engine's keys can change when it refreshes, and each script follows
+     * the keys accepted at that time.
+     */
+    @Test
+    public void Parameters_FollowTheKeysAcceptedAfterARefresh()
+        throws Exception {
+        AtomicReference<String> accepted = new AtomicReference<>("query.other");
+        EvidenceKeyFilter filter = new EvidenceKeyFilter() {
+            @Override
+            public boolean include(String key) {
+                return accepted.get().equalsIgnoreCase(key);
+            }
+
+            @Override
+            public Integer order(String key) {
+                return include(key) ? 0 : null;
+            }
+        };
+        JavaScriptBuilderElement jsElement = builderElement();
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+            .addFlowElement(new AcceptingElement(filter))
+            .addFlowElement(new SequenceElementBuilder(loggerFactory).build())
+            .addFlowElement(new JsonBuilderElementBuilder(loggerFactory).build())
+            .addFlowElement(jsElement)
+            .build()) {
+            for (String key : new String[] {
+                "query.other", "query.field", "query.other"}) {
+                accepted.set(key);
+                JSONObject expected = new JSONObject();
+                if (key.equals("query.field")) {
+                    expected.put("field", "a-value");
+                }
+                JSONObject actual = fieldParameters(pipeline, jsElement);
+                assertTrue(expected.similar(actual), "With " + key +
+                    " accepted the parameters are " + actual);
+            }
+        }
+    }
+
+    /**
+     * Flow Data that gives no filter accepts nothing.
+     */
+    @Test
+    public void Parameters_AreNoneWithoutAFilter() throws Exception {
+        Evidence evidence = mock(Evidence.class);
+        when(evidence.asKeyMap()).thenReturn(
+            Collections.<String, Object>singletonMap("query.field", "a-value"));
+        FlowData flowData = mock(FlowData.class);
+        when(flowData.getEvidence()).thenReturn(evidence);
+        Method getParameters = JavaScriptBuilderElement.class
+            .getDeclaredMethod("getParameters", FlowData.class);
+        getParameters.setAccessible(true);
+        assertEquals(Collections.emptyMap(),
+            getParameters.invoke(builderElement(), flowData));
     }
 
     /**
@@ -243,6 +418,8 @@ public class JavaScriptUrlTests {
         try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
             .addFlowElement(new SequenceElementBuilder(loggerFactory).build())
             .addFlowElement(new JsonBuilderElementBuilder(loggerFactory).build())
+            .addFlowElement(new AcceptingElement(
+                "query.kept", "queryx.field"))
             .addFlowElement(jsElement)
             .build();
              FlowData flowData = pipeline.createFlowData()) {

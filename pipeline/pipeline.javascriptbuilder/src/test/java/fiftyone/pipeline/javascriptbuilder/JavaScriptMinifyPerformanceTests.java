@@ -29,6 +29,7 @@ import fiftyone.pipeline.core.flowelements.PipelineBuilder;
 import fiftyone.pipeline.engines.fiftyone.flowelements.SequenceElementBuilder;
 import fiftyone.pipeline.javascriptbuilder.flowelements.JavaScriptBuilderElement;
 import fiftyone.pipeline.javascriptbuilder.flowelements.JavaScriptBuilderElementBuilder;
+import fiftyone.pipeline.javascriptbuilder.helpers.AcceptingElement;
 import fiftyone.pipeline.jsonbuilder.flowelements.JsonBuilderElementBuilder;
 import org.junit.jupiter.api.Test;
 
@@ -78,6 +79,7 @@ public class JavaScriptMinifyPerformanceTests {
         try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
             .addFlowElement(new SequenceElementBuilder(loggerFactory).build())
             .addFlowElement(new JsonBuilderElementBuilder(loggerFactory).build())
+            .addFlowElement(new AcceptingElement("query.user-agent"))
             // Adds the JavaScript Builder's Element Data while the Flow Data
             // is processed, as it is read only afterwards. Both elements
             // below write that one instance.
