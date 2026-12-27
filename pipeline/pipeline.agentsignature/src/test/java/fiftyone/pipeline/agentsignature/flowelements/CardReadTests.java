@@ -67,6 +67,10 @@ public class CardReadTests {
     }
 
     private AgentSignatureElementBuilder builder() {
+        return builder(warnings);
+    }
+
+    private AgentSignatureElementBuilder builder(List<String> warnings) {
         for (String agent : new String[]{AGENT, OTHER_AGENT}) {
             http.add(keysOf(agent), new FakeHttpClient.Answer(
                 200,
@@ -427,5 +431,53 @@ public class CardReadTests {
         assertEquals(0, http.getRequestCount(dead.get(1)));
         assertEquals(0, http.getRequestCount(second));
         assertEquals(good, verified(AGENT));
+    }
+
+    /**
+     * A close before the first registry, or between two cards, ends the read.
+     * No fetch starts after it, and what was left has no warning.
+     */
+    @Test
+    public void closeBetweenTwoFetchesEndsTheRead() throws Exception {
+        String second = "https://second.test/list";
+        String missing = "https://missing.test/card";
+        String next = "https://next.test/card";
+        String closed =
+            "' could not be read because the element was closed before";
+        list(REGISTRY, java.util.Arrays.asList(missing, next));
+        list(second, java.util.Collections.singletonList(next));
+        for (boolean before : new boolean[]{true, false}) {
+            warnings.clear();
+            debug.clear();
+            // The first warning is that of the missing card, and the element
+            // is closed as it is written.
+            List<String> closing = new ArrayList<String>() {
+                private static final long serialVersionUID = 1L;
+
+                @Override
+                public boolean add(String message) {
+                    warnings.add(message);
+                    element.close();
+                    return true;
+                }
+            };
+            start(builder(closing).setRegistry(second));
+            if (before) {
+                element.close();
+            }
+            FetchAndCacheTests.readRegistries(element);
+            assertEquals(before ? 0 : 1, http.getRequestCount(missing));
+            assertEquals(before ? 0 : 1, warnings.size(),
+                String.valueOf(warnings));
+            assertEquals(before ? 1 : 0, FetchAndCacheTests.containing(
+                debug, REGISTRY + closed).size(), String.valueOf(debug));
+            assertEquals(before ? 0 : 1, FetchAndCacheTests.containing(
+                debug, "2 of the 2 agent cards").size(),
+                String.valueOf(debug));
+            assertEquals(1, FetchAndCacheTests.containing(
+                debug, second + closed).size(), String.valueOf(debug));
+            assertEquals(0, http.getRequestCount(next));
+            assertEquals(0, http.getRequestCount(second));
+        }
     }
 }
