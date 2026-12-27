@@ -50,7 +50,11 @@ import org.slf4j.LoggerFactory;
 import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 import java.net.InetAddress;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -65,6 +69,8 @@ import static org.junit.Assert.assertTrue;
  * is none, as RFC 9113 section 8.3.1 describes.
  */
 public class Http2HostEvidenceTests {
+
+    private static final int SOCKET_TIMEOUT_MS = 60000;
 
     /** Stands for a request the server refuses. */
     private static final String REFUSED = "refused";
@@ -93,6 +99,18 @@ public class Http2HostEvidenceTests {
         {"http", null, "B.example:81", "B.example:81", "B.example:81"},
     };
 
+    /** The cases of the same form where the host is on its default port. */
+    private static final String[][] DEFAULT_PORT_CASES = {
+        {"http", "a.example", null, "a.example", "a.example"},
+        {"http", "a.example:80", null, "a.example:80", "a.example"},
+        {"http", "a.example:", null, REFUSED, REFUSED},
+        {"https", "a.example", null, "a.example", "a.example"},
+        {"https", "a.example:443", null, "a.example:443", "a.example"},
+        {"http", "a.example", "a.example", "a.example", "a.example"},
+        {"http", "a.example", "b.example", "a.example", REFUSED},
+        {"http", null, "b.example", "b.example", "b.example"},
+    };
+
     /**
      * The :authority field, the Host header, the host a signature is made
      * for, the status expected on Jetty, and the status expected on Tomcat.
@@ -118,24 +136,68 @@ public class Http2HostEvidenceTests {
     @Rule
     public TemporaryFolder folder = new TemporaryFolder();
 
+    /** The scheme that a proxy in front gives in its header, or none. */
+    private static final String[] FORWARDED = {null, "http", "https"};
+
     /** The Evidence of the last request. */
     private volatile Map<String, Object> collected;
 
     /**
-     * Sends each case, and gives the host of each.
+     * Sends each case with the scheme a proxy gives, or without one where it
+     * is null, and gives those with another host than the one expected.
      */
-    private List<String> hosts(int port, int expected) throws Exception {
+    private List<String> hosts(
+        int port,
+        int expected,
+        String[][] cases,
+        String forwarded) throws Exception {
         List<String> differences = new ArrayList<>();
-        for (String[] c : CASES) {
+        for (String[] c : cases) {
             collected = null;
-            String host = RawHttp2.send(port, fields(c[0], c[1], c[2])) ?
+            String host = RawHttp2.send(
+                port, fields(c[0], c[1], c[2], forwarded)) ?
                 String.valueOf(collected.get("header.host")) : REFUSED;
             if (host.equals(c[expected]) == false) {
                 differences.add(c[0] + " :authority " + c[1] + " Host " +
-                    c[2] + " gave " + host);
+                    c[2] + " forwarded " + forwarded + " gave " + host);
+            }
+        }
+        for (String host : new String[] {
+            "a.example", "a.example:80", "a.example:81", "a.example:443"}) {
+            for (String target : new String[] {
+                "/a?b", "http://" + host + "/a"}) {
+                String given = sendHttp1(port, target, host, forwarded);
+                if (host.equals(given) == false) {
+                    differences.add("HTTP/1.1 " + target + " Host " + host +
+                        " forwarded " + forwarded + " gave " + given);
+                }
             }
         }
         return differences;
+    }
+
+    /** Sends a request over HTTP/1.1, and gives its host Evidence. */
+    private String sendHttp1(
+        int port,
+        String target,
+        String host,
+        String forwarded) throws Exception {
+        collected = null;
+        try (Socket socket = new Socket(
+            InetAddress.getLoopbackAddress(), port)) {
+            socket.setSoTimeout(SOCKET_TIMEOUT_MS);
+            socket.getOutputStream().write(("GET " + target +
+                " HTTP/1.1\r\nHost: " + host + "\r\n" +
+                (forwarded == null ? "" :
+                    "X-Forwarded-Proto: " + forwarded + "\r\n") +
+                "Connection: close\r\n\r\n")
+                .getBytes(StandardCharsets.ISO_8859_1));
+            String status = new BufferedReader(new InputStreamReader(
+                socket.getInputStream(), StandardCharsets.ISO_8859_1))
+                .readLine();
+            assertTrue(status, status != null && status.contains(" 200"));
+        }
+        return String.valueOf(collected.get("header.host"));
     }
 
     /**
@@ -152,7 +214,7 @@ public class Http2HostEvidenceTests {
             .build()) {
             for (String[] c : SIGNED) {
                 List<String[]> fields = new ArrayList<>(
-                    Arrays.asList(fields("http", c[0], c[1])));
+                    Arrays.asList(fields("http", c[0], c[1], null)));
                 fields.addAll(Arrays.asList(SignedFields.over("http", c[2])));
                 collected = null;
                 String status = REFUSED;
@@ -179,7 +241,8 @@ public class Http2HostEvidenceTests {
     private static String[][] fields(
         String scheme,
         String authority,
-        String host) {
+        String host,
+        String forwarded) {
         List<String[]> fields = new ArrayList<>();
         fields.add(new String[] {":method", "GET"});
         fields.add(new String[] {":scheme", scheme});
@@ -189,6 +252,9 @@ public class Http2HostEvidenceTests {
         }
         if (host != null) {
             fields.add(new String[] {"host", host});
+        }
+        if (forwarded != null) {
+            fields.add(new String[] {"x-forwarded-proto", forwarded});
         }
         return fields.toArray(new String[0][]);
     }
@@ -230,10 +296,15 @@ public class Http2HostEvidenceTests {
             try {
                 int port = connector.getLocalPort();
 
-                assertEquals(new ArrayList<>(), hosts(port, 3));
+                for (String forwarded : FORWARDED) {
+                    assertEquals(
+                        new ArrayList<>(),
+                        hosts(port, 3, CASES, forwarded));
+                }
                 assertEquals(new ArrayList<>(), statuses(port, 3));
 
-                assertTrue(RawHttp2.send(port, fields("http", null, null)));
+                assertTrue(RawHttp2.send(
+                    port, fields("http", null, null, null)));
                 assertEquals(null, collected.get("header.host"));
             } finally {
                 server.stop();
@@ -277,7 +348,12 @@ public class Http2HostEvidenceTests {
             try {
                 int port = tomcat.getConnector().getLocalPort();
 
-                assertEquals(new ArrayList<>(), hosts(port, 4));
+                for (String forwarded : FORWARDED) {
+                    assertEquals(new ArrayList<>(), hosts(port, 4,
+                        proxied && forwarded != null ?
+                            DEFAULT_PORT_CASES : CASES,
+                        forwarded));
+                }
                 assertEquals(new ArrayList<>(), statuses(port, 4));
             } finally {
                 tomcat.stop();
