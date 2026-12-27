@@ -62,11 +62,13 @@ repositories used to do for one package tree each.
   of cxx. No test job downloads a data file, so a file added to the data
   repository needs an entry in common-ci's `steps/fetch-assets.ps1` before CI
   can use it.
-- [.mvn/maven.config](../.mvn/maven.config) has Maven try a download six times,
-  with up to 60 seconds for each try. It uses the wagon transport, which tries
-  again after a timeout and after a 429, where Maven's default one doesn't
-  after a timeout. Where Maven Central can't be reached at all, each file
-  takes about six minutes to fail.
+- [.mvn/maven.config](../.mvn/maven.config) has Maven try a download six times.
+  Each try waits up to 60 seconds for an answer. After a 429, or an answer
+  that says the server is down, the next try is 30 seconds later. It uses the
+  wagon transport, which tries again after a timeout, where Maven's default
+  one doesn't. Where Maven Central can't be reached at all, each file takes
+  about six minutes to fail. `maxBackoffSeconds` is 0 because wagon's own wait
+  after a 429 gives Maven an empty file first.
 - [run-fresh-clone-example.ps1](run-fresh-clone-example.ps1) runs a
   product's console example jar from the repository root for
   [examples-fresh-clone.yml](../.github/workflows/examples-fresh-clone.yml).
