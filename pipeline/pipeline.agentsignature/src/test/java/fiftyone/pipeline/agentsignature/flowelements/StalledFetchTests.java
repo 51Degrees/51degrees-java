@@ -317,7 +317,7 @@ public class StalledFetchTests {
         HttpClient client,
         ClientRequests requests) {
         return new DirectoryFetcher(
-            client, null, Instant::now, 1000000, timer, null,
+            client, null, System::nanoTime, 1000000, timer, null,
             StalledFetchTests::loopback, address -> true,
             new WarnedKeys(System::nanoTime), requests);
     }

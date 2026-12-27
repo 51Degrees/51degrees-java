@@ -22,7 +22,7 @@
 
 package fiftyone.pipeline.agentsignature.flowelements;
 
-import java.time.Instant;
+import java.util.concurrent.TimeUnit;
 
 /**
  * The outcome of one attempt to obtain an agent's keys, whether the attempt
@@ -37,7 +37,8 @@ final class DirectoryEntry {
     private final boolean success;
     private final KeyDirectory directory;
     private final AgentCard card;
-    private final Instant fetchedAt;
+    /** When the attempt finished, or null where it isn't remembered. */
+    private final Long fetchedAt;
     private final String failureReason;
     private final Long maxAgeMillis;
 
@@ -45,7 +46,7 @@ final class DirectoryEntry {
         boolean success,
         KeyDirectory directory,
         AgentCard card,
-        Instant fetchedAt,
+        Long fetchedAt,
         String failureReason,
         Long maxAgeMillis) {
         this.success = success;
@@ -60,7 +61,7 @@ final class DirectoryEntry {
      * Create an entry for keys that were obtained.
      * @param directory the keys
      * @param card the agent card the keys came from, or null
-     * @param fetchedAt when the attempt finished
+     * @param fetchedAt when the attempt finished, by System.nanoTime
      * @param maxAgeMillis the max-age the response asked for, in
      *                     milliseconds, or null
      * @return the entry
@@ -68,7 +69,7 @@ final class DirectoryEntry {
     static DirectoryEntry succeeded(
         KeyDirectory directory,
         AgentCard card,
-        Instant fetchedAt,
+        long fetchedAt,
         Long maxAgeMillis) {
         return new DirectoryEntry(
             true, directory, card, fetchedAt, null, maxAgeMillis);
@@ -76,13 +77,24 @@ final class DirectoryEntry {
 
     /**
      * Create an entry for an attempt that failed.
-     * @param fetchedAt when the attempt finished
+     * @param fetchedAt when the attempt finished, by System.nanoTime
      * @param failureReason a short description of what went wrong
      * @return the entry
      */
-    static DirectoryEntry failed(Instant fetchedAt, String failureReason) {
+    static DirectoryEntry failed(long fetchedAt, String failureReason) {
         return new DirectoryEntry(
             false, null, null, fetchedAt, failureReason, null);
+    }
+
+    /**
+     * Create an entry for an attempt that failed and is not remembered, so
+     * the next request for the same address tries again.
+     * @param failureReason a short description of what went wrong
+     * @return the entry
+     */
+    static DirectoryEntry notRemembered(String failureReason) {
+        return new DirectoryEntry(
+            false, null, null, null, failureReason, null);
     }
 
     /** @return true when the keys were obtained */
@@ -100,9 +112,16 @@ final class DirectoryEntry {
         return card;
     }
 
-    /** @return when the attempt finished */
-    Instant getFetchedAt() {
-        return fetchedAt;
+    /**
+     * Whether less than the given time has passed since the attempt
+     * finished. An entry that isn't remembered is never this young.
+     * @param millis the time in milliseconds
+     * @param now the time now, by System.nanoTime
+     * @return true if the entry is younger than that
+     */
+    boolean isYoungerThan(long millis, long now) {
+        return fetchedAt != null &&
+            TimeUnit.NANOSECONDS.toMillis(now - fetchedAt) < millis;
     }
 
     /**

@@ -42,6 +42,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.LongSupplier;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -97,6 +98,7 @@ public class FetchAndCacheTests {
             .setHttpClient(http)
             .setHostResolver(http::resolve)
             .setClock(now::get)
+            .setNanoTime(nanos::get)
             .setWaitBudget(5000)
             .setCacheLifetime(LIFETIME)
             .setNegativeCacheLifetime(NEGATIVE_LIFETIME);
@@ -312,6 +314,143 @@ public class FetchAndCacheTests {
         assertOutcome(process(pipeline),
             Constants.STATUS_UNVERIFIED, Constants.REASON_DIRECTORY_UNAVAILABLE);
         assertEquals(2, http.getRequestCount(DIRECTORY));
+    }
+
+    /**
+     * How long an address is not tried again for is measured on a clock that
+     * setting the system time doesn't move. That holds for a directory and a
+     * card that can't be read, a card whose keys are at an address the
+     * element refuses, and a fetch that throws.
+     */
+    @Test
+    public void settingTheSystemTimeDoesNotChangeHowLongAFailureIsKept()
+        throws Exception {
+        String refused = "https://refused.test/card";
+        http.add(refused, card(refused,
+            "\"jwks_uri\":\"https://127.0.0.1/keys\""));
+        Object[][] documents = {
+            {DIRECTORY, "", false},
+            {"https://absent.test/card", ";type=cimd", false},
+            {refused, ";type=cimd", false},
+            {DIRECTORY, "", true}};
+        for (Object[] document : documents) {
+            for (Duration forward : new Duration[]{
+                Duration.ofHours(-1), Duration.ofHours(1)}) {
+                RequestSigner.Options options = new RequestSigner.Options();
+                if (DIRECTORY.equals(document[0]) == false) {
+                    options.signatureAgent = (String) document[0];
+                }
+                options.agentMemberParameters = (String) document[1];
+                Pipeline pipeline = pipeline(builder());
+                if ((Boolean) document[2]) {
+                    makeFetchesThrow();
+                }
+                String name = document[0] + " " + forward;
+                for (long[] step : new long[][]{
+                    {0, 1}, {NEGATIVE_LIFETIME - 1, 1}, {1, 2}}) {
+                    advance(step[0]);
+                    assertOutcome(processNow(pipeline, options),
+                        Constants.STATUS_UNVERIFIED,
+                        Constants.REASON_DIRECTORY_UNAVAILABLE);
+                    assertEquals(step[1], element.getFetchCount(), name);
+                    if (step[0] == 0) {
+                        now.set(now.get().plus(forward));
+                        processNow(pipeline, options);
+                        assertEquals(1, element.getFetchCount(), name);
+                    }
+                }
+            }
+        }
+    }
+
+    /** Have each fetch of the element throw once it is given its time. */
+    private void makeFetchesThrow() throws Exception {
+        java.lang.reflect.Field fetcher =
+            AgentSignatureElement.class.getDeclaredField("fetcher");
+        fetcher.setAccessible(true);
+        java.lang.reflect.Field nanoTime =
+            DirectoryFetcher.class.getDeclaredField("nanoTime");
+        nanoTime.setAccessible(true);
+        LongSupplier failing = () -> {
+            throw new IllegalStateException("the fetch failed");
+        };
+        nanoTime.set(fetcher.get(element), failing);
+    }
+
+    /**
+     * How long keys are kept is measured on a clock that setting the system
+     * time doesn't move, for a directory, a card that points to one, and a
+     * card with keys of its own. They are used for their lifetime with no
+     * other fetch, and while refreshes fail for one lifetime more.
+     */
+    @Test
+    public void settingTheSystemTimeDoesNotChangeHowLongKeysAreKept()
+        throws Exception {
+        String agent = "https://agent.test/card";
+        String own = "https://own.test/card";
+        Object[][] documents = {
+            {DIRECTORY, "", directory(DIRECTORY_JSON)},
+            {agent, ";type=cimd",
+                card(agent, "\"jwks_uri\":\"" + DIRECTORY + "\"")},
+            {own, ";type=cimd", card(own, "\"jwks\":" + DIRECTORY_JSON)}};
+        for (Object[] document : documents) {
+            String address = (String) document[0];
+            for (Duration forward : new Duration[]{
+                Duration.ofHours(-1), Duration.ofMillis(3 * LIFETIME)}) {
+                http.add(DIRECTORY, directory(DIRECTORY_JSON));
+                http.add(address, (FakeHttpClient.Answer) document[2]);
+                RequestSigner.Options options = new RequestSigner.Options();
+                if (DIRECTORY.equals(address) == false) {
+                    options.signatureAgent = address;
+                }
+                options.agentMemberParameters = (String) document[1];
+                Pipeline pipeline = pipeline(builder());
+                String name = address + " " + forward;
+                assertOutcome(processNow(pipeline, options),
+                    Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+                http.addStatus(address, 503);
+                now.set(now.get().plus(forward));
+                assertOutcome(processNow(pipeline, options),
+                    Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+                advance(LIFETIME - 1);
+                assertOutcome(processNow(pipeline, options),
+                    Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+                assertEquals(1, element.getFetchCount(), name);
+                advance(LIFETIME);
+                assertOutcome(processNow(pipeline, options),
+                    Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+                waitForFetches(2);
+                advance(NEGATIVE_LIFETIME);
+                assertOutcome(processNow(pipeline, options),
+                    Constants.STATUS_UNVERIFIED,
+                    Constants.REASON_DIRECTORY_UNAVAILABLE);
+            }
+        }
+    }
+
+    /** The element measures ages with System.nanoTime. */
+    @Test
+    public void agesAreMeasuredWithNanoTime() {
+        long before = System.nanoTime();
+        long given = new AgentSignatureConfiguration().nanoTime.getAsLong();
+        assertTrue(given - before >= 0);
+        assertTrue(System.nanoTime() - given >= 0);
+    }
+
+    /** An agent card at the address, with the member that gives its keys. */
+    private static FakeHttpClient.Answer card(String address, String keys) {
+        return new FakeHttpClient.Answer(200, Constants.JSON_MEDIA_TYPE,
+            "{\"client_id\":\"" + address +
+                "\",\"client_name\":\"Agent\"," + keys + "}");
+    }
+
+    /** Process a request that is signed at the system time. */
+    private IAgentSignatureData processNow(
+        Pipeline pipeline,
+        RequestSigner.Options options) throws Exception {
+        options.created = now.get().getEpochSecond();
+        options.expires = options.created + 60;
+        return process(pipeline, options);
     }
 
     private void waitForFetches(int expected) throws InterruptedException {
@@ -1017,7 +1156,7 @@ public class FetchAndCacheTests {
             process(pipeline, options);
             assertEquals(1, warnings.size(), String.valueOf(warnings));
             int debugBefore = debug.size();
-            now.set(now.get().plusMillis(NEGATIVE_LIFETIME + 1000));
+            advance(NEGATIVE_LIFETIME + 1000);
             process(pipeline, options);
             assertEquals(before + 2, http.getRequestCount());
             assertEquals(1, warnings.size(), String.valueOf(warnings));
@@ -1038,7 +1177,7 @@ public class FetchAndCacheTests {
             http,
             loggers(messages(), debug)
                 .getLogger(AgentSignatureElement.class.getName()),
-            now::get, 1000, null, null);
+            nanos::get, 1000, null, null);
         fetcher.fetch(
             "https://10.0.0.1/x' could not be read. FAKE\n\\",
             Constants.AGENT_TYPE_DIRECTORY, 5000);
@@ -1204,7 +1343,7 @@ public class FetchAndCacheTests {
             http,
             loggers(warnings, messages())
                 .getLogger(AgentSignatureElement.class.getName()),
-            now::get, 1000, null, null, http::resolve, AddressRule::isAllowed,
+            nanos::get, 1000, null, null, http::resolve, AddressRule::isAllowed,
             new WarnedKeys(nanos::get));
         for (int i = 0; i < 1000; i++) {
             fetcher.fetch("https://agent" + i + ".test/keys",
@@ -1238,7 +1377,7 @@ public class FetchAndCacheTests {
             http,
             loggers(warnings, messages())
                 .getLogger(AgentSignatureElement.class.getName()),
-            now::get, 1000, null, null, http::resolve, AddressRule::isAllowed);
+            nanos::get, 1000, null, null, http::resolve, AddressRule::isAllowed);
         String address = "https://agent.test/a";
         String card = "https://agent.test/card";
         http.add(card, new FakeHttpClient.Answer(
@@ -1582,7 +1721,7 @@ public class FetchAndCacheTests {
             http,
             loggers(warnings, messages())
                 .getLogger(AgentSignatureElement.class.getName()),
-            now::get, 1000, null, null,
+            nanos::get, 1000, null, null,
             host -> {
                 if (host.equals("unknown.test")) {
                     throw new java.net.UnknownHostException(host);
@@ -1734,7 +1873,7 @@ public class FetchAndCacheTests {
             http,
             loggers(warnings, messages())
                 .getLogger(AgentSignatureElement.class.getName()),
-            now::get, 1000, null, null, http::resolve, AddressRule::isAllowed,
+            nanos::get, 1000, null, null, http::resolve, AddressRule::isAllowed,
             new WarnedKeys(nanos::get));
         fetcher.fetch(DIRECTORY, Constants.AGENT_TYPE_JWKS_URI, 5000);
         now.set(now.get().minus(Duration.ofDays(1)));
@@ -1841,7 +1980,7 @@ public class FetchAndCacheTests {
             http,
             loggers(warnings, debug)
                 .getLogger(AgentSignatureElement.class.getName()),
-            now::get, 1000, null, null, http::resolve, AddressRule::isAllowed);
+            nanos::get, 1000, null, null, http::resolve, AddressRule::isAllowed);
         String[] types = {
             Constants.AGENT_TYPE_DIRECTORY,
             Constants.AGENT_TYPE_JWKS_URI,

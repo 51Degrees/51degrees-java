@@ -26,7 +26,6 @@ import fiftyone.pipeline.agentsignature.Constants;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 
-import java.time.Instant;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -38,9 +37,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 /**
  * A host name lookup that can't start, because its bound is full, or that
  * doesn't finish within the fetch's time limit, fails the fetch the same
- * way a fetch the bound refuses does: with no request made, and dated at
- * the start of 1970, so the failure is not remembered and the agent's next
- * request tries again.
+ * way a fetch the bound refuses does: with no request made, and not
+ * remembered, so the agent's next request tries again.
  */
 public class LookupBoundTests {
 
@@ -53,7 +51,7 @@ public class LookupBoundTests {
         return new DirectoryFetcher(
             http,
             LoggerFactory.getLogger(LookupBoundTests.class),
-            () -> Instant.ofEpochSecond(1735689700L),
+            System::nanoTime,
             Constants.DEFAULT_MAX_RESPONSE_BYTES,
             null,
             resolver);
@@ -67,7 +65,7 @@ public class LookupBoundTests {
         DirectoryEntry entry = fetcher(http, resolver).fetch(
             DIRECTORY, Constants.AGENT_TYPE_DIRECTORY, 5000);
         assertFalse(entry.isSuccess());
-        assertEquals(Instant.EPOCH, entry.getFetchedAt());
+        assertFalse(entry.isYoungerThan(Long.MAX_VALUE, System.nanoTime()));
         assertEquals(0, http.getRequestCount());
     }
 
@@ -86,7 +84,7 @@ public class LookupBoundTests {
             DirectoryEntry entry = fetcher(http, resolver).fetch(
                 DIRECTORY, Constants.AGENT_TYPE_DIRECTORY, 100);
             assertFalse(entry.isSuccess());
-            assertEquals(Instant.EPOCH, entry.getFetchedAt());
+            assertFalse(entry.isYoungerThan(Long.MAX_VALUE, System.nanoTime()));
             assertEquals(0, http.getRequestCount());
         } finally {
             busy.countDown();

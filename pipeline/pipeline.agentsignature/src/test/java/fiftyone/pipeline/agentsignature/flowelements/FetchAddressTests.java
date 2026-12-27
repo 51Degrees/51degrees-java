@@ -132,7 +132,7 @@ public class FetchAddressTests {
         DirectoryEntry entry = new DirectoryFetcher(
             http,
             LoggerFactory.getLogger(FetchAddressTests.class),
-            () -> NOW,
+            System::nanoTime,
             Constants.DEFAULT_MAX_RESPONSE_BYTES,
             null,
             null).fetch(url, Constants.AGENT_TYPE_DIRECTORY, 5000);
@@ -323,7 +323,7 @@ public class FetchAddressTests {
             DirectoryEntry entry = new DirectoryFetcher(
                 new fiftyone.pipeline.engines.services.HttpClientDefault(),
                 LoggerFactory.getLogger(FetchAddressTests.class),
-                () -> NOW,
+                System::nanoTime,
                 Constants.DEFAULT_MAX_RESPONSE_BYTES,
                 null,
                 null).fetch(origin + Constants.DIRECTORY_PATH,
