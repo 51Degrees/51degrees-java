@@ -531,14 +531,7 @@ class PipelineDefault implements PipelineInternal {
         }
         else {
             List<ElementPropertyMetaData> properties = new ArrayList<>();
-            for (FlowElement<?, ?> element : flowElements) {
-                for (Object property : element.getProperties()) {
-                    if (((ElementPropertyMetaData) property).getName()
-                        .equalsIgnoreCase(propertyName)) {
-                        properties.add((ElementPropertyMetaData) property);
-                    }
-                }
-            }
+            addPropertiesByName(flowElements, propertyName, properties);
             if (properties.size() > 1) {
                 String message = "Multiple matches for property '" +
                     propertyName + "'. Flow elements that populate this " +
@@ -558,5 +551,34 @@ class PipelineDefault implements PipelineInternal {
         }
 
         return result;
+    }
+
+    /**
+     * Add the properties with the name given that the elements given
+     * populate. A parallel group has no properties of its own, so its
+     * members are looked at instead.
+     * @param elements the elements to look at
+     * @param propertyName the name of the property, in any letter case
+     * @param properties the list to add the properties to
+     */
+    private static void addPropertiesByName(
+        List<FlowElement<?, ?>> elements,
+        String propertyName,
+        List<ElementPropertyMetaData> properties) {
+        for (FlowElement<?, ?> element : elements) {
+            if (element instanceof ParallelElements) {
+                addPropertiesByName(
+                    ((ParallelElements) element).getFlowElements(),
+                    propertyName,
+                    properties);
+            } else {
+                for (ElementPropertyMetaData property :
+                    element.getProperties()) {
+                    if (property.getName().equalsIgnoreCase(propertyName)) {
+                        properties.add(property);
+                    }
+                }
+            }
+        }
     }
 }
