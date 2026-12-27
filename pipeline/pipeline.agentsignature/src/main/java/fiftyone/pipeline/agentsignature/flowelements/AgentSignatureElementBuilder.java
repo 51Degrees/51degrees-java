@@ -199,7 +199,8 @@ public class AgentSignatureElementBuilder {
      * fetched then is not tried again until the process restarts, unlike a
      * key directory, which is fetched again and recovers on its own. A card
      * is used as soon as it is read, and requests wait for one only in the
-     * first fetch timeout of the read. Only the agent card Properties are
+     * first fetch timeout of the read. Of two cards that name the same keys,
+     * the first one read is used. Only the agent card Properties are
      * affected.
      * @param url the address, which must be HTTPS
      * @return this builder

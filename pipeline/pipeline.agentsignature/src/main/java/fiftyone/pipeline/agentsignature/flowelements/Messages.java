@@ -74,6 +74,9 @@ final class Messages {
     static final String LOG_CARD_FETCH_FAILED =
         "The agent card at '%s' could not be read because %s. The signature " +
         "status is unaffected.";
+    static final String LOG_CARD_IGNORED =
+        "The agent card at '%s' is ignored, because the agent card at '%s' " +
+        "names the same keys and was read first.";
     static final String LOG_REGISTRY_FETCH_FAILED =
         "The agent card registry at '%s' could not be read because %s. The " +
         "signature status is unaffected.";

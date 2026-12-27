@@ -1304,7 +1304,15 @@ public final class AgentSignatureElement
                     notRead--;
                     if (card.getJwksUri() != null &&
                         card.getJwksUri().isEmpty() == false) {
-                        read.add(card);
+                        AgentCard first = read.add(card);
+                        if (first != null && logger.isDebugEnabled()) {
+                            logger.debug(String.format(
+                                Locale.ROOT,
+                                Messages.LOG_CARD_IGNORED,
+                                DirectoryFetcher.loggable(card.getClientId()),
+                                DirectoryFetcher.loggable(
+                                    first.getClientId())));
+                        }
                     }
                 }
                 if (notRead > 0) {

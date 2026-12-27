@@ -48,10 +48,16 @@ final class RegistryRead {
             TimeUnit.MILLISECONDS.toNanos(waitMillis);
     }
 
-    /** Make a card usable, under the address of its keys. */
-    synchronized void add(AgentCard card) {
-        cards.put(card.getJwksUri(), card);
+    /**
+     * Make a card usable, under the address of its keys. Where a card read
+     * before it names the same keys, that one stands, so the answer for an
+     * agent stays the same while the read goes on.
+     * @return the card that stands, or null where it is this one
+     */
+    synchronized AgentCard add(AgentCard card) {
+        AgentCard first = cards.putIfAbsent(card.getJwksUri(), card);
         notifyAll();
+        return first;
     }
 
     /** Say that no more cards will be read. */

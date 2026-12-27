@@ -198,4 +198,36 @@ public class CardReadTests {
         assertNotNull(
             read.find("https://good.test/keys", waitEnd, () -> false));
     }
+
+    /**
+     * Of two cards that name the same keys, the first stands, by the order of
+     * the registries and their lines, so an agent has the same card while the
+     * read goes on and after it. The other has a debug message.
+     */
+    @Test
+    public void firstOfTwoCardsForTheSameKeysStands() throws Exception {
+        String second = "https://second.test/list";
+        String first = "https://first.test/card";
+        String same = "https://same.test/card";
+        String later = "https://later.test/card";
+        String last = "https://last.test/card";
+        list(REGISTRY, java.util.Arrays.asList(first, same));
+        list(second, java.util.Arrays.asList(later, last));
+        for (String url : new String[]{first, same, later}) {
+            http.add(url, card(url, keysOf(AGENT)));
+        }
+        http.add(last, card(last, keysOf(OTHER_AGENT)));
+        start(builder().setRegistry(second));
+        assertEquals(first, verified(AGENT));
+        // The last card is read after both of the others.
+        assertEquals(last, verified(OTHER_AGENT));
+        assertEquals(first, verified(AGENT));
+        for (String url : new String[]{same, later}) {
+            assertEquals(1, FetchAndCacheTests.containing(debug,
+                "The agent card at '" + url + "' is ignored, because the " +
+                    "agent card at '" + first + "' names the same keys and " +
+                    "was read first.").size(), String.valueOf(debug));
+        }
+        assertEquals(new ArrayList<String>(), new ArrayList<>(warnings));
+    }
 }
