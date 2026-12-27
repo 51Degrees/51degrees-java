@@ -218,7 +218,8 @@ final class SignatureBase {
      * that is empty or the default for the scheme is removed, as RFC 3986
      * section 6.2.3 and RFC 9110 section 4.2.3 describe.
      * @param host the host and any port, from the request target where it is
-     *             in absolute form, and otherwise from the Host header
+     *             in absolute form, and otherwise from the Host header, or
+     *             the one the web server gives for an HTTP/2 request
      * @param scheme the scheme of the request, used only to decide which
      *               port is the default one. May be null.
      * @return the authority, or null when there is no host, which a value

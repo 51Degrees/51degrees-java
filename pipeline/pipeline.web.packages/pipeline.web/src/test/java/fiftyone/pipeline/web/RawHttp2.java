@@ -50,11 +50,15 @@ final class RawHttp2 {
     private static final int END_STREAM = 1;
     private static final int END_HEADERS = 4;
 
+    /** The status 200, by its place in RFC 7541 appendix A. */
+    private static final int STATUS_200 = 0x88;
+
     private RawHttp2() {
     }
 
     /**
-     * Sends a request and waits for the end of its response.
+     * Sends a request and waits for the end of its response, which has to be
+     * a success.
      * @param port the port on the loopback address
      * @param fields the name and value of each field, in order
      * @return false where the server refused the request, or closed the
@@ -92,7 +96,13 @@ final class RawHttp2 {
                 int type = start & 0xff;
                 int flags = in.readUnsignedByte();
                 in.readInt();
-                in.readFully(new byte[start >>> 8]);
+                byte[] payload = new byte[start >>> 8];
+                in.readFully(payload);
+                if (type == HEADERS && status(payload) != STATUS_200) {
+                    throw new IllegalStateException(
+                        "The status is not 200, but the field " +
+                            Integer.toHexString(status(payload)));
+                }
                 if (type == SETTINGS && (flags & ACKNOWLEDGED) == 0) {
                     write(out, SETTINGS, ACKNOWLEDGED, 0, new byte[0]);
                 } else if (type == RESET_STREAM || type == GO_AWAY) {
@@ -107,6 +117,21 @@ final class RawHttp2 {
             // was sent resets it.
             return false;
         }
+    }
+
+    /**
+     * The first byte of the status, which is the first field. A new size of
+     * the table of fields can come before it.
+     */
+    private static int status(byte[] block) {
+        int i = 0;
+        while ((block[i] & 0xe0) == 0x20) {
+            boolean isLong = (block[i++] & 0x1f) == 0x1f;
+            while (isLong && (block[i++] & 0x80) != 0) {
+                // The rest of a long size.
+            }
+        }
+        return block[i] & 0xff;
     }
 
     /** A length as RFC 7541 section 5.1 writes it, with a 7-bit prefix. */

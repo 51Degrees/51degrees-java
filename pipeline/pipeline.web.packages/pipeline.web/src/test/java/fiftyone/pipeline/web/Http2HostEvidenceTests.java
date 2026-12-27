@@ -32,6 +32,10 @@ import org.apache.catalina.Context;
 import org.apache.catalina.startup.Tomcat;
 import org.apache.catalina.valves.RemoteIpValve;
 import org.apache.coyote.http2.Http2Protocol;
+import org.eclipse.jetty.http.HttpFields;
+import org.eclipse.jetty.http.HttpURI;
+import org.eclipse.jetty.http.HttpVersion;
+import org.eclipse.jetty.http.MetaData;
 import org.eclipse.jetty.http2.server.HTTP2CServerConnectionFactory;
 import org.eclipse.jetty.server.ForwardedRequestCustomizer;
 import org.eclipse.jetty.server.HttpConfiguration;
@@ -49,7 +53,9 @@ import org.slf4j.LoggerFactory;
 
 import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletRequestWrapper;
 import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.HttpSession;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.net.InetAddress;
@@ -57,16 +63,21 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.Enumeration;
 import java.util.List;
 import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * The host Evidence of HTTP/2 requests, collected on real Jetty and Tomcat
- * servers. The host is the :authority field, and the Host header where there
- * is none, as RFC 9113 section 8.3.1 describes.
+ * servers. On Jetty the host is the :authority field, and the Host header
+ * where there is none, as RFC 9113 section 8.3.1 describes. On Tomcat it is
+ * the server name and port.
  */
 public class Http2HostEvidenceTests {
 
@@ -99,16 +110,34 @@ public class Http2HostEvidenceTests {
         {"http", null, "B.example:81", "B.example:81", "B.example:81"},
     };
 
-    /** The cases of the same form where the host is on its default port. */
-    private static final String[][] DEFAULT_PORT_CASES = {
-        {"http", "a.example", null, "a.example", "a.example"},
-        {"http", "a.example:80", null, "a.example:80", "a.example"},
-        {"http", "a.example:", null, REFUSED, REFUSED},
-        {"https", "a.example", null, "a.example", "a.example"},
-        {"https", "a.example:443", null, "a.example:443", "a.example"},
-        {"http", "a.example", "a.example", "a.example", "a.example"},
-        {"http", "a.example", "b.example", "a.example", REFUSED},
-        {"http", null, "b.example", "b.example", "b.example"},
+    /**
+     * The scheme, the :authority field, the Host header, the values of
+     * X-Forwarded-Proto, X-Forwarded-Host, and X-Forwarded-Port, and the host
+     * expected on Tomcat where its valve reads those three. The valve sets the
+     * server name and port.
+     */
+    private static final String[][] VALVE_CASES = {
+        {"http", "a.example", null, "http", null, null, "a.example"},
+        {"http", "a.example:80", null, "http", null, null, "a.example"},
+        {"http", "a.example:81", null, "http", null, null, "a.example"},
+        {"http", "a.example:81", null, "https", null, null, "a.example"},
+        {"https", "a.example:443", null, "https", null, null, "a.example"},
+        {"http", "[2001:db8::1]:81", null, "http", null, null,
+            "[2001:db8::1]"},
+        {"http", "a.example:81", "a.example:81", "http", null, null,
+            "a.example"},
+        {"http", null, "b.example:81", "http", null, null, "b.example"},
+        {"http", "a.example:", null, "http", null, null, REFUSED},
+        {"http", "a.example", "b.example", "http", null, null, REFUSED},
+        {"http", "a.example", null, null, "c.example", null, "c.example"},
+        {"http", "a.example:81", null, null, "c.example", null,
+            "c.example:81"},
+        {"http", "a.example", null, null, "c.example:82", null,
+            "c.example"},
+        {"http", "a.example", null, null, null, "82", "a.example"},
+        {"http", "a.example", null, "https", "c.example", "8443",
+            "c.example:8443"},
+        {"http", "a.example", null, "https", null, "443", "a.example"},
     };
 
     /**
@@ -125,6 +154,13 @@ public class Http2HostEvidenceTests {
         {"a.example", "b.example", "b.example", "Invalid", REFUSED},
         {null, "b.example", "b.example", "Verified", "Verified"},
         {null, "b.example:81", "b.example:81", "Verified", "Verified"},
+    };
+
+    /** The same on Tomcat where its valve reads the scheme http. */
+    private static final String[][] VALVE_SIGNED = {
+        {"a.example", null, "a.example", "Verified"},
+        {"a.example:81", null, "a.example:81", "Invalid"},
+        {"a.example:81", null, "a.example", "Verified"},
     };
 
     private static final ILoggerFactory LOGGERS =
@@ -153,10 +189,8 @@ public class Http2HostEvidenceTests {
         String forwarded) throws Exception {
         List<String> differences = new ArrayList<>();
         for (String[] c : cases) {
-            collected = null;
-            String host = RawHttp2.send(
-                port, fields(c[0], c[1], c[2], forwarded)) ?
-                String.valueOf(collected.get("header.host")) : REFUSED;
+            String host = sendHttp2(
+                port, fields(c[0], c[1], c[2], forwarded));
             if (host.equals(c[expected]) == false) {
                 differences.add(c[0] + " :authority " + c[1] + " Host " +
                     c[2] + " forwarded " + forwarded + " gave " + host);
@@ -174,6 +208,21 @@ public class Http2HostEvidenceTests {
             }
         }
         return differences;
+    }
+
+    /**
+     * Sends a request over HTTP/2, and gives its host Evidence. Where the
+     * server refuses it, the next request has to be answered.
+     */
+    private String sendHttp2(int port, String[][] fields) throws Exception {
+        collected = null;
+        if (RawHttp2.send(port, fields) == false) {
+            assertTrue("The server answers no more", RawHttp2.send(
+                port, fields("http", "a.example", null, null)));
+            return REFUSED;
+        }
+        return collected == null ? "answered, and nothing was collected" :
+            String.valueOf(collected.get("header.host"));
     }
 
     /** Sends a request over HTTP/1.1, and gives its host Evidence. */
@@ -197,14 +246,19 @@ public class Http2HostEvidenceTests {
                 .readLine();
             assertTrue(status, status != null && status.contains(" 200"));
         }
-        return String.valueOf(collected.get("header.host"));
+        return collected == null ? "answered, and nothing was collected" :
+            String.valueOf(collected.get("header.host"));
     }
 
     /**
      * Sends each signed request, and gives those whose signature has another
      * status than the one expected.
      */
-    private List<String> statuses(int port, int expected) throws Exception {
+    private List<String> statuses(
+        int port,
+        int expected,
+        String[][] cases,
+        String forwarded) throws Exception {
         List<String> differences = new ArrayList<>();
         try (Pipeline pipeline = new PipelineBuilder(LOGGERS)
             .addFlowElement(new AgentSignatureElementBuilder(LOGGERS)
@@ -212,13 +266,13 @@ public class Http2HostEvidenceTests {
                 .build())
             .setAutoCloseElements(true)
             .build()) {
-            for (String[] c : SIGNED) {
+            for (String[] c : cases) {
                 List<String[]> fields = new ArrayList<>(
-                    Arrays.asList(fields("http", c[0], c[1], null)));
+                    Arrays.asList(fields("http", c[0], c[1], forwarded)));
                 fields.addAll(Arrays.asList(SignedFields.over("http", c[2])));
-                collected = null;
-                String status = REFUSED;
-                if (RawHttp2.send(port, fields.toArray(new String[0][]))) {
+                String status = sendHttp2(
+                    port, fields.toArray(new String[0][]));
+                if (status.equals(REFUSED) == false && collected != null) {
                     try (FlowData data = pipeline.createFlowData()) {
                         for (Map.Entry<String, Object> entry :
                             collected.entrySet()) {
@@ -233,6 +287,29 @@ public class Http2HostEvidenceTests {
                     differences.add(":authority " + c[0] + " Host " + c[1] +
                         " signed for " + c[2] + " gave " + status);
                 }
+            }
+        }
+        return differences;
+    }
+
+    /**
+     * Sends each case the valve reads, and gives those with another host than
+     * the one expected.
+     */
+    private List<String> valveHosts(int port) throws Exception {
+        List<String> differences = new ArrayList<>();
+        for (String[] c : VALVE_CASES) {
+            List<String[]> fields = new ArrayList<>(
+                Arrays.asList(fields(c[0], c[1], c[2], c[3])));
+            if (c[4] != null) {
+                fields.add(new String[] {"x-forwarded-host", c[4]});
+            }
+            if (c[5] != null) {
+                fields.add(new String[] {"x-forwarded-port", c[5]});
+            }
+            String host = sendHttp2(port, fields.toArray(new String[0][]));
+            if (host.equals(c[6]) == false) {
+                differences.add(Arrays.toString(c) + " gave " + host);
             }
         }
         return differences;
@@ -257,6 +334,90 @@ public class Http2HostEvidenceTests {
             fields.add(new String[] {"x-forwarded-proto", forwarded});
         }
         return fields.toArray(new String[0][]);
+    }
+
+    /**
+     * A server that gives the :authority field and no Host header, as Jetty 10
+     * does, has the same host. A request with neither has none.
+     */
+    @Test
+    public void JettyWithNoHostHeader_TheAuthorityIsTheHost() {
+        String[][] cases = {
+            {"http://a.example/a", null, "a.example"},
+            {"http://A.example:81/a", null, "A.example:81"},
+            {"http://[2001:db8::1]:81/a", null, "[2001:db8::1]:81"},
+            {"http://a.example:81/a", "b.example", "a.example:81"},
+            {"http://a.example/a", "a.example:80", "a.example:80"},
+            {"/a", "b.example:81", "b.example:81"},
+            {"/a", null, null},
+        };
+        for (String[] c : cases) {
+            HttpFields headers = new HttpFields();
+            if (c[1] != null) {
+                headers.add("Host", c[1]);
+            }
+            Request request = new Request(null, null);
+            request.setMetaData(new MetaData.Request(
+                "GET", new HttpURI(c[0]), HttpVersion.HTTP_2, headers));
+
+            assertEquals(Arrays.toString(c), c[2],
+                SignatureHeaderEvidenceTests.collect(
+                    evidenceService, withoutChannel(request))
+                    .get("header.host"));
+        }
+    }
+
+    /** The request with what only a server's channel can give left out. */
+    private static HttpServletRequest withoutChannel(Request request) {
+        return new HttpServletRequestWrapper(request) {
+            @Override
+            public HttpSession getSession() {
+                return null;
+            }
+
+            @Override
+            public Enumeration<String> getParameterNames() {
+                return null;
+            }
+
+            @Override
+            public String getRemoteAddr() {
+                return null;
+            }
+        };
+    }
+
+    /**
+     * A server name that is an IPv6 address has brackets in the host, also
+     * where the server gives none.
+     */
+    @Test
+    public void ServerName_AnIPv6AddressHasBrackets() {
+        String[][] cases = {
+            // The server name, the port, the Host header, and the host.
+            {"2001:db8::1", "80", null, "[2001:db8::1]"},
+            {"2001:db8::1", "8080", null, "[2001:db8::1]:8080"},
+            {"[2001:db8::1]", "8080", null, "[2001:db8::1]:8080"},
+            {"2001:db8::1", "8080", "[2001:DB8::1]:8080",
+                "[2001:DB8::1]:8080"},
+            {"a.example", "8080", null, "a.example:8080"},
+        };
+        for (String[] c : cases) {
+            HttpServletRequest request = mock(HttpServletRequest.class);
+            when(request.getProtocol()).thenReturn("HTTP/2.0");
+            when(request.getScheme()).thenReturn("http");
+            when(request.getServerName()).thenReturn(c[0]);
+            when(request.getServerPort()).thenReturn(Integer.valueOf(c[1]));
+            when(request.getHeader("Host")).thenReturn(c[2]);
+            when(request.getHeaderNames()).thenReturn(
+                Collections.enumeration(c[2] == null ?
+                    Collections.<String>emptyList() :
+                    Collections.singletonList("Host")));
+
+            assertEquals(Arrays.toString(c), c[3],
+                SignatureHeaderEvidenceTests.collect(evidenceService, request)
+                    .get("header.host"));
+        }
     }
 
     /**
@@ -301,11 +462,11 @@ public class Http2HostEvidenceTests {
                         new ArrayList<>(),
                         hosts(port, 3, CASES, forwarded));
                 }
-                assertEquals(new ArrayList<>(), statuses(port, 3));
+                assertEquals(
+                    new ArrayList<>(), statuses(port, 3, SIGNED, null));
 
-                assertTrue(RawHttp2.send(
+                assertEquals("null", sendHttp2(
                     port, fields("http", null, null, null)));
-                assertEquals(null, collected.get("header.host"));
             } finally {
                 server.stop();
             }
@@ -313,8 +474,9 @@ public class Http2HostEvidenceTests {
     }
 
     /**
-     * The same on Tomcat, which gives a request that names no host the name
-     * localhost.
+     * The same on Tomcat, where the host is the server name and port. A
+     * request that names no host has the name of Tomcat's default host. The
+     * valve sets the name and the port from the headers it reads.
      */
     @Test
     public void Tomcat_TheAuthorityIsTheHost() throws Exception {
@@ -351,10 +513,18 @@ public class Http2HostEvidenceTests {
                 for (String forwarded : FORWARDED) {
                     assertEquals(new ArrayList<>(), hosts(port, 4,
                         proxied && forwarded != null ?
-                            DEFAULT_PORT_CASES : CASES,
+                            new String[0][] : CASES,
                         forwarded));
                 }
-                assertEquals(new ArrayList<>(), statuses(port, 4));
+                assertEquals(
+                    new ArrayList<>(), statuses(port, 4, SIGNED, null));
+                assertEquals("localhost", sendHttp2(
+                    port, fields("http", null, null, null)));
+                if (proxied) {
+                    assertEquals(new ArrayList<>(), valveHosts(port));
+                    assertEquals(new ArrayList<>(),
+                        statuses(port, 3, VALVE_SIGNED, "http"));
+                }
             } finally {
                 tomcat.stop();
                 tomcat.destroy();

@@ -47,7 +47,8 @@
 
         <spring-webmvc.version>5.2.25.RELEASE</spring-webmvc.version>
 
-        <!-- For the tests only, and the same as in the web examples. -->
+        <!-- The servers the tests of pipeline.web run. The web examples
+             name their own version of Jetty. -->
         <jetty.version>9.4.58.v20250814</jetty.version>
         <tomcat.version>8.5.100</tomcat.version>
     </properties>

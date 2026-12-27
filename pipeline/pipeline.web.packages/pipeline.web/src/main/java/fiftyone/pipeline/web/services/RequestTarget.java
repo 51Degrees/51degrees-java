@@ -38,9 +38,10 @@ import java.util.regex.Pattern;
  * in {@code GET http://example.com:8080/page HTTP/1.1}, or the :authority
  * field of an HTTP/2 request.
  * <p>
- * Over HTTP/2 the server name and port of the server's own request give the
- * :authority field, and the Host header where there is none, as RFC 9113
- * section 8.3.1 describes. The rest is about HTTP/1.1.
+ * On Jetty 9 and 10 the host of an HTTP/2 request is the :authority field, and
+ * the Host header where there is none, as RFC 9113 section 8.3.1 describes. On
+ * any other server it is the server name and port that the server gives. The
+ * rest is about HTTP/1.1.
  * <p>
  * The servlet API gives no target as sent. Its getServerName is no
  * substitute, because a server or a filter can also set it from its own
@@ -74,6 +75,29 @@ final class RequestTarget {
                 } catch (NoSuchMethodException | RuntimeException e) {
                     logger.debug(
                         "This version of Jetty gives no request target, so " +
+                            "the host is the one in the Host header.", e);
+                    return null;
+                }
+            }
+        };
+
+    /**
+     * The methods that give the :authority field of an HTTP/2 request, each
+     * called on what the one before gives, or null, found once for a class.
+     */
+    private static final ClassValue<Method[]> AUTHORITY =
+        new ClassValue<Method[]>() {
+            @Override
+            protected Method[] computeValue(Class<?> type) {
+                try {
+                    Method metaData = type.getMethod("getMetaData");
+                    Method uri = metaData.getReturnType().getMethod("getURI");
+                    Method authority =
+                        uri.getReturnType().getMethod("getAuthority");
+                    return new Method[] {metaData, uri, authority};
+                } catch (NoSuchMethodException | RuntimeException e) {
+                    logger.debug(
+                        "This version of Jetty gives no :authority field, so " +
                             "the host is the one in the Host header.", e);
                     return null;
                 }
@@ -140,41 +164,53 @@ final class RequestTarget {
     /**
      * The host and any port of an HTTP/2 request, or null where the Host
      * header stands. It stands where it names the same host and port, so its
-     * value stays as sent. The server gives the default port whether or not
-     * it was sent, so that port is left out.
+     * value stays as sent.
      */
     private static String http2Authority(HttpServletRequest request) {
         ServletRequest inner = unwrap(request);
-        String host = request.getHeader("Host");
-        if (inner == null || (host == null && isJetty(inner))) {
-            // Jetty gives the :authority field as the Host header, so without
-            // one the request names no host.
+        if (inner == null) {
             return null;
         }
-        String authority = inner.getServerName();
+        int defaultPort = "https".equalsIgnoreCase(inner.getScheme()) ?
+            HTTPS_PORT : HTTP_PORT;
+        String authority = isJetty(inner) ?
+            jettyAuthority(inner) : serverAuthority(inner, defaultPort);
         if (authority == null || authority.isEmpty()) {
             return null;
         }
+        String host = request.getHeader("Host");
+        return host != null && withoutPort(host, defaultPort)
+            .equalsIgnoreCase(withoutPort(authority, defaultPort)) ?
+            null : authority;
+    }
+
+    /**
+     * The server name and port that the server gives. It gives the default
+     * port whether or not it was sent, so that port is left out.
+     */
+    private static String serverAuthority(
+        ServletRequest inner,
+        int defaultPort) {
+        String name = inner.getServerName();
+        if (name == null || name.isEmpty()) {
+            return null;
+        }
+        if (name.indexOf(':') >= 0 && name.startsWith("[") == false) {
+            // An IPv6 address, which has brackets in a host.
+            name = "[" + name + "]";
+        }
         int port = inner.getServerPort();
-        int defaultPort = "https".equalsIgnoreCase(inner.getScheme()) ?
-            HTTPS_PORT : HTTP_PORT;
-        if (port > 0 && port != defaultPort) {
-            authority += ":" + port;
-        }
-        if (host != null) {
-            // An empty port and the default one both leave the host alone.
-            String named = host;
-            for (String suffix : new String[] {":" + defaultPort, ":"}) {
-                if (host.endsWith(suffix)) {
-                    named = host.substring(0, host.length() - suffix.length());
-                    break;
-                }
-            }
-            if (named.equalsIgnoreCase(authority)) {
-                return null;
+        return port > 0 && port != defaultPort ? name + ":" + port : name;
+    }
+
+    /** A host without a port that is empty or the default one. */
+    private static String withoutPort(String host, int defaultPort) {
+        for (String suffix : new String[] {":" + defaultPort, ":"}) {
+            if (host.endsWith(suffix)) {
+                return host.substring(0, host.length() - suffix.length());
             }
         }
-        return authority;
+        return host;
     }
 
     /** The server's own request, inside any wrappers. */
@@ -190,6 +226,27 @@ final class RequestTarget {
 
     private static boolean isJetty(ServletRequest inner) {
         return JETTY_REQUEST.equals(inner.getClass().getName());
+    }
+
+    /** The :authority field, or null where there is none. */
+    private static String jettyAuthority(ServletRequest inner) {
+        Method[] methods = AUTHORITY.get(inner.getClass());
+        if (methods == null) {
+            return null;
+        }
+        try {
+            Object value = inner;
+            for (Method method : methods) {
+                if (value == null) {
+                    return null;
+                }
+                value = method.invoke(value);
+            }
+            return (String) value;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            // The Host header stands.
+            return null;
+        }
     }
 
     private static String jettyTarget(ServletRequest request) {

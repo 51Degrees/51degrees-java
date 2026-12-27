@@ -30,7 +30,8 @@ public class Constants {
 
     /**
      * Evidence key of the host, which is the one in a request target in
-     * absolute form, and otherwise the Host header.
+     * absolute form, and otherwise the Host header. For an HTTP/2 request it
+     * is the one the web server gives.
      */
     public static final String EVIDENCE_HOST_KEY = 
             fiftyone.pipeline.core.Constants.EVIDENCE_HTTPHEADER_PREFIX +
