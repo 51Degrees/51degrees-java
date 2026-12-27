@@ -97,14 +97,18 @@ public class EvidenceKeyFilterShareUsage implements EvidenceKeyFilter {
      * 'header.cookie' is the Cookie header, which carries every cookie.
      * 'request-query' is the whole query string, which would undo the rules
      * for its parameters. 'request-path' would make each page a visitor opens
-     * look like a new session to the tracker.
+     * look like a new session to the tracker. 'humanconfidence' is a sealed
+     * result, which is redeemed once, and 'humanconfidencepage' names the page
+     * it came from.
      */
     private static final String[] NEVER_SHARED_EVIDENCE_KEYS = {
         "id.email",
         "id.salt",
         "header.cookie",
         "request-query",
-        "request-path"
+        "request-path",
+        "humanconfidence",
+        "humanconfidencepage"
     };
 
     /**
