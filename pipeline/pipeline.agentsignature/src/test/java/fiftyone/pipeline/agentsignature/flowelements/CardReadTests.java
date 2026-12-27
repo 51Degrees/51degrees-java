@@ -237,6 +237,44 @@ public class CardReadTests {
     }
 
     /**
+     * A card that is listed again, in the same registry or in a later one, is
+     * fetched once and counts once, whether or not it could be read.
+     */
+    @Test
+    public void cardThatIsListedTwiceIsFetchedOnce() throws Exception {
+        String second = "https://second.test/list";
+        String good = "https://good.test/card";
+        String bad = "https://bad.test/card";
+        String gone = "https://gone.test/card";
+        String last = "https://last.test/card";
+        list(REGISTRY, java.util.Arrays.asList(good, bad, good, bad));
+        list(second, java.util.Arrays.asList(bad, good, gone, last));
+        http.add(good, card(good, keysOf(AGENT)));
+        http.add(last, card(last, keysOf(OTHER_AGENT)));
+        http.addStatus(bad, 404);
+        http.addStatus(gone, 404);
+        start(builder().setRegistry(second));
+        assertEquals(good, verified(AGENT));
+        assertEquals(last, verified(OTHER_AGENT));
+        awaitWarnings(4);
+        for (String url : new String[]{good, bad, gone, last}) {
+            assertEquals(1, http.getRequestCount(url), url);
+        }
+        String[] wanted = {
+            "The agent card at '" + bad + "'",
+            "1 of the 2 agent cards in the registry at '" + REGISTRY + "'",
+            "The agent card at '" + gone + "'",
+            "1 of the 2 agent cards in the registry at '" + second + "'",
+        };
+        for (int i = 0; i < wanted.length; i++) {
+            assertTrue(warnings.get(i).contains(wanted[i]),
+                String.valueOf(warnings));
+        }
+        assertEquals(new ArrayList<String>(),
+            FetchAndCacheTests.containing(debug, "The agent card at"));
+    }
+
+    /**
      * The read ends where the client does not return from a fetch, so a
      * registry with more cards like that than there are places for fetches
      * leaves every place to the key directories. What was left has one
@@ -376,7 +414,8 @@ public class CardReadTests {
                 // The first registry's cards and then the second registry.
                 int count = stuck == 4 ? 6 : stuck + 1;
                 for (int i = 0; i < 2000 && (warnings.size() < count ||
-                    (stuck < 4 && http.getRequestCount(good) - before < 2));
+                    (stuck < 4 &&
+                        http.getRequestCount(second) == readBefore));
                     i++) {
                     verified(i % 2 == 0 ? AGENT : OTHER_AGENT);
                     Thread.sleep(5);
@@ -390,7 +429,7 @@ public class CardReadTests {
                         "' could not be read because an earlier fetch was " +
                         "still running."), warnings.get(5));
                 }
-                assertEquals(stuck == 4 ? 0 : 2,
+                assertEquals(stuck == 4 ? 0 : 1,
                     http.getRequestCount(good) - before);
                 assertEquals(stuck == 4 ? 0 : 1,
                     http.getRequestCount(second) - readBefore);

@@ -59,9 +59,11 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.SynchronousQueue;
@@ -1319,7 +1321,8 @@ public final class AgentSignatureElement
      * running as the read may leave, or the limit on the whole read. Each
      * registry left unread then has a line
      * that says why, and the cards left unread are in the count of the
-     * registry being read.
+     * registry being read. An address that is listed again, there or in a
+     * later registry, is fetched once and counts once.
      */
     private void loadCards(RegistryRead read) {
         try {
@@ -1329,6 +1332,7 @@ public final class AgentSignatureElement
             DirectoryFetcher.Deadline limit =
                 DirectoryFetcher.Deadline.in(registryReadLimitMillis);
             String ended = null;
+            Set<String> tried = new HashSet<>();
             for (String registry : registries) {
                 ended = ended == null ? whyTheReadEnds(limit) : ended;
                 if (ended != null) {
@@ -1339,6 +1343,7 @@ public final class AgentSignatureElement
                     registry,
                     DirectoryFetcher.Deadline.in(Math.min(
                         fetchTimeoutMillis, limit.remainingMillis())));
+                listed.removeIf(cardUrl -> tried.add(cardUrl) == false);
                 int notRead = listed.size();
                 for (String cardUrl : listed) {
                     ended = whyTheReadEnds(limit);
