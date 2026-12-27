@@ -27,6 +27,9 @@ import fiftyone.pipeline.core.data.EvidenceKeyFilter;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.web.services.WebRequestEvidenceServiceCore;
 import org.eclipse.jetty.ee8.nested.RebuiltTargetRequest;
+import org.eclipse.jetty.http2.server.HTTP2CServerConnectionFactory;
+import org.eclipse.jetty.server.HttpConfiguration;
+import org.eclipse.jetty.server.HttpConnectionFactory;
 import org.eclipse.jetty.server.Request;
 import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.ServerConnector;
@@ -46,6 +49,7 @@ import java.io.InputStreamReader;
 import java.net.InetAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
@@ -87,7 +91,11 @@ public class SignatureHeaderEvidenceTests {
     @Before
     public void init() throws Exception {
         server = new Server();
-        ServerConnector connector = new ServerConnector(server);
+        HttpConfiguration configuration = new HttpConfiguration();
+        ServerConnector connector = new ServerConnector(
+            server,
+            new HttpConnectionFactory(configuration),
+            new HTTP2CServerConnectionFactory(configuration));
         connector.setHost(InetAddress.getLoopbackAddress().getHostAddress());
         server.addConnector(connector);
         SessionHandler sessions = new SessionHandler();
@@ -194,6 +202,53 @@ public class SignatureHeaderEvidenceTests {
                     evidence.get("header." + name));
             }
         }
+    }
+
+    /**
+     * The spaces at the ends of a line, which a server keeps over HTTP/2, are
+     * not in the Evidence. Those inside a line are.
+     */
+    @Test
+    public void SignatureHeaders_EndsOfALineAreTrimmedOverHttp2()
+        throws Exception {
+        String[][] cases = {
+            {"a=1, b=2, , c=3", "a=1  ", "  b=2 ", " ", "c=3"},
+            {"a=\"b  c\"", " a=\"b  c\" "},
+            {"", "  "},
+        };
+        for (String name : new String[] {
+            "signature", "signature-input", "signature-agent"}) {
+            for (String[] lines : cases) {
+                String[][] fields = new String[lines.length + 3][];
+                fields[0] = new String[] {":method", "GET"};
+                fields[1] = new String[] {":scheme", "http"};
+                fields[2] = new String[] {":path", "/"};
+                fields[3] = new String[] {":authority", "example.com"};
+                for (int i = 1; i < lines.length; i++) {
+                    fields[i + 3] = new String[] {name, lines[i]};
+                }
+                collected = null;
+
+                assertTrue(RawHttp2.send(port, fields));
+
+                assertEquals(name, lines[0], collected.get("header." + name));
+            }
+        }
+    }
+
+    /** The same for tabs, where a server gives them as sent. */
+    @Test
+    public void SignatureHeaders_TabsAtTheEndsOfALineAreTrimmed() {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getHeaderNames()).thenReturn(
+            Collections.enumeration(Collections.singletonList("signature")));
+        when(request.getHeaders("signature")).thenReturn(
+            Collections.enumeration(Arrays.asList(
+                "a=1 \t", "\t b=\"2\t3\"", "\t")));
+        when(request.getHeader("signature")).thenReturn("a=1 \t");
+
+        assertEquals("a=1, b=\"2\t3\", ",
+            collect(request).get("header.signature"));
     }
 
     /**

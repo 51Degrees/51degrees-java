@@ -101,9 +101,10 @@ public interface WebRequestEvidenceServiceCore {
         }
 
         /**
-         * Every line of a header in the order sent, joined with a comma and
-         * a space. An empty line keeps its comma, so the value is the one
-         * RFC 9110 section 5.2 gives.
+         * Every line of a header in the order sent, without the spaces and
+         * tabs at its ends and joined with a comma and a space. An empty line
+         * keeps its comma, so the value is the one RFC 9110 section 5.2 and
+         * RFC 9421 section 2.1 give.
          */
         private static String allLines(
             HttpServletRequest request,
@@ -112,7 +113,30 @@ public interface WebRequestEvidenceServiceCore {
             if (lines == null || lines.hasMoreElements() == false) {
                 return request.getHeader(name);
             }
-            return String.join(", ", Collections.list(lines));
+            StringBuilder value = new StringBuilder();
+            String separator = "";
+            for (String line : Collections.list(lines)) {
+                value.append(separator).append(trim(line));
+                separator = ", ";
+            }
+            return value.toString();
+        }
+
+        /** A line without the spaces and tabs at its ends. */
+        private static String trim(String line) {
+            int start = 0;
+            int end = line.length();
+            while (start < end && isSpace(line.charAt(start))) {
+                start++;
+            }
+            while (end > start && isSpace(line.charAt(end - 1))) {
+                end--;
+            }
+            return line.substring(start, end);
+        }
+
+        private static boolean isSpace(char c) {
+            return c == ' ' || c == '\t';
         }
 
         @Override
