@@ -331,11 +331,24 @@ public class CardReadTests {
         http.add(late, card(late, keysOf(AGENT)));
         http.add(next, card(next, keysOf(OTHER_AGENT)));
         http.stick(late, false);
-        start(builder().setFetchTimeout(2000));
-        assertNull(verified(AGENT));
         // The warning is written at the limit, and the client returns then.
-        awaitWarnings(1);
-        http.release();
+        List<String> releasing = new ArrayList<String>() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public boolean add(String message) {
+                http.release();
+                return warnings.add(message);
+            }
+        };
+        start(builder(releasing).setFetchTimeout(2000));
+        assertNull(verified(AGENT));
+        // The late card's own, and the registry's count at its end.
+        awaitWarnings(2);
+        assertTrue(warnings.get(0).contains("'" + late + "'"),
+            warnings.get(0));
+        assertTrue(warnings.get(1).startsWith("1 of the 2 agent cards"),
+            warnings.get(1));
         await(next);
         for (int i = 0; i < 4000 && verified(OTHER_AGENT) == null; i++) {
             Thread.sleep(5);
@@ -402,7 +415,7 @@ public class CardReadTests {
             warnings.clear();
             int before = http.getRequestCount(good);
             int readBefore = http.getRequestCount(second);
-            start(builder().setRegistry(second).setFetchTimeout(300)
+            start(builder().setRegistry(second).setFetchTimeout(1000)
                 .setHostResolver(host -> {
                 while (host.startsWith("lost") && end.getCount() > 0) {
                     try {
@@ -465,7 +478,7 @@ public class CardReadTests {
         list(REGISTRY, cards);
         list(second, dead);
         http.add(good, card(good, keysOf(AGENT)));
-        start(builder().setRegistry(second).setRegistryReadLimit(2000)
+        start(builder().setRegistry(second).setRegistryReadLimit(5000)
             .setFetchTimeout(60000));
         assertEquals(good, verified(AGENT));
         awaitWarnings(4);

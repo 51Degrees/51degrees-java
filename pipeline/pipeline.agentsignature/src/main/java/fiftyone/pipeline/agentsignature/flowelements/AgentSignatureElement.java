@@ -310,7 +310,7 @@ public final class AgentSignatureElement
             timer,
             resolver,
             configuration.hostResolver,
-            AddressRule::isAllowed,
+            configuration.addressRule,
             new WarnedKeys(configuration.nanoTime),
             clientRequests);
         registryFetcher = new DirectoryFetcher(
@@ -321,7 +321,7 @@ public final class AgentSignatureElement
             timer,
             registryLookups,
             configuration.hostResolver,
-            AddressRule::isAllowed,
+            configuration.addressRule,
             new WarnedKeys(configuration.nanoTime),
             registryRequests);
         cache = new DirectoryCache(
@@ -344,7 +344,7 @@ public final class AgentSignatureElement
             timer,
             resolver,
             configuration.hostResolver,
-            AddressRule::isAllowed,
+            configuration.addressRule,
             new WarnedKeys(configuration.nanoTime),
             clientRequests));
     }
@@ -852,12 +852,13 @@ public final class AgentSignatureElement
 
     @Override
     protected void managedResourcesCleanup() {
+        // Before the fetches are stopped and the read of the registries
+        // ends, so none of them writes a warning.
+        fetcher.close();
+        registryFetcher.close();
         // Read by the start up check, which would otherwise report an
         // ordinary shutdown as a deployment that cannot reach the keys.
         closing = true;
-        // Before the fetches are stopped, so none of them writes a warning.
-        fetcher.close();
-        registryFetcher.close();
         try {
             cache.close();
         } catch (IOException e) {

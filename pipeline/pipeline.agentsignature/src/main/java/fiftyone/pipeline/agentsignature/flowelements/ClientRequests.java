@@ -130,6 +130,20 @@ final class ClientRequests {
         }
     }
 
+    /**
+     * Run a task on a thread of its own, with no place among the requests,
+     * and don't wait for it.
+     * @return false where no thread could be started
+     */
+    boolean start(Runnable task) {
+        try {
+            threads.submit(task);
+            return true;
+        } catch (RuntimeException | OutOfMemoryError e) {
+            return false;
+        }
+    }
+
     private <T> void run(
         Callable<T> call,
         Consumer<T> late,

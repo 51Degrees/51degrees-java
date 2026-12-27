@@ -35,6 +35,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.LongSupplier;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -107,6 +108,12 @@ final class AgentSignatureConfiguration {
      * name can be given any address.
      */
     DirectoryFetcher.HostResolver hostResolver = InetAddress::getAllByName;
+
+    /**
+     * Whether a fetch may connect to an address that a host name has. The
+     * tests replace it so that they can run a server.
+     */
+    Predicate<InetAddress> addressRule = AddressRule::isAllowed;
 
     /**
      * Refuse a period the element cannot work with, being a negative one

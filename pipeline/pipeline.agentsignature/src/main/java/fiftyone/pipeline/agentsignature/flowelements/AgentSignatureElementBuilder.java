@@ -30,8 +30,10 @@ import fiftyone.pipeline.engines.services.HttpClient;
 import org.slf4j.ILoggerFactory;
 import org.slf4j.Logger;
 
+import java.net.InetAddress;
 import java.time.Instant;
 import java.util.function.LongSupplier;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -200,9 +202,10 @@ public class AgentSignatureElementBuilder {
      * key directory, which is fetched again and recovers on its own. A card
      * is used as soon as it is read, and requests wait for one only in the
      * first fetch timeout of the read. Of two cards that name the same keys,
-     * the first one read is used. The read ends one hour after it started,
-     * and where a client given to setHttpClient does not stop at the time
-     * limit of a fetch. Only the agent card Properties are affected.
+     * the first one read is used. The read ends one hour after it started. It
+     * also ends where a client given to setHttpClient does not stop at the
+     * time limit of a fetch, and where four host name lookups are still
+     * running. Only the agent card Properties are affected.
      * @param url the address, which must be HTTPS
      * @return this builder
      */
@@ -331,6 +334,16 @@ public class AgentSignatureElementBuilder {
     AgentSignatureElementBuilder setHostResolver(
         DirectoryFetcher.HostResolver resolver) {
         configuration.hostResolver = resolver;
+        return this;
+    }
+
+    /**
+     * Replace the rule for the addresses a host name may have, for the tests.
+     * @param rule whether an address may be connected to
+     * @return this builder
+     */
+    AgentSignatureElementBuilder setAddressRule(Predicate<InetAddress> rule) {
+        configuration.addressRule = rule;
         return this;
     }
 
