@@ -453,8 +453,10 @@ public interface ClientsidePropertyServiceCore {
          * Answer the request if its If-None-Match matches the ETag of the
          * Evidence in the FlowData. A Pipeline without the builder for the
          * endpoint is left to be processed, so that the configuration error
-         * is reported, and so is a request that comes before every element
-         * knows the Evidence it accepts, as it has no ETag yet.
+         * is reported. So is a request that comes before every element
+         * knows the Evidence it accepts, as it has no ETag yet, and one with
+         * "*" that carries a value the Pipeline accepts which is not in the
+         * Evidence.
          */
         private boolean serveNotModified(
             FlowData flowData,
@@ -601,8 +603,9 @@ public interface ClientsidePropertyServiceCore {
          * Whether the If-None-Match field matches the ETag, evaluated as RFC
          * 9110 section 13.1.2 says. The field lines are one comma separated
          * list (section 5.2). "*" matches, unless the response would lack a
-         * value the Pipeline accepts, as such a response has no ETag. A list
-         * of entity tags matches when one of them has the same quoted part as
+         * value the Pipeline accepts. Errors recorded while processing do not
+         * change that, although a 200 with errors has no ETag. A list of
+         * entity tags matches when one of them has the same quoted part as
          * the ETag, with or without W/ on either, which is the weak
          * comparison of section 8.8.3.2.
          * Empty list elements and spaces or tabs around commas are allowed

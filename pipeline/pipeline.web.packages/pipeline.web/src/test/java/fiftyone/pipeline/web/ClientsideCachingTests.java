@@ -100,6 +100,9 @@ public class ClientsideCachingTests {
     /** The cookie each request carries, or null for none. */
     private Cookie cookie;
 
+    /** The method of each request. */
+    private String method = "GET";
+
     @After
     public void cleanUp() throws Exception {
         if (pipeline != null) {
@@ -175,7 +178,8 @@ public class ClientsideCachingTests {
 
     /**
      * Another request can fetch the keys once this one's Evidence has been
-     * collected. "*" is then left for the request to be processed.
+     * collected. "*" is then left for the request to be processed. The same
+     * service answers a request whose Evidence has the value.
      */
     @Test
     public void NotModified_AnyTag_ListedValueNotInEvidence_NotAnswered()
@@ -201,6 +205,40 @@ public class ClientsideCachingTests {
                 data, request, servlet));
         }
         assertEquals(0, response.status);
+
+        try (FlowData data = pipeline.createFlowData()) {
+            new WebRequestEvidenceServiceCore.Default()
+                .addEvidenceFromRequest(data, request);
+            assertTrue(service.serveJavascriptNotModified(
+                data, request, servlet));
+        }
+        assertEquals(304, response.status);
+    }
+
+    /**
+     * A POST with "*" is processed where the Evidence lacks the listed value,
+     * and gets a 412 once it has the value.
+     */
+    @Test
+    public void Post_AnyTag_ListedValueNotInEvidence_Not412()
+        throws Exception {
+        buildWithoutKeys();
+        method = "POST";
+
+        for (String path : new String[] { JAVASCRIPT, JSON }) {
+            Response fetching = get(path, "*", LISTED, "acme");
+            Response next = get(path, "*", LISTED, "acme");
+
+            assertEquals(path, 200, fetching.status);
+            assertFalse(path, fetching.body.isEmpty());
+            assertNotCached(fetching);
+            assertEquals(path, 412, next.status);
+            assertEquals(path, "", next.body);
+
+            pipeline.close();
+            cloud.available = false;
+            buildWithoutKeys();
+        }
     }
 
     /**
@@ -347,7 +385,7 @@ public class ClientsideCachingTests {
     }
 
     /**
-     * Answer a GET request as {@link PipelineFilter} does.
+     * Answer a request as {@link PipelineFilter} does.
      * @param path the path requested
      * @param ifNoneMatch the If-None-Match header, or null for none
      * @param query the name and then the value of a query parameter, if any
@@ -392,7 +430,7 @@ public class ClientsideCachingTests {
         Map<String, Object> attributes = new HashMap<>();
 
         HttpServletRequest request = mock(HttpServletRequest.class);
-        when(request.getMethod()).thenReturn("GET");
+        when(request.getMethod()).thenReturn(method);
         when(request.getRequestURI()).thenReturn(path);
         when(request.getScheme()).thenReturn("https");
         when(request.getRemoteAddr()).thenReturn("192.0.2.1");

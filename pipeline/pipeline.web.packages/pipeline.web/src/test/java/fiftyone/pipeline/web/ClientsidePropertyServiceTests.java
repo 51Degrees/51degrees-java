@@ -709,8 +709,8 @@ public class ClientsidePropertyServiceTests {
   }
 
   /**
-   * "*" matches, as the endpoint always has a representation. RFC 9110
-   * section 13.1.2 step 1.
+   * "*" matches where the Evidence has every value the Pipeline accepts, as
+   * it does here. RFC 9110 section 13.1.2 step 1.
    */
   @Test
   public void IfNoneMatch_Star_304() throws IOException {
