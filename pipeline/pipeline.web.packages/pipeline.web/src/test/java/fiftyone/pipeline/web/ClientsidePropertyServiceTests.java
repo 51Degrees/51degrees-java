@@ -408,6 +408,50 @@ public class ClientsidePropertyServiceTests {
   }
 
   /**
+   * While an element does not know the Evidence it accepts, as after its
+   * service could not be reached, a response is not cached and has no ETag,
+   * and no If-None-Match is answered with a 304.
+   */
+  @Test
+  public void JavaScript_AcceptedEvidenceNotKnown_NoCacheAndNoETag()
+    throws IOException {
+    String etag = configureNotKnown();
+    ifNoneMatch(etag);
+
+    assertFalse(
+      service.serveJavascriptNotModified(flowData, request, response));
+    service.serveJavascript(request, response);
+
+    ValidateFailedResponse(JS_CONTENT, JS_CONTENT_TYPE);
+  }
+
+  @Test
+  public void Json_AcceptedEvidenceNotKnown_NoCacheAndNoETag()
+    throws IOException {
+    String etag = configureNotKnown();
+    ifNoneMatch(etag);
+
+    assertFalse(service.serveJsonNotModified(flowData, request, response));
+    service.serveJson(request, response);
+
+    ValidateFailedResponse(JSON_CONTENT, JSON_CONTENT_TYPE);
+  }
+
+  /**
+   * Configure an element that does not know the Evidence it accepts.
+   * @return the ETag of the same request once it does
+   */
+  private String configureNotKnown() throws IOException {
+    List<FlowElement<?, ?>> elements = ConfigureElements(
+      Collections.singletonList(Arrays.asList("header.User-Agent")));
+    Configure(elements);
+    String etag = etagSent();
+    when(elements.get(0).hasLoadedProperties()).thenReturn(false);
+    Configure(elements);
+    return etag;
+  }
+
+  /**
    * The ETag depends on the Evidence alone, so a matching If-None-Match gets
    * the same 304 while processing fails as at any other time, carrying the
    * headers of a good response. A browser holding a good response keeps it,
@@ -665,8 +709,8 @@ public class ClientsidePropertyServiceTests {
   }
 
   /**
-   * "*" matches, as the endpoint always has a representation. RFC 9110
-   * section 13.1.2 step 1.
+   * "*" matches where the Evidence has every value the Pipeline accepts, as
+   * it does here. RFC 9110 section 13.1.2 step 1.
    */
   @Test
   public void IfNoneMatch_Star_304() throws IOException {
@@ -1132,6 +1176,7 @@ public class ClientsidePropertyServiceTests {
         FlowElement<?, ?> element = mock(FlowElement.class);
         EvidenceKeyFilter filter = new EvidenceKeyFilterWhitelist(entry);
         when(element.getEvidenceKeyFilter()).thenReturn(filter);
+        when(element.hasLoadedProperties()).thenReturn(true);
 
         elements.add(element);
       }
