@@ -80,9 +80,12 @@ final class RequestTarget {
             }
         };
 
-    /** The scheme, and all up to the path, the query, or the fragment. */
+    /**
+     * The scheme, and all up to the path, the query, or the fragment where
+     * two slashes follow it.
+     */
     private static final Pattern ABSOLUTE = Pattern.compile(
-        "^([A-Za-z][A-Za-z0-9+.-]*)://([^/?#]*)");
+        "^([A-Za-z][A-Za-z0-9+.-]*):(?://([^/?#]*))?");
 
     private static final int HTTP_PORT = 80;
 
@@ -94,10 +97,10 @@ final class RequestTarget {
     /**
      * The host and any port of the target, as sent and without any user
      * information, which ends at the last @. It is empty where an http or
-     * https target names no host, which RFC 9110 section 4.2.1 does not
-     * allow. It is null where a target of another scheme names none, where
-     * the target is not in absolute form, and where the server does not give
-     * it. For HTTP/2 see {@link #http2Authority}.
+     * https target names no host, with or without the two slashes, which RFC
+     * 9110 section 4.2.1 does not allow. It is null where a target of another
+     * scheme names none, where the target is not in absolute form, and where
+     * the server does not give it. For HTTP/2 see {@link #http2Authority}.
      */
     static String authority(HttpServletRequest request) {
         String protocol = request.getProtocol();
@@ -117,6 +120,13 @@ final class RequestTarget {
             return null;
         }
         String sent = matcher.group(2);
+        if (sent == null) {
+            if ("CONNECT".equals(request.getMethod())) {
+                // The target is a host and a port, with no scheme.
+                return null;
+            }
+            sent = "";
+        }
         String authority = sent.substring(sent.lastIndexOf('@') + 1);
         // A port alone names no host.
         if (authority.isEmpty() == false && authority.startsWith(":") == false) {

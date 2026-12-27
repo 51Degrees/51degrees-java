@@ -301,6 +301,25 @@ public class SignatureHeaderEvidenceTests {
     }
 
     /**
+     * An http target with one slash names no host, so the request has none,
+     * whatever the Host header says.
+     */
+    @Test
+    public void AbsoluteTargetWithoutAuthority_ThereIsNoHost()
+        throws Exception {
+        for (String target : new String[] {"http:/a", "HTTPS:/a?b"}) {
+            Map<String, Object> evidence = send(
+                "GET " + target + " HTTP/1.1", "Host: other.example");
+
+            assertFalse(target, evidence.containsKey("header.host"));
+            assertEquals("/a", evidence.get("server.request-path"));
+        }
+        assertEquals("other.example", send(
+            "GET file:/a HTTP/1.1", "Host: other.example")
+            .get("header.host"));
+    }
+
+    /**
      * A server that gives the whole target as the request URI has the same
      * host Evidence. Any user information in the target is left out. An http
      * or https target that names no host gives none, whatever the Host header
@@ -321,6 +340,12 @@ public class SignatureHeaderEvidenceTests {
             {"http:///a", null},
             {"http://?a@b", null},
             {"HTTPS://user@/a", null},
+            {"http:", null},
+            {"http:a", null},
+            {"http:/a", null},
+            {"http:?b", null},
+            {"HTTPS:/a?b", null},
+            {"file:/a", "other.example"},
             {"file:///a", "other.example"},
             {"file://user@/a", "other.example"},
             {"ftp://target.example/a", "target.example"},
@@ -336,6 +361,15 @@ public class SignatureHeaderEvidenceTests {
 
             assertEquals(c[0], c[1], collect(request).get("header.host"));
         }
+
+        HttpServletRequest connect = mock(HttpServletRequest.class);
+        when(connect.getMethod()).thenReturn("CONNECT");
+        when(connect.getRequestURI()).thenReturn("http:443");
+        when(connect.getHeaderNames()).thenReturn(
+            Collections.enumeration(Collections.singletonList("Host")));
+        when(connect.getHeader("Host")).thenReturn("other.example");
+        assertEquals(
+            "other.example", collect(connect).get("header.host"));
     }
 
     /**
