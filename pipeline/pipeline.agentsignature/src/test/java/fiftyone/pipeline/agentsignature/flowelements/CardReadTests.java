@@ -295,17 +295,20 @@ public class CardReadTests {
             "https://good.test/card"));
         start(builder().setRegistry(second).setFetchTimeout(1000));
         assertNull(verified(AGENT));
-        awaitWarnings(3);
+        awaitWarnings(4);
         assertEquals(1, http.getStuckCount());
         assertNull(verified(OTHER_AGENT));
         assertTrue(warnings.get(0).contains("'" + cards.get(0) +
             "' could not be read because the fetch took longer than the " +
             "time limit"), warnings.get(0));
-        assertTrue(warnings.get(1).startsWith(cards.size() + " of the " +
-            cards.size() + " agent cards"), warnings.get(1));
-        assertTrue(warnings.get(2).contains("'" + second + "' could not be " +
+        assertEquals("The read of the registry at '" + REGISTRY +
+            "' ended early because an earlier fetch was still running.",
+            warnings.get(1));
+        assertTrue(warnings.get(2).startsWith(cards.size() + " of the " +
+            cards.size() + " agent cards"), warnings.get(2));
+        assertTrue(warnings.get(3).contains("'" + second + "' could not be " +
             "read because an earlier fetch was still running."),
-            warnings.get(2));
+            warnings.get(3));
         assertEquals(0, http.getRequestCount(second));
     }
 
@@ -412,7 +415,7 @@ public class CardReadTests {
             }));
             try {
                 // The first registry's cards and then the second registry.
-                int count = stuck == 4 ? 6 : stuck + 1;
+                int count = stuck == 4 ? 7 : stuck + 1;
                 for (int i = 0; i < 2000 && (warnings.size() < count ||
                     (stuck < 4 &&
                         http.getRequestCount(second) == readBefore));
@@ -421,13 +424,17 @@ public class CardReadTests {
                     Thread.sleep(5);
                 }
                 assertEquals(count, warnings.size(), String.valueOf(warnings));
-                assertTrue(warnings.get(stuck).startsWith(
+                assertTrue(warnings.get(count - (stuck == 4 ? 2 : 1))
+                    .startsWith(
                     (stuck == 4 ? 5 : stuck) + " of the " + (stuck + 1) +
                         " agent cards"), String.valueOf(warnings));
                 if (stuck == 4) {
-                    assertTrue(warnings.get(5).contains("'" + second +
+                    assertEquals("The read of the registry at '" + REGISTRY +
+                        "' ended early because an earlier fetch was still " +
+                        "running.", warnings.get(4));
+                    assertTrue(warnings.get(6).contains("'" + second +
                         "' could not be read because an earlier fetch was " +
-                        "still running."), warnings.get(5));
+                        "still running."), warnings.get(6));
                 }
                 assertEquals(stuck == 4 ? 0 : 1,
                     http.getRequestCount(good) - before);
@@ -461,15 +468,62 @@ public class CardReadTests {
         start(builder().setRegistry(second).setRegistryReadLimit(2000)
             .setFetchTimeout(60000));
         assertEquals(good, verified(AGENT));
-        awaitWarnings(3);
-        assertTrue(warnings.get(1).startsWith("2 of the 3 agent cards"),
+        awaitWarnings(4);
+        assertEquals("The read of the registry at '" + REGISTRY +
+            "' ended early because the time to read the registries " +
+            "ran out.",
             warnings.get(1));
-        assertTrue(warnings.get(2).contains("'" + second + "' could not be " +
-            "read because the time to read the registries ran out."),
+        assertTrue(warnings.get(2).startsWith("2 of the 3 agent cards"),
             warnings.get(2));
+        assertTrue(warnings.get(3).contains("'" + second + "' could not be " +
+            "read because the time to read the registries ran out."),
+            warnings.get(3));
         assertEquals(0, http.getRequestCount(dead.get(1)));
         assertEquals(0, http.getRequestCount(second));
         assertEquals(good, verified(AGENT));
+    }
+
+    /**
+     * Where the read ends early in the only registry, one warning says why,
+     * before the one that counts the cards. A registry that did not arrive has
+     * none to count.
+     */
+    @Test
+    public void readThatEndsEarlySaysWhy() throws Exception {
+        // The number of cards, and whether the client returns.
+        for (int[] round : new int[][]{{3, 1}, {3, 0}, {1, 0}, {0, 0}}) {
+            int count = round[0];
+            boolean returns = round[1] == 1;
+            warnings.clear();
+            List<String> cards = deadCards(count);
+            if (returns == false && count > 0) {
+                cards.set(0, "https://stuck.test/card");
+            }
+            if (returns == false) {
+                http.stick(count > 0 ? cards.get(0) : REGISTRY, false);
+            }
+            list(REGISTRY, cards);
+            start(returns ?
+                builder().setRegistryReadLimit(2000).setFetchTimeout(60000) :
+                builder().setFetchTimeout(1000));
+            FetchAndCacheTests.readRegistries(element);
+            assertEquals(count > 0 ? 3 : 2, warnings.size(),
+                String.valueOf(warnings));
+            assertTrue(warnings.get(0).startsWith((count > 0 ?
+                "The agent card at '" + cards.get(0) :
+                "The agent card registry at '" + REGISTRY) +
+                "' could not be read"), warnings.get(0));
+            assertEquals("The read of the registry at '" + REGISTRY +
+                "' ended early because " + (returns ?
+                "the time to read the registries ran out." :
+                "an earlier fetch was still running."), warnings.get(1));
+            if (count > 0) {
+                assertEquals(count + " of the " + count + " agent cards in " +
+                    "the registry at '" + REGISTRY + "' could not be read.",
+                    warnings.get(2));
+            }
+            pipeline.close();
+        }
     }
 
     /**

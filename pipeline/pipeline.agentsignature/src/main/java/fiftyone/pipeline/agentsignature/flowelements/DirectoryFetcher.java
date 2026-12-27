@@ -1271,6 +1271,17 @@ final class DirectoryFetcher {
     }
 
     /**
+     * Log why the read of a registry ended before every card it lists was
+     * fetched.
+     * @param url the registry address
+     * @param reason why it ended
+     */
+    void logReadEnded(String url, String reason) {
+        logRegistry(String.format(
+            Locale.ROOT, Messages.LOG_REGISTRY_READ_ENDED, url, reason));
+    }
+
+    /**
      * Log how many of the agent cards a registry lists could not be read,
      * once its read has ended.
      * @param url the registry address

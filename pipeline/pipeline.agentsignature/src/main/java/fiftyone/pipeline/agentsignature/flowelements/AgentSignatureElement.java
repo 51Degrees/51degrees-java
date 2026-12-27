@@ -172,6 +172,10 @@ public final class AgentSignatureElement
      */
     private static final int MAXIMUM_REGISTRY_LOOKUPS = 4;
 
+    /** Why the read of the registries ends where a fetch has not ended. */
+    private static final String STILL_RUNNING =
+        "an earlier fetch was still running";
+
     private final EvidenceKeyFilter evidenceKeyFilter;
     private final List<ElementPropertyMetaData> properties;
     private final boolean trustForwardedEvidence;
@@ -1319,10 +1323,10 @@ public final class AgentSignatureElement
      * another. Closing the element ends the read, and so does an HTTP client
      * that has not returned from a fetch, or as many host name lookups still
      * running as the read may leave, or the limit on the whole read. Each
-     * registry left unread then has a line
-     * that says why, and the cards left unread are in the count of the
-     * registry being read. An address that is listed again, there or in a
-     * later registry, is fetched once and counts once.
+     * registry left unread then has a line that says why. So has the registry
+     * being read, unless the element was closed, and its count has the cards
+     * left unread. An address that is listed again, there or in a later
+     * registry, is fetched once and counts once.
      */
     private void loadCards(RegistryRead read) {
         try {
@@ -1371,6 +1375,16 @@ public final class AgentSignatureElement
                         }
                     }
                 }
+                boolean early = ended != null;
+                if (early == false) {
+                    // The registry itself, or its last card, may be the fetch
+                    // that the client does not return from.
+                    ended = whyTheReadEnds(limit);
+                    early = STILL_RUNNING.equals(ended);
+                }
+                if (early && closing == false) {
+                    registryFetcher.logReadEnded(registry, ended);
+                }
                 if (notRead > 0) {
                     registryFetcher.logCardsNotRead(
                         registry, notRead, listed.size());
@@ -1409,7 +1423,7 @@ public final class AgentSignatureElement
         }
         return closing ?
             "the element was closed before it was read" :
-            "an earlier fetch was still running";
+            STILL_RUNNING;
     }
 
     private static AgentSignatureOutcome fail(
