@@ -57,8 +57,9 @@ import static fiftyone.pipeline.engines.fiftyone.flowelements.Constants.SHARE_US
  * configuration.
  * The prefix of a key is everything before its first '.', and the field
  * everything after it. An email address, the salt for hashed email
- * identifiers, the query string, the path and the Cookie header are never
- * included, whatever the configuration.
+ * identifiers, the query string, the path, the Cookie header, and a sealed
+ * Human Confidence result and its page id are never included, whatever the
+ * configuration.
  */
 public class EvidenceKeyFilterShareUsage implements EvidenceKeyFilter {
 
@@ -98,8 +99,8 @@ public class EvidenceKeyFilterShareUsage implements EvidenceKeyFilter {
      * 'request-query' is the whole query string, which would undo the rules
      * for its parameters. 'request-path' would make each page a visitor opens
      * look like a new session to the tracker. 'humanconfidence' is a sealed
-     * result, which is redeemed once, and 'humanconfidencepage' names the page
-     * it came from.
+     * Human Confidence result and 'humanconfidencepage' the page id it is sent
+     * back with, which only the server that served the page may use.
      */
     private static final String[] NEVER_SHARED_EVIDENCE_KEYS = {
         "id.email",

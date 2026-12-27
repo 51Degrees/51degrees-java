@@ -298,7 +298,8 @@ public class EvidenceKeyFilterShareUsageTests {
             filter(false, true, true));
         for (EvidenceKeyFilterShareUsage filter : filters) {
             for (String key : Arrays.asList(
-                "humanconfidence",
+                "humanconfidence", "humanconfidencepage",
+                "header.humanconfidence",
                 "query.humanconfidence", "Query.HumanConfidence",
                 "query.humanconfidencepage", "QUERY.HUMANCONFIDENCEPAGE")) {
                 assertFalse(filter.include(key, uses(key)), key);
