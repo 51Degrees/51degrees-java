@@ -361,8 +361,8 @@ public interface ClientsidePropertyServiceCore {
 
             // Nor is a response kept that was built without a value the
             // Pipeline accepts, or while that can't be told.
-            boolean notCached = failed || known == false ||
-                lacksAcceptedEvidence(flowData);
+            boolean lacking = lacksAcceptedEvidence(flowData);
+            boolean notCached = failed || known == false || lacking;
 
             // A Pipeline without the builder for this endpoint is a
             // configuration error, so it is reported before a matching
@@ -399,7 +399,7 @@ public interface ClientsidePropertyServiceCore {
                     break;
             }
 
-            if (known && ifNoneMatchApplies(request, etag)) {
+            if (known && ifNoneMatchApplies(request, etag, lacking)) {
                 answerMatch(request, response, etag);
             } else {
                 // Otherwise, return the requested content to the client.
@@ -467,7 +467,8 @@ public interface ClientsidePropertyServiceCore {
                 return false;
             }
             String etag = getETag(flowData);
-            if (ifNoneMatchApplies(request, etag) == false) {
+            if (ifNoneMatchApplies(
+                request, etag, lacksAcceptedEvidence(flowData)) == false) {
                 return false;
             }
             answerMatch(request, response, etag);
@@ -477,9 +478,11 @@ public interface ClientsidePropertyServiceCore {
         /**
          * Answer a request whose If-None-Match matches. RFC 9110 section
          * 13.1.2 has a GET or HEAD answered with 304 and any other method
-         * with 412. The ETag depends on the supplied Evidence alone, so the
-         * 304 carries the headers of a good response, as the 200 it stands
-         * for would when processing records no errors.
+         * with 412. The ETag depends on the supplied Evidence alone, and is
+         * only sent with a response that lacks no value the Pipeline accepts
+         * and was built with no errors. The 304 confirms such a response, so
+         * it carries the headers of one, even where a 200 to this request
+         * would have no ETag.
          */
         private void answerMatch(
             HttpServletRequest request,
@@ -575,11 +578,14 @@ public interface ClientsidePropertyServiceCore {
          * CONNECT, OPTIONS or TRACE, so for those it never matches.
          * @param request the request
          * @param etag the ETag of the response
+         * @param lacking whether the request carried a value the Pipeline
+         *                accepts that is not in the Evidence
          * @return true if the method must not be performed
          */
         private static boolean ifNoneMatchApplies(
             HttpServletRequest request,
-            String etag) {
+            String etag,
+            boolean lacking) {
             String method = request.getMethod();
             if ("CONNECT".equals(method) || "OPTIONS".equals(method) ||
                 "TRACE".equals(method)) {
@@ -587,26 +593,31 @@ public interface ClientsidePropertyServiceCore {
             }
             return ifNoneMatchMatches(
                 request.getHeaders("If-None-Match"),
-                etag);
+                etag,
+                lacking);
         }
 
         /**
          * Whether the If-None-Match field matches the ETag, evaluated as RFC
          * 9110 section 13.1.2 says. The field lines are one comma separated
-         * list (section 5.2). "*" matches. A list of entity tags matches when
-         * one of them has the same quoted part as the ETag, with or without
-         * W/ on either, which is the weak comparison of section 8.8.3.2.
+         * list (section 5.2). "*" matches, unless the response would lack a
+         * value the Pipeline accepts, as such a response has no ETag. A list
+         * of entity tags matches when one of them has the same quoted part as
+         * the ETag, with or without W/ on either, which is the weak
+         * comparison of section 8.8.3.2.
          * Empty list elements and spaces or tabs around commas are allowed
          * (sections 5.6.1.2 and 5.6.3). Any other field, such as a tag then
          * something that is not a tag, or two tags with no comma between
          * them, does not match.
          * @param lines the If-None-Match field lines, or null
          * @param etag the ETag of the response
+         * @param lacking whether the response would lack such a value
          * @return true if the method must not be performed
          */
         private static boolean ifNoneMatchMatches(
             Enumeration<String> lines,
-            String etag) {
+            String etag,
+            boolean lacking) {
             if (lines == null || lines.hasMoreElements() == false) {
                 return false;
             }
@@ -622,7 +633,7 @@ public interface ClientsidePropertyServiceCore {
             }
             String value = field.toString();
             if ("*".equals(trimWhitespace(value))) {
-                return true;
+                return lacking == false;
             }
 
             String opaque = etag.substring(etag.indexOf('"'));

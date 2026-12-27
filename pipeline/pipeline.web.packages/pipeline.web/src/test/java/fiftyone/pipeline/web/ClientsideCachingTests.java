@@ -145,6 +145,65 @@ public class ClientsideCachingTests {
     }
 
     /**
+     * "*" stands for any response, so it gets a 304 only once the Evidence
+     * has the listed value.
+     */
+    @Test
+    public void JavaScript_AnyTag_ListedValueNotInEvidence_Not304()
+        throws Exception {
+        assertAnyTagNeedsListedValue(JAVASCRIPT);
+    }
+
+    @Test
+    public void Json_AnyTag_ListedValueNotInEvidence_Not304()
+        throws Exception {
+        assertAnyTagNeedsListedValue(JSON);
+    }
+
+    private void assertAnyTagNeedsListedValue(String path) throws Exception {
+        buildWithoutKeys();
+
+        Response fetching = get(path, "*", LISTED, "acme");
+        Response next = get(path, "*", LISTED, "acme");
+
+        assertEquals(200, fetching.status);
+        assertFalse(fetching.body.isEmpty());
+        assertNotCached(fetching);
+        assertNotModified(
+            next, get(path, null, LISTED, "acme").etag());
+    }
+
+    /**
+     * Another request can fetch the keys once this one's Evidence has been
+     * collected. "*" is then left for the request to be processed.
+     */
+    @Test
+    public void NotModified_AnyTag_ListedValueNotInEvidence_NotAnswered()
+        throws Exception {
+        buildWithoutKeys();
+        FlowDataProviderCore provider = new FlowDataProviderCore.Default();
+        ClientsidePropertyServiceCore service =
+            new ClientsidePropertyServiceCore.Default(provider, pipeline);
+        HttpServletRequest request =
+            request(JAVASCRIPT, "*", LISTED, "acme");
+        Response response = new Response();
+        HttpServletResponse servlet = response.servlet();
+
+        try (FlowData data = pipeline.createFlowData()) {
+            new WebRequestEvidenceServiceCore.Default()
+                .addEvidenceFromRequest(data, request);
+            get(JAVASCRIPT, null);
+
+            assertTrue("The keys are not known", acceptsListed());
+            assertFalse(service.serveJavascriptNotModified(
+                data, request, servlet));
+            assertFalse(service.serveJsonNotModified(
+                data, request, servlet));
+        }
+        assertEquals(0, response.status);
+    }
+
+    /**
      * The request that fetches the keys carries no listed value, so its
      * Evidence lacks nothing the Pipeline accepts and its script is kept.
      */
