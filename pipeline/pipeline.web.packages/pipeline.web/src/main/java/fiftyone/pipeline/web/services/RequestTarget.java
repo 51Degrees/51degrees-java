@@ -33,23 +33,24 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Reads the host a request names outside its Host header, which is the
- * authority of an HTTP/1.1 target in absolute form, such as example.com:8080
- * in {@code GET http://example.com:8080/page HTTP/1.1}, or the :authority
- * field of an HTTP/2 request.
+ * Reads the host that a request's target names, which is the authority of an
+ * HTTP/1.1 target in absolute form, such as example.com:8080 in
+ * {@code GET http://example.com:8080/page HTTP/1.1}, or the :authority field
+ * of an HTTP/2 request.
  * <p>
- * On Jetty 9 and 10 the host of an HTTP/2 request is the :authority field, and
- * the Host header where there is none, as RFC 9113 section 8.3.1 describes. On
+ * On Jetty 9.4 the host of an HTTP/2 request is the :authority field, and
+ * the Host header where there is none, as RFC 9113 section 8.3.1 describes.
+ * Where Jetty's ForwardedRequestCustomizer is added, it is the host and port
+ * that Jetty takes from the headers a proxy adds, such as X-Forwarded-Host. On
  * any other server it is the server name and port that the server gives. The
  * rest is about HTTP/1.1.
  * <p>
  * The servlet API gives no target as sent. Its getServerName is no
  * substitute, because a server or a filter can also set it from its own
- * configuration or from a header that a proxy adds. Tomcat puts the authority
- * in the Host header itself. Jetty 9 and 10 keep the target as sent, which is
- * read here by reflection because the package does not depend on Jetty. Jetty
- * 12 has a request class of another name, which builds the target from the
- * Host header, so it is not read.
+ * configuration or from a header that a proxy adds. Jetty 9.4 keeps the
+ * target as sent, which is read here by reflection because the package does
+ * not depend on Jetty. Only a request class with the name of that version's is
+ * read, and only where it has the methods.
  */
 final class RequestTarget {
 
@@ -72,7 +73,8 @@ final class RequestTarget {
             protected Method computeValue(Class<?> type) {
                 try {
                     return type.getMethod("getOriginalURI");
-                } catch (NoSuchMethodException | RuntimeException e) {
+                } catch (NoSuchMethodException | RuntimeException |
+                    LinkageError e) {
                     logger.debug(
                         "This version of Jetty gives no request target, so " +
                             "the host is the one in the Host header.", e);
@@ -95,7 +97,8 @@ final class RequestTarget {
                     Method authority =
                         uri.getReturnType().getMethod("getAuthority");
                     return new Method[] {metaData, uri, authority};
-                } catch (NoSuchMethodException | RuntimeException e) {
+                } catch (NoSuchMethodException | RuntimeException |
+                    LinkageError e) {
                     logger.debug(
                         "This version of Jetty gives no :authority field, so " +
                             "the host is the one in the Host header.", e);
@@ -228,7 +231,11 @@ final class RequestTarget {
         return JETTY_REQUEST.equals(inner.getClass().getName());
     }
 
-    /** The :authority field, or null where there is none. */
+    /**
+     * The authority of the request's address, or null where there is none. It
+     * is the :authority field, or the host that Jetty is set to take from a
+     * proxy's header.
+     */
     private static String jettyAuthority(ServletRequest inner) {
         Method[] methods = AUTHORITY.get(inner.getClass());
         if (methods == null) {
@@ -243,7 +250,8 @@ final class RequestTarget {
                 value = method.invoke(value);
             }
             return (String) value;
-        } catch (ReflectiveOperationException | RuntimeException e) {
+        } catch (ReflectiveOperationException | RuntimeException |
+            LinkageError e) {
             // The Host header stands.
             return null;
         }
@@ -261,7 +269,8 @@ final class RequestTarget {
         try {
             Object target = method.invoke(inner);
             return target == null ? null : target.toString();
-        } catch (ReflectiveOperationException | RuntimeException e) {
+        } catch (ReflectiveOperationException | RuntimeException |
+            LinkageError e) {
             // The Host header stands.
             return null;
         }

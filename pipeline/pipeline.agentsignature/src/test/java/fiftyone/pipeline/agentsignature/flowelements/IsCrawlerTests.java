@@ -424,7 +424,7 @@ public class IsCrawlerTests {
             for (String empty : new String[] {"", " \t"}) {
                 String comma = "," + empty;
                 String[][] cases = {
-                    // Signature, Signature-Input and the status, with null
+                    // Signature, Signature-Input, and the status, with null
                     // for a header that is not sent.
                     {empty, empty, Constants.STATUS_ABSENT},
                     {empty, null, Constants.STATUS_ABSENT},

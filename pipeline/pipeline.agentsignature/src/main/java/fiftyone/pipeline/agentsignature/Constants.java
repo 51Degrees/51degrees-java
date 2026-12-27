@@ -71,9 +71,9 @@ public final class Constants {
         EVIDENCE_HTTPHEADER_PREFIX + EVIDENCE_SEPERATOR +
         EVIDENCE_SIGNATURE_AGENT_NAME;
     /**
-     * The Evidence key of the host, which is the one in a request target in
-     * absolute form, and otherwise the Host header. For an HTTP/2 request it
-     * is the one the web server gives.
+     * The Evidence key of the host. It is the one in a request target in
+     * absolute form, or in the Host header. For an HTTP/2 request it is the
+     * one the web server gives.
      */
     public static final String EVIDENCE_HOST_KEY =
         EVIDENCE_HTTPHEADER_PREFIX + EVIDENCE_SEPERATOR + EVIDENCE_HOST_NAME;
