@@ -19,8 +19,8 @@ if ($IsMacOS) {
     java -XshowSettings:properties 2>&1 | Select-String "os.arch" | ForEach-Object { Write-Host "  $_" }
     Write-Host "Machine hardware (uname -m): $(uname -m)"
 
-    # -f gives Maven the repository, so it reads the retries in .mvn, and what
-    # it prints goes to the log too, because -q sends its errors there.
+    # -f gives Maven the repository, so it reads the retries in .mvn. With -q
+    # Maven prints the path, or its error, and Out-Host puts that in the log.
     mvn -f $RepoName help:evaluate -Dexpression="settings.localRepository" -q -DforceStdout |
         Tee-Object -Variable mvnLocalRepo | Out-Host
     Write-Host "Maven local repo: $mvnLocalRepo"
