@@ -34,6 +34,9 @@ final class Messages {
 
     static final String NO_VALUE_DETAIL_ABSENT =
         "No signature headers were present in the request";
+    static final String NO_VALUE_DETAIL_FORWARDED =
+        "The signature was not in the request headers, so this element did " +
+        "not check it.";
     static final String NO_VALUE_DETAIL_NOT_SENT =
         "The signature did not carry this information";
     static final String NO_VALUE_DETAIL_MALFORMED =
@@ -104,6 +107,8 @@ final class Messages {
         "may not fetch. The signature status is unaffected.";
     static final String EXCEPTION_PERIOD_OUT_OF_RANGE =
         "The period must not be negative and must not be longer than %s.";
+    static final String EXCEPTION_FIXED_SCHEME =
+        "The fixed scheme must be 'http' or 'https', in lower case.";
     static final String EXCEPTION_CACHE_SIZE_TOO_SMALL =
         "The cache must be allowed to hold at least one key directory.";
     static final String EXCEPTION_MAX_RESPONSE_BYTES_TOO_SMALL =

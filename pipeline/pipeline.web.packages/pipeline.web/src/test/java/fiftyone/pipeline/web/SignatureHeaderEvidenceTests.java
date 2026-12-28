@@ -189,8 +189,8 @@ public class SignatureHeaderEvidenceTests {
     }
 
     /**
-     * Every line of a signature header is in its Evidence, in the order sent
-     * and joined with a comma and a space, as RFC 9110 section 5.2 combines
+     * Every line of a signature header, and of a header a gateway gives the
+     * scheme in, is in its Evidence, in the order sent and joined with a comma and a space, as RFC 9110 section 5.2 combines
      * them. An empty line keeps its comma.
      */
     @Test
@@ -204,7 +204,8 @@ public class SignatureHeaderEvidenceTests {
             {"", ""},
         };
         for (String name : new String[] {
-            "Signature", "Signature-Input", "Signature-Agent", "signature"}) {
+            "Signature", "Signature-Input", "Signature-Agent", "signature",
+            "Forwarded", "X-Origin-Proto", "X-Forwarded-Proto"}) {
             for (String[] lines : cases) {
                 String[] headers = new String[lines.length];
                 headers[0] = "Host: example.com";
@@ -535,6 +536,7 @@ public class SignatureHeaderEvidenceTests {
             expected.put("server.request-method", "GET");
             expected.put("server.request-path", "/a");
             expected.put("server.request-query", "u=http://target.example/");
+            expected.put("server.request-scheme", "http");
             assertEquals(expected, evidence);
         }
     }

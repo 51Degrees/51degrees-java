@@ -45,7 +45,9 @@ import java.util.Enumeration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 import static fiftyone.pipeline.core.Constants.EVIDENCE_HTTPHEADER_PREFIX;
 import static fiftyone.pipeline.core.Constants.EVIDENCE_SEPERATOR;
@@ -213,6 +215,8 @@ public interface ClientsidePropertyServiceCore {
          */
         protected final void init() {
             List<String> headers = new ArrayList<>();
+            // A header is named once, whatever the case of its name.
+            Set<String> seen = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
             boolean complete = true;
             // Get evidence filters for all elements.
             List<EvidenceKeyFilter> filters = new ArrayList<>();
@@ -222,19 +226,26 @@ public interface ClientsidePropertyServiceCore {
             }
 
             for (EvidenceKeyFilter filter : filters) {
+                if (filter == null) {
+                    continue;
+                }
                 // If the filter is a white list or derived type, such as
                 // the filter of a parallel group, then get all HTTP header
                 // evidence keys from white list and add them to the
-                // headers that could affect the generated JavaScript.
+                // headers that could affect the generated JavaScript. The
+                // headers a filter gives beside its white list come after.
+                List<String> keys = new ArrayList<>();
                 if (filter instanceof EvidenceKeyFilterWhitelist) {
                     EvidenceKeyFilterWhitelist whitelist = (EvidenceKeyFilterWhitelist) filter;
-                    for (String key : whitelist.getWhitelist().keySet()) {
-                        if (key.startsWith(EVIDENCE_HTTPHEADER_PREFIX + EVIDENCE_SEPERATOR) &&
-                            hasControlChar(key) == false) {
-                            String header = key.substring(key.indexOf(EVIDENCE_SEPERATOR) + 1);
-                            if(headers.contains(header) == false){
-                                headers.add(header);
-                            }
+                    keys.addAll(whitelist.getWhitelist().keySet());
+                }
+                keys.addAll(filter.getUnlistedVaryKeys());
+                for (String key : keys) {
+                    if (key.startsWith(EVIDENCE_HTTPHEADER_PREFIX + EVIDENCE_SEPERATOR) &&
+                        hasControlChar(key) == false) {
+                        String header = key.substring(key.indexOf(EVIDENCE_SEPERATOR) + 1);
+                        if (seen.add(header)) {
+                            headers.add(header);
                         }
                     }
                 }

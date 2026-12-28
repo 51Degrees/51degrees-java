@@ -62,6 +62,15 @@ public class Constants {
     /** Evidence key of the request protocol. */
     public static final String EVIDENCE_PROTOCOL = EVIDENCE_HTTPHEADER_PREFIX + EVIDENCE_SEPERATOR + "protocol";
 
+    /**
+     * Evidence key of the scheme of the connection the request came over, http
+     * or https in lower case. It never comes from a header or from the request
+     * target. The value is empty where the server cannot tell, and the key is
+     * missing where there was no connection.
+     * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/web-integration.md#populating-evidence">Specification</a>
+     */
+    public static final String EVIDENCE_REQUEST_SCHEME = EVIDENCE_SERVER_PREFIX + EVIDENCE_SEPERATOR + "request-scheme";
+
     /** Evidence key of the session. */
     public static final String EVIDENCE_SESSION_KEY = EVIDENCE_SESSION_PREFIX + EVIDENCE_SEPERATOR + "session";
 

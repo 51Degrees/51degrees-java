@@ -39,6 +39,7 @@ import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * The element can be built from a configuration file, by its builder's
@@ -57,6 +58,7 @@ public class ConfigurationFileTests {
             "<BuildParameters>" +
             "<FetchTimeout>1234</FetchTimeout>" +
             "<AllowInlineDirectory>true</AllowInlineDirectory>" +
+            "<FixedScheme>https</FixedScheme>" +
             "</BuildParameters>" +
             "</Element></Elements></PipelineOptions>";
         Path file = folder.resolve("pipeline.xml");
@@ -71,12 +73,37 @@ public class ConfigurationFileTests {
             assertNotNull(element);
             assertEquals(1234L, read(element, "fetchTimeoutMillis"));
             assertEquals(true, read(element, "allowInlineDirectory"));
+            assertEquals("https", read(element, "fixedScheme"));
             try (FlowData data = pipeline.createFlowData()) {
                 data.process();
                 assertEquals(Constants.STATUS_ABSENT,
                     data.get(IAgentSignatureData.class)
                         .getAgentSignature().getValue());
             }
+        }
+    }
+
+    /** A fixed scheme that is neither http nor https fails the build. */
+    @Test
+    public void fixedSchemeOfAnotherValueFailsTheBuild() throws Exception {
+        for (String scheme : new String[]{"HTTPS", "ftp", "https:"}) {
+            String xml = "<PipelineOptions><Elements><Element>" +
+                "<BuilderName>AgentSignatureElementBuilder</BuilderName>" +
+                "<BuildParameters><FixedScheme>" + scheme +
+                "</FixedScheme></BuildParameters>" +
+                "</Element></Elements></PipelineOptions>";
+            Path file = folder.resolve("fixed.xml");
+            Files.write(file, xml.getBytes(StandardCharsets.UTF_8));
+            PipelineOptions options =
+                PipelineOptionsFactory.getOptionsFromFile(file.toFile());
+            Exception thrown = assertThrows(Exception.class,
+                () -> new PipelineBuilder().buildFromConfiguration(options)
+                    .close());
+            Throwable cause = thrown;
+            while (cause.getCause() != null) {
+                cause = cause.getCause();
+            }
+            assertEquals(Messages.EXCEPTION_FIXED_SCHEME, cause.getMessage());
         }
     }
 

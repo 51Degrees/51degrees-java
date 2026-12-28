@@ -230,7 +230,7 @@ final class RequestTarget {
      * The server's own request, inside any wrappers, or null where a wrapper
      * gives none.
      */
-    private static ServletRequest unwrap(ServletRequest request) {
+    static ServletRequest unwrap(ServletRequest request) {
         ServletRequest inner = request;
         for (int i = 0;
              i < MAX_WRAPPERS && inner instanceof ServletRequestWrapper;

@@ -56,7 +56,6 @@ public class SignatureBaseTests {
     @CsvSource({
         "Example.COM, https, example.com",
         "example.com:443, https, example.com",
-        "example.com:443, , example.com",
         "example.com:80, http, example.com",
         "example.com:443, http, example.com:443",
         "example.com:80, https, example.com:80",
@@ -75,6 +74,22 @@ public class SignatureBaseTests {
         String scheme,
         String expected) {
         assertEquals(expected, SignatureBase.buildAuthority(host, scheme));
+    }
+
+    /**
+     * Where the scheme is not known, neither port is the default one, so a host
+     * with port 80 or 443 gives no authority.
+     */
+    @Test
+    public void unknownSchemeAssumesNoDefaultPort() {
+        for (String host : new String[]{"example.com", "[::1]"}) {
+            assertEquals(host, SignatureBase.buildAuthority(host, null));
+            assertEquals(host, SignatureBase.buildAuthority(host + ":", null));
+            assertEquals(host + ":8080",
+                SignatureBase.buildAuthority(host + ":8080", null));
+            assertNull(SignatureBase.buildAuthority(host + ":80", null));
+            assertNull(SignatureBase.buildAuthority(host + ":443", null));
+        }
     }
 
     /**

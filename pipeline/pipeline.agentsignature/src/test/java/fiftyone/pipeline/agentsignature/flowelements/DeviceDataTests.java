@@ -536,6 +536,28 @@ public class DeviceDataTests {
         }
     }
 
+    /**
+     * The device data is the same where a signature is only in the query
+     * string or a form.
+     */
+    @Test
+    public void passedOnSignatureIsUnchanged() throws Exception {
+        try (Fixture fixture = new Fixture(Outcome.Verified, true, true, false)) {
+            Map<String, Object> evidence = plain();
+            RequestSigner.Signed signed =
+                RequestSigner.sign(new RequestSigner.Options());
+            evidence.put("query.signature", signed.signature);
+            evidence.put("query.signature-input", signed.signatureInput);
+            FlowData data = fixture.process(evidence);
+            assertEquals(Constants.REASON_FORWARDED_NOT_TRUSTED,
+                data.get(IAgentSignatureData.class)
+                    .getAgentSignatureReason().getValue());
+            assertUnchanged(data, fixture);
+            assertEquals("High", humanConfidence(data));
+            assertEquals(0, fixture.http.getRequestCount());
+        }
+    }
+
     @Test
     public void noDeviceDetectionIsNoError() throws Exception {
         try (Fixture fixture = new Fixture(Outcome.Verified, true, false, false)) {

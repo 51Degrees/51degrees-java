@@ -25,6 +25,8 @@ package fiftyone.pipeline.core.data;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * This implementation of {@link EvidenceKeyFilter} aggregates multiple other
@@ -100,5 +102,17 @@ public class EvidenceKeyFilterAggregator extends EvidenceKeyFilterWhitelist {
             index++;
         }
         return order;
+    }
+
+    /**
+     * The keys that the child filters give, each once.
+     */
+    @Override
+    public List<String> getUnlistedVaryKeys() {
+        Set<String> keys = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        for (EvidenceKeyFilter filter : filters) {
+            keys.addAll(filter.getUnlistedVaryKeys());
+        }
+        return new ArrayList<>(keys);
     }
 }

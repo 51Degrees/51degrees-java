@@ -22,6 +22,9 @@
 
 package fiftyone.pipeline.core.data;
 
+import java.util.Collections;
+import java.util.List;
+
 /**
  * Represents an object that filters evidence key names based on some criteria.
  * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/advertize-accepted-evidence.md">Specification</a>
@@ -42,6 +45,19 @@ public interface EvidenceKeyFilter {
      * precedence. Null if the key is not in the white list
      */
     Integer order(String key);
+
+    /**
+     * The Evidence keys, such as header.forwarded, of the headers that the Vary
+     * header names beside those in the list of an
+     * {@link EvidenceKeyFilterWhitelist}. A filter gives a header here where it
+     * can change the result and is not in such a list, whether or not a request
+     * carries it.
+     * @return the keys, or an empty list where there are none
+     * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/advertize-accepted-evidence.md#vary-header">Specification</a>
+     */
+    default List<String> getUnlistedVaryKeys() {
+        return Collections.emptyList();
+    }
 
     /**
      * The value that a {@link DataKey} made with this filter holds for a key
