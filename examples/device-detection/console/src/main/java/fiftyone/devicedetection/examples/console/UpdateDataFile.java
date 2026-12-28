@@ -199,10 +199,6 @@ import static fiftyone.pipeline.util.FileFinder.getFilePath;
  *      DataUpdateService.AutoUpdateStatus status = dataUpdateService.checkForUpdate(
  *              pipeline.getElement(DeviceDetectionHashEngine.class));
  * ```
- * If the header of the new data file can't be read, `checkForUpdate` throws an
- * `IllegalStateException` and the engine keeps its data. Catch it in a scheduled job, because
- * a Java executor never runs a job again once it has thrown.
- *
  * To load a data file that your own process has put in place, call the engine's
  * `refreshData(null)` instead.
  * # Location
@@ -486,21 +482,13 @@ public class UpdateDataFile {
      * @param dataUpdateService the service the pipeline was built with
      * @param engine the on-premise engine to update
      * @return the status of the update, such as AUTO_UPDATE_SUCCESS, or
-     * AUTO_UPDATE_NOT_NEEDED when the file in use is the newest, or
-     * AUTO_UPDATE_UNKNOWN_ERROR when the new file's header can't be read
+     * AUTO_UPDATE_NOT_NEEDED when the file in use is the newest
      */
     static DataUpdateService.AutoUpdateStatus updateNow(
             DataUpdateService dataUpdateService,
             OnPremiseAspectEngine<? extends AspectData,
                     ? extends AspectPropertyMetaData> engine) {
-        try {
-            return dataUpdateService.checkForUpdate(engine);
-        } catch (IllegalStateException ex) {
-            // The engine still has its data. A scheduled job that throws is
-            // never run again, so log it and try again next time.
-            logger.error("The data file was not updated", ex);
-            return DataUpdateService.AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR;
-        }
+        return dataUpdateService.checkForUpdate(engine);
     }
 
     /**

@@ -30,6 +30,7 @@ import fiftyone.pipeline.engines.flowelements.AspectEngine;
 import fiftyone.pipeline.engines.flowelements.OnPremiseAspectEngine;
 
 import java.io.Closeable;
+import java.util.function.Consumer;
 
 /**
  * The data update service keeps {@link AspectEngine}’s data files up to date.
@@ -43,6 +44,8 @@ public interface DataUpdateService extends Closeable, PipelineService {
      * engine is updated with the new data.
      * The engine does not need to be registered with the service for this
      * method to be used.
+     * An error that makes the check fail is logged. To be given it instead, use
+     * {@link #checkForUpdate(OnPremiseAspectEngine, String, Consumer)}.
      *
      * @param engine {@link AspectEngine} to try updating
      * @param dataFileIdentifier the identifier of the data file to check for.
@@ -50,8 +53,6 @@ public interface DataUpdateService extends Closeable, PipelineService {
      *                           parameter is ignored
      * @return {@link AutoUpdateStatus#AUTO_UPDATE_SUCCESS} if the data file was
      * successfully updated
-     * @throws IllegalStateException if the header of a new data file cannot be
-     * read. The data in use is left as it is
      */
     AutoUpdateStatus checkForUpdate(OnPremiseAspectEngine<? extends AspectData, ? extends AspectPropertyMetaData> engine, String dataFileIdentifier);
 
@@ -61,14 +62,37 @@ public interface DataUpdateService extends Closeable, PipelineService {
      * engine is updated with the new data.
      * The engine does not need to be registered with the service for this
      * method to be used.
+     * An error that makes the check fail is logged. To be given it instead, use
+     * {@link #checkForUpdate(OnPremiseAspectEngine, String, Consumer)}.
      *
      * @param engine {@link AspectEngine} to try updating
      * @return {@link AutoUpdateStatus#AUTO_UPDATE_SUCCESS} if the data file was
      * successfully updated
-     * @throws IllegalStateException if the header of a new data file cannot be
-     * read. The data in use is left as it is
      */
     AutoUpdateStatus checkForUpdate(OnPremiseAspectEngine<? extends AspectData, ? extends AspectPropertyMetaData> engine);
+
+    /**
+     * As {@link #checkForUpdate(OnPremiseAspectEngine, String)}, with each
+     * error that makes the check fail given to the caller. The error is not
+     * logged as well. The other two methods log it and return only the
+     * status, so prefer this one in new code.
+     *
+     * @param engine {@link AspectEngine} to try updating
+     * @param dataFileIdentifier the identifier of the data file to check for,
+     *                           or null for the engine's only data file
+     * @param onError called on this thread with an error that made the check
+     *                fail, before the method returns
+     * @return {@link AutoUpdateStatus#AUTO_UPDATE_SUCCESS} if the data file was
+     * successfully updated
+     * @throws UnsupportedOperationException if this service has no such check
+     */
+    default AutoUpdateStatus checkForUpdate(
+            OnPremiseAspectEngine<? extends AspectData, ? extends AspectPropertyMetaData> engine,
+            String dataFileIdentifier,
+            Consumer<? super Exception> onError) {
+        throw new UnsupportedOperationException(
+                "This service cannot give the errors of a check");
+    }
 
     /**
      * Update the Engine with the byte array provided. If the Engine is is using

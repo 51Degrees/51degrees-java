@@ -69,7 +69,7 @@ import java.util.stream.Collectors;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeFalse;
 import static org.mockito.ArgumentMatchers.any;
@@ -281,7 +281,7 @@ public class DataUpdateServicePublishedDateTests {
         file.setTempDataFilePath(tempFile.toString());
         writeUnreadable(NEWER_BY_MILLIS);
 
-        assertCallerHasHeaderError();
+        assertHeaderErrorLogged();
 
         assertNotLoadedAfterTries();
         assertReported(AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR);
@@ -305,7 +305,7 @@ public class DataUpdateServicePublishedDateTests {
         when(connection.getInputStream()).thenReturn(new ByteArrayInputStream(
             UNREADABLE.getBytes(StandardCharsets.UTF_8)));
 
-        assertCallerHasHeaderError();
+        assertHeaderErrorLogged();
 
         assertNotLoadedAfterTries();
         assertEquals("The data file is left as it was",
@@ -508,6 +508,82 @@ public class DataUpdateServicePublishedDateTests {
         assertReported(AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR);
         assertEquals(1, errors.size());
         assertHeaderMessage(errors.get(0).getThrowableProxy().getMessage());
+    }
+
+    @Test
+    public void HeaderUnreadable_GivenToCaller() throws Exception {
+        changeFile();
+        writeUnreadable(NEWER_BY_MILLIS);
+
+        Exception error = errorGivenToCaller(
+            AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR);
+        assertHeaderMessage(error.getMessage());
+        assertNotNull("The error has its cause", error.getCause());
+    }
+
+    @Test
+    public void RefreshFailed_GivenToCaller() throws Exception {
+        IllegalStateException cause = new IllegalStateException("Refused");
+        doThrow(cause).when(engine).refreshData((String) any());
+        changeFile();
+        write(dataFile, LOADED.plusDays(1), NEWER_BY_MILLIS);
+
+        Exception error = errorGivenToCaller(
+            AutoUpdateStatus.AUTO_UPDATE_REFRESH_FAILED);
+        assertTrue(error.getMessage(), error.getMessage().startsWith(
+            "An error occurred when applying a data update to engine '"));
+        assertSame(cause, error.getCause());
+    }
+
+    @Test
+    public void DownloadRefused_GivenToCaller() throws Exception {
+        configure(false);
+        file.getConfiguration().setDataUpdateUrl(UPDATE_URL);
+        when(connection.getResponseCode())
+            .thenReturn(HttpURLConnection.HTTP_FORBIDDEN);
+
+        Exception error = errorGivenToCaller(
+            AutoUpdateStatus.AUTO_UPDATE_ERR_403_FORBIDDEN);
+        assertTrue(error.getMessage(), error.getMessage().startsWith(
+            "Access denied to data update service at '" + UPDATE_URL));
+    }
+
+    @Test
+    public void DownloadUnreadable_GivenToCaller() throws Exception {
+        configure(false);
+        file.getConfiguration().setDataUpdateUrl(UPDATE_URL);
+        when(connection.getResponseCode())
+            .thenReturn(HttpURLConnection.HTTP_OK);
+        when(connection.getInputStream()).thenReturn(new ByteArrayInputStream(
+            UNREADABLE.getBytes(StandardCharsets.UTF_8)));
+
+        assertHeaderMessage(errorGivenToCaller(
+            AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR).getMessage());
+    }
+
+    /**
+     * A check that did not fail gives the caller no error.
+     */
+    @Test
+    public void LaterFile_NothingGivenToCaller() throws Exception {
+        changeFile();
+        write(dataFile, LOADED.plusDays(1), NEWER_BY_MILLIS);
+
+        List<Exception> given = new ArrayList<>();
+        assertEquals(AutoUpdateStatus.AUTO_UPDATE_SUCCESS,
+            service.checkForUpdate(engine, null, given::add));
+        assertTrue(given.isEmpty());
+    }
+
+    /**
+     * Has the engine use a temporary copy, so a change to the data file is
+     * found by a check.
+     */
+    private void changeFile() throws IOException {
+        configure(false);
+        Path tempFile = directory.resolve("temp.dat");
+        write(tempFile, LOADED, 0);
+        file.setTempDataFilePath(tempFile.toString());
     }
 
     /**
@@ -761,17 +837,32 @@ public class DataUpdateServicePublishedDateTests {
     }
 
     /**
-     * A programmatic check gives its caller the error, and logs none.
+     * The method that takes nowhere to send an error logs it, and gives its
+     * caller the status.
      */
-    private void assertCallerHasHeaderError() {
-        List<ILoggingEvent> errors = errorsFrom(() -> {
-            IllegalStateException error = assertThrows(
-                IllegalStateException.class,
-                () -> service.checkForUpdate(engine));
-            assertHeaderMessage(error.getMessage());
-            assertNotNull("The error has its cause", error.getCause());
-        });
-        assertTrue("Nothing is logged at Error", errors.isEmpty());
+    private void assertHeaderErrorLogged() {
+        List<ILoggingEvent> errors = errorsFrom(() ->
+            assertEquals(AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR,
+                service.checkForUpdate(engine)));
+        assertEquals(1, errors.size());
+        assertEquals("Error during check for data update",
+            errors.get(0).getFormattedMessage());
+        assertHeaderMessage(errors.get(0).getThrowableProxy().getMessage());
+    }
+
+    /**
+     * The one error a failed check gives its caller. Nothing is logged at
+     * Error, and the check is reported once with the status returned.
+     */
+    private Exception errorGivenToCaller(AutoUpdateStatus expected) {
+        List<Exception> given = new ArrayList<>();
+        List<ILoggingEvent> logged = errorsFrom(() ->
+            assertEquals(expected,
+                service.checkForUpdate(engine, null, given::add)));
+        assertTrue("Nothing is logged at Error", logged.isEmpty());
+        assertEquals("The caller has one error", 1, given.size());
+        assertReported(expected);
+        return given.get(0);
     }
 
     private void assertHeaderMessage(String message) {
