@@ -111,6 +111,13 @@ public class GettingStartedWebCloudTest {
     private static final AtomicReference<String> CLOUD_ANSWER =
         new AtomicReference<>();
 
+    /**
+     * What went wrong with that request where the cloud gave no answer to
+     * read, or null where it gave one.
+     */
+    private static final AtomicReference<String> CLOUD_FAILURE =
+        new AtomicReference<>();
+
     @BeforeClass
     public static void startJetty() throws Exception {
         resourceKey = KeyHelper.requireTestResourceKey(
@@ -131,6 +138,7 @@ public class GettingStartedWebCloudTest {
     @Test
     public void testWebCloud() throws Exception {
         CLOUD_ANSWER.set(null);
+        CLOUD_FAILURE.set(null);
         HttpURLConnection connection =
                 (HttpURLConnection) new URL("http://localhost:5151/").openConnection();
         connection.setRequestProperty("User-Agent", USER_AGENT);
@@ -273,7 +281,11 @@ public class GettingStartedWebCloudTest {
                     .getJsonResponse();
                 answer = json == null ? "none, as the cloud request gave no " +
                     "response" : cut(mask(json));
+                if (json == null) {
+                    CLOUD_FAILURE.set("no response");
+                }
             } catch (RuntimeException e) {
+                CLOUD_FAILURE.set(cut(mask(e.toString())));
                 answer = "none, as reading it failed with " + e;
             }
             return answer + errors((FlowData) flowData);
@@ -301,7 +313,8 @@ public class GettingStartedWebCloudTest {
 
     /**
      * Checks the value in the page's row for a property, which is the
-     * reason when the cloud returned no value.
+     * reason when the cloud returned no value. The page gives the same reason
+     * when the cloud request failed, so the message says that instead.
      */
     private static void assertDetected(String body, String label,
                                        String property, String expected) {
@@ -311,6 +324,11 @@ public class GettingStartedWebCloudTest {
         assertTrue("The page has no " + label + " row. " + body, row.find());
         String value = row.group(1).trim();
         if (value.startsWith(UNKNOWN)) {
+            String failure = CLOUD_FAILURE.get();
+            if (failure != null) {
+                fail("The cloud request failed with " + failure +
+                    ", so the page has no " + label + ".");
+            }
             String reason = value.substring(UNKNOWN.length()).trim();
             fail(KeyHelper.answeredWithout(property,
                 "null".equals(reason) ? null : reason, "device"));
