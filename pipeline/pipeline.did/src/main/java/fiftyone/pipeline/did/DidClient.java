@@ -49,7 +49,6 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
@@ -188,6 +187,10 @@ public final class DidClient {
 
     private final String resourceKey;
     private final String licenseKey;
+    /** Hides the License Key in an error. */
+    private final HiddenText hidden;
+    /** Hides both keys in the error for a redirect. */
+    private final HiddenText bothHidden;
     private final String endpoint;
     private final HttpTransport transport;
     private final Clock clock;
@@ -241,6 +244,8 @@ public final class DidClient {
     private DidClient(Builder builder) {
         this.resourceKey = builder.resourceKey;
         this.licenseKey = blankToNull(builder.licenseKey);
+        this.hidden = new HiddenText(licenseKey);
+        this.bothHidden = new HiddenText(licenseKey, resourceKey);
         this.endpoint = resolveEndpoint(builder.endpoint);
         this.transport =
             transportOrDefault(builder.transport, builder.executor);
@@ -469,7 +474,7 @@ public final class DidClient {
             Throwable error = unwrap(failure);
             if (error == null) {
                 try {
-                    answer = readKeys(response, licenseKey);
+                    answer = readKeys(response, hidden);
                 } catch (DidHttpException unreadable) {
                     error = unreadable;
                 }
@@ -501,23 +506,23 @@ public final class DidClient {
      * the client has one, is hidden in any error.
      */
     private static List<SigningKey> readKeys(
-            HttpTransport.Response response, String licence)
+            HttpTransport.Response response, HiddenText hidden)
             throws DidHttpException {
         if (response.getStatusCode() != 200) {
-            throw httpError("The public key list", response, licence);
+            throw httpError("The public key list", response, hidden);
         }
         try {
             return parseKeys(response.getBody());
         } catch (JSONException unreadable) {
             throw new DidHttpException(
                 "The public key list could not be read: "
-                + hide(unreadable.getMessage(), licence),
-                response.getStatusCode(), hide(response.getBody(), licence));
+                + hidden.hide(unreadable.getMessage()),
+                response.getStatusCode(), hidden.hide(response.getBody()));
         } catch (DateTimeException unreadable) {
             throw new DidHttpException(
                 "The public key list could not be read: "
-                + hide(unreadable.getMessage(), licence),
-                response.getStatusCode(), hide(response.getBody(), licence));
+                + hidden.hide(unreadable.getMessage()),
+                response.getStatusCode(), hidden.hide(response.getBody()));
         }
     }
 
@@ -962,7 +967,6 @@ public final class DidClient {
             // keep owid as a compatibility alias.
             String encoded = encode(fodId);
             final String licence = withLicence ? licenseKey : null;
-            final String hidden = licenseKey;
             CompletableFuture<HttpTransport.Response> sent;
             if (licence != null) {
                 String form = "resource=" + encode(resourceKey)
@@ -986,14 +990,20 @@ public final class DidClient {
      * key the client holds, or null, hidden in any error.
      */
     private static Verification readVerify(
-            HttpTransport.Response response, String licence) {
+            HttpTransport.Response response, HiddenText hidden) {
         JSONObject json = asObject(response.getBody());
         int status = response.getStatusCode();
         // Only a 200 can say valid. The cloud answers a signature that
         // fails with a 400 holding valid false, so a 400 holding valid is
         // invalid whatever valid says, and nothing else is read from it.
         if (status == 200 && json != null && json.has("valid")) {
-            return Verification.parse(json, response.getBody());
+            try {
+                return Verification.parse(json, response.getBody());
+            } catch (JSONException unreadable) {
+                // The message quotes a valid that is not true or false.
+                throw new JSONException(
+                    hidden.hide(unreadable.getMessage()));
+            }
         }
         if (status == 400 && json != null) {
             if (json.has("valid")) {
@@ -1001,11 +1011,11 @@ public final class DidClient {
             }
             if (json.has("errors")) {
                 throw new IllegalArgumentException(
-                    hide(errorsText(json), licence));
+                    hidden.hide(errorsText(json)));
             }
         }
         throw new CompletionException(
-            httpError("Signature verification", response, licence));
+            httpError("Signature verification", response, hidden));
     }
 
     // ----- Redeem -----
@@ -1116,7 +1126,7 @@ public final class DidClient {
             String transaction) {
         return readRedeemAnswer(
             response,
-            new String[] { licenseKey, sealedResult, transaction },
+            new HiddenText(licenseKey, sealedResult, transaction),
             endpoint,
             new RedeemReader<RedeemResult>() {
                 @Override
@@ -1154,15 +1164,15 @@ public final class DidClient {
      *
      * @param <T>          the typed result
      * @param response     the answer
-     * @param hidden      the License Key, sealed result and transaction
-     *                     the request sent
+     * @param hidden       hides the License Key, sealed result and
+     *                     transaction the request sent
      * @param notSupported the API base a 404 names, or null
      * @param reader       reads the typed result
      * @return the typed result
      */
     static <T> T readRedeemAnswer(
             HttpTransport.Response response,
-            String[] hidden,
+            HiddenText hidden,
             String notSupported,
             RedeemReader<T> reader) {
         int status = response.getStatusCode();
@@ -1177,7 +1187,7 @@ public final class DidClient {
             case 400:
                 if (json != null && json.has("errors")) {
                     throw new IllegalArgumentException(
-                        hide(errorsText(json), hidden));
+                        hidden.hide(errorsText(json)));
                 }
                 throw new CompletionException(
                     httpError("Redemption", response, hidden));
@@ -1185,7 +1195,7 @@ public final class DidClient {
                 if (notSupported != null) {
                     throw new CompletionException(
                         new DidNotSupportedException(notSupported,
-                            hide(response.getBody(), hidden)));
+                            hidden.hide(response.getBody())));
                 }
                 throw new CompletionException(
                     httpError("Redemption", response, hidden));
@@ -1199,7 +1209,7 @@ public final class DidClient {
 
     private CompletableFuture<HttpTransport.Response> send(
             String method, String url, byte[] body) {
-        return send(transport, method, url, body, resourceKey, licenseKey);
+        return send(transport, method, url, body, bothHidden);
     }
 
     /**
@@ -1213,13 +1223,13 @@ public final class DidClient {
      * @param method    the HTTP method
      * @param url       the full URL
      * @param body      the form body, or null for none
-     * @param hidden    the keys and values the request carries, each
-     *                  hidden in full in the error for a redirect
+     * @param hidden    hides the keys and values the request carries in
+     *                  the error for a redirect
      * @return the answer
      */
     static CompletableFuture<HttpTransport.Response> send(
             HttpTransport transport, String method, String url, byte[] body,
-            final String... hidden) {
+            final HiddenText hidden) {
         Map<String, String> headers = new LinkedHashMap<String, String>();
         headers.put("User-Agent", USER_AGENT);
         headers.put("Accept", "application/json");
@@ -1239,10 +1249,10 @@ public final class DidClient {
                 int status = response.getStatusCode();
                 if (status >= 300 && status < 400) {
                     throw new CompletionException(new DidHttpException(
-                        hide(route + " answered with a redirect, HTTP "
-                            + status + ", which is not followed.", hidden),
+                        hidden.hide(route + " answered with a redirect, HTTP "
+                            + status + ", which is not followed."),
                         status,
-                        hide(response.getBody(), hidden)));
+                        hidden.hide(response.getBody())));
                 }
                 return response;
             });
@@ -1304,14 +1314,14 @@ public final class DidClient {
     }
 
     /**
-     * An error whose message summarises the body. Each value given, being
+     * An error whose message summarises the body. Each value to hide, being
      * the License Key, sealed result or transaction the request sent, is
      * hidden in the body before the summary is cut short, and the error
      * carries the body with the values hidden.
      */
     private static DidHttpException httpError(
-            String what, HttpTransport.Response response, String... values) {
-        String body = hide(response.getBody(), values);
+            String what, HttpTransport.Response response, HiddenText hidden) {
+        String body = hidden.hide(response.getBody());
         String summary = body != null && body.length() > 200 ?
             body.substring(0, 200) :
             body;
@@ -1324,111 +1334,6 @@ public final class DidClient {
     private static String withoutQuery(String url) {
         int query = url.indexOf('?');
         return query < 0 ? url : url.substring(0, query);
-    }
-
-    /** What replaces a License Key, sealed result or transaction. */
-    private static final String HIDDEN = "[hidden]";
-
-    /**
-     * The text with each value replaced in full by {@link #HIDDEN}. Each
-     * value is replaced as written, URL encoded as a form encodes it,
-     * percent encoded with a space as {@code %20}, each with upper and
-     * lower case escapes, and JSON escaped as org.json, Newtonsoft and
-     * System.Text.Json write it. All the forms of all the values are
-     * replaced longest first, so a value that holds another is replaced
-     * whole.
-     */
-    private static String hide(String text, String... values) {
-        if (text == null || values == null) {
-            return text;
-        }
-        List<String> forms = new ArrayList<String>();
-        for (String value : values) {
-            if (value == null || value.isEmpty()) {
-                continue;
-            }
-            for (String form : formsOf(value)) {
-                if (form.isEmpty() == false && forms.contains(form) == false) {
-                    forms.add(form);
-                }
-            }
-        }
-        Collections.sort(forms, new Comparator<String>() {
-            @Override
-            public int compare(String a, String b) {
-                return b.length() - a.length();
-            }
-        });
-        String result = text;
-        for (String form : forms) {
-            result = result.replace(form, HIDDEN);
-        }
-        return result;
-    }
-
-    /** The forms of one value that {@link #hide} replaces. */
-    private static List<String> formsOf(String value) {
-        List<String> forms = new ArrayList<String>();
-        forms.add(value);
-        String encoded = encode(value);
-        String percent = encoded.replace("+", "%20");
-        for (String form : new String[] { encoded, percent }) {
-            forms.add(form);
-            forms.add(lowerCaseEscapes(form));
-        }
-        String quoted = JSONObject.quote(value);
-        String json = quoted.substring(1, quoted.length() - 1);
-        forms.add(json);
-        forms.add(json.replace("/", "\\/"));
-        forms.add(jsonEscaped(value, true));
-        forms.add(jsonEscaped(value, false));
-        return forms;
-    }
-
-    /**
-     * The URL or percent encoded text with each escape in lower case, as
-     * some services write them.
-     */
-    private static String lowerCaseEscapes(String encoded) {
-        StringBuilder result = new StringBuilder(encoded.length());
-        for (int i = 0; i < encoded.length(); i++) {
-            char c = encoded.charAt(i);
-            result.append(c);
-            if (c == '%' && i + 2 < encoded.length()) {
-                result.append(Character.toLowerCase(encoded.charAt(i + 1)));
-                result.append(Character.toLowerCase(encoded.charAt(i + 2)));
-                i += 2;
-            }
-        }
-        return result.toString();
-    }
-
-    /** The characters System.Text.Json writes as they are by default. */
-    private static final String JSON_PLAIN =
-        " !#$%()*,-./:;=?@[]^_{|}~";
-
-    /**
-     * The text as System.Text.Json writes it by default. Each character
-     * other than an ASCII letter, a digit or one of {@link #JSON_PLAIN} is
-     * written as a backslash, the letter u and four hexadecimal digits, in
-     * upper or lower case.
-     */
-    private static String jsonEscaped(String value, boolean upperCase) {
-        StringBuilder result = new StringBuilder(value.length() * 6);
-        for (int i = 0; i < value.length(); i++) {
-            char c = value.charAt(i);
-            boolean plain = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
-                || (c >= '0' && c <= '9')
-                || JSON_PLAIN.indexOf(c) >= 0;
-            if (plain) {
-                result.append(c);
-            } else {
-                String hex = Integer.toHexString(0x10000 | c).substring(1);
-                result.append('\\').append('u').append(
-                    upperCase ? hex.toUpperCase(Locale.ROOT) : hex);
-            }
-        }
-        return result.toString();
     }
 
     /** The body as a JSON object, or null when it is not one. */

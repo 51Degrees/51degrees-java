@@ -28,6 +28,7 @@ import org.junit.Test;
 import java.io.IOException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
@@ -254,6 +255,43 @@ public class HumanConfidenceClientTests {
                 }
             }
             assertTrue(message, message.contains("[hidden]"));
+        }
+    }
+
+    /**
+     * Each error leaves out each key of a setting that holds several, in
+     * any letter case and in each form the cloud may repeat it in.
+     */
+    @Test
+    public void redeem_ErrorsHideEachKeyInAnyLetterCase() {
+        HumanConfidenceClient twoKeys = HumanConfidenceClient
+            .builder("SECRET+KEY123,OTHER KEY456")
+            .endpoint(ENDPOINT)
+            .transport(transport)
+            .build();
+        for (String sent : new String[] {
+                "SECRET+KEY123",
+                "secret+key123",
+                "SECRET\\u002BKEY123",
+                "secret%2bkey123",
+                "other key456",
+                "OTHER%20KEY456" }) {
+            for (int status : new int[] { 302, 400, 500 }) {
+                transport.queue(status,
+                    "{\"errors\":[\"Refused " + sent + ".\"]}");
+
+                Throwable error = failure(Throwable.class,
+                    twoKeys.redeem(SEALED, TRANSACTION));
+
+                String text = error.toString();
+                if (error instanceof DidHttpException) {
+                    text += " " + ((DidHttpException) error).getBody();
+                }
+                assertTrue(text, text.contains("Refused [hidden]."));
+                text = text.toLowerCase(Locale.ROOT);
+                assertFalse(text, text.contains("key123"));
+                assertFalse(text, text.contains("key456"));
+            }
         }
     }
 

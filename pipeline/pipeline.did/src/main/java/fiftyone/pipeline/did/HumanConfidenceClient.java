@@ -200,7 +200,8 @@ public final class HumanConfidenceClient {
                 + "&transaction="
                 + DidClient.encode(DidClient.nullToEmpty(transaction))
                 + "&license=" + DidClient.encode(licenseKey);
-            final String[] hidden = { licenseKey, sealedResult, transaction };
+            final HiddenText hidden =
+                new HiddenText(licenseKey, sealedResult, transaction);
             return DidClient.send(transport, "POST", endpoint + "hc/redeem",
                     form.getBytes(StandardCharsets.UTF_8), hidden)
                 .thenApply(response -> DidClient.readRedeemAnswer(
