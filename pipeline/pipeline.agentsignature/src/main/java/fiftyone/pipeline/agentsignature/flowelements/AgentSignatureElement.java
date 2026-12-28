@@ -651,10 +651,16 @@ public final class AgentSignatureElement
         AgentSignatureOutcome outcome = new AgentSignatureOutcome();
         outcome.missingDetailMessage = Messages.NO_VALUE_DETAIL_NOT_SENT;
 
+        // Every signature of the request is checked with the one resolver, so
+        // each header is parsed once.
+        FlowDataComponentResolver components = new FlowDataComponentResolver(
+            data, source, fixedScheme, trustForwardedEvidence);
         SfDictionary input = signatureHeader == null || inputHeader == null ?
-            null : StructuredFieldParser.tryParseDictionary(inputHeader);
+            null : components.getDictionary(
+                Constants.EVIDENCE_SIGNATURE_INPUT_NAME, inputHeader);
         SfDictionary signature = input == null ?
-            null : StructuredFieldParser.tryParseDictionary(signatureHeader);
+            null : components.getDictionary(
+                Constants.EVIDENCE_SIGNATURE_NAME, signatureHeader);
         if (signature == null) {
             return fail(outcome, Constants.STATUS_INVALID,
                 Constants.REASON_MALFORMED, Messages.NO_VALUE_DETAIL_MALFORMED);
@@ -671,7 +677,10 @@ public final class AgentSignatureElement
             data, source, Constants.EVIDENCE_SIGNATURE_AGENT_NAME);
         if (agentValue != null) {
             agents = SignatureAgentEntry.tryParse(
-                agentValue, allowLegacySignatureAgent);
+                agentValue,
+                () -> components.getDictionary(
+                    Constants.EVIDENCE_SIGNATURE_AGENT_NAME, agentValue),
+                allowLegacySignatureAgent);
             if (agents == null) {
                 return fail(outcome, Constants.STATUS_INVALID,
                     Constants.REASON_MALFORMED,
@@ -702,7 +711,7 @@ public final class AgentSignatureElement
             attempt.missingDetailMessage = Messages.NO_VALUE_DETAIL_NOT_SENT;
             attempt.agent = outcome.agent;
             AgentSignatureOutcome result = evaluateCandidate(
-                data, source, possible, agents, attempt, waitEnd);
+                data, components, possible, agents, attempt, waitEnd);
             if (Constants.STATUS_VERIFIED.equals(result.status)) {
                 return withRegistryCard(result, data, waitEnd);
             }
@@ -725,7 +734,7 @@ public final class AgentSignatureElement
      */
     private AgentSignatureOutcome evaluateCandidate(
         FlowData data,
-        String source,
+        ComponentResolver components,
         SignatureCandidate candidate,
         List<SignatureAgentEntry> agents,
         AgentSignatureOutcome outcome,
@@ -809,8 +818,7 @@ public final class AgentSignatureElement
         String signatureBase = SignatureBase.tryBuild(
             candidate.getCoveredComponents(),
             candidate.getSignatureParams(),
-            new FlowDataComponentResolver(
-                data, source, fixedScheme, trustForwardedEvidence),
+            components,
             tooLong);
         if (signatureBase == null && tooLong[0]) {
             return fail(outcome, Constants.STATUS_UNVERIFIED,
@@ -1526,20 +1534,27 @@ public final class AgentSignatureElement
                 (query.isEmpty() ? "" : "?" + query);
         }
 
+        /**
+         * The header parsed as a Dictionary, once for the request, however
+         * many of its members the signatures cover.
+         * @param name the name of the header
+         * @param header its value
+         * @return the Dictionary, or null where the header is not one
+         */
+        SfDictionary getDictionary(String name, String header) {
+            String lower = name.toLowerCase(Locale.ROOT);
+            if (dictionaries.containsKey(lower) == false) {
+                dictionaries.put(
+                    lower, StructuredFieldParser.tryParseDictionary(header));
+            }
+            return dictionaries.get(lower);
+        }
+
         private String resolveDictionaryMember(
             String name,
             String header,
             String label) {
-            // Each header is parsed once, however many of its members the
-            // signature covers.
-            String lower = name.toLowerCase(Locale.ROOT);
-            SfDictionary dictionary;
-            if (dictionaries.containsKey(lower)) {
-                dictionary = dictionaries.get(lower);
-            } else {
-                dictionary = StructuredFieldParser.tryParseDictionary(header);
-                dictionaries.put(lower, dictionary);
-            }
+            SfDictionary dictionary = getDictionary(name, header);
             if (dictionary == null) {
                 return null;
             }
