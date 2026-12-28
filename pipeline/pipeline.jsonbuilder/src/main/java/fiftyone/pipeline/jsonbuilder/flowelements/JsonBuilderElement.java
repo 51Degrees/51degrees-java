@@ -473,12 +473,8 @@ public class JsonBuilderElement
         }
         List<String> messages = new ArrayList<>();
         for (FlowError error : flowErrors) {
-            Throwable throwable = error.getThrowable();
-            if (throwable != null) {
-                String message = throwable.getMessage();
-                messages.add(message != null ?
-                    message :
-                    throwable.getClass().getName());
+            if (error.getThrowable() != null) {
+                messages.add(errorMessage(error, data));
             }
         }
         if (messages.isEmpty() == false) {

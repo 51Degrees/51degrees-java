@@ -151,6 +151,32 @@ public String get(ModelMap model, HttpServletRequest request) {
 }
 ```
 
+### Errors and log entries
+
+An error of an `HttpClient` you give the Cloud Request Engine is in the Flow
+Data's errors as it is, as the same object. The JSON Builder writes its message
+for a page with the same text left out as in a log entry.
+
+The log entry for an error is text where the Pipeline has a Cloud Request
+Engine. The License Key of each such engine, the sealed Human Confidence
+result, and the transaction are left out of it, whichever element recorded the
+error. The transaction is the one kept for the request's page, whether or not
+it is sent, and any in the Evidence. The reason a Property has no value has the
+same values left out. Where another value overlaps a License Key, the key alone
+is replaced. With a `HumanConfidenceElement` and no Cloud Request Engine, the
+entry is text too, with each sealed result and transaction in the Evidence left
+out.
+
+A request with a value named `humanconfidence`, `transaction`, or `challenge`,
+under any prefix, is not cached. It is neither served from the results cache nor
+stored in it. A blank value isn't counted. The same goes for a request with the
+page id of a transaction the engine keeps.
+
+An element of your own can change that text, and the message for a page, by
+overriding `errorLogText` of `FlowElementBase`. Every element of the Pipeline
+that extends it is given the text in turn, and one that throws leaves it as it
+was.
+
 ## Tests
 
 Most packages contain tests which use junit and mockito. These tests can be run using maven by calling: `mvn test`
