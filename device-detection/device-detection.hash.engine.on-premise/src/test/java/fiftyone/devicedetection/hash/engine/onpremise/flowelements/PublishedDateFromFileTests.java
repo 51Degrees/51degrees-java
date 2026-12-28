@@ -81,6 +81,18 @@ public class PublishedDateFromFileTests extends TestsBase {
     }
 
     /**
+     * The builder's reader, which the update on start-up uses before there is
+     * an engine, gives the same date.
+     */
+    @Test
+    public void BuildersReader_SameDateAsLoaded() {
+        DeviceDetectionHashEngine engine = getWrapper().getEngine();
+        assertEquals(engine.getDataFilePublishedDate(),
+            new DeviceDetectionHashEngineBuilder().getPublishedDateReader().apply(
+                engine.getDataFileMetaData().getDataFilePath()));
+    }
+
+    /**
      * A file that is not a data file has no date to give. The data update
      * service then does not load it.
      */

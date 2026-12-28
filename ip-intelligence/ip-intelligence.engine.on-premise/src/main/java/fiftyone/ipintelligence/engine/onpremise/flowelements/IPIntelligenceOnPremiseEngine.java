@@ -333,7 +333,7 @@ public class IPIntelligenceOnPremiseEngine
      * @param value the published date from the native engine
      * @return the published date
      */
-    private static java.util.Date publishedDate(Date value) {
+    static java.util.Date publishedDate(Date value) {
         Calendar calendar = Calendar.getInstance();
         calendar.clear();
         // java.util.Calendar month is 0 based where January = 0
