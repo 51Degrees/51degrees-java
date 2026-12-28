@@ -526,8 +526,8 @@ public class DataUpdateServiceDefault implements DataUpdateService {
      * Event handler that is called when the data file is updated. The
      * {@link WatchKey} will raise multiple events in many cases, for example,
      * if a file is copied over an existing file then 3 'changed' events will be
-     * raised. This handler deals with the extra events by using synchronisation
-     * with a double-check lock to ensure that the update will only be done once.
+     * raised. The events found at one time are given as one call, and a later
+     * event for a file already loaded does nothing.
      *
      * @param sender the {@link AspectEngineDataFile}
      */
@@ -552,8 +552,9 @@ public class DataUpdateServiceDefault implements DataUpdateService {
     }
 
     /**
-     * Apply the data file the file watcher found changed, once however many
-     * events it raised.
+     * Apply the data file the file watcher found changed. A file that is
+     * loaded, or is not later, is not checked again until its modification
+     * time is later. One whose check failed is checked again at its next event.
      *
      * @param dataFile the registered data file, or null if there is none
      * @return the status of the check
@@ -797,12 +798,18 @@ public class DataUpdateServiceDefault implements DataUpdateService {
                                         if (watchKey == null) {
                                             return;
                                         }
+                                        boolean changed = false;
                                         for (WatchEvent<?> event : watchKey.pollEvents()) {
                                             if (event.kind() == StandardWatchEventKinds.ENTRY_MODIFY) {
                                                 if (((Path) event.context()).endsWith(aspectDataFilePath.getFileName())) {
-                                                    dataFileUpdated(aspectDataFile);
+                                                    changed = true;
                                                 }
                                             }
+                                        }
+                                        if (changed) {
+                                            // Once for all of the events, as each
+                                            // was raised before this check.
+                                            dataFileUpdated(aspectDataFile);
                                         }
                                         // make sure to reset the watch key or we are not called again
                                         watchKey.reset();
@@ -1321,21 +1328,23 @@ public class DataUpdateServiceDefault implements DataUpdateService {
     }
 
     /**
-     * Get the time to send as If-Modified-Since. This is the publication date
-     * of the data file, or the last modified time of the data file on disk
-     * where the data file has no publication date.
+     * Get the time to send as If-Modified-Since, being the published date of
+     * the data the engine has loaded, or zero where that is not known, so the
+     * header is not sent. Before there is an engine, as at the update on
+     * start-up, it is the last modified time of the data file on disk, so a
+     * restart does not download the same file again.
      */
     private long getIfModifiedSince(AspectEngineDataFile dataFile) {
         Date published = dataFile.getDataPublishedDateTime();
-        long publishedMillis = published == null ? 0 : published.getTime();
-        if (publishedMillis > 0) {
-            return publishedMillis;
+        if (published != null && published.getTime() > 0) {
+            return published.getTime();
         }
         String path = dataFile.getDataFilePath();
-        if (path != null && path.isEmpty() == false) {
+        if (dataFile.getEngine() == null &&
+                path != null && path.isEmpty() == false) {
             return fileWrapperFactory.getLastModified(path);
         }
-        return publishedMillis;
+        return 0;
     }
 
     /**

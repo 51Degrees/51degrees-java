@@ -51,6 +51,9 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardWatchEventKinds;
+import java.nio.file.WatchEvent;
+import java.nio.file.WatchKey;
 import java.nio.file.attribute.FileTime;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -471,6 +474,40 @@ public class DataUpdateServicePublishedDateTests {
 
         assertNotLoadedAfterTries();
         assertReported(AutoUpdateStatus.AUTO_UPDATE_TIMEOUT);
+
+        // The next event has it checked again, though its time is the same.
+        FileTime time = Files.getLastModifiedTime(dataFile);
+        doNothing().when(closing).checkReadable();
+        doReturn(date(LOADED.plusDays(1))).when(engine)
+            .getPublishedDateFromFile(any(), anyString());
+        write(dataFile, LOADED.plusDays(1), NEWER_BY_MILLIS);
+        Files.setLastModifiedTime(dataFile, time);
+        runWatcherUntilReported(2);
+        assertLoaded(LOADED.plusDays(1), AutoUpdateStatus.AUTO_UPDATE_SUCCESS);
+    }
+
+    /**
+     * The watcher has no caller to pass the error to either, so it logs it.
+     * The events found at one time are one check.
+     */
+    @Test
+    public void WatchedFile_HeaderUnreadable_LoggedOnce() throws Exception {
+        watch();
+        WatchEvent<?> event = mock(WatchEvent.class);
+        doReturn(StandardWatchEventKinds.ENTRY_MODIFY).when(event).kind();
+        doReturn(dataFile.getFileName()).when(event).context();
+        WatchKey key = mock(WatchKey.class);
+        when(key.pollEvents()).thenReturn(Arrays.asList(event, event, event));
+        file.getConfiguration().getWatchKey().cancel();
+        file.getConfiguration().setWatchKey(key);
+        writeUnreadable(NEWER_BY_MILLIS);
+
+        List<ILoggingEvent> errors = errorsFrom(watcher.get());
+
+        assertNotLoadedAfterTries();
+        assertReported(AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR);
+        assertEquals(1, errors.size());
+        assertHeaderMessage(errors.get(0).getThrowableProxy().getMessage());
     }
 
     /**

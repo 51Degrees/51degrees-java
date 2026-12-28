@@ -39,6 +39,8 @@
   - Java usage sharing code does not generate a snippet on startup containing the static parts of each usage message. This 
     has already been implemented for C# and Node.
 - Data update
+  - A failed programmatic update logs the error and returns a status, unless the header of the new file can't be read.
+    Should pass every error to the caller and not log it.
   - The update on start-up uses the last modified date from the file system. Should use the 'published date' from the data
     file if available.
   - Does not deffer polling for new data file until after the *data update expected* time.
