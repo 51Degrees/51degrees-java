@@ -73,6 +73,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
+import java.util.function.ToLongFunction;
 
 import static fiftyone.pipeline.core.Constants.EVIDENCE_HTTPHEADER_PREFIX;
 import static fiftyone.pipeline.core.Constants.EVIDENCE_QUERY_PREFIX;
@@ -177,6 +178,10 @@ public final class AgentSignatureElement
     private static final String STILL_RUNNING =
         "an earlier fetch was still running";
 
+    /** Why the read of the registries ends where host names are looked up. */
+    private static final String LOOKUPS_RUNNING =
+        "earlier host name lookups were still running";
+
     private final EvidenceKeyFilter evidenceKeyFilter;
     private final List<ElementPropertyMetaData> properties;
     private final boolean trustForwardedEvidence;
@@ -184,6 +189,9 @@ public final class AgentSignatureElement
     private final boolean allowInlineDirectory;
     private final long waitBudgetMillis;
     private final long fetchTimeoutMillis;
+
+    /** The fetch timeout of a registry or of a card it lists. */
+    private final ToLongFunction<String> fetchTimeoutOf;
     private final long registryReadLimitMillis;
     private final long clockSkewMillis;
     private final long maxLifetimeMillis;
@@ -227,6 +235,9 @@ public final class AgentSignatureElement
         allowInlineDirectory = configuration.allowInlineDirectory;
         waitBudgetMillis = configuration.waitBudgetMillis;
         fetchTimeoutMillis = configuration.fetchTimeoutMillis;
+        fetchTimeoutOf = configuration.fetchTimeoutOf != null ?
+            configuration.fetchTimeoutOf :
+            url -> configuration.fetchTimeoutMillis;
         registryReadLimitMillis = configuration.registryReadLimitMillis;
         clockSkewMillis = configuration.clockSkewMillis;
         maxLifetimeMillis = configuration.maxLifetimeMillis;
@@ -1354,7 +1365,8 @@ public final class AgentSignatureElement
                 List<String> listed = registryFetcher.fetchRegistry(
                     registry,
                     DirectoryFetcher.Deadline.in(Math.min(
-                        fetchTimeoutMillis, limit.remainingMillis())));
+                        fetchTimeoutOf.applyAsLong(registry),
+                        limit.remainingMillis())));
                 listed.removeIf(cardUrl -> tried.add(cardUrl) == false);
                 int notRead = listed.size();
                 for (String cardUrl : listed) {
@@ -1365,7 +1377,8 @@ public final class AgentSignatureElement
                     AgentCard card = registryFetcher.fetchCard(
                         cardUrl,
                         DirectoryFetcher.Deadline.in(Math.min(
-                            fetchTimeoutMillis, limit.remainingMillis())));
+                            fetchTimeoutOf.applyAsLong(cardUrl),
+                            limit.remainingMillis())));
                     if (card == null) {
                         continue;
                     }
@@ -1388,7 +1401,8 @@ public final class AgentSignatureElement
                     // The registry itself, or its last card, may be the fetch
                     // that the client does not return from.
                     ended = whyTheReadEnds(limit);
-                    early = STILL_RUNNING.equals(ended);
+                    early = STILL_RUNNING.equals(ended) ||
+                        LOOKUPS_RUNNING.equals(ended);
                 }
                 if (early && closing == false) {
                     registryFetcher.logReadEnded(registry, ended);
@@ -1411,27 +1425,26 @@ public final class AgentSignatureElement
         try {
             long graceEnd = System.nanoTime() +
                 TimeUnit.MILLISECONDS.toNanos(GRACE_MILLIS);
-            boolean returned = closing ||
-                registryRequests.awaitReturn(GRACE_MILLIS);
+            String ended = closing ||
+                registryRequests.awaitReturn(GRACE_MILLIS) ?
+                null : STILL_RUNNING;
             while (closing == false && registryLookups.getActiveCount() >=
                 MAXIMUM_REGISTRY_LOOKUPS) {
                 if (graceEnd - System.nanoTime() <= 0) {
-                    returned = false;
+                    ended = ended == null ? LOOKUPS_RUNNING : ended;
                     break;
                 }
                 Thread.sleep(10);
             }
-            if (returned && closing == false) {
-                return limit.passed() ?
-                    "the time to read the registries ran out" : null;
+            if (closing == false) {
+                return ended == null && limit.passed() ?
+                    "the time to read the registries ran out" : ended;
             }
         } catch (InterruptedException e) {
             // Only closing the element interrupts the read.
             Thread.currentThread().interrupt();
         }
-        return closing ?
-            "the element was closed before it was read" :
-            STILL_RUNNING;
+        return "the element was closed before it was read";
     }
 
     private static AgentSignatureOutcome fail(

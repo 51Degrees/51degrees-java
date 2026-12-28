@@ -37,6 +37,7 @@ import java.util.Locale;
 import java.util.function.LongSupplier;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.ToLongFunction;
 
 /**
  * The settings the element runs with. The builder fills one in, checking
@@ -53,6 +54,12 @@ final class AgentSignatureConfiguration {
     long waitBudgetMillis = Constants.DEFAULT_WAIT_BUDGET_MILLIS;
     /** The time limit on one fetch, where zero fails at once. */
     long fetchTimeoutMillis = Constants.DEFAULT_FETCH_TIMEOUT_MILLIS;
+
+    /**
+     * The fetch timeout of a registry or a card by its address, for the tests,
+     * or null for the one above.
+     */
+    ToLongFunction<String> fetchTimeoutOf;
     long clockSkewMillis = Constants.DEFAULT_CLOCK_SKEW_MILLIS;
     /** The longest a signature may be valid for, where zero is no limit. */
     long maxLifetimeMillis = Constants.DEFAULT_MAX_LIFETIME_MILLIS;

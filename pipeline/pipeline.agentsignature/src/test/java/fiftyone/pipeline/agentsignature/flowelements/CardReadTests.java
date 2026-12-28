@@ -87,6 +87,16 @@ public class CardReadTests {
             .setFetchTimeout(30000);
     }
 
+    /**
+     * The builder where a fetch in the read of the registries is given up
+     * after a short time if its address starts with one text. Every other
+     * fetch has far longer than its work takes.
+     */
+    private AgentSignatureElementBuilder shortFor(String address) {
+        return builder().setFetchTimeoutOf(
+            url -> url.startsWith(address) ? 500 : 30000);
+    }
+
     private void start(AgentSignatureElementBuilder builder)
         throws Exception {
         element = builder.build();
@@ -293,7 +303,7 @@ public class CardReadTests {
         list(REGISTRY, cards);
         list(second, java.util.Collections.singletonList(
             "https://good.test/card"));
-        start(builder().setRegistry(second).setFetchTimeout(1000));
+        start(shortFor(cards.get(0)).setRegistry(second));
         assertNull(verified(AGENT));
         awaitWarnings(4);
         assertEquals(1, http.getStuckCount());
@@ -371,7 +381,8 @@ public class CardReadTests {
         String stuck = "https://stuck.test";
         http.stick(keysOf(stuck), false);
         start(builder().setMaximumFetches(1)
-            .setWaitBudget(10).setFetchTimeout(1000));
+            .setWaitBudget(10).setFetchTimeout(1000)
+            .setFetchTimeoutOf(url -> 30000));
         RequestSigner.Options options = new RequestSigner.Options();
         options.signatureAgent = stuck;
         RequestSigner.Signed signed = RequestSigner.sign(options);
@@ -415,7 +426,7 @@ public class CardReadTests {
             warnings.clear();
             int before = http.getRequestCount(good);
             int readBefore = http.getRequestCount(second);
-            start(builder().setRegistry(second).setFetchTimeout(1000)
+            start(shortFor("https://lost").setRegistry(second)
                 .setHostResolver(host -> {
                 while (host.startsWith("lost") && end.getCount() > 0) {
                     try {
@@ -443,11 +454,11 @@ public class CardReadTests {
                         " agent cards"), String.valueOf(warnings));
                 if (stuck == 4) {
                     assertEquals("The read of the registry at '" + REGISTRY +
-                        "' ended early because an earlier fetch was still " +
-                        "running.", warnings.get(4));
+                        "' ended early because earlier host name lookups " +
+                        "were still running.", warnings.get(4));
                     assertTrue(warnings.get(6).contains("'" + second +
-                        "' could not be read because an earlier fetch was " +
-                        "still running."), warnings.get(6));
+                        "' could not be read because earlier host name " +
+                        "lookups were still running."), warnings.get(6));
                 }
                 assertEquals(stuck == 4 ? 0 : 1,
                     http.getRequestCount(good) - before);
@@ -538,7 +549,7 @@ public class CardReadTests {
             list(REGISTRY, cards);
             start(returns ?
                 builder().setRegistryReadLimit(2000).setFetchTimeout(60000) :
-                builder().setFetchTimeout(1000));
+                shortFor(count > 0 ? cards.get(0) : REGISTRY));
             FetchAndCacheTests.readRegistries(element);
             assertEquals(count > 0 ? 3 : 2, warnings.size(),
                 String.valueOf(warnings));

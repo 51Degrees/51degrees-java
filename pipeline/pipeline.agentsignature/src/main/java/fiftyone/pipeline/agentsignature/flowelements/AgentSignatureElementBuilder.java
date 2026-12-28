@@ -35,6 +35,7 @@ import java.time.Instant;
 import java.util.function.LongSupplier;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.ToLongFunction;
 
 /**
  * Builds an {@link AgentSignatureElement}. Every period is in milliseconds
@@ -293,6 +294,18 @@ public class AgentSignatureElementBuilder {
      */
     AgentSignatureElementBuilder setMaximumFetches(int maximum) {
         configuration.maximumFetches = maximum;
+        return this;
+    }
+
+    /**
+     * Give a registry or a card a fetch timeout by its address, for the tests,
+     * so the one that is to run out can be short and the others long.
+     * @param millis gives the time limit in milliseconds for an address
+     * @return this builder
+     */
+    AgentSignatureElementBuilder setFetchTimeoutOf(
+        ToLongFunction<String> millis) {
+        configuration.fetchTimeoutOf = millis;
         return this;
     }
 
