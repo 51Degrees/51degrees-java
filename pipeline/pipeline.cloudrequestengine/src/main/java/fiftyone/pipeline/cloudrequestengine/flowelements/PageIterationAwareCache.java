@@ -27,6 +27,7 @@ import fiftyone.pipeline.core.data.ElementData;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.flowelements.FlowElement;
 import fiftyone.pipeline.engines.caching.FlowCache;
+import fiftyone.pipeline.engines.caching.FlowCacheDefault;
 
 import java.io.IOException;
 import java.util.Arrays;
@@ -229,14 +230,14 @@ class PageIterationAwareCache implements FlowCache {
 
     /**
      * The key a request is stored under, made with the Flow Element's
-     * Evidence filter as the cache makes it, or from all the Evidence if
+     * cache key filter as the cache makes it, or from all the Evidence if
      * the cache has no Flow Element.
      */
     private Object storeKey(FlowData data) {
         FlowElement<?, ?> element = inner.getFlowElement();
         return element == null ?
             new HashMap<>(data.getEvidence().asKeyMap()) :
-            data.generateKey(element.getEvidenceKeyFilter());
+            data.generateKey(FlowCacheDefault.keyFilterOf(element));
     }
 
     /**

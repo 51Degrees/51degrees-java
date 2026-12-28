@@ -539,15 +539,22 @@ public class JavaScriptBuilderElement
      * A sealed Human Confidence result is left out too, as the
      * specification says a package never puts it in the JavaScript
      * Builder's output. So is the page id sent beside it, which only names
-     * the page the result came from. See
+     * the page the result came from. The query keys in
+     * {@link PassedOnEvidence#NEVER_PASSED_ON} are left out as well. See
      * <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#what-a-package-never-exposes">human-confidence.md</a>.
      */
     private static final Set<String> EXCLUDED_PARAMETERS =
-            Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
-                    EVIDENCE_SESSIONID,
-                    EVIDENCE_SEQUENCE,
-                    "query.humanconfidence",
-                    "query.humanconfidencepage")));
+            excludedParameters();
+
+    private static Set<String> excludedParameters() {
+        Set<String> excluded = new HashSet<>(Arrays.asList(
+            EVIDENCE_SESSIONID,
+            EVIDENCE_SEQUENCE,
+            "query.humanconfidence",
+            "query.humanconfidencepage"));
+        excluded.addAll(PassedOnEvidence.NEVER_PASSED_ON);
+        return Collections.unmodifiableSet(excluded);
+    }
 
     private Map<String, String> getParameters(FlowData data) throws UnsupportedEncodingException {
         HashMap<String, String> parameters = new HashMap<>();

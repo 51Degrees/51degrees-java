@@ -30,6 +30,7 @@ import fiftyone.pipeline.core.data.AccessiblePropertyMetaData;
 import fiftyone.pipeline.core.data.EvidenceKeyFilter;
 import fiftyone.pipeline.core.data.EvidenceKeyFilterWhitelist;
 import fiftyone.pipeline.core.data.FlowData;
+import fiftyone.pipeline.core.data.PassedOnEvidence;
 import fiftyone.pipeline.core.data.SealedHumanConfidence;
 import fiftyone.pipeline.core.data.TryGetResult;
 import fiftyone.pipeline.core.data.factories.ElementDataFactory;
@@ -119,6 +120,24 @@ public class CloudRequestEngineDefault
     };
 
     /**
+     * A header that is not sent, matched as the whole key, because the
+     * request-method that is sent is server.request-method.
+     */
+    private static final String REQUEST_METHOD_HEADER =
+        "header.request-method";
+
+    /**
+     * Evidence keys that say how the request reached this server. They are
+     * sent only where the cloud service lists them.
+     */
+    private static final Set<String> CONNECTION_KEYS =
+        Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+            "server.request-scheme",
+            "header.forwarded",
+            "header.x-origin-proto",
+            "header.x-forwarded-proto")));
+
+    /**
      * Evidence keys sent only where a Flow Element in the Pipeline accepts
      * the key, matched without regard to case as the whole key or after a
      * '.'. The cloud service needs them to create a 51Did from a hashed
@@ -189,6 +208,25 @@ public class CloudRequestEngineDefault
     private static final Set<String> HIDDEN_FIELDS =
         Collections.unmodifiableSet(new HashSet<>(
             Arrays.asList("humanconfidence", "transaction", "challenge")));
+
+    /** Gives the keys that {@link #getCacheKeyFilter()} describes. */
+    private final EvidenceKeyFilter cacheKeyFilter = new EvidenceKeyFilter() {
+        @Override
+        public boolean include(String key) {
+            EvidenceKeyFilter accepted = getEvidenceKeyFilter();
+            return accepted.include(key) && isSent(key, accepted);
+        }
+
+        @Override
+        public Integer order(String key) {
+            return include(key) ? getEvidenceKeyFilter().order(key) : null;
+        }
+
+        @Override
+        public Object getDataKeyValue(String key, Object value) {
+            return PassedOnEvidence.valueOf(key, value);
+        }
+    };
 
     private HttpClient httpClient;
 
@@ -652,6 +690,17 @@ public class CloudRequestEngineDefault
     @Override
     public EvidenceKeyFilter getEvidenceKeyFilter() {
         return evidenceKeyFilter;
+    }
+
+    /**
+     * The accepted Evidence that the request carries, as
+     * {@link #isSent(String, EvidenceKeyFilter)} says, so that requests which
+     * send the same values have the same cache key.
+     * @return the Evidence that makes the cache key
+     */
+    @Override
+    public EvidenceKeyFilter getCacheKeyFilter() {
+        return cacheKeyFilter;
     }
 
     /**
@@ -2082,7 +2131,9 @@ public class CloudRequestEngineDefault
                     keySuffix(key).toLowerCase(Locale.ROOT)) == false) &&
                 (isHumanConfidence(key) == false || (sealedInQuery &&
                     SEALED_HUMAN_CONFIDENCE_EVIDENCE.equalsIgnoreCase(key)))) {
-                evidence.put(key, entry.getValue());
+                evidence.put(
+                    key,
+                    PassedOnEvidence.valueOf(key, entry.getValue()));
             }
         }
         Map<String, Object> formData =
@@ -2110,8 +2161,9 @@ public class CloudRequestEngineDefault
      * Whether Evidence is sent to the cloud service. Keys the service does
      * not list as accepted and keys with no prefix are sent, apart from the
      * web request, a key whose {@link #keySuffix(String)} is
-     * {@link #HUMAN_CONFIDENCE_PAGE_FIELD} or in {@link #ENGINE_FIELDS}, and
-     * a key that usage sharing never shares, as
+     * {@link #HUMAN_CONFIDENCE_PAGE_FIELD} or in {@link #ENGINE_FIELDS},
+     * {@link #REQUEST_METHOD_HEADER}, a key in {@link #CONNECTION_KEYS} that
+     * the service does not list, and a key that usage sharing never shares, as
      * {@link #isShareable(String, EvidenceKeyFilter)} decides, compared
      * without regard to case.
      * @param key the Evidence key
@@ -2120,6 +2172,9 @@ public class CloudRequestEngineDefault
      */
     private boolean isSent(String key, EvidenceKeyFilter accepted) {
         return HTTP_REQUEST_KEY.equalsIgnoreCase(key) == false &&
+            REQUEST_METHOD_HEADER.equalsIgnoreCase(key) == false &&
+            (CONNECTION_KEYS.contains(key.toLowerCase(Locale.ROOT)) == false ||
+                evidenceKeyFilter.include(key)) &&
             HUMAN_CONFIDENCE_PAGE_FIELD.equalsIgnoreCase(
                 keySuffix(key)) == false &&
             ENGINE_FIELDS.contains(
@@ -2130,7 +2185,7 @@ public class CloudRequestEngineDefault
     /**
      * Whether usage sharing can share the Evidence, by the rules that hold
      * whatever its configuration. A key in {@link #NEVER_SHARED_KEYS} never
-     * is, and a key in {@link #ACCEPTED_ONLY_KEYS} is only when a Flow
+     * is, nor one that {@link PassedOnEvidence} leaves out, and a key in {@link #ACCEPTED_ONLY_KEYS} is only when a Flow
      * Element in the Pipeline accepts it. A cookie is only when its name starts 51D_, and a query value
      * only when its name starts 51D_ or a Flow Element in the Pipeline
      * accepts it. Every other key, headers other than Cookie included, is.
@@ -2143,6 +2198,10 @@ public class CloudRequestEngineDefault
     private static boolean isShareable(
         String key,
         EvidenceKeyFilter accepted) {
+        if (PassedOnEvidence.isNeverPassedOn(key) ||
+            PassedOnEvidence.isCredentials(key)) {
+            return false;
+        }
         String lowerKey = key.toLowerCase(Locale.ROOT);
         for (String neverShared : NEVER_SHARED_KEYS) {
             if (matchesKey(lowerKey, neverShared)) {

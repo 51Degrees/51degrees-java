@@ -227,6 +227,44 @@ public class ShareUsageParameterTests {
         assertEquals(1, sharedOfTwo(key));
     }
 
+    /**
+     * The Referer header is shared up to its first '?', from the Evidence and
+     * from the web request, so two that differ only after it are repeats.
+     */
+    @ParameterizedTest
+    @CsvSource({"false,false", "false,true", "true,false", "true,true"})
+    public void referer_SharedWithoutItsQueryString(
+        boolean shareAll, boolean inRequest) throws Exception {
+        Capture capture = new Capture();
+        ShareUsageBuilder builder = new ShareUsageBuilder(
+            loggerFactory,
+            capture);
+        builder.setMinimumEntriesPerMessage(1);
+        builder.setShareAllEvidence(shareAll);
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+                .addFlowElement(builder.build())
+                .setAutoCloseElements(true)
+                .build()) {
+            for (String query : new String[] { "?q=first", "?q=second" }) {
+                try (FlowData data = pipeline.createFlowData()) {
+                    String key = "header.referer";
+                    String value = "https://example.com/before" + query;
+                    if (inRequest) {
+                        data.addEvidence(
+                            WEB_REQUEST,
+                            Collections.singletonMap(key, value));
+                    } else {
+                        data.addEvidence(key, value);
+                    }
+                    data.process();
+                }
+            }
+        }
+        String record = capture.text();
+        assertEquals(2, record.split("example.com/before", -1).length, record);
+        assertFalse(record.contains("q="), record);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"none", "included", "shareall", "everything"})
     public void parameters_SharedOnlyWhen51DOrUsed(String options)

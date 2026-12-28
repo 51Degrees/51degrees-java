@@ -23,6 +23,7 @@
 package fiftyone.pipeline.engines.fiftyone.data;
 
 import fiftyone.pipeline.core.data.EvidenceKeyFilter;
+import fiftyone.pipeline.core.data.PassedOnEvidence;
 import fiftyone.pipeline.engines.Constants;
 import fiftyone.pipeline.engines.fiftyone.flowelements.ShareUsageElement;
 import fiftyone.pipeline.engines.fiftyone.trackers.ShareUsageTracker;
@@ -55,6 +56,7 @@ import static fiftyone.pipeline.engines.fiftyone.flowelements.Constants.SHARE_US
  * When all Evidence is shared, everything is included but cookies and query
  * string and form parameters, which follow rules 2 and 4 whatever the
  * configuration.
+ * The keys that {@link PassedOnEvidence} leaves out are never included.
  * The prefix of a key is everything before its first '.', and the field
  * everything after it. An email address, the salt for hashed email
  * identifiers, the query string, the path, the Cookie header, and a sealed
@@ -190,6 +192,10 @@ public class EvidenceKeyFilterShareUsage implements EvidenceKeyFilter {
         // The Usage Sharing Element reads the whole web request itself, and
         // the request is never a value to share.
         if (ShareUsageEvidence.HTTP_REQUEST_KEY.equalsIgnoreCase(key)) {
+            return false;
+        }
+        if (PassedOnEvidence.isNeverPassedOn(key) ||
+            PassedOnEvidence.isCredentials(key)) {
             return false;
         }
         String lowerKey = key.toLowerCase(Locale.ROOT);

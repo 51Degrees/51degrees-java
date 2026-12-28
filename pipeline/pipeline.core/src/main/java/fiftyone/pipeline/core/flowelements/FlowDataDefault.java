@@ -576,7 +576,7 @@ class FlowDataDefault implements FlowData {
                 builder.add(
                     filter.order(key),
                     key,
-                    evidenceMap.get(key));
+                    filter.getDataKeyValue(key, evidenceMap.get(key)));
             }
         }
         return builder.build();

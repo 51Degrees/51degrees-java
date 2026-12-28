@@ -26,6 +26,7 @@ import fiftyone.pipeline.core.data.ElementData;
 import fiftyone.pipeline.core.data.EvidenceKeyFilter;
 import fiftyone.pipeline.core.flowelements.FlowElement;
 import fiftyone.pipeline.engines.configuration.CacheConfiguration;
+import fiftyone.pipeline.engines.flowelements.AspectEngine;
 
 /**
  * Default implementation of {@link FlowCache} using the
@@ -59,6 +60,18 @@ public class FlowCacheDefault
 
     @Override
     protected EvidenceKeyFilter getFilter() {
-        return flowElement.getEvidenceKeyFilter();
+        return keyFilterOf(flowElement);
+    }
+
+    /**
+     * The filter for the Evidence that makes the cache key of an element.
+     * @param element the element whose results are cached
+     * @return what {@link AspectEngine#getCacheKeyFilter()} gives for an
+     * engine, and otherwise the Evidence the element accepts
+     */
+    public static EvidenceKeyFilter keyFilterOf(FlowElement<?, ?> element) {
+        return element instanceof AspectEngine ?
+            ((AspectEngine<?, ?>) element).getCacheKeyFilter() :
+            element.getEvidenceKeyFilter();
     }
 }

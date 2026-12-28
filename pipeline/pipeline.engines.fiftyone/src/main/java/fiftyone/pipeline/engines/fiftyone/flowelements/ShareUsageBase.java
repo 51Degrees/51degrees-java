@@ -1126,7 +1126,11 @@ public abstract class ShareUsageBase
                     }
                     break;
                 default:
-                    shareUsageData.tryAddToData(entry.getKey(), entry.getValue());
+                    shareUsageData.tryAddToData(
+                        entry.getKey(),
+                        PassedOnEvidence.valueOf(
+                            entry.getKey(),
+                            entry.getValue()));
             }
         }
         return shareUsageData;
