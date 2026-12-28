@@ -82,8 +82,9 @@ public interface DataUpdateService extends Closeable, PipelineService {
      *                           or null for the engine's only data file
      * @param onError called on this thread with an error that made the check
      *                fail, after the check and before the method returns. What
-     *                it throws passes to the caller. An error the check didn't
-     *                expect is thrown and not given to it
+     *                onError throws passes to the caller. If the check itself
+     *                throws, onError isn't called, and the errors up to then are
+     *                the suppressed ones of what it throws
      * @return {@link AutoUpdateStatus#AUTO_UPDATE_SUCCESS} if the data file was
      * successfully updated
      * @throws IllegalArgumentException if onError is null

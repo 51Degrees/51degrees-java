@@ -550,8 +550,8 @@ public class DataUpdateServicePublishedDateTests {
     }
 
     /**
-     * What the caller's own code throws isn't a failure of the check. It is
-     * called once, and the check is reported by what the server answered.
+     * What onError throws isn't a failure of the check. onError is called once,
+     * and the check is reported by what the server answered.
      */
     @Test
     public void OnErrorThrows_CalledOnceAndPassedOn() throws Exception {
@@ -573,6 +573,34 @@ public class DataUpdateServicePublishedDateTests {
         }
         assertEquals(1, given.size());
         assertReported(AutoUpdateStatus.AUTO_UPDATE_ERR_403_FORBIDDEN);
+    }
+
+    /**
+     * Where an update callback throws, the caller has that and the check's own
+     * error with it.
+     */
+    @Test
+    public void CallbackThrows_CheckErrorSuppressed() throws Exception {
+        configure(false);
+        file.getConfiguration().setDataUpdateUrl(UPDATE_URL);
+        when(connection.getResponseCode())
+            .thenReturn(HttpURLConnection.HTTP_FORBIDDEN);
+        IllegalStateException thrown = new IllegalStateException("Mine");
+        service.onUpdateComplete((sender, args) -> {
+            throw thrown;
+        });
+        List<Exception> given = new ArrayList<>();
+
+        try {
+            service.checkForUpdate(engine, null, given::add);
+            fail("What the callback throws should reach the caller");
+        } catch (IllegalStateException ex) {
+            assertSame(thrown, ex);
+        }
+        assertTrue(given.isEmpty());
+        assertEquals(1, thrown.getSuppressed().length);
+        assertTrue(thrown.getSuppressed()[0].getMessage().startsWith(
+            "Access denied to data update service at '" + UPDATE_URL));
     }
 
     @Test
