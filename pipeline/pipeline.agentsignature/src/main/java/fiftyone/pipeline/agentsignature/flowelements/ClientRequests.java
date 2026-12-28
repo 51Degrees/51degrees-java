@@ -184,7 +184,8 @@ final class ClientRequests {
     }
 
     /** Thrown where the wait for the client ended before it returned. */
-    static final class AbandonedException extends IOException {
+    static final class AbandonedException
+        extends DirectoryFetcher.FetchException {
         private static final long serialVersionUID = 1L;
 
         AbandonedException(String message) {

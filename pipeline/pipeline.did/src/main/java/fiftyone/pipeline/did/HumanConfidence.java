@@ -102,9 +102,11 @@ public enum HumanConfidence {
         if (json == null) {
             return Fields.NONE;
         }
+        // Only text is a reason.
+        Object reason = json.opt("humanConfidenceNullReason");
         return new Fields(
             json.optString("humanConfidence", null),
-            json.optString("humanConfidenceNullReason", null));
+            reason instanceof String ? (String) reason : null);
     }
 
     /**

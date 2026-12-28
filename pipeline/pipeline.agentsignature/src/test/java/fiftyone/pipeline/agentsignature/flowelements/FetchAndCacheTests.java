@@ -1189,9 +1189,9 @@ public class FetchAndCacheTests {
     }
 
     /**
-     * A warning holds the address and the media type with each character
-     * that does not print as an escape, a backslash as two, and no more than
-     * 200 characters of either.
+     * A warning holds the address with each character that does not print as
+     * an escape, a backslash as two, and no more than 200 characters of it. So
+     * it does the media type, where the address is not a request's.
      */
     @Test
     public void failedFetchWarningIsCleanedAndCut() throws Exception {
@@ -1202,7 +1202,19 @@ public class FetchAndCacheTests {
         process(pipeline);
         assertEquals(1, warnings.size(), String.valueOf(warnings));
         assertTrue(warnings.get(0).contains(
-            "'text/a\\x0ab\\\\c\\u202e'"), warnings.get(0));
+            "the media type was not one of a key directory."),
+            warnings.get(0));
+        List<String> direct = messages();
+        new DirectoryFetcher(
+            http,
+            loggers(direct, messages())
+                .getLogger(AgentSignatureElement.class.getName()),
+            nanos::get, 1000, null, null, http::resolve,
+            AddressRule::isAllowed, new WarnedKeys(nanos::get), null)
+            .fetch(DIRECTORY, Constants.AGENT_TYPE_DIRECTORY, 5000);
+        assertEquals(1, direct.size(), String.valueOf(direct));
+        assertTrue(direct.get(0).contains(
+            "'text/a\\x0ab\\\\c\\u202e'"), direct.get(0));
 
         RequestSigner.Options options = new RequestSigner.Options();
         String address = "https://agent.test/" +
@@ -2075,7 +2087,7 @@ public class FetchAndCacheTests {
                     Constants.STATUS_UNVERIFIED,
                     Constants.REASON_DIRECTORY_UNAVAILABLE);
                 assertEquals(1, warnings.size(), name + " " + warnings);
-                assertTrue(warnings.get(0).contains("'" + test[2] +
+                assertTrue(warnings.get(0).contains("'" + shown(test) +
                     "' could not be read because the fetch took longer than " +
                     "the time limit"), warnings.get(0));
                 // The only place is still taken.
@@ -2141,6 +2153,15 @@ public class FetchAndCacheTests {
         }
     }
 
+    /**
+     * The address as the log has it, which for the keys a card names is the
+     * card's.
+     */
+    private static String shown(String[] test) {
+        return test[1].endsWith("cimd") && test[2].equals(test[0]) == false ?
+            DirectoryFetcher.KEYS_OF_CARD + test[0] : test[2];
+    }
+
     private static String causeOf(FakeHttpClient.Failure failure) {
         switch (failure) {
             case NO_CONNECTION:
@@ -2182,8 +2203,11 @@ public class FetchAndCacheTests {
                     Constants.STATUS_UNVERIFIED,
                     Constants.REASON_DIRECTORY_UNAVAILABLE);
                 assertEquals(1, warnings.size(), name + " " + warnings);
-                assertTrue(warnings.get(0).contains("'" + test[2] +
-                    "' could not be read because " + causeOf(failure) + "."),
+                // An error the client wrote is given by its type.
+                String cause = causeOf(failure).equals("the client failed") ?
+                    "NullPointerException" : causeOf(failure);
+                assertTrue(warnings.get(0).contains("'" + shown(test) +
+                    "' could not be read because " + cause + "."),
                     name + " " + warnings);
             }
         }

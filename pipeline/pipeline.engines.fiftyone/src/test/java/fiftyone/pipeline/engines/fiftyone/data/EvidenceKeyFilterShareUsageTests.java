@@ -288,6 +288,28 @@ public class EvidenceKeyFilterShareUsageTests {
     }
 
     /**
+     * A sealed result and its page are never shared, though the Pipeline uses
+     * both.
+     */
+    @Test
+    public void sealedResultAndItsPageNeverShared() {
+        List<EvidenceKeyFilterShareUsage> filters = Arrays.asList(
+            defaults(),
+            filter(false, true, true));
+        for (EvidenceKeyFilterShareUsage filter : filters) {
+            for (String key : Arrays.asList(
+                "humanconfidence", "humanconfidencepage",
+                "header.humanconfidence",
+                "query.humanconfidence", "Query.HumanConfidence",
+                "query.humanconfidencepage", "QUERY.HUMANCONFIDENCEPAGE")) {
+                assertFalse(filter.include(key, uses(key)), key);
+            }
+            assertTrue(filter.include(
+                "query.myhumanconfidence", uses("query.myhumanconfidence")));
+        }
+    }
+
+    /**
      * The Cookie header carries every cookie, so it is never shared, whether
      * bare or after a prefix, and without regard to case.
      */

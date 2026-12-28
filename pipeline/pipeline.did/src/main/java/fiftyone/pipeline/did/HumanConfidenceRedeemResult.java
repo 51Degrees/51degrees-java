@@ -165,7 +165,7 @@ public final class HumanConfidenceRedeemResult {
     }
 
     /**
-     * @return the {@code status} word exactly as the cloud sent it, or null
+     * @return the {@code status} word as the cloud sent it, or null
      *         where it sent none
      */
     public String getStatusValue() {
