@@ -308,6 +308,15 @@ public class DataUpdateServiceDefault implements DataUpdateService {
         AutoUpdateStatus result;
         try {
             result = runCheck(state, manualUpdate);
+        } catch (UnreadableHeaderException ex) {
+            report(state, AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR, dataFile);
+            if (manualUpdate) {
+                // The caller has the error, so it is not logged as well.
+                throw ex;
+            }
+            logger.error(CHECK_FAILED, ex);
+            scheduleNextCheck((AspectEngineDataFileDefault) dataFile);
+            return AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR;
         } catch (RuntimeException | Error ex) {
             report(state, AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR, dataFile);
             throw ex;
@@ -329,6 +338,10 @@ public class DataUpdateServiceDefault implements DataUpdateService {
         AutoUpdateStatus result;
         try {
             result = runCheck(dataFile, false);
+        } catch (UnreadableHeaderException ex) {
+            logger.error(CHECK_FAILED, ex);
+            result = AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR;
+            scheduleNextCheck(dataFile);
         } catch (RuntimeException | Error ex) {
             logUnhandledError(dataFile, ex);
             result = AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR;
@@ -379,10 +392,10 @@ public class DataUpdateServiceDefault implements DataUpdateService {
                 if (fileModified > tempFileModified) {
                     logger.debug("Specified file is newer than existing temp file");
                     AutoUpdateStatus compared = compareWithLoaded(
-                            dataFile, dataFile.getDataFilePath());
+                            dataFile, dataFile.getDataFilePath(), false);
                     newDataAvailable = compared ==
                             AutoUpdateStatus.AUTO_UPDATE_IN_PROGRESS;
-                    if (compared == AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR) {
+                    if (compared == AUTO_UPDATE_REFRESH_FAILED) {
                         // The check has failed, so it ends here.
                         result = compared;
                     }
@@ -564,6 +577,7 @@ public class DataUpdateServiceDefault implements DataUpdateService {
                         // may still be in progress.
                         boolean fileLockable = false;
                         boolean interrupted = false;
+                        boolean failed = true;
                         long deadline = System.nanoTime() +
                                 TimeUnit.MILLISECONDS.toNanos(
                                         watchedFileOpenTimeoutMillis);
@@ -586,39 +600,38 @@ public class DataUpdateServiceDefault implements DataUpdateService {
                                 }
                             }
                         }
-                        if (fileLockable) {
-                            status = compareWithLoaded(
-                                    dataFile, dataFile.getDataFilePath());
-                        }
-                        if (status == AutoUpdateStatus.AUTO_UPDATE_NOT_NEEDED) {
-                            // The engine and the polling timer are left as
-                            // they were.
-                            logger.debug("The watched file is not later");
-                        } else if (status ==
-                                AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR) {
-                            // Also left as they were. A copy can end by
-                            // giving the file an earlier modification time,
-                            // so one that changed during the check is checked
-                            // again at its next event, whatever its time.
-                            if (fileWrapperFactory.getLastModified(
-                                    dataFile.getDataFilePath()) != modifiedTime) {
+                        try {
+                            if (fileLockable) {
+                                status = compareWithLoaded(dataFile,
+                                        dataFile.getDataFilePath(), true);
+                                if (status == AutoUpdateStatus.AUTO_UPDATE_IN_PROGRESS) {
+                                    // Complete the update. The refresh cancels
+                                    // the polling timer first, so the file is
+                                    // registered again to set a new one however
+                                    // the refresh ends, an Error included.
+                                    try {
+                                        status = updatedFileAvailable(dataFile);
+                                    } finally {
+                                        if (dataFile.getIsRegistered()) {
+                                            registerDataFile(dataFile);
+                                        }
+                                    }
+                                }
+                            } else if (interrupted == false) {
+                                status = AutoUpdateStatus.AUTO_UPDATE_TIMEOUT;
+                            }
+                            failed = status == AUTO_UPDATE_REFRESH_FAILED ||
+                                    status == AutoUpdateStatus.AUTO_UPDATE_TIMEOUT;
+                        } catch (UnreadableHeaderException ex) {
+                            logger.error(CHECK_FAILED, ex);
+                            status = AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR;
+                        } finally {
+                            if (failed) {
+                                // An event during a check that failed, such as
+                                // the last one of a copy, still has something to
+                                // do, whatever modification time the file has.
                                 aspectDataFile.setLastUpdateFileCreateTime(0);
                             }
-                        } else if (fileLockable) {
-                            // Complete the update. The refresh cancels the
-                            // polling timer first, so the file is registered
-                            // again to set a new one however the refresh
-                            // ends, an Error included.
-                            try {
-                                status = updatedFileAvailable(dataFile);
-                            } finally {
-                                if (dataFile.getIsRegistered()) {
-                                    registerDataFile(dataFile);
-                                }
-                            }
-                        } else if (interrupted == false) {
-                            // The polling timer is left as it was.
-                            status = AutoUpdateStatus.AUTO_UPDATE_TIMEOUT;
                         }
                         // An interrupted wait leaves the update unfinished,
                         // so the status stays AUTO_UPDATE_IN_PROGRESS.
@@ -1113,7 +1126,7 @@ public class DataUpdateServiceDefault implements DataUpdateService {
                             // does not replace the data file.
                             if (tempFile.getPath() != null) {
                                 return compareWithLoaded(
-                                        dataFile, tempFile.getPath());
+                                        dataFile, tempFile.getPath(), false);
                             }
                         }
                         return downloaded;
@@ -1144,6 +1157,9 @@ public class DataUpdateServiceDefault implements DataUpdateService {
             } finally {
                 connection.disconnect();
             }
+        } catch (UnreadableHeaderException e) {
+            // The download worked, so this is not an access error.
+            throw e;
         } catch (Exception e) {
             // An HTTP library's exception often names the URL it requested.
             logCheckFailure(accessFailure(loggedUrl, engineType),
@@ -1331,19 +1347,23 @@ public class DataUpdateServiceDefault implements DataUpdateService {
      * <p>
      * There is nothing to compare, so the file is to be loaded, when there is
      * no engine yet, the engine gives no date for the file, or the data it
-     * has loaded has none. A file that cannot be opened is also left for the
-     * refresh, which reports it.
+     * has loaded has none. A file that cannot be opened is not loaded, as its
+     * date is not known.
      *
      * @param dataFile the data file the file is for
      * @param path     the path of the file to read
+     * @param watched  true if the file watcher found the file
      * @return {@link AutoUpdateStatus#AUTO_UPDATE_IN_PROGRESS} if the file is
      * to be loaded, {@link AutoUpdateStatus#AUTO_UPDATE_NOT_NEEDED} if it is
-     * not later, or {@link AutoUpdateStatus#AUTO_UPDATE_UNKNOWN_ERROR} if its
-     * header cannot be read
+     * not later, or if it cannot be opened,
+     * {@link AutoUpdateStatus#AUTO_UPDATE_TIMEOUT} for a watched file and
+     * {@link AutoUpdateStatus#AUTO_UPDATE_REFRESH_FAILED} for any other
+     * @throws UnreadableHeaderException if the header cannot be read
      */
     private AutoUpdateStatus compareWithLoaded(
             AspectEngineDataFile dataFile,
-            String path) {
+            String path,
+            boolean watched) {
         OnPremiseAspectEngine<? extends AspectData,
                 ? extends AspectPropertyMetaData> engine = dataFile.getEngine();
         if (engine == null) {
@@ -1379,12 +1399,16 @@ public class DataUpdateServiceDefault implements DataUpdateService {
                 fileWrapperFactory.build(path).checkReadable();
             } catch (IOException ex) {
                 logger.debug("'{}' cannot be opened", path, ex);
-                return AutoUpdateStatus.AUTO_UPDATE_IN_PROGRESS;
+                if (watched) {
+                    return AutoUpdateStatus.AUTO_UPDATE_TIMEOUT;
+                }
+                logRefreshFailure(dataFile, ex, tries);
+                return AUTO_UPDATE_REFRESH_FAILED;
             }
-            logger.error("An error occurred when reading the header of a new " +
-                    "data file for engine '" + getEngineType(dataFile) +
-                    "' after " + tries + " tries.", unreadable);
-            return AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR;
+            throw new UnreadableHeaderException("An error occurred when " +
+                    "reading the header of a new data file for engine '" +
+                    getEngineType(dataFile) + "' after " + tries + " tries.",
+                    unreadable);
         }
         Date loaded = dataFile.getDataPublishedDateTime();
         if (published != null && loaded != null) {
@@ -1776,6 +1800,8 @@ public class DataUpdateServiceDefault implements DataUpdateService {
                 }
             }
             return result;
+        } catch (UnreadableHeaderException e) {
+            throw e;
         } catch (Throwable e) {
             logUnhandledError(dataFile, e);
             return AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR;
@@ -1789,6 +1815,20 @@ public class DataUpdateServiceDefault implements DataUpdateService {
             } catch (IOException e) {
                 logger.warn("Could not delete temporary download file file");
             }
+        }
+    }
+
+    /**
+     * The header of a new data file could not be read, so there is no date to
+     * compare. The message is that of the Errors table's row.
+     */
+    private static final class UnreadableHeaderException
+            extends IllegalStateException {
+
+        private static final long serialVersionUID = 1L;
+
+        UnreadableHeaderException(String message, Throwable cause) {
+            super(message, cause);
         }
     }
 }

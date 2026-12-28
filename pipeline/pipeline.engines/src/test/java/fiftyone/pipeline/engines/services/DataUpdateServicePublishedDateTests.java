@@ -22,6 +22,10 @@
 
 package fiftyone.pipeline.engines.services;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import fiftyone.common.wrappers.io.FileWrapper;
 import fiftyone.common.wrappers.io.FileWrapperDefault;
 import fiftyone.common.wrappers.io.FileWrapperFactory;
@@ -37,6 +41,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.slf4j.LoggerFactory;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -57,14 +62,18 @@ import java.util.TimeZone;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -74,11 +83,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * A watched, downloaded or changed data file is loaded only when the
+ * A watched, downloaded, or changed data file is loaded only when the
  * published date in its header is later than the published date of the data
- * the engine has loaded. Otherwise the data is left as it is and the check
- * is reported as not needed, as the newFileAvailable and reporting each
- * check sections of the data update specification say.
+ * the engine has loaded. Otherwise the data is left as it is. The check is
+ * reported as not needed, or as failed when the file cannot be opened or its
+ * header cannot be read, as the newFileAvailable and reporting each check
+ * sections of the data update specification say.
  * <p>
  * The engine here reads a file's published date from the file, which holds
  * nothing but that date, and takes the date of a file it loads, as an
@@ -127,6 +137,7 @@ public class DataUpdateServicePublishedDateTests {
 
     private final List<AutoUpdateStatus> reported = new ArrayList<>();
     private final AtomicReference<Runnable> watcher = new AtomicReference<>();
+    private final AtomicReference<Runnable> timer = new AtomicReference<>();
     private OnPremiseAspectEngine<? extends AspectData,
         ? extends AspectPropertyMetaData> engine;
     private HttpURLConnection connection;
@@ -267,8 +278,7 @@ public class DataUpdateServicePublishedDateTests {
         file.setTempDataFilePath(tempFile.toString());
         writeUnreadable(NEWER_BY_MILLIS);
 
-        assertEquals(AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR,
-            service.checkForUpdate(engine));
+        assertCallerHasHeaderError();
 
         assertNotLoadedAfterTries();
         assertReported(AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR);
@@ -292,8 +302,7 @@ public class DataUpdateServicePublishedDateTests {
         when(connection.getInputStream()).thenReturn(new ByteArrayInputStream(
             UNREADABLE.getBytes(StandardCharsets.UTF_8)));
 
-        assertEquals(AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR,
-            service.checkForUpdate(engine));
+        assertCallerHasHeaderError();
 
         assertNotLoadedAfterTries();
         assertEquals("The data file is left as it was",
@@ -371,27 +380,124 @@ public class DataUpdateServicePublishedDateTests {
     }
 
     /**
-     * A file that cannot be opened is not one whose header cannot be read.
-     * The refresh reports it, as it does for any file it cannot load.
+     * A copy can also end without a new modification time. The file is
+     * checked again at the next event all the same.
      */
     @Test
-    public void ChangedFile_CannotBeOpened_RefreshFailed() throws Exception {
+    public void WatchedFile_SameTimeAfterFailedCheck_CheckedAgain()
+        throws Exception {
+        watch();
+        writeUnreadable(NEWER_BY_MILLIS);
+        FileTime time = Files.getLastModifiedTime(dataFile);
+        runWatcherUntilReported(1);
+        assertReported(AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR);
+
+        write(dataFile, LOADED.plusDays(1), NEWER_BY_MILLIS);
+        Files.setLastModifiedTime(dataFile, time);
+        runWatcherUntilReportedAs(AutoUpdateStatus.AUTO_UPDATE_SUCCESS);
+        assertEquals(date(LOADED.plusDays(1)), file.getDataPublishedDateTime());
+    }
+
+    /**
+     * A watched file can fail to load after its header is read, as a copy in
+     * progress does. The end of the copy, with an earlier modification time,
+     * has the file checked again.
+     */
+    @Test
+    public void WatchedFile_ChangedDuringFailedRefresh_CheckedAgain()
+        throws Exception {
+        AtomicInteger tries = new AtomicInteger();
+        doAnswer(invocation -> {
+            if (tries.incrementAndGet() <=
+                DataUpdateServiceDefault.REFRESH_TRIES) {
+                if (tries.get() == DataUpdateServiceDefault.REFRESH_TRIES) {
+                    write(dataFile, LOADED.plusDays(1), -NEWER_BY_MILLIS);
+                }
+                throw new IllegalStateException("Only part of the file");
+            }
+            file.setDataPublishedDateTime(date(read(dataFile.toString())));
+            return null;
+        }).when(engine).refreshData((String) any());
+        watch();
+        write(dataFile, LOADED.plusDays(1), NEWER_BY_MILLIS);
+        runWatcherUntilReported(2);
+
+        synchronized (reported) {
+            assertEquals(Arrays.asList(
+                AutoUpdateStatus.AUTO_UPDATE_REFRESH_FAILED,
+                AutoUpdateStatus.AUTO_UPDATE_SUCCESS), reported);
+        }
+        assertEquals(date(LOADED.plusDays(1)), file.getDataPublishedDateTime());
+    }
+
+    /**
+     * A file that cannot be opened has no date to compare, so it is not
+     * loaded even if it could be by the time of a refresh.
+     */
+    @Test
+    public void ChangedFile_CannotBeOpened_NotLoaded() throws Exception {
         FileWrapper closed = mock(FileWrapper.class);
         doThrow(new IOException("In use")).when(closed).checkReadable();
         doReturn(closed).when(fileWrapperFactory).build(dataFile.toString());
         doThrow(new IllegalStateException("In use")).when(engine)
             .getPublishedDateFromFile(any(), anyString());
-        doThrow(new IllegalStateException("In use")).when(engine)
-            .refreshData((String) any());
         configure(false);
         Path tempFile = directory.resolve("temp.dat");
         write(tempFile, LOADED, 0);
         file.setTempDataFilePath(tempFile.toString());
-        write(dataFile, LOADED, NEWER_BY_MILLIS);
+        write(dataFile, LOADED.minusDays(1), NEWER_BY_MILLIS);
 
         assertEquals(AutoUpdateStatus.AUTO_UPDATE_REFRESH_FAILED,
             service.checkForUpdate(engine));
+        assertNotLoadedAfterTries();
         assertReported(AutoUpdateStatus.AUTO_UPDATE_REFRESH_FAILED);
+    }
+
+    /**
+     * As {@link #ChangedFile_CannotBeOpened_NotLoaded}, for a watched file
+     * that opened once and then could not be opened again.
+     */
+    @Test
+    public void WatchedFile_CannotBeOpenedAgain_TimedOut() throws Exception {
+        FileWrapper closing = mock(FileWrapper.class);
+        doNothing().doThrow(new IOException("In use"))
+            .when(closing).checkReadable();
+        doReturn(closing).when(fileWrapperFactory).build(dataFile.toString());
+        doThrow(new IllegalStateException("In use")).when(engine)
+            .getPublishedDateFromFile(any(), anyString());
+        watch();
+        write(dataFile, LOADED.minusDays(1), NEWER_BY_MILLIS);
+        runWatcherUntilReported(1);
+
+        assertNotLoadedAfterTries();
+        assertReported(AutoUpdateStatus.AUTO_UPDATE_TIMEOUT);
+    }
+
+    /**
+     * Update polling has no caller to pass the error to, so it is logged once
+     * and the next check is scheduled.
+     */
+    @Test
+    public void PolledFile_HeaderUnreadable_Logged() throws Exception {
+        configure(false);
+        file.getConfiguration().setAutomaticUpdatesEnabled(true);
+        Path tempFile = directory.resolve("temp.dat");
+        write(tempFile, LOADED, 0);
+        file.setTempDataFilePath(tempFile.toString());
+        service.registerDataFile(file);
+        Runnable poll = timer.getAndSet(null);
+        assertNotNull("Registering sets up the timer", poll);
+        writeUnreadable(NEWER_BY_MILLIS);
+
+        List<ILoggingEvent> errors = errorsFrom(poll);
+
+        assertNotLoadedAfterTries();
+        assertReported(AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR);
+        assertEquals(1, errors.size());
+        assertEquals("Error during check for data update",
+            errors.get(0).getFormattedMessage());
+        assertHeaderMessage(errors.get(0).getThrowableProxy().getMessage());
+        assertNotNull("The next check is scheduled", timer.get());
     }
 
     /**
@@ -600,6 +706,63 @@ public class DataUpdateServicePublishedDateTests {
         assertEquals("The number of checks reported", checks, reportedCount());
     }
 
+    private void runWatcherUntilReportedAs(AutoUpdateStatus last)
+        throws Exception {
+        long end = System.currentTimeMillis() + WAIT_FOR_EVENT_MILLIS;
+        while (lastReported() != last && System.currentTimeMillis() < end) {
+            watcher.get().run();
+            Thread.sleep(RETRY_MILLIS);
+        }
+        assertEquals(last, lastReported());
+    }
+
+    private AutoUpdateStatus lastReported() {
+        synchronized (reported) {
+            return reported.isEmpty() ? null :
+                reported.get(reported.size() - 1);
+        }
+    }
+
+    /**
+     * A programmatic check gives its caller the error, and logs none.
+     */
+    private void assertCallerHasHeaderError() {
+        List<ILoggingEvent> errors = errorsFrom(() -> {
+            IllegalStateException error = assertThrows(
+                IllegalStateException.class,
+                () -> service.checkForUpdate(engine));
+            assertHeaderMessage(error.getMessage());
+            assertNotNull("The error has its cause", error.getCause());
+        });
+        assertTrue("Nothing is logged at Error", errors.isEmpty());
+    }
+
+    private void assertHeaderMessage(String message) {
+        assertTrue(message, message.startsWith("An error occurred when " +
+            "reading the header of a new data file for engine '"));
+        assertTrue(message, message.endsWith("' after " +
+            DataUpdateServiceDefault.REFRESH_TRIES + " tries."));
+    }
+
+    /**
+     * What the service logs at Error while the task runs.
+     */
+    private static List<ILoggingEvent> errorsFrom(Runnable task) {
+        Logger logger = (Logger) LoggerFactory.getLogger(
+            DataUpdateServiceDefault.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            task.run();
+        } finally {
+            logger.detachAppender(appender);
+        }
+        return appender.list.stream()
+            .filter(event -> event.getLevel() == Level.ERROR)
+            .collect(Collectors.toList());
+    }
+
     private int reportedCount() {
         synchronized (reported) {
             return reported.size();
@@ -655,13 +818,15 @@ public class DataUpdateServicePublishedDateTests {
     }
 
     /**
-     * Keeps the watcher's task for the test to run itself, and runs no
-     * timer.
+     * Keeps the watcher's task and the timer's for the test to run itself.
      */
     private FutureFactory futureFactory() {
         FutureFactory futureFactory = mock(FutureFactory.class);
         when(futureFactory.schedule(any(Runnable.class), anyLong()))
-            .then(invocation -> mock(ScheduledFuture.class));
+            .then(invocation -> {
+                timer.set((Runnable) invocation.getArgument(0));
+                return mock(ScheduledFuture.class);
+            });
         when(futureFactory.scheduleRepeating(any(Runnable.class), anyLong()))
             .then(invocation -> {
                 watcher.set((Runnable) invocation.getArgument(0));

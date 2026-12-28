@@ -39,6 +39,8 @@
   - Java usage sharing code does not generate a snippet on startup containing the static parts of each usage message. This 
     has already been implemented for C# and Node.
 - Data update
+  - The update on start-up uses the last modified date from the file system. Should use the 'published date' from the data
+    file if available.
   - Does not deffer polling for new data file until after the *data update expected* time.
   - Does not allow for update from startup without a data file present.
   - Does not support manual/programmatic update when using in-memory data source.

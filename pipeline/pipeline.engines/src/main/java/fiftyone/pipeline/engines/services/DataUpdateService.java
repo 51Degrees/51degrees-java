@@ -50,7 +50,8 @@ public interface DataUpdateService extends Closeable, PipelineService {
      *                           parameter is ignored
      * @return {@link AutoUpdateStatus#AUTO_UPDATE_SUCCESS} if the data file was
      * successfully updated
-     * 
+     * @throws IllegalStateException if the header of a new data file cannot be
+     * read. The data in use is left as it is
      */
     AutoUpdateStatus checkForUpdate(OnPremiseAspectEngine<? extends AspectData, ? extends AspectPropertyMetaData> engine, String dataFileIdentifier);
 
@@ -64,6 +65,8 @@ public interface DataUpdateService extends Closeable, PipelineService {
      * @param engine {@link AspectEngine} to try updating
      * @return {@link AutoUpdateStatus#AUTO_UPDATE_SUCCESS} if the data file was
      * successfully updated
+     * @throws IllegalStateException if the header of a new data file cannot be
+     * read. The data in use is left as it is
      */
     AutoUpdateStatus checkForUpdate(OnPremiseAspectEngine<? extends AspectData, ? extends AspectPropertyMetaData> engine);
 
