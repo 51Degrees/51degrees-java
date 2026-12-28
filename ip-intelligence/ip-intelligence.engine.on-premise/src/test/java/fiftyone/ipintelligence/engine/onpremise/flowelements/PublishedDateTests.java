@@ -24,14 +24,17 @@ package fiftyone.ipintelligence.engine.onpremise.flowelements;
 
 import fiftyone.ipintelligence.engine.onpremise.interop.swig.Date;
 import fiftyone.ipintelligence.engine.onpremise.interop.swig.EngineIpiSwig;
+import org.junit.Before;
 import org.junit.Test;
 
 import java.lang.reflect.Field;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.Calendar;
+import java.util.Random;
 import java.util.TimeZone;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
+import java.util.function.BiConsumer;
 
 import static org.junit.Assert.assertEquals;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
@@ -40,9 +43,10 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
 /**
- * The published date is the start of its day in the local time zone, read
- * in the morning or the afternoon, so the data update service can compare
- * the date of a new file with the date of the data loaded.
+ * The published date is the start of its day in the local time zone, and
+ * the time an update is due is noon, read in the morning or the afternoon.
+ * The data update service compares the published date of a new file with
+ * that of the data loaded, and polls again from the time an update is due.
  */
 public class PublishedDateTests {
 
@@ -55,6 +59,8 @@ public class PublishedDateTests {
 
     private static final int DAY = 1;
 
+    private static final int NOON = 12;
+
     private static final int MORNING_HOUR = 2;
 
     private static final int AFTERNOON_HOUR = 14;
@@ -66,44 +72,83 @@ public class PublishedDateTests {
 
     private static final int HOURS_PER_DAY = 24;
 
-    @Test
-    public void PublishedDate_StartOfDay_MorningAndAfternoon()
-        throws Exception {
-        EngineIpiSwig nativeEngine = mock(EngineIpiSwig.class);
-        // The constructor loads a data file, so it does not run, and the
-        // native engine is set as the constructor would set it.
-        IPIntelligenceOnPremiseEngine engine = mock(
+    private IPIntelligenceOnPremiseEngine engine;
+
+    private EngineIpiSwig nativeEngine;
+
+    /**
+     * The constructor loads a data file, so it does not run, and the fields
+     * it and the initializers would set are set here.
+     */
+    @Before
+    public void setUp() throws Exception {
+        nativeEngine = mock(EngineIpiSwig.class);
+        engine = mock(
             IPIntelligenceOnPremiseEngine.class,
             withSettings().defaultAnswer(CALLS_REAL_METHODS));
-        Field field =
-            IPIntelligenceOnPremiseEngine.class.getDeclaredField("engine");
-        field.setAccessible(true);
-        field.set(engine, nativeEngine);
-        // The mock skips field initializers, so the lock is set here.
-        Field lock = IPIntelligenceOnPremiseEngine.class
-            .getDeclaredField("nativeObjects");
-        lock.setAccessible(true);
-        lock.set(engine, new ReentrantReadWriteLock());
-        Date published = mock(Date.class);
-        when(published.getYear()).thenReturn(YEAR);
-        when(published.getMonth()).thenReturn(MONTH);
-        when(published.getDay()).thenReturn(DAY);
-        when(nativeEngine.getPublishedTime()).thenReturn(published);
+        set("engine", nativeEngine);
+        set("nativeObjects", new ReentrantReadWriteLock());
+        set("rand", new Random());
+    }
 
+    private void set(String name, Object value) throws Exception {
+        Field field =
+            IPIntelligenceOnPremiseEngine.class.getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(engine, value);
+    }
+
+    @Test
+    public void PublishedDate_StartOfDay_MorningAndAfternoon() {
+        Date value = nativeDate();
+        when(nativeEngine.getPublishedTime()).thenReturn(value);
+        forMorningAndAfternoon((when, calendar) -> {
+            calendar.setTime(engine.getDataFilePublishedDate(null));
+            assertDay(when, calendar);
+            assertEquals(when, 0, calendar.get(Calendar.HOUR_OF_DAY));
+            assertEquals(when, 0, calendar.get(Calendar.MINUTE));
+            assertEquals(when, 0, calendar.get(Calendar.SECOND));
+            assertEquals(when, 0, calendar.get(Calendar.MILLISECOND));
+        });
+    }
+
+    @Test
+    public void UpdateAvailableTime_Noon_MorningAndAfternoon() {
+        Date value = nativeDate();
+        when(nativeEngine.getUpdateAvailableTime()).thenReturn(value);
+        forMorningAndAfternoon((when, calendar) -> {
+            calendar.setTime(engine.getDataFileUpdateAvailableTime(null));
+            assertDay(when, calendar);
+            assertEquals(when, NOON, calendar.get(Calendar.HOUR_OF_DAY));
+        });
+    }
+
+    private static void assertDay(String when, Calendar calendar) {
+        assertEquals(when, YEAR, calendar.get(Calendar.YEAR));
+        assertEquals(when, MONTH - 1, calendar.get(Calendar.MONTH));
+        assertEquals(when, DAY, calendar.get(Calendar.DAY_OF_MONTH));
+    }
+
+    private static Date nativeDate() {
+        Date date = mock(Date.class);
+        when(date.getYear()).thenReturn(YEAR);
+        when(date.getMonth()).thenReturn(MONTH);
+        when(date.getDay()).thenReturn(DAY);
+        return date;
+    }
+
+    /**
+     * Runs the check in a time zone where it is morning, then in one where
+     * it is afternoon.
+     */
+    private static void forMorningAndAfternoon(
+        BiConsumer<String, Calendar> check) {
         TimeZone original = TimeZone.getDefault();
         try {
             for (int hour : new int[]{MORNING_HOUR, AFTERNOON_HOUR}) {
                 TimeZone.setDefault(zoneWhereItIs(hour));
-                Calendar calendar = Calendar.getInstance();
-                calendar.setTime(engine.getDataFilePublishedDate(null));
-                String when = "Read at " + hour + ":00 local time";
-                assertEquals(when, YEAR, calendar.get(Calendar.YEAR));
-                assertEquals(when, MONTH - 1, calendar.get(Calendar.MONTH));
-                assertEquals(when, DAY, calendar.get(Calendar.DAY_OF_MONTH));
-                assertEquals(when, 0, calendar.get(Calendar.HOUR_OF_DAY));
-                assertEquals(when, 0, calendar.get(Calendar.MINUTE));
-                assertEquals(when, 0, calendar.get(Calendar.SECOND));
-                assertEquals(when, 0, calendar.get(Calendar.MILLISECOND));
+                check.accept("Read at " + hour + ":00 local time",
+                    Calendar.getInstance());
             }
         }
         finally {

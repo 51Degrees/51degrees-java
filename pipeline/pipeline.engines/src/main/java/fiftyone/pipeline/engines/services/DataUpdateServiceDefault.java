@@ -1331,8 +1331,10 @@ public class DataUpdateServiceDefault implements DataUpdateService {
             LocalDate loadedDay =
                     loaded.toInstant().atZone(zone).toLocalDate();
             if (publishedDay.isAfter(loadedDay) == false) {
-                logger.debug("'{}' was published on {}, which is not " +
-                        "later than the data loaded, published on {}",
+                logger.info("'{}' was not loaded. It was published on {}, " +
+                        "which is not later than the data in use, " +
+                        "published on {}. To load it anyway, refresh the " +
+                        "engine with it.",
                         path, publishedDay, loadedDay);
                 return false;
             }

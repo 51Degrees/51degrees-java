@@ -1,0 +1,96 @@
+/* *********************************************************************
+ * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
+ * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
+ *
+ * This Original Work is licensed under the European Union Public Licence
+ * (EUPL) v.1.2 and is subject to its terms as set out below.
+ *
+ * If a copy of the EUPL was not distributed with this file, You can obtain
+ * one at https://opensource.org/licenses/EUPL-1.2.
+ *
+ * The 'Compatible Licences' set out in the Appendix to the EUPL (as may be
+ * amended by the European Commission) shall be deemed incompatible for
+ * the purposes of the Work and the provisions of the compatibility
+ * clause in Article 5 of the EUPL shall not apply.
+ *
+ * If using the Work as, or as part of, a network application, by
+ * including the attribution notice(s) required under Article 5 of the EUPL
+ * in the end user terms of the application under an appropriate heading,
+ * such notice(s) shall fulfill the requirements of that article.
+ * ********************************************************************* */
+
+package fiftyone.devicedetection.hash.engine.onpremise.flowelements;
+
+import fiftyone.devicedetection.hash.engine.onpremise.TestsBase;
+import fiftyone.pipeline.engines.Constants;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
+
+/**
+ * The engine reads the published date from the header of a data file it has
+ * not loaded, so the data update service can tell whether the file is later
+ * than the data loaded.
+ */
+public class PublishedDateFromFileTests extends TestsBase {
+
+    @Rule
+    public TemporaryFolder folder = new TemporaryFolder();
+
+    @Before
+    public void init() throws Exception {
+        testInitialize(Constants.PerformanceProfiles.LowMemory);
+    }
+
+    @After
+    public void cleanup() {
+        testCleanup();
+    }
+
+    /**
+     * The date in the header of the file is the one the engine gives once
+     * it has loaded the file.
+     */
+    @Test
+    public void SameFile_SameDateAsLoaded() {
+        DeviceDetectionHashEngine engine = getWrapper().getEngine();
+        String path = engine.getDataFileMetaData().getDataFilePath();
+        assertEquals(engine.getDataFilePublishedDate(),
+            engine.getPublishedDateFromFile(null, path));
+        assertEquals(
+            engine.getDataFileMetaData().getDataPublishedDateTime(),
+            engine.getPublishedDateFromFile(null, path));
+    }
+
+    /**
+     * A file that is not a data file has no date to give. The data update
+     * service then loads it, and the load reports what is wrong with it.
+     */
+    @Test
+    public void NotADataFile_Throws() throws Exception {
+        DeviceDetectionHashEngine engine = getWrapper().getEngine();
+        File file = folder.newFile("text.dat");
+        Files.write(file.toPath(),
+            "Not a data file".getBytes(StandardCharsets.UTF_8));
+        assertThrows(RuntimeException.class,
+            () -> engine.getPublishedDateFromFile(null, file.getPath()));
+    }
+
+    @Test
+    public void MissingFile_Throws() {
+        DeviceDetectionHashEngine engine = getWrapper().getEngine();
+        String path = new File(folder.getRoot(), "none.dat").getPath();
+        assertThrows(RuntimeException.class,
+            () -> engine.getPublishedDateFromFile(null, path));
+    }
+}

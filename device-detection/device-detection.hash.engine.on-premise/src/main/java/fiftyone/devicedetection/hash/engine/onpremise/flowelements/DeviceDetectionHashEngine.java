@@ -360,6 +360,20 @@ public class DeviceDetectionHashEngine
     }
 
     /**
+     * {@inheritDoc}
+     * The date is read by the native code from the header of the file. No
+     * data is loaded, and the data this engine has loaded is not used.
+     * @throws RuntimeException if the file cannot be opened, or is not a
+     * data file this engine reads
+     */
+    @Override
+    public java.util.Date getPublishedDateFromFile(
+        String dataFileIdentifier,
+        String filePath) {
+        return publishedDate(EngineHashSwig.getPublishedTimeFromFile(filePath));
+    }
+
+    /**
      * The published date as the start of that day in the local time zone,
      * whatever the time of day it is read, so two dates read from the same
      * data file are equal.
@@ -389,7 +403,7 @@ public class DeviceDetectionHashEngine
         calendar.set(Calendar.MILLISECOND, 0);
         calendar.set(Calendar.SECOND, 0);
         calendar.set(Calendar.MINUTE, rand.nextInt(60));
-        calendar.set(Calendar.HOUR, 12);
+        calendar.set(Calendar.HOUR_OF_DAY, 12);
         return calendar.getTime();
     }
 

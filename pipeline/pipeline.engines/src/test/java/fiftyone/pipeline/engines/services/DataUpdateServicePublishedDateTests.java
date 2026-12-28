@@ -255,6 +255,26 @@ public class DataUpdateServicePublishedDateTests {
     }
 
     /**
+     * As {@link #DownloadedFile_EngineGivesNoDate_Loaded}, for a file the
+     * watcher finds.
+     */
+    @Test
+    public void WatchedFile_EngineGivesNoDate_Loaded() throws Exception {
+        doReturn(null).when(engine)
+            .getPublishedDateFromFile(any(), anyString());
+        assertWatched(LOADED, AutoUpdateStatus.AUTO_UPDATE_SUCCESS);
+    }
+
+    /**
+     * With no published date known for the data in use, the file is loaded.
+     */
+    @Test
+    public void ChangedFile_NoDateForDataInUse_Loaded() throws Exception {
+        file.setDataPublishedDateTime(null);
+        assertChanged(LOADED, AutoUpdateStatus.AUTO_UPDATE_SUCCESS);
+    }
+
+    /**
      * Far east of UTC, a file published later on the same day as the data
      * loaded is not loaded, as only the day counts.
      */
