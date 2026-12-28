@@ -276,11 +276,22 @@ public class DataUpdateServiceDefault implements DataUpdateService {
         AspectEngineDataFile dataFile = identifier == null ?
                 engine.getDataFileMetaData() :
                 engine.getDataFileMetaData(identifier);
-        return checkForUpdate(dataFile, true, (message, error) ->
-                onError.accept(CHECK_FAILED.equals(message) &&
-                        error instanceof Exception ?
-                        (Exception) error :
-                        new IOException(message, error)));
+        // Kept until the check has ended, so that nothing onError throws can be
+        // taken for a failure of the check itself.
+        List<Exception> failures = new ArrayList<>();
+        AutoUpdateStatus result;
+        try {
+            result = checkForUpdate(dataFile, true, (message, error) ->
+                    failures.add(CHECK_FAILED.equals(message) &&
+                            error instanceof Exception ?
+                            (Exception) error :
+                            new IOException(message, error)));
+        } catch (RuntimeException | Error ex) {
+            failures.forEach(ex::addSuppressed);
+            throw ex;
+        }
+        failures.forEach(onError);
+        return result;
     }
 
     /**
@@ -1614,7 +1625,7 @@ public class DataUpdateServiceDefault implements DataUpdateService {
      * every JDK from 7 upwards. See that method for the gory details.
      * <p>
      * A failure reading the download is thrown, for the caller to report.
-     * A failure writing {@code tempFile} is logged here as the
+     * A failure writing {@code tempFile} is given to {@code failures} as the
      * specification's write error. With MD5 verification on, a response
      * with no Content-MD5 header is warned about and applied, and one whose
      * hash does not match is the Errors table's integrity row.

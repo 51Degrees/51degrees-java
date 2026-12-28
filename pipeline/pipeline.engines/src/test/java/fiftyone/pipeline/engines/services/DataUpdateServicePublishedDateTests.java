@@ -71,6 +71,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 import static org.junit.Assume.assumeFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -546,6 +547,43 @@ public class DataUpdateServicePublishedDateTests {
             AutoUpdateStatus.AUTO_UPDATE_ERR_403_FORBIDDEN);
         assertTrue(error.getMessage(), error.getMessage().startsWith(
             "Access denied to data update service at '" + UPDATE_URL));
+    }
+
+    /**
+     * What the caller's own code throws isn't a failure of the check. It is
+     * called once, and the check is reported by what the server answered.
+     */
+    @Test
+    public void OnErrorThrows_CalledOnceAndPassedOn() throws Exception {
+        configure(false);
+        file.getConfiguration().setDataUpdateUrl(UPDATE_URL);
+        when(connection.getResponseCode())
+            .thenReturn(HttpURLConnection.HTTP_FORBIDDEN);
+        IllegalStateException thrown = new IllegalStateException("Mine");
+        List<Exception> given = new ArrayList<>();
+
+        try {
+            service.checkForUpdate(engine, null, error -> {
+                given.add(error);
+                throw thrown;
+            });
+            fail("What onError throws should reach the caller");
+        } catch (IllegalStateException ex) {
+            assertSame(thrown, ex);
+        }
+        assertEquals(1, given.size());
+        assertReported(AutoUpdateStatus.AUTO_UPDATE_ERR_403_FORBIDDEN);
+    }
+
+    @Test
+    public void OnErrorNull_Refused() throws Exception {
+        configure(false);
+        try {
+            service.checkForUpdate(engine, null, null);
+            fail("There is nowhere to send an error");
+        } catch (IllegalArgumentException ex) {
+            assertEquals("onError", ex.getMessage());
+        }
     }
 
     @Test

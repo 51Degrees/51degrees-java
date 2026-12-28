@@ -81,9 +81,12 @@ public interface DataUpdateService extends Closeable, PipelineService {
      * @param dataFileIdentifier the identifier of the data file to check for,
      *                           or null for the engine's only data file
      * @param onError called on this thread with an error that made the check
-     *                fail, before the method returns
+     *                fail, after the check and before the method returns. What
+     *                it throws passes to the caller. An error the check didn't
+     *                expect is thrown and not given to it
      * @return {@link AutoUpdateStatus#AUTO_UPDATE_SUCCESS} if the data file was
      * successfully updated
+     * @throws IllegalArgumentException if onError is null
      * @throws UnsupportedOperationException if this service has no such check
      */
     default AutoUpdateStatus checkForUpdate(
