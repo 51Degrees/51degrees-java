@@ -206,6 +206,8 @@ public class PaidPropertiesStandInTest {
         assertFalse(output, output.contains("configuration page"));
         assertTrue("The output should hold the line\n" + note + "\n" +
             output, output.contains(note + System.lineSeparator()));
+        assertEquals("The output should link to the contact page once.\n" +
+            output, 1, output.split("51degrees.com/contact-us", -1).length - 1);
         assertTrue("The '" + FindOutMore.HEADING + "' section should " +
                 "follow the note.\n" + output,
             output.lastIndexOf(FindOutMore.HEADING) > output.indexOf(note));

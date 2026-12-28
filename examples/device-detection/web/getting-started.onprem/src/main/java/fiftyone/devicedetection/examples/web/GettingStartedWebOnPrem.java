@@ -59,6 +59,12 @@ import static fiftyone.pipeline.util.FileFinder.getFilePath;
  * which is how automated tests start it.
  */
 public class GettingStartedWebOnPrem extends HttpServlet {
+    /**
+     * This example's tag in the links at the end of its page.
+     */
+    private static final String EXAMPLE_TAG =
+            "web-getting-started.onprem-src-main-java-fiftyone-devicedetection-examples-web-gettingstartedwebonprem.java";
+
     private static final long serialVersionUID = 1734154705981153540L;
     /**
      * The port the example listens on when the
@@ -163,7 +169,7 @@ public class GettingStartedWebOnPrem extends HttpServlet {
             doStaticText(out, resourceBase + "/WEB-INF/html/apple-detection.html");
             doEvidence(out, request, flowData);
             doResponseHeaders(out, response);
-            doHtmlPostamble(out, flowData);
+            doHtmlPostamble(out, flowData, EXAMPLE_TAG);
         }
     }
 
