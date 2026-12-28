@@ -24,6 +24,12 @@ package fiftyone.ipintelligence.engine.onpremise.flowelements;
 
 import fiftyone.ipintelligence.engine.onpremise.TestsBase;
 import fiftyone.pipeline.engines.Constants;
+import java.io.DataInputStream;
+import java.io.FileInputStream;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Arrays;
+import java.util.Date;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
@@ -43,6 +49,8 @@ import static org.junit.Assert.assertThrows;
  * than the data loaded.
  */
 public class PublishedDateFromFileTests extends TestsBase {
+
+    private static final int HEADER_BYTES = 4096;
 
     @Rule
     public TemporaryFolder folder = new TemporaryFolder();
@@ -74,7 +82,7 @@ public class PublishedDateFromFileTests extends TestsBase {
 
     /**
      * A file that is not a data file has no date to give. The data update
-     * service then loads it, and the load reports what is wrong with it.
+     * service then does not load it.
      */
     @Test
     public void NotADataFile_Throws() throws Exception {
@@ -84,6 +92,57 @@ public class PublishedDateFromFileTests extends TestsBase {
             "Not a data file".getBytes(StandardCharsets.UTF_8));
         assertThrows(RuntimeException.class,
             () -> engine.getPublishedDateFromFile(null, file.getPath()));
+    }
+
+    /**
+     * A header that is cut short, or holds no date or one that is not a day
+     * of the calendar, has no date to give.
+     */
+    @Test
+    public void BrokenHeader_Throws() throws Exception {
+        IPIntelligenceOnPremiseEngine engine = getWrapper().getEngine();
+        byte[] start = new byte[HEADER_BYTES];
+        try (DataInputStream input = new DataInputStream(new FileInputStream(
+            engine.getDataFileMetaData().getDataFilePath()))) {
+            input.readFully(start);
+        }
+        int at = dateOffset(start, engine.getDataFilePublishedDate());
+        File file = folder.newFile("broken.dat");
+
+        // The part of the file kept here is enough to read the date from.
+        Files.write(file.toPath(), start);
+        assertEquals(engine.getDataFilePublishedDate(),
+            engine.getPublishedDateFromFile(null, file.getPath()));
+
+        byte[] noDate = start.clone();
+        Arrays.fill(noDate, at, at + 4, (byte) 0);
+        byte[] noSuchDay = start.clone();
+        noSuchDay[at + 2] = 2;
+        noSuchDay[at + 3] = 30;
+        for (byte[] broken : new byte[][] {
+            new byte[0], Arrays.copyOf(start, 20), noDate, noSuchDay}) {
+            Files.write(file.toPath(), broken);
+            assertThrows(RuntimeException.class,
+                () -> engine.getPublishedDateFromFile(null, file.getPath()));
+        }
+    }
+
+    /**
+     * Where the header holds the published date, as two bytes for the year,
+     * the lowest first, then the month and the day.
+     */
+    private static int dateOffset(byte[] header, Date published) {
+        LocalDate day = published.toInstant()
+            .atZone(ZoneId.systemDefault()).toLocalDate();
+        for (int i = 0; i < 200; i++) {
+            if ((header[i] & 0xFF) == (day.getYear() & 0xFF) &&
+                header[i + 1] == day.getYear() >> 8 &&
+                header[i + 2] == day.getMonthValue() &&
+                header[i + 3] == day.getDayOfMonth()) {
+                return i;
+            }
+        }
+        throw new AssertionError("The header does not hold the date");
     }
 
     @Test

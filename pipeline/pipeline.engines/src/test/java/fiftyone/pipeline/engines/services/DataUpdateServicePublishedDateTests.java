@@ -22,6 +22,7 @@
 
 package fiftyone.pipeline.engines.services;
 
+import fiftyone.common.wrappers.io.FileWrapper;
 import fiftyone.common.wrappers.io.FileWrapperDefault;
 import fiftyone.common.wrappers.io.FileWrapperFactory;
 import fiftyone.pipeline.engines.configuration.DataFileConfigurationDefault;
@@ -31,6 +32,8 @@ import fiftyone.pipeline.engines.data.AspectPropertyMetaData;
 import fiftyone.pipeline.engines.flowelements.OnPremiseAspectEngine;
 import fiftyone.pipeline.engines.services.DataUpdateService.AutoUpdateStatus;
 import fiftyone.pipeline.engines.services.update.FutureFactory;
+import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -111,6 +114,11 @@ public class DataUpdateServicePublishedDateTests {
      */
     private static final long NEWER_BY_MILLIS = TimeUnit.MINUTES.toMillis(1);
 
+    /**
+     * The content of a file that holds no published date.
+     */
+    private static final String UNREADABLE = "Not a data file";
+
     private static final String UPDATE_URL = "http://localhost/data";
 
     private static final String MAC_MESSAGE =
@@ -122,6 +130,7 @@ public class DataUpdateServicePublishedDateTests {
     private OnPremiseAspectEngine<? extends AspectData,
         ? extends AspectPropertyMetaData> engine;
     private HttpURLConnection connection;
+    private FileWrapperFactory fileWrapperFactory;
     private DataUpdateServiceDefault service;
     private AspectEngineDataFileDefault file;
     private Path directory;
@@ -137,7 +146,7 @@ public class DataUpdateServicePublishedDateTests {
         connection = mock(HttpURLConnection.class);
         HttpClient httpClient = mock(HttpClient.class);
         when(httpClient.connect(any(URL.class))).thenReturn(connection);
-        FileWrapperFactory fileWrapperFactory = mock(FileWrapperFactory.class);
+        fileWrapperFactory = mock(FileWrapperFactory.class);
         when(fileWrapperFactory.build(anyString())).then(invocation ->
             new FileWrapperDefault((String) invocation.getArgument(0)));
         when(fileWrapperFactory.getLastModified(anyString())).then(
@@ -148,6 +157,7 @@ public class DataUpdateServicePublishedDateTests {
             httpClient,
             fileWrapperFactory,
             futureFactory());
+        service.refreshPauseMillis = 1;
         service.onUpdateComplete((sender, args) -> {
             synchronized (reported) {
                 reported.add(args.getStatus());
@@ -244,14 +254,144 @@ public class DataUpdateServicePublishedDateTests {
     }
 
     /**
-     * A file whose published date cannot be read is loaded, so a file that
-     * cannot be used fails when it is loaded, as it did before.
+     * A changed file whose header cannot be read is not loaded, after the
+     * same tries as a refresh has. The check does not go on to the update
+     * URL. A later file is loaded after it.
      */
     @Test
-    public void ChangedFile_DateCannotBeRead_Loaded() throws Exception {
-        doThrow(new IllegalStateException("Not a data file")).when(engine)
+    public void ChangedFile_HeaderUnreadable_NotLoaded() throws Exception {
+        configure(false);
+        file.getConfiguration().setDataUpdateUrl(UPDATE_URL);
+        Path tempFile = directory.resolve("temp.dat");
+        write(tempFile, LOADED, 0);
+        file.setTempDataFilePath(tempFile.toString());
+        writeUnreadable(NEWER_BY_MILLIS);
+
+        assertEquals(AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR,
+            service.checkForUpdate(engine));
+
+        assertNotLoadedAfterTries();
+        assertReported(AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR);
+        verify(connection, never()).getResponseCode();
+
+        write(dataFile, LOADED.plusDays(1), NEWER_BY_MILLIS);
+        assertEquals(AutoUpdateStatus.AUTO_UPDATE_SUCCESS,
+            service.checkForUpdate(engine));
+        assertLoaded(LOADED.plusDays(1), AutoUpdateStatus.AUTO_UPDATE_SUCCESS);
+    }
+
+    /**
+     * A download whose header cannot be read does not replace the data file.
+     */
+    @Test
+    public void DownloadedFile_HeaderUnreadable_NotLoaded() throws Exception {
+        configure(false);
+        file.getConfiguration().setDataUpdateUrl(UPDATE_URL);
+        when(connection.getResponseCode())
+            .thenReturn(HttpURLConnection.HTTP_OK);
+        when(connection.getInputStream()).thenReturn(new ByteArrayInputStream(
+            UNREADABLE.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals(AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR,
+            service.checkForUpdate(engine));
+
+        assertNotLoadedAfterTries();
+        assertEquals("The data file is left as it was",
+            LOADED, read(dataFile.toString()));
+        assertReported(AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR);
+    }
+
+    /**
+     * A watched file whose header cannot be read is not loaded, and stays
+     * in place. A later file is loaded after it.
+     */
+    @Test
+    public void WatchedFile_HeaderUnreadable_NotLoaded() throws Exception {
+        watch();
+        writeUnreadable(NEWER_BY_MILLIS);
+        runWatcherUntilReported(1);
+
+        assertNotLoadedAfterTries();
+        assertReported(AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR);
+        assertEquals(UNREADABLE, new String(
+            Files.readAllBytes(dataFile), StandardCharsets.UTF_8));
+
+        write(dataFile, LOADED.plusDays(1), 2 * NEWER_BY_MILLIS);
+        runWatcherUntilReported(2);
+        assertLoaded(LOADED.plusDays(1), AutoUpdateStatus.AUTO_UPDATE_SUCCESS);
+    }
+
+    /**
+     * A watched file that is complete by the last try is loaded.
+     */
+    @Test
+    public void WatchedFile_CompletedDuringTries_Loaded() throws Exception {
+        AtomicInteger tries = new AtomicInteger();
+        doAnswer(invocation -> {
+            if (tries.incrementAndGet() ==
+                DataUpdateServiceDefault.REFRESH_TRIES) {
+                write(dataFile, LOADED.plusDays(1), NEWER_BY_MILLIS);
+            }
+            return date(read(invocation.getArgument(1)));
+        }).when(engine).getPublishedDateFromFile(any(), anyString());
+        watch();
+        writeUnreadable(NEWER_BY_MILLIS);
+        runWatcherUntilReported(1);
+
+        assertLoaded(LOADED.plusDays(1), AutoUpdateStatus.AUTO_UPDATE_SUCCESS);
+        assertEquals(DataUpdateServiceDefault.REFRESH_TRIES, tries.get());
+    }
+
+    /**
+     * A copy can end by giving the file an earlier modification time than
+     * the one the failed check saw. The file is then checked again.
+     */
+    @Test
+    public void WatchedFile_ChangedDuringFailedCheck_CheckedAgain()
+        throws Exception {
+        AtomicInteger tries = new AtomicInteger();
+        doAnswer(invocation -> {
+            if (tries.incrementAndGet() ==
+                DataUpdateServiceDefault.REFRESH_TRIES) {
+                write(dataFile, LOADED.plusDays(1), -NEWER_BY_MILLIS);
+                throw new IllegalStateException("Read before the last write");
+            }
+            return date(read(invocation.getArgument(1)));
+        }).when(engine).getPublishedDateFromFile(any(), anyString());
+        watch();
+        writeUnreadable(NEWER_BY_MILLIS);
+        runWatcherUntilReported(2);
+
+        synchronized (reported) {
+            assertEquals(Arrays.asList(
+                AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR,
+                AutoUpdateStatus.AUTO_UPDATE_SUCCESS), reported);
+        }
+        assertLoaded(LOADED.plusDays(1), AutoUpdateStatus.AUTO_UPDATE_SUCCESS);
+    }
+
+    /**
+     * A file that cannot be opened is not one whose header cannot be read.
+     * The refresh reports it, as it does for any file it cannot load.
+     */
+    @Test
+    public void ChangedFile_CannotBeOpened_RefreshFailed() throws Exception {
+        FileWrapper closed = mock(FileWrapper.class);
+        doThrow(new IOException("In use")).when(closed).checkReadable();
+        doReturn(closed).when(fileWrapperFactory).build(dataFile.toString());
+        doThrow(new IllegalStateException("In use")).when(engine)
             .getPublishedDateFromFile(any(), anyString());
-        assertChanged(LOADED, AutoUpdateStatus.AUTO_UPDATE_SUCCESS);
+        doThrow(new IllegalStateException("In use")).when(engine)
+            .refreshData((String) any());
+        configure(false);
+        Path tempFile = directory.resolve("temp.dat");
+        write(tempFile, LOADED, 0);
+        file.setTempDataFilePath(tempFile.toString());
+        write(dataFile, LOADED, NEWER_BY_MILLIS);
+
+        assertEquals(AutoUpdateStatus.AUTO_UPDATE_REFRESH_FAILED,
+            service.checkForUpdate(engine));
+        assertReported(AutoUpdateStatus.AUTO_UPDATE_REFRESH_FAILED);
     }
 
     /**
@@ -441,6 +581,43 @@ public class DataUpdateServicePublishedDateTests {
         finally {
             TimeZone.setDefault(original);
         }
+    }
+
+    private void watch() throws Exception {
+        assumeFalse(MAC_MESSAGE,
+            System.getProperty("os.name").contains("Mac OS X"));
+        configure(true);
+        service.registerDataFile(file);
+        assertNotNull("Registering sets up the file watcher", watcher.get());
+    }
+
+    private void runWatcherUntilReported(int checks) throws Exception {
+        long end = System.currentTimeMillis() + WAIT_FOR_EVENT_MILLIS;
+        while (reportedCount() < checks && System.currentTimeMillis() < end) {
+            watcher.get().run();
+            Thread.sleep(RETRY_MILLIS);
+        }
+        assertEquals("The number of checks reported", checks, reportedCount());
+    }
+
+    private int reportedCount() {
+        synchronized (reported) {
+            return reported.size();
+        }
+    }
+
+    private void writeUnreadable(long laterMillis) throws IOException {
+        Files.write(dataFile, UNREADABLE.getBytes(StandardCharsets.UTF_8));
+        Files.setLastModifiedTime(dataFile, FileTime.fromMillis(
+            System.currentTimeMillis() + laterMillis));
+    }
+
+    private void assertNotLoadedAfterTries() {
+        verify(engine, times(DataUpdateServiceDefault.REFRESH_TRIES))
+            .getPublishedDateFromFile(any(), anyString());
+        verify(engine, never()).refreshData((String) any());
+        assertEquals("The loaded data is left as it is",
+            date(LOADED), file.getDataPublishedDateTime());
     }
 
     private void assertLoaded(LocalDate published, AutoUpdateStatus expected) {

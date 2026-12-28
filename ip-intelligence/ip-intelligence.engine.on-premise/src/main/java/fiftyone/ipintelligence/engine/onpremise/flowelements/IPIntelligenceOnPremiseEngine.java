@@ -315,8 +315,9 @@ public class IPIntelligenceOnPremiseEngine
      * {@inheritDoc}
      * The date is read by the native code from the header of the file. No
      * data is loaded, and the data this engine has loaded is not used.
-     * @throws RuntimeException if the file cannot be opened, or is not a
-     * data file this engine reads
+     * @throws RuntimeException if the file cannot be opened, is not a data
+     * file this engine reads, or has a published date that is empty or is not
+     * a day of the calendar
      */
     @Override
     public java.util.Date getPublishedDateFromFile(

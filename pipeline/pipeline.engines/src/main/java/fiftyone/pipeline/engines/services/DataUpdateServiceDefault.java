@@ -132,6 +132,17 @@ public class DataUpdateServiceDefault implements DataUpdateService {
      */
     long watchedFileOpenTimeoutMillis = WATCHED_FILE_OPEN_TIMEOUT_MILLIS;
 
+    /**
+     * How many times a refresh from a new data file is tried, and the
+     * reading of its header before that.
+     */
+    static final int REFRESH_TRIES = 10;
+
+    /**
+     * The pause between those tries, which tests shorten.
+     */
+    long refreshPauseMillis = 200;
+
     final List<AspectEngineDataFile> configurations = new ArrayList<>();
     /**
      * The watch service of each watched data file, held under the
@@ -367,11 +378,18 @@ public class DataUpdateServiceDefault implements DataUpdateService {
                 // loaded when its data is later than the data loaded.
                 if (fileModified > tempFileModified) {
                     logger.debug("Specified file is newer than existing temp file");
-                    newDataAvailable = isLaterThanLoaded(
+                    AutoUpdateStatus compared = compareWithLoaded(
                             dataFile, dataFile.getDataFilePath());
+                    newDataAvailable = compared ==
+                            AutoUpdateStatus.AUTO_UPDATE_IN_PROGRESS;
+                    if (compared == AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR) {
+                        // The check has failed, so it ends here.
+                        result = compared;
+                    }
                 }
             }
             if (newDataAvailable == false &&
+                    result == AutoUpdateStatus.AUTO_UPDATE_IN_PROGRESS &&
                     dataFile.getConfiguration().getDataUpdateUrl() != null &&
                     dataFile.getConfiguration().getDataUpdateUrl().isEmpty() == false) {
                 result = checkForUpdateFromUrl(dataFile);
@@ -473,7 +491,7 @@ public class DataUpdateServiceDefault implements DataUpdateService {
         // Try to update the file multiple times to ensure the file is not locked.
         int tries = 0;
         Exception lastFailure = null;
-        while (tries < 10) {
+        while (tries < REFRESH_TRIES) {
             try {
                 dataFile.getEngine().refreshData(dataFile.getIdentifier());
                 return AUTO_UPDATE_SUCCESS;
@@ -481,7 +499,7 @@ public class DataUpdateServiceDefault implements DataUpdateService {
                 lastFailure = ex;
                 logger.debug("Refresh attempt {} failed", tries + 1, ex);
                 try {
-                    Thread.sleep(200);
+                    Thread.sleep(refreshPauseMillis);
                 } catch (InterruptedException ignored) {
                 }
             }
@@ -568,11 +586,24 @@ public class DataUpdateServiceDefault implements DataUpdateService {
                                 }
                             }
                         }
-                        if (fileLockable && isLaterThanLoaded(
-                                dataFile, dataFile.getDataFilePath()) == false) {
+                        if (fileLockable) {
+                            status = compareWithLoaded(
+                                    dataFile, dataFile.getDataFilePath());
+                        }
+                        if (status == AutoUpdateStatus.AUTO_UPDATE_NOT_NEEDED) {
                             // The engine and the polling timer are left as
                             // they were.
-                            status = AutoUpdateStatus.AUTO_UPDATE_NOT_NEEDED;
+                            logger.debug("The watched file is not later");
+                        } else if (status ==
+                                AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR) {
+                            // Also left as they were. A copy can end by
+                            // giving the file an earlier modification time,
+                            // so one that changed during the check is checked
+                            // again at its next event, whatever its time.
+                            if (fileWrapperFactory.getLastModified(
+                                    dataFile.getDataFilePath()) != modifiedTime) {
+                                aspectDataFile.setLastUpdateFileCreateTime(0);
+                            }
                         } else if (fileLockable) {
                             // Complete the update. The refresh cancels the
                             // polling timer first, so the file is registered
@@ -1078,11 +1109,11 @@ public class DataUpdateServiceDefault implements DataUpdateService {
                             logger.info("Downloaded new data from '{}' for Engine '{}'",
                                     loggedUrl, engineType);
                             // A downloaded file that is not later than the
-                            // data loaded does not replace the data file.
-                            if (tempFile.getPath() != null &&
-                                    isLaterThanLoaded(dataFile,
-                                            tempFile.getPath()) == false) {
-                                return AutoUpdateStatus.AUTO_UPDATE_NOT_NEEDED;
+                            // data loaded, or whose header cannot be read,
+                            // does not replace the data file.
+                            if (tempFile.getPath() != null) {
+                                return compareWithLoaded(
+                                        dataFile, tempFile.getPath());
                             }
                         }
                         return downloaded;
@@ -1292,39 +1323,71 @@ public class DataUpdateServiceDefault implements DataUpdateService {
     }
 
     /**
-     * True if the published day in the header of the file is later than
-     * the published day of the data the engine has loaded. Only the day
-     * counts, taken in the default time zone, in which the engines give the
-     * start of the published day. A file whose date the engine cannot give,
-     * or that has no engine yet, counts as later, so it is loaded and a file
-     * that cannot be used fails there.
+     * Compare the published day in the header of a new data file with that
+     * of the data the engine has loaded. Only the day counts, taken in the
+     * default time zone, in which the engines give the start of the
+     * published day. A header that cannot be read is tried again as a
+     * refresh is, so a file that is still being written can be completed.
+     * <p>
+     * There is nothing to compare, so the file is to be loaded, when there is
+     * no engine yet, the engine gives no date for the file, or the data it
+     * has loaded has none. A file that cannot be opened is also left for the
+     * refresh, which reports it.
      *
      * @param dataFile the data file the file is for
      * @param path     the path of the file to read
-     * @return true if the file is to be loaded
+     * @return {@link AutoUpdateStatus#AUTO_UPDATE_IN_PROGRESS} if the file is
+     * to be loaded, {@link AutoUpdateStatus#AUTO_UPDATE_NOT_NEEDED} if it is
+     * not later, or {@link AutoUpdateStatus#AUTO_UPDATE_UNKNOWN_ERROR} if its
+     * header cannot be read
      */
-    private boolean isLaterThanLoaded(
+    private AutoUpdateStatus compareWithLoaded(
             AspectEngineDataFile dataFile,
             String path) {
         OnPremiseAspectEngine<? extends AspectData,
                 ? extends AspectPropertyMetaData> engine = dataFile.getEngine();
         if (engine == null) {
-            return true;
+            return AutoUpdateStatus.AUTO_UPDATE_IN_PROGRESS;
         }
-        Date published;
-        try {
-            published = engine.getPublishedDateFromFile(
-                    dataFile.getIdentifier(), path);
-        } catch (RuntimeException e) {
-            logger.debug("Could not read the published date of '{}'",
-                    path, e);
-            return true;
-        }
-        if (published == null) {
-            return true;
+        Date published = null;
+        RuntimeException unreadable = null;
+        int tries = 0;
+        do {
+            if (tries > 0) {
+                try {
+                    Thread.sleep(refreshPauseMillis);
+                } catch (InterruptedException ex) {
+                    // Interrupted, as unregistering the data file does, so
+                    // stop trying.
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+            tries++;
+            try {
+                published = engine.getPublishedDateFromFile(
+                        dataFile.getIdentifier(), path);
+                unreadable = null;
+            } catch (RuntimeException ex) {
+                unreadable = ex;
+                logger.debug("Attempt {} to read the header of '{}' failed",
+                        tries, path, ex);
+            }
+        } while (unreadable != null && tries < REFRESH_TRIES);
+        if (unreadable != null) {
+            try {
+                fileWrapperFactory.build(path).checkReadable();
+            } catch (IOException ex) {
+                logger.debug("'{}' cannot be opened", path, ex);
+                return AutoUpdateStatus.AUTO_UPDATE_IN_PROGRESS;
+            }
+            logger.error("An error occurred when reading the header of a new " +
+                    "data file for engine '" + getEngineType(dataFile) +
+                    "' after " + tries + " tries.", unreadable);
+            return AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR;
         }
         Date loaded = dataFile.getDataPublishedDateTime();
-        if (loaded != null) {
+        if (published != null && loaded != null) {
             ZoneId zone = ZoneId.systemDefault();
             LocalDate publishedDay =
                     published.toInstant().atZone(zone).toLocalDate();
@@ -1336,10 +1399,10 @@ public class DataUpdateServiceDefault implements DataUpdateService {
                         "published on {}. To load it anyway, refresh the " +
                         "engine with it.",
                         path, publishedDay, loadedDay);
-                return false;
+                return AutoUpdateStatus.AUTO_UPDATE_NOT_NEEDED;
             }
         }
-        return true;
+        return AutoUpdateStatus.AUTO_UPDATE_IN_PROGRESS;
     }
 
     /**

@@ -120,8 +120,12 @@ public interface OnPremiseAspectEngine<
      * @param dataFileIdentifier the identifier of the data file the file is
      *                           for. Ignored if the engine has one data file
      * @param filePath the path of the file to read
-     * @return the published date, or null if this engine cannot read it, in
-     * which case the data update service loads the file
+     * @return the published date, or null if this engine's data files have
+     * none or it has no way to read it, in which case the data update service
+     * loads the file
+     * @throws RuntimeException if the header of the file cannot be read, or
+     * holds no day of the calendar. The data update service then tries again,
+     * and does not load the file if every try fails
      */
     default Date getPublishedDateFromFile(
         String dataFileIdentifier,
