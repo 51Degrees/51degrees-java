@@ -25,29 +25,25 @@ package fiftyone.pipeline.core.data;
 import java.util.List;
 
 /**
- * Data key class containing a number of objects which are used for equality.
- * When comparing {@link DataKey}s, the hash codes of each object in the key
- * are compared. Instances of this class are created using a
- * {@link DataKeyBuilder}.
+ * Data key holding the name and value of each piece of Evidence a cache key
+ * is made from, in the order {@link DataKeyBuilder} puts them in. Two keys
+ * are equal when they hold the same names and values in the same order, so
+ * requests that differ in any name or value never share a key. Instances of
+ * this class are created using a {@link DataKeyBuilder}.
  */
 public class DataKey {
 
-    private int hashCode;
+    private final int hashCode;
 
     private final List<Object> keyValues;
 
     /**
      * Construct a new instance of {@link DataKey} using the objects provided.
-     * @param keyValues list of objects which define the key
+     * @param keyValues list of objects which define the key, in order
      */
     DataKey(List<Object> keyValues) {
         this.keyValues = keyValues;
-        hashCode = 0;
-        for (Object keyValue : keyValues) {
-            if (keyValue != null) {
-                hashCode ^= keyValue.hashCode();
-            }
-        }
+        this.hashCode = keyValues.hashCode();
     }
 
     @Override
@@ -57,28 +53,13 @@ public class DataKey {
 
     @Override
     public boolean equals(Object obj) {
-        boolean result = false;
-        if (obj instanceof DataKey) {
-            DataKey other = (DataKey) obj;
-
-            // Check if the object passed in is a DataKey and contains the
-            // same number of key fields.
-            if (other.keyValues.size() == keyValues.size()) {
-                result = true;
-                int count = 0;
-                // Check each key field in turn until the values fail to match
-                // or we run out of key fields.
-                while (result == true && count < keyValues.size()) {
-                    Object thisValue = keyValues.get(count);
-                    if (thisValue == null) {
-                        result = other.keyValues.get(count) == null;
-                    } else {
-                        result = other.keyValues.contains(thisValue);
-                    }
-                    count++;
-                }
-            }
+        if (this == obj) {
+            return true;
         }
-        return result;
+        if (obj instanceof DataKey == false) {
+            return false;
+        }
+        DataKey other = (DataKey) obj;
+        return hashCode == other.hashCode && keyValues.equals(other.keyValues);
     }
 }

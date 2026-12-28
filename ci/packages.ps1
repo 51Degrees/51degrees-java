@@ -4,9 +4,9 @@
 # The package trees in this repository. The root pom.xml builds them all in
 # one reactor but is not their parent. Publish says whether the tree's
 # packages go to Maven Central. The examples are built and tested but never
-# published. Each published module is a package of its own in packages.json.
-# The example modules inside the published trees are packages too, and give
-# an Ignore glob over their whole folder, so a change to one releases nothing.
+# published. Every module of a published tree has an entry in packages.json.
+# Each published module is a package of its own, and the example modules
+# inside the published trees have Publish false.
 $Trees = @(
     @{ Path = 'pipeline'; Publish = $true }
     @{ Path = 'device-detection'; Publish = $true }
@@ -40,16 +40,86 @@ $Accessors = @(
     }
 )
 
+# Every compiler, linker and tool warning is an error in the builds 51Degrees
+# runs, and only there, so a build from a clone anywhere else shows its
+# warnings and does not stop on one. The native CMake files and the Maven
+# poms read this variable. Every script here that runs Maven or CMake
+# dot-sources this file, so the builds CI runs set it.
+$env:_51DEGREES_WARNINGS_AS_ERRORS = 'true'
+
 # Arguments every Maven call in these scripts passes.
 $MavenOptions = '--batch-mode', '--no-transfer-progress'
 
+# The examples' properties that name the version of a package they use, which
+# the publish sets to the version it built and the Examples vs Published
+# Packages workflow to the versions on Maven Central.
+$ExampleVersionProperties = @{
+    'device-detection.version' = 'device-detection'
+    'ip-intelligence.version' = 'ip-intelligence'
+    'pipeline.cloudrequestengine.version' = 'pipeline.cloudrequestengine'
+    'pipeline.jsonbuilder.version' = 'pipeline.jsonbuilder'
+}
+
+# Every Maven call that compiles runs on this JDK, which compiles for Java 8
+# through each tree's java-8-api profile. The tests still run on each entry's
+# own JDK. javac 21 warns that release 8 is obsolete, which -Werror makes an
+# error, and javac 17 does not.
+$CompileJdkVersion = 17
+
+# The home of the JDK that compiles. The runner names each JDK it has in a
+# variable such as JAVA_HOME_8_X64, so the one that compiles is found from the
+# entry's variable with the version changed, for the same architecture. With
+# no entry variable, as in the publish build, it is the runner's own
+# architecture.
+function Get-CompileJavaHome([string]$JavaSDKEnvVar) {
+    if (-not $JavaSDKEnvVar) {
+        $arm = [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -eq
+            [Runtime.InteropServices.Architecture]::Arm64
+        $JavaSDKEnvVar = "JAVA_HOME_$($CompileJdkVersion)_$(if ($arm) { 'arm64' } else { 'X64' })"
+    }
+    if ($JavaSDKEnvVar -notmatch '^JAVA_HOME_\d+_([A-Za-z0-9]+)$') {
+        throw "'$JavaSDKEnvVar' is not a runner JDK variable such as JAVA_HOME_8_X64."
+    }
+    $name = "JAVA_HOME_$($CompileJdkVersion)_$($Matches[1])"
+    $javaHome = [Environment]::GetEnvironmentVariable($name)
+    if (-not $javaHome) {
+        throw "$name is not set, so this runner has no JDK $CompileJdkVersion to compile with."
+    }
+    return $javaHome
+}
+
+# Runs the script block with JAVA_HOME and PATH set to the JDK given, so Maven
+# runs on it, and puts both back afterwards.
+function Invoke-WithJavaHome([string]$JavaHome, [scriptblock]$Block) {
+    $saved = $env:JAVA_HOME, $env:PATH
+    $env:JAVA_HOME = $JavaHome
+    $env:PATH = "$(Join-Path $JavaHome 'bin')$([IO.Path]::PathSeparator)$env:PATH"
+    try {
+        & $Block
+    } finally {
+        $env:JAVA_HOME, $env:PATH = $saved
+    }
+}
+
+# The Surefire argument that runs the tests on the entry's JDK, which
+# setup-environment.ps1 made JAVA_HOME, when Maven runs on another to compile.
+function Get-TestJvmArgument {
+    $java = Join-Path $env:JAVA_HOME 'bin' "java$(if ($IsWindows) { '.exe' })"
+    return "-Djvm=$java"
+}
+
 $PomNamespace = 'http://maven.apache.org/POM/4.0.0'
 
-# The packages in packages.json that are published, one per Maven module,
-# each named by its artifactId.
-function Get-PublishedPackages([string]$RepoPath) {
+# Every entry in packages.json, one per Maven module of a published tree, each
+# named by its artifactId.
+function Get-PackageEntries([string]$RepoPath) {
     return @(Get-Content -Raw (Join-Path $RepoPath 'ci/packages.json') |
-        ConvertFrom-Json | Where-Object { $_.Publish -eq $true })
+        ConvertFrom-Json)
+}
+
+# The entries in packages.json that are published.
+function Get-PublishedPackages([string]$RepoPath) {
+    return @(Get-PackageEntries $RepoPath | Where-Object { $_.Publish -eq $true })
 }
 
 # A parent's Path is its pom.xml alone, because its folder also holds its
@@ -145,25 +215,38 @@ function Get-PublishedModules([string]$RepoPath) {
     }
 }
 
-# What packages.json leaves out, as one line each. Every published module must
-# be a package, named by its artifactId, and each package's DependsOn must name
-# every other package its pom.xml refers to. A dependency it leaves out would
-# not be released when the package it depends on is, so its users would not
-# get the fix.
+# What packages.json leaves out, as one line each. Every module of a published
+# tree must have an entry, named by its artifactId. Each published package's
+# DependsOn must name every other package its pom.xml refers to, and none of
+# them may be unpublished. A dependency DependsOn leaves out would not be
+# released when the package it depends on is, so its users would not get the
+# fix, and a published pom that refers to an unpublished module cannot be
+# resolved from Maven Central.
 function Get-PackagesJsonGaps([string]$RepoPath) {
-    $packages = Get-PublishedPackages $RepoPath
+    $entries = Get-PackageEntries $RepoPath
+    $packages = @($entries | Where-Object { $_.Publish -eq $true })
     $names = @($packages.Name)
-    $folders = @($packages | ForEach-Object { Get-ModulePath $_ })
+    $unpublished = @($entries | Where-Object { $_.Publish -ne $true } |
+        ForEach-Object Name)
+    $folders = @($entries | ForEach-Object { Get-ModulePath $_ })
     foreach ($folder in Get-PublishedModules $RepoPath) {
         if ($folders -notcontains $folder) {
-            "$folder/pom.xml is a published module with no entry in ci/packages.json"
+            "$folder/pom.xml is a module of a published tree with no entry in ci/packages.json"
+        }
+    }
+    foreach ($entry in $entries) {
+        $pom = Read-Pom (Join-Path $RepoPath (Get-PomPath $entry))
+        $artifactId = Get-PomText $pom.Xml.DocumentElement 'artifactId' $pom.Ns
+        if ($artifactId -ne $entry.Name) {
+            "$(Get-PomPath $entry) is $artifactId, but ci/packages.json names it $($entry.Name)"
         }
     }
     foreach ($package in $packages) {
         $pom = Read-Pom (Join-Path $RepoPath (Get-PomPath $package))
-        $artifactId = Get-PomText $pom.Xml.DocumentElement 'artifactId' $pom.Ns
-        if ($artifactId -ne $package.Name) {
-            "$(Get-PomPath $package) is $artifactId, but ci/packages.json names it $($package.Name)"
+        $required = @(Get-PomReferences $pom $unpublished |
+            ForEach-Object Name | Select-Object -Unique)
+        foreach ($name in $required) {
+            "$(Get-PomPath $package) refers to $name, which ci/packages.json does not publish"
         }
         $missing = @(Get-PomReferences $pom $names |
             Where-Object { $package.DependsOn -notcontains $_.Name } |

@@ -27,7 +27,6 @@ import static org.junit.Assume.assumeTrue;
 
 import java.io.File;
 
-import org.junit.Ignore;
 import org.junit.Test;
 import org.slf4j.ILoggerFactory;
 import org.slf4j.LoggerFactory;
@@ -37,7 +36,6 @@ import static fiftyone.ipintelligence.shared.testhelpers.FileUtils.LITE_IPI_DATA
 import static fiftyone.ipintelligence.shared.testhelpers.FileUtils.ENTERPRISE_IPI_V41_DATA_FILE_NAME;
 import static fiftyone.pipeline.util.FileFinder.getFilePath;
 
-@Ignore
 public class EngineTests {
 	protected static final ILoggerFactory loggerFactory = LoggerFactory.getILoggerFactory();
 
@@ -50,10 +48,12 @@ public class EngineTests {
 	
 	/**
 	 * Shared method for dataDataSourceTier tests.
-	 * @param fileName
+	 * @param fileName name of the data file to load
+	 * @param expectedTier tier the data file reports
 	 * @throws Exception
 	 */
-	private void testDataSourceTier(String fileName) throws Exception {
+	private void testDataSourceTier(String fileName, String expectedTier)
+			throws Exception {
 		File dataFile = null;
 		try {
 			dataFile = getFilePath(fileName);
@@ -67,12 +67,7 @@ public class EngineTests {
 			tier = engine.getDataSourceTier();
 		}
 		
-		if (fileName.equals(LITE_IPI_DATA_FILE_NAME)) {
-			assertEquals("Lite", tier);
-		}
-		else {
-			assertTrue(tier.equalsIgnoreCase("Enterprise"));
-		}
+		assertEquals(expectedTier, tier);
 	}
 	
 	/**
@@ -81,7 +76,7 @@ public class EngineTests {
 	 */
 	@Test
 	public void Engine_Ipi_GetDataSourceTier_Lite() throws Exception {
-		testDataSourceTier(LITE_IPI_DATA_FILE_NAME);
+		testDataSourceTier(LITE_IPI_DATA_FILE_NAME, "IPIV4Lite");
 	}
 	
 	/**
@@ -91,7 +86,8 @@ public class EngineTests {
 	 */
 	@Test
 	public void Engine_Ipi_GetDataSourceTier_Enterprise() throws Exception {
-		testDataSourceTier(ENTERPRISE_IPI_V41_DATA_FILE_NAME);
+		testDataSourceTier(ENTERPRISE_IPI_V41_DATA_FILE_NAME,
+			"IPIV4Enterprise");
 	}
 
 }

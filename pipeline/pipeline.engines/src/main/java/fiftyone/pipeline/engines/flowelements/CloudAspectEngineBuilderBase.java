@@ -22,19 +22,24 @@
 
 package fiftyone.pipeline.engines.flowelements;
 
+import fiftyone.pipeline.annotations.DefaultValue;
+import fiftyone.pipeline.engines.Constants;
+import fiftyone.pipeline.engines.configuration.CacheConfiguration;
 import org.slf4j.ILoggerFactory;
 import org.slf4j.LoggerFactory;
 
 /**
- * Abstract base class for all cloud engine builders.
+ * Abstract base class for all cloud engine builders. A cloud engine takes
+ * its results from the Cloud Request Engine, so it has no cache of its own,
+ * and the cache goes on the Cloud Request Engine's builder instead.
+ * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/cloud-aspect-engine.md#configuration-options">Specification</a>
  * @param <TBuilder> the specific builder type to use as the return type from
  *                  the fluent builder methods
  * @param <TEngine> the type of the engine that this builder will build
  */
-@SuppressWarnings("rawtypes")
 public abstract class CloudAspectEngineBuilderBase<
     TBuilder extends CloudAspectEngineBuilderBase<TBuilder, TEngine>,
-    TEngine extends CloudAspectEngine>
+    TEngine extends CloudAspectEngine<?, ?>>
     extends AspectEngineBuilderBase<TBuilder, TEngine> {
 
     /**
@@ -51,5 +56,24 @@ public abstract class CloudAspectEngineBuilderBase<
      */
     public CloudAspectEngineBuilderBase(ILoggerFactory loggerFactory) {
         super(loggerFactory);
+    }
+
+    /**
+     * Ignored with a warning, because a cloud engine takes its results from
+     * the Cloud Request Engine, so the engine built has no cache. Use
+     * setCache or setCacheSize on the Cloud Request Engine's builder
+     * instead.
+     * @param cacheConfiguration the cache configuration, which is not used
+     * @return this builder
+     */
+    @DefaultValue("No results cache, as a cloud engine ignores one")
+    @Override
+    public TBuilder setCache(CacheConfiguration cacheConfiguration) {
+        if (loggerFactory != null) {
+            loggerFactory.getLogger(getClass().getName()).warn(String.format(
+                Constants.CLOUD_ENGINE_CACHE_MESSAGE,
+                getClass().getSimpleName()));
+        }
+        return self();
     }
 }

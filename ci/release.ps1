@@ -23,14 +23,6 @@ if ($null -eq $releasePlan) {
 . $releasePlan
 Remove-Variable releasePlan
 
-# The examples' properties that name the version of a package they use, which
-# the publish sets to the version it built.
-$ExampleVersionProperties = @{
-    'device-detection.version' = 'device-detection'
-    'ip-intelligence.version' = 'ip-intelligence'
-    'pipeline.jsonbuilder.version' = 'pipeline.jsonbuilder'
-}
-
 # The packages a publish builds. When nothing is to be released, every package
 # is built at its released version, so that the tests have packages to install
 # and the nightly publish passes without publishing anything.
@@ -80,6 +72,11 @@ function Get-BuildVersions([string]$RepoPath, $Plan = $null) {
 # its published pom requires the versions it was built with. The poms in the
 # repository keep one development version for every module, which this
 # replaces only in the checkout being built.
+#
+# The unpublished modules of the published trees, the examples, are read by the
+# same reactor, so each takes the versions of the published packages it refers
+# to, its parent among them, and keeps its own development version, which its
+# own modules name as their parent's.
 function Set-PomVersions([string]$RepoPath, [hashtable]$Versions) {
     $gaps = @(Get-PackagesJsonGaps $RepoPath)
     if ($gaps.Count -gt 0) {
@@ -87,23 +84,18 @@ function Set-PomVersions([string]$RepoPath, [hashtable]$Versions) {
     }
     $packages = Get-PublishedPackages $RepoPath
     $names = @($packages.Name)
-    foreach ($package in $packages) {
-        $pom = Read-Pom (Join-Path $RepoPath (Get-PomPath $package))
-        $project = $pom.Xml.DocumentElement
-        $version = $project.SelectSingleNode('m:version', $pom.Ns)
-        if ($null -eq $version) {
-            # The module took its version from its parent. It gets an element
-            # of its own after its artifactId, indented as the artifactId is.
-            $artifactId = $project.SelectSingleNode('m:artifactId', $pom.Ns)
-            $version = $pom.Xml.CreateElement('version', $PomNamespace)
-            $null = $project.InsertAfter($version, $artifactId)
-            $indent = $artifactId.PreviousSibling
-            if ($null -ne $indent -and
-                    $indent.NodeType -eq [Xml.XmlNodeType]::Whitespace) {
-                $null = $project.InsertAfter($indent.Clone(), $artifactId)
+    foreach ($entry in Get-PackageEntries $RepoPath) {
+        $pom = Read-Pom (Join-Path $RepoPath (Get-PomPath $entry))
+        if ($entry.Publish -eq $true) {
+            Set-PomOwnVersion $pom $Versions[$entry.Name]
+        } else {
+            $own = Get-PomText $pom.Xml.DocumentElement 'version' $pom.Ns
+            if ($null -eq $own) {
+                $parent = $pom.Xml.SelectSingleNode('/m:project/m:parent', $pom.Ns)
+                $own = Get-PomText $parent 'version' $pom.Ns
             }
+            Set-PomOwnVersion $pom $own
         }
-        $version.InnerText = $Versions[$package.Name]
         foreach ($reference in Get-PomReferences $pom $names) {
             if ($null -ne $reference.Version) {
                 $reference.Version.InnerText = $Versions[$reference.Name]
@@ -111,6 +103,25 @@ function Set-PomVersions([string]$RepoPath, [hashtable]$Versions) {
         }
         Save-Pom $pom
     }
+}
+
+# Sets a pom's own version. A module that takes its version from its parent
+# gets an element of its own after its artifactId, indented as the artifactId
+# is.
+function Set-PomOwnVersion($Pom, [string]$Value) {
+    $project = $Pom.Xml.DocumentElement
+    $version = $project.SelectSingleNode('m:version', $Pom.Ns)
+    if ($null -eq $version) {
+        $artifactId = $project.SelectSingleNode('m:artifactId', $Pom.Ns)
+        $version = $Pom.Xml.CreateElement('version', $PomNamespace)
+        $null = $project.InsertAfter($version, $artifactId)
+        $indent = $artifactId.PreviousSibling
+        if ($null -ne $indent -and
+                $indent.NodeType -eq [Xml.XmlNodeType]::Whitespace) {
+            $null = $project.InsertAfter($indent.Clone(), $artifactId)
+        }
+    }
+    $version.InnerText = $Value
 }
 
 # The arguments that point the examples at the versions a publish built.

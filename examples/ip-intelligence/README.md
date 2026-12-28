@@ -41,9 +41,11 @@ machine with memory to hold the whole file.
 The `ExamplesWithoutSettingsTest` tests run each console example as a fresh clone does. The
 other tests use the Enterprise data file, `51Degrees-EnterpriseIpiV41.ipi`, when it is in
 `cxx/data/ip-intelligence`. When it is absent, the tests for examples that work with any data
-file fall back to the ASN file and then the Lite file. The OfflineProcessing and
-PerformanceBenchmark tests fall back to the Lite file only, and the tests of the Metrics,
-Compare and Suspicious examples with the Enterprise data file are skipped.
+file fall back to the ASN file and then the Lite file. The OfflineProcessing test falls
+back to the Lite file only, and the tests of the Metrics, Compare, and Suspicious examples
+with the Enterprise data file are skipped. The PerformanceBenchmark test is skipped unless
+`_51DEGREES_PERFORMANCE_RUN` is `true`, as the performance step sets it, and then it needs
+the Enterprise data file and fails without it.
 
 ```
 51degrees-java/
@@ -90,8 +92,8 @@ The tables below describe the examples available in this repository.
 
 ### Cloud
 
-Cloud examples require a resource key, supplied via the `_51DEGREES_RESOURCE_KEY`
-environment variable or system property, or a command line argument. Resource keys
+Cloud examples require a Resource Key, supplied via the `_51DEGREES_RESOURCE_KEY`
+environment variable or system property, or a command line argument. Resource Keys
 for IP Intelligence are not yet generally available, so these examples can also
 be pointed at a custom hosted cloud endpoint using the `_51DEGREES_CLOUD_ENDPOINT`
 environment variable or system property.
@@ -103,24 +105,31 @@ environment variable or system property.
 | GetAllPropertiesCloud    | How to iterate over all properties returned by the cloud IP intelligence service for a given IP address.                                     |
 | MetadataCloud            | How to access the meta-data that relates to the properties available from the cloud IP intelligence service.                                 |
 
-Cloud examples need a resource key. The key is read from the
+Cloud examples need a Resource Key. The key is read from the
 `_51DEGREES_RESOURCE_KEY` environment variable or system property, and no
 other name.
 
 The cloud property tiers changed in May 2026. The examples and this
 documentation now reflect what is free and what needs a paid subscription.
 
-- Free tier IP properties are Country, LocationConfidence, Ip and IpV6.
-- Paid IP properties used by the examples are CountryCode, CountryCode3,
-  Region, State, Town, TimeZoneOffset, RegisteredName, RegisteredOwner,
-  RegisteredCountry, IpRangeStart, IpRangeEnd, Latitude, Longitude, Areas
-  and AccuracyRadiusMin.
+The IP properties the examples use are in these tiers.
 
-A free resource key selecting the free tier properties can be created at
-https://51degrees.com/configure/Wkqxf3Bs?utm_source=github&utm_medium=readme&utm_campaign=51degrees-java&utm_content=readme.md&utm_term=cloud-coming-soon. A resource key that also includes
+- Free, and so every tier: Country, LocationConfidence, Ip, and IpV6.
+- Paid, from Essentials up: CountryCode3, Town, TimeZoneOffset, Latitude,
+  Longitude, and AccuracyRadiusMin.
+- Paid, Pro and Bespoke only: CountryCode, Region, State, Areas,
+  RegisteredName, RegisteredOwner, RegisteredCountry, IpRangeStart, and
+  IpRangeEnd.
+
+A free Resource Key that includes the free tier properties can be created at
+https://51degrees.com/configure/Wkqxf3Bs?utm_source=github&utm_medium=readme&utm_campaign=51degrees-java&utm_content=readme.md&utm_term=cloud-coming-soon. A Resource Key that also includes
 the paid properties used by the examples can be created at
-https://51degrees.com/configure/hYzn3TV3?utm_source=github&utm_medium=readme&utm_campaign=51degrees-java&utm_content=readme.md&utm_term=cloud-coming-soon. See https://51degrees.com/pricing?utm_source=github&utm_medium=readme&utm_campaign=51degrees-java&utm_content=readme.md&utm_term=cloud-coming-soon
-to get a paid subscription with more properties.
+https://51degrees.com/configure/hYzn3TV3?utm_source=github&utm_medium=readme&utm_campaign=51degrees-java&utm_content=readme.md&utm_term=cloud-coming-soon.
+Some of them are Pro and Bespoke only, so that key needs a Pro or Bespoke
+subscription. A Resource Key's properties can't be changed after it's created, so
+create one that includes every property you need. See
+https://51degrees.com/pricing?utm_source=github&utm_medium=readme&utm_campaign=51degrees-java&utm_content=readme.md&utm_term=cloud-coming-soon for the paid tiers, or
+[contact us](https://51degrees.com/contact-us?utm_source=github&utm_medium=readme&utm_campaign=51degrees-java&utm_content=readme.md&utm_term=cloud-coming-soon) about which one you need.
 
 ### On-Premise
 
@@ -191,6 +200,11 @@ The web example will start a Jetty server on port 5151. Access it at: `http://lo
 
 Alternatively, you can build "fat" JARs and run examples from the command line.
 
+Build the examples with JDK 17. They compile for Java 8 and treat every
+compiler warning as an error, and javac 21 and later warn that Java 8 is
+obsolete, so the build fails on JDK 21 and later. The JARs it makes run on
+Java 8 or later.
+
 First, build the packages:
 
 ```bash
@@ -216,5 +230,5 @@ work needs from the Flow Data on the request's thread, into its own
 variables, and passes those values, not the Flow Data. The Flow Data is
 closed when the request ends, so work that outlives the request must not
 keep it either. The
-[pipeline README](../../pipeline/README.md#flow-data-and-threads)
+[pipeline README](https://github.com/51Degrees/51degrees-java/blob/main/pipeline/README.md#flow-data-and-threads)
 shows such a hand-off.

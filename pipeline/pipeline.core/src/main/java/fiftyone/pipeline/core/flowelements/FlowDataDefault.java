@@ -23,6 +23,7 @@
 package fiftyone.pipeline.core.flowelements;
 
 import fiftyone.pipeline.core.data.*;
+import fiftyone.pipeline.core.exceptions.CloseException;
 import fiftyone.pipeline.core.exceptions.PipelineDataException;
 import fiftyone.pipeline.core.typed.TypedKey;
 import fiftyone.pipeline.core.typed.TypedKeyDefault;
@@ -102,7 +103,9 @@ class FlowDataDefault implements FlowData {
             data = new TypedKeyMapBuilder(false).build();
             errors = new LinkedList<>();
         }
-        logger.debug("FlowData '" + hashCode() + "' created.");
+        if (logger.isDebugEnabled()) {
+            logger.debug("FlowData '" + hashCode() + "' created.");
+        }
 
     }
 
@@ -193,8 +196,7 @@ class FlowDataDefault implements FlowData {
     }
 
     @Override
-    @SuppressWarnings("rawtypes")
-    public void addError(Throwable e, FlowElement element) {
+    public void addError(Throwable e, FlowElement<?, ?> element) {
         addError(new FlowError.Default(e, element));
     }
 
@@ -232,9 +234,11 @@ class FlowDataDefault implements FlowData {
     public FlowData addEvidence(String key, Object value) {
         checkNotFinished();
         evidence.put(key, value);
+        // The value is not logged, as Evidence can hold a key or a sealed
+        // result that no log entry may hold.
         if (logger.isDebugEnabled()) {
             logger.debug("FlowData '" + hashCode() + "' set evidence " +
-                "'" + key + "' to '" + value.toString() + "'.");
+                "'" + key + "'.");
         }
         return this;
     }
@@ -341,8 +345,10 @@ class FlowDataDefault implements FlowData {
         return getAs(propertyName, Double.class);
     }
 
-    @Override
+    // The key has no type, so the data held under it is taken to be of the
+    // factory's type, as the interface says.
     @SuppressWarnings("unchecked")
+    @Override
     public <T extends ElementData> T getOrAdd(
         String elementDataKey,
         FlowElement.DataFactory<T> dataFactory) {
@@ -477,14 +483,36 @@ class FlowDataDefault implements FlowData {
     }
 
     @Override
-    @SuppressWarnings("rawtypes")
     public Map<String, String> getWhere(PropertyMatcher matcher) {
         if (processed.get() == false) {
             throw new IllegalStateException(
                 "This instance has not yet been processed.");
         }
         Map<String, String> map = new HashMap<>();
-        for (FlowElement element : pipeline.getFlowElements()) {
+        addWhere(pipeline.getFlowElements(), matcher, map);
+        return map;
+    }
+
+    /**
+     * Add the values of the matching properties of the elements given. A
+     * parallel group has no Element Data key or properties of its own, so
+     * its members are looked at instead.
+     * @param elements the elements to look at
+     * @param matcher the matcher that picks the properties
+     * @param map the map to add the values to
+     */
+    private void addWhere(
+        List<FlowElement<?, ?>> elements,
+        PropertyMatcher matcher,
+        Map<String, String> map) {
+        for (FlowElement<?, ?> element : elements) {
+            if (element instanceof ParallelElements) {
+                addWhere(
+                    ((ParallelElements) element).getFlowElements(),
+                    matcher,
+                    map);
+                continue;
+            }
             // An element that did not run, for example because an earlier
             // one stopped processing, has no data, and a property may have
             // no value. Neither is the caller's mistake, so both are left
@@ -512,7 +540,6 @@ class FlowDataDefault implements FlowData {
                 }
             }
         }
-        return map;
     }
 
     @Override
@@ -536,22 +563,27 @@ class FlowDataDefault implements FlowData {
     }
 
     /**
-     * Close the Element Data that needs it and give pooled Element Data back
-     * to its pool. Only the first call does anything, because by a second
-     * call the pool may have given an instance to another request.
+     * Close the Element Data that needs it, and close pooled Element Data so
+     * that a reference kept after this point fails on each read. Only the
+     * first call does anything.
      */
     @Override
-    public void close() throws Exception {
+    public void close() {
         if (closed.getAndSet(true)) {
             return;
         }
         for (Object elementData : data.asStringKeyMap().values()) {
             if (AutoCloseable.class.isAssignableFrom(elementData.getClass())) {
-                ((AutoCloseable) elementData).close();
+                try {
+                    ((AutoCloseable) elementData).close();
+                } catch (Exception e) {
+                    throw CloseException.of(
+                        "Closing Element Data of the Flow Data failed", e);
+                }
             }
         }
-        // Pooled Element Data goes back to its Flow Element's pool. A
-        // reference kept after this point is not supported.
+        // Pooled Element Data is closed for reading here. A Flow Data kept
+        // after this point still returns it, and each read of it fails.
         for (Object elementData : data.asStringKeyMap().values()) {
             if (elementData instanceof ElementDataBase) {
                 ((ElementDataBase) elementData).release();

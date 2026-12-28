@@ -33,7 +33,12 @@ import org.slf4j.Logger;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
+/**
+ * Holds the response from the cloud service and whether the request has
+ * started.
+ */
 public class CloudRequestDataInternal extends AspectDataBase
     implements AutoCloseable {
     private static final String JSON_RESPONSE_KEY = "json-response";
@@ -51,6 +56,50 @@ public class CloudRequestDataInternal extends AspectDataBase
      * recorded in the Flow Data's errors once.
      */
     private final AtomicBoolean failureMet = new AtomicBoolean(false);
+
+    /**
+     * Whether the cloud request redeems a sealed Human Confidence result,
+     * with the License Key and the transaction kept for the page.
+     */
+    private volatile boolean redeeming = false;
+
+    /**
+     * Whether the engine made no request because discovery is held back for
+     * its recovery period.
+     */
+    private volatile boolean heldBack = false;
+
+    /**
+     * @return true if the engine made no request because discovery is held
+     * back for its recovery period
+     */
+    boolean isHeldBack() {
+        return heldBack;
+    }
+
+    /**
+     * Record that the engine made no request because discovery is held back
+     * for its recovery period.
+     */
+    void setHeldBack() {
+        heldBack = true;
+    }
+
+    /**
+     * @return true if the cloud request redeems a sealed Human Confidence
+     * result
+     */
+    boolean isRedeeming() {
+        return redeeming;
+    }
+
+    /**
+     * Record that the cloud request redeems a sealed Human Confidence
+     * result.
+     */
+    void setRedeeming() {
+        redeeming = true;
+    }
 
     /**
      * The JSON response from the cloud. Where the engine started a request,
@@ -125,6 +174,15 @@ public class CloudRequestDataInternal extends AspectDataBase
     }
 
     /**
+     * Clear the redeeming flag, so a reused instance starts as a new one.
+     */
+    @Override
+    protected void onReuse() {
+        super.onReuse();
+        redeeming = false;
+    }
+
+    /**
      * Wait for a cloud request still running, so closing the Flow Data does
      * not leave it behind. Readers get any failure, so this ignores it.
      */
@@ -166,7 +224,44 @@ public class CloudRequestDataInternal extends AspectDataBase
         return task != null && task.isDone() == false;
     }
 
+    /**
+     * Whether the engine made a request for this Flow Data, or has a
+     * response for it.
+     * @return true if a request was started or a response is held
+     */
+    boolean isRequestMade() {
+        return jsonResponseTask != null ||
+            getWithoutWaiting(JSON_RESPONSE_KEY) != null;
+    }
 
+    /**
+     * Gives the action the response once the cloud request has finished, or
+     * null if it failed, on the thread that finishes the request, or on this
+     * thread if the request has already finished. Readers of the response
+     * never wait for the action, and the action can read the response
+     * without waiting. The action should be quick, as it runs on the thread
+     * that finishes the request.
+     * @param action the action
+     */
+    void whenRequestFinished(Consumer<String> action) {
+        CompletableFuture<String> task = jsonResponseTask;
+        if (task == null) {
+            action.accept(getJsonResponseWithoutWaiting());
+        } else {
+            task.handle((response, failure) -> {
+                action.accept(failure == null ? response : null);
+                return null;
+            });
+        }
+    }
+
+    /**
+     * Create a new instance.
+     *
+     * @param logger used for logging
+     * @param flowData the Flow Data this element data belongs to
+     * @param engine the engine which created the instance
+     */
     public CloudRequestDataInternal(
         Logger logger,
         FlowData flowData,
@@ -174,6 +269,11 @@ public class CloudRequestDataInternal extends AspectDataBase
         super(logger, flowData, engine);
     }
 
+    /**
+     * Set the JSON response from the cloud service.
+     *
+     * @param value the response
+     */
     public void setJsonResponse(String value) {
         super.put(JSON_RESPONSE_KEY, value);
     }
@@ -189,6 +289,11 @@ public class CloudRequestDataInternal extends AspectDataBase
 		return false;
     }
     
+    /**
+     * Set whether the Cloud Request Engine has started processing.
+     *
+     * @param value true once it has started
+     */
     public void setProcessStarted(Boolean value) {
         super.put(PROCESS_STARTED_KEY, value);
     }

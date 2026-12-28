@@ -24,9 +24,11 @@ package fiftyone.pipeline.cloudrequestengine.flowelements;
 
 import fiftyone.pipeline.cloudrequestengine.data.CloudRequestData;
 import fiftyone.pipeline.core.data.AccessiblePropertyMetaData;
+import fiftyone.pipeline.core.data.ElementData;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.core.flowelements.PipelineBuilder;
+import fiftyone.pipeline.engines.data.AspectPropertyValue;
 import fiftyone.pipeline.engines.services.HttpClientDefault;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
@@ -40,6 +42,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -82,6 +85,15 @@ public class CloudRequestEngineLiveTests {
 
     /** A name no product has, which the service leaves out of its answer. */
     private static final String NOT_A_PROPERTY = "device.notaproperty51d";
+
+    /** The two Human Confidence properties a server's call requests. */
+    private static final List<String> HUMAN_CONFIDENCE_PROPERTIES =
+        Arrays.asList(
+            "derived.humanconfidence", "derived.humanconfidencesource");
+
+    /** The plain levels HumanConfidence takes through a server. */
+    private static final List<String> LEVELS =
+        Arrays.asList("High", "Medium", "Low");
 
     @Test
     public void build_Process_ReadsDeviceDataFromTheLiveService()
@@ -249,6 +261,287 @@ public class CloudRequestEngineLiveTests {
         verify(logger, times(1)).warn(argThat(
             (String m) -> m.contains(NOT_A_PROPERTY)
                 && m.contains(IS_MOBILE) == false));
+    }
+
+    /**
+     * A server's call that presents a License Key valid for Human
+     * Confidence and requests HumanConfidence gets an answer the Human
+     * Confidence element reads as its own mapping says, whichever form the
+     * cloud answers in. A sealed result is given as Medium with no source
+     * and a reason. Otherwise a level in any letter case is given in the
+     * Property's case, a null as no value with the cloud's reason, or the
+     * element's own where the cloud gives none, and anything else as no
+     * value with a reason, and HumanConfidenceSource is given as the cloud
+     * answers it. HumanConfidence is never Unknown. No failure message shows
+     * a sealed result, whether the cloud's answer or the element's
+     * HumanConfidence holds it.
+     * <p>
+     * Skipped when no license key is set, or the license grants no Human
+     * Confidence.
+     */
+    @Test
+    public void build_Process_LicenseKey_ElementReadsTheCloudsAnswer()
+            throws Exception {
+        String licenseKey = humanConfidenceLicenseKey();
+        HumanConfidenceAnswer answer = humanConfidence(licenseKey);
+        String shown = " The cloud's derived member was "
+            + withoutSealedResult(answer.derived) + ".";
+
+        if (answer.humanConfidence.hasValue()) {
+            Object given = answer.humanConfidence.getValue();
+            assertTrue(LEVELS.contains(given),
+                "The Human Confidence element gave HumanConfidence "
+                + (isSealedResult(given) ? "(a sealed result)" : given)
+                + ", where it gives only High, Medium or Low." + shown);
+        }
+        String key = keyIgnoringCase(answer.derived, "humanconfidence");
+        Object raw = key == null || answer.derived.isNull(key)
+            ? null : answer.derived.get(key);
+        if (isSealedResult(raw)) {
+            assertTrue(answer.humanConfidence.hasValue(),
+                "The Human Confidence element gave no HumanConfidence for a "
+                + "sealed result." + shown);
+            assertEquals(HumanConfidenceElement.NOT_REDEEMED_VALUE,
+                answer.humanConfidence.getValue(),
+                "The Human Confidence element did not give a sealed result "
+                + "as " + HumanConfidenceElement.NOT_REDEEMED_VALUE + "."
+                + shown);
+            assertFalse(answer.source.hasValue(),
+                "The Human Confidence element gave a source for a sealed "
+                + "result." + shown);
+            assertReason(answer.source, "HumanConfidenceSource", shown);
+            return;
+        }
+        String level = raw instanceof String ? level((String) raw) : null;
+        if (level != null) {
+            assertTrue(answer.humanConfidence.hasValue(),
+                "The Human Confidence element gave no HumanConfidence for the "
+                + "cloud's level." + shown);
+            assertEquals(level, answer.humanConfidence.getValue(),
+                "The Human Confidence element did not give the cloud's "
+                + "level in the Property's case." + shown);
+        } else if (key != null && answer.derived.isNull(key)) {
+            assertFollowsTheAnswer(answer.derived, "humanconfidence",
+                answer.humanConfidence, shown);
+        } else {
+            assertFalse(answer.humanConfidence.hasValue(),
+                "The Human Confidence element gave a value for an answer "
+                + "with no HumanConfidence it can read." + shown);
+            assertReason(answer.humanConfidence, "HumanConfidence", shown);
+        }
+        assertFollowsTheAnswer(answer.derived, "humanconfidencesource",
+            answer.source, shown);
+    }
+
+    /**
+     * Whether the cloud's HumanConfidence is a sealed result: text that is
+     * not blank and is none of High, Medium or Low in any letter case.
+     */
+    private static boolean isSealedResult(Object raw) {
+        return raw instanceof String
+            && ((String) raw).trim().isEmpty() == false
+            && level((String) raw) == null;
+    }
+
+    /**
+     * The derived member as text for a failure message, with a sealed
+     * result replaced, so that a log never holds one.
+     */
+    private static String withoutSealedResult(JSONObject derived) {
+        if (derived == null) {
+            return "absent";
+        }
+        JSONObject shown = new JSONObject();
+        for (String name : derived.keySet()) {
+            Object value = derived.get(name);
+            shown.put(name, name.equalsIgnoreCase("humanconfidence")
+                && isSealedResult(value) ? "(a sealed result)" : value);
+        }
+        return shown.toString();
+    }
+
+    /**
+     * Checks the element's Property against the cloud's answer for it: no
+     * value and a reason where the answer leaves it out, no value and the
+     * cloud's reason where it is null, or the element's own reason where
+     * the cloud gives none, and otherwise the value as the cloud gives it.
+     */
+    private static void assertFollowsTheAnswer(
+        JSONObject derived,
+        String name,
+        AspectPropertyValue<?> given,
+        String shown) {
+        String key = keyIgnoringCase(derived, name);
+        if (key == null) {
+            assertFalse(given.hasValue(), "The Human Confidence element "
+                + "gave a value for " + name + ", which the cloud left "
+                + "out." + shown);
+            assertReason(given, name, shown);
+        } else if (derived.isNull(key)) {
+            String reasonKey = keyIgnoringCase(derived, name + "nullreason");
+            String reason = reasonKey == null || derived.isNull(reasonKey)
+                ? HumanConfidenceElement.NULL_NO_REASON
+                : derived.get(reasonKey).toString();
+            assertFalse(given.hasValue(), "The Human Confidence element "
+                + "gave a value for " + name + ", which the cloud answered "
+                + "as null." + shown);
+            assertEquals(reason, given.getNoValueMessage(),
+                "The Human Confidence element did not give the reason for "
+                + "the null " + name + "." + shown);
+        } else {
+            assertTrue(given.hasValue(), "The Human Confidence element gave "
+                + "no " + name + ", which the cloud answered." + shown);
+            assertEquals(derived.get(key).toString(), given.getValue(),
+                "The Human Confidence element did not give " + name
+                + " as the cloud answered it." + shown);
+        }
+    }
+
+    /** Checks the Property has no value and a reason that is not blank. */
+    private static void assertReason(
+        AspectPropertyValue<?> given,
+        String name,
+        String shown) {
+        String reason = given.getNoValueMessage();
+        assertTrue(reason != null && reason.trim().isEmpty() == false,
+            "The Human Confidence element gave no reason for having no "
+            + name + "." + shown);
+    }
+
+    /** High, Medium or Low for the same word in any letter case, or null. */
+    private static String level(String word) {
+        for (String level : LEVELS) {
+            if (level.equalsIgnoreCase(word)) {
+                return level;
+            }
+        }
+        return null;
+    }
+
+    /** The member's name as the object spells it, ignoring case, or null. */
+    private static String keyIgnoringCase(JSONObject object, String name) {
+        if (object == null) {
+            return null;
+        }
+        for (String key : object.keySet()) {
+            if (key.equalsIgnoreCase(name)) {
+                return key;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The license key, or a skip when none is set or the license grants
+     * no Human Confidence.
+     */
+    private static String humanConfidenceLicenseKey() throws Exception {
+        String licenseKey =
+            LiveCloudKeys.find(LiveCloudKeys.LICENSE_KEY_NAME);
+        assumeTrue(licenseKey != null,
+            LiveCloudKeys.LICENSE_KEY_NAME
+            + " is not set, so there is no license key to authenticate with.");
+        boolean granted;
+        try (CloudRequestEngine discovery = new CloudRequestEngineBuilder(
+                LoggerFactory.getILoggerFactory(), new HttpClientDefault())
+                .setLicenseKey(licenseKey)
+                .setRequestedProperties(HUMAN_CONFIDENCE_PROPERTIES)
+                .build()) {
+            granted = grants(discovery.getPublicProperties(),
+                "derived", "humanconfidence");
+        }
+        assumeTrue(granted,
+            "The live cloud service lists no HumanConfidence for the "
+            + "license key in " + LiveCloudKeys.LICENSE_KEY_NAME + ", so it "
+            + "is not valid for Human Confidence.");
+        return licenseKey;
+    }
+
+    /**
+     * What one server's call gives, being the element's two Properties and
+     * the derived member of the cloud's answer, or null where it has none.
+     */
+    private static final class HumanConfidenceAnswer {
+        AspectPropertyValue<?> humanConfidence;
+        AspectPropertyValue<?> source;
+        JSONObject derived;
+    }
+
+    /**
+     * Makes a server's call with the license key alone, requesting the two
+     * Human Confidence properties with the same request Evidence as the
+     * device data test, and reads the answer through the Human Confidence
+     * element.
+     */
+    private static HumanConfidenceAnswer humanConfidence(
+            String licenseKey) throws Exception {
+        ILoggerFactory loggers = LoggerFactory.getILoggerFactory();
+        CloudRequestEngine engine = new CloudRequestEngineBuilder(
+            loggers, new HttpClientDefault())
+            .setLicenseKey(licenseKey)
+            .setRequestedProperties(HUMAN_CONFIDENCE_PROPERTIES)
+            .build();
+        HumanConfidenceAnswer answer = new HumanConfidenceAnswer();
+        try (Pipeline pipeline = new PipelineBuilder(loggers)
+                .addFlowElement(engine)
+                .addFlowElement(new HumanConfidenceElementBuilder(loggers)
+                    .setRequestEngine(engine)
+                    .build())
+                .build()) {
+            try (FlowData data = pipeline.createFlowData()) {
+                data.addEvidence("header.user-agent", USER_AGENT);
+                data.process();
+                JSONObject json = new JSONObject(
+                    data.getFromElement(engine).getJsonResponse());
+                String derivedKey = keyIgnoringCase(json,
+                    HumanConfidenceElement.ELEMENT_DATA_KEY);
+                answer.derived = derivedKey == null
+                    ? null : json.optJSONObject(derivedKey);
+                ElementData properties =
+                    data.get(HumanConfidenceElement.ELEMENT_DATA_KEY);
+                answer.humanConfidence = property(properties,
+                    HumanConfidenceElement.HUMAN_CONFIDENCE);
+                answer.source = property(properties,
+                    HumanConfidenceElement.HUMAN_CONFIDENCE_SOURCE);
+            }
+        }
+        return answer;
+    }
+
+    /** The Property of the Element Data, which the element always writes. */
+    private static AspectPropertyValue<?> property(
+            ElementData properties, String name) {
+        Object value = properties.get(name);
+        assertTrue(value instanceof AspectPropertyValue,
+            "The Human Confidence element wrote no " + name + ".");
+        return (AspectPropertyValue<?>) value;
+    }
+
+    /**
+     * True if the service lists the property under the product, in any
+     * letter case.
+     */
+    private static boolean grants(
+        Map<String, AccessiblePropertyMetaData.ProductMetaData> products,
+        String product,
+        String property) {
+        if (products == null) {
+            return false;
+        }
+        for (Map.Entry<String, AccessiblePropertyMetaData.ProductMetaData>
+                entry : products.entrySet()) {
+            if (entry.getKey().equalsIgnoreCase(product) == false
+                || entry.getValue().properties == null) {
+                continue;
+            }
+            for (AccessiblePropertyMetaData.PropertyMetaData listed
+                    : entry.getValue().properties) {
+                if (property.equalsIgnoreCase(listed.name)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**

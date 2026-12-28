@@ -23,6 +23,7 @@
 package fiftyone.pipeline.util;
 
 import org.junit.Assert;
+import org.junit.Assume;
 import org.junit.Test;
 
 import java.io.File;
@@ -75,6 +76,42 @@ public class FileFinderTest {
                 System.clearProperty(name);
             } else {
                 System.setProperty(name, before);
+            }
+            Files.delete(file);
+            Files.delete(root);
+        }
+    }
+
+    /**
+     * Where _51DEGREES_PROJECT_ROOT is set neither as an environment variable
+     * nor as a system property, the deprecated system property project.root
+     * still names the folder the search is below.
+     **/
+    @Test()
+    public void testGetFilePathBelowDeprecatedProjectRoot() throws Exception {
+        String name = "_51DEGREES_PROJECT_ROOT";
+        String deprecated = "project.root";
+        Assume.assumeTrue(System.getenv(name) == null);
+        String before = System.getProperty(name);
+        String deprecatedBefore = System.getProperty(deprecated);
+        Path root = Files.createTempDirectory("filefinder-old-root");
+        Path file = Files.createTempFile(root, "filefinder-old-root", ".xml");
+        try {
+            System.clearProperty(name);
+            System.setProperty(deprecated, root.toString());
+            File found = getFilePath(file.getFileName().toString());
+            Assert.assertEquals(file.toFile().getCanonicalFile(),
+                found.getCanonicalFile());
+        } finally {
+            if (before == null) {
+                System.clearProperty(name);
+            } else {
+                System.setProperty(name, before);
+            }
+            if (deprecatedBefore == null) {
+                System.clearProperty(deprecated);
+            } else {
+                System.setProperty(deprecated, deprecatedBefore);
             }
             Files.delete(file);
             Files.delete(root);

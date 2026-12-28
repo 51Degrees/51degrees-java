@@ -22,7 +22,6 @@
 
 package fiftyone.pipeline.engines.flowelements;
 
-import fiftyone.pipeline.core.exceptions.PipelineConfigurationException;
 import fiftyone.pipeline.engines.Constants;
 import fiftyone.pipeline.engines.configuration.DataFileConfiguration;
 import fiftyone.pipeline.engines.configuration.DataFileConfigurationDefault;
@@ -50,19 +49,18 @@ import java.util.concurrent.ScheduledFuture;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-@SuppressWarnings("rawtypes")
 public class OnPremiseAspectEngineBuilderBaseTest {
 
-    private OnPremiseAspectEngineBuilderBase aspectEngineBuilder;
+    private TestBuilder aspectEngineBuilder;
 
     @Before
     public void Init() {
@@ -70,18 +68,8 @@ public class OnPremiseAspectEngineBuilderBaseTest {
         deleteTempDir();
     }
 
-    private OnPremiseAspectEngineBuilderBase createEngineBuilderBase() {
-        return new OnPremiseAspectEngineBuilderBase() {
-            @Override
-            public OnPremiseAspectEngineBuilderBase setPerformanceProfile(Constants.PerformanceProfiles profile) {
-                return null;
-            }
-
-            @Override
-            protected AspectEngine newEngine(List properties) {
-                return null;
-            }
-        };
+    private TestBuilder createEngineBuilderBase() {
+        return new TestBuilder(null, false);
     }
 
     @After
@@ -151,38 +139,27 @@ public class OnPremiseAspectEngineBuilderBaseTest {
     }
 
     /**
-     * Every data file's license key is checked before any data file is
-     * registered, so a build refused for a later data file leaves nothing
-     * registered with the data update service.
+     * Each data file's license key is checked on its own. A later data file
+     * with no key has its automatic updates turned off and is not
+     * registered, and the engine still builds with the first registered.
      */
     @Test
-    public void LaterDataFileHasNoLicenseKey_NothingRegistered() {
+    public void LaterDataFileHasNoLicenseKey_OnlyItsUpdatesTurnedOff()
+        throws Exception {
         DataUpdateService updateService = mock(DataUpdateService.class);
-        OnPremiseAspectEngineBuilderBase builder =
-            new OnPremiseAspectEngineBuilderBase(null, updateService) {
-                @Override
-                public OnPremiseAspectEngineBuilderBase setPerformanceProfile(
-                    Constants.PerformanceProfiles profile) {
-                    return this;
-                }
+        TestBuilder builder =
+            new TestBuilder(updateService, true);
+        DataFileConfiguration first =
+            autoUpdateConfiguration("First", "SOMELICENSEKEY");
+        DataFileConfiguration second = autoUpdateConfiguration("Second", null);
+        builder.addDataFile(first);
+        builder.addDataFile(second);
 
-                @Override
-                protected AspectEngine newEngine(List properties) {
-                    return null;
-                }
+        builder.buildEngine();
 
-                @Override
-                protected boolean isLicenseKeyRequired(
-                    DataFileConfiguration dataFileConfig) {
-                    return true;
-                }
-            };
-        builder.addDataFile(autoUpdateConfiguration("First", "SOMELICENSEKEY"));
-        builder.addDataFile(autoUpdateConfiguration("Second", null));
-
-        assertThrows(PipelineConfigurationException.class, builder::buildEngine);
-
-        verify(updateService, never()).registerDataFile(any());
+        verify(updateService, times(1)).registerDataFile(any());
+        assertTrue(first.getAutomaticUpdatesEnabled());
+        assertFalse(second.getAutomaticUpdatesEnabled());
     }
 
     /**
@@ -210,7 +187,7 @@ public class OnPremiseAspectEngineBuilderBaseTest {
             .then(invocation -> mock(ScheduledFuture.class));
         DataUpdateService updateService = new DataUpdateServiceDefault(
             null, mock(HttpClient.class), null, futureFactory);
-        OnPremiseAspectEngineBuilderBase builder =
+        TestBuilder builder =
             keyRequiredBuilder(updateService);
 
         Path directory = Files.createTempDirectory("watched");
@@ -226,8 +203,7 @@ public class OnPremiseAspectEngineBuilderBaseTest {
 
         try {
             builder.buildEngine();
-            AspectEngineDataFile file =
-                (AspectEngineDataFile) builder.dataFiles.get(0);
+            AspectEngineDataFile file = builder.dataFiles.get(0);
             assertEquals(name + ", the data file is registered",
                 watching, file.getIsRegistered());
             assertEquals(name + ", a file system watcher was created",
@@ -251,26 +227,9 @@ public class OnPremiseAspectEngineBuilderBaseTest {
     /**
      * A builder whose update source serves nothing without a license key.
      */
-    private static OnPremiseAspectEngineBuilderBase keyRequiredBuilder(
+    private static TestBuilder keyRequiredBuilder(
         DataUpdateService updateService) {
-        return new OnPremiseAspectEngineBuilderBase(null, updateService) {
-            @Override
-            public OnPremiseAspectEngineBuilderBase setPerformanceProfile(
-                Constants.PerformanceProfiles profile) {
-                return this;
-            }
-
-            @Override
-            protected AspectEngine newEngine(List properties) {
-                return null;
-            }
-
-            @Override
-            protected boolean isLicenseKeyRequired(
-                DataFileConfiguration dataFileConfig) {
-                return true;
-            }
-        };
+        return new TestBuilder(updateService, true);
     }
 
     private static DataFileConfiguration autoUpdateConfiguration(
@@ -284,5 +243,45 @@ public class OnPremiseAspectEngineBuilderBaseTest {
                 Collections.singletonList(licenseKey));
         }
         return config;
+    }
+
+    /**
+     * A builder for an engine that is never made, which can require a
+     * license key for every data file.
+     */
+    private static class TestBuilder extends OnPremiseAspectEngineBuilderBase<
+        TestBuilder,
+        OnPremiseAspectEngine<?, ?>> {
+        private final boolean licenseKeyRequired;
+
+        TestBuilder(
+            DataUpdateService updateService,
+            boolean licenseKeyRequired) {
+            super(null, updateService);
+            this.licenseKeyRequired = licenseKeyRequired;
+        }
+
+        @Override
+        protected TestBuilder self() {
+            return this;
+        }
+
+        @Override
+        public TestBuilder setPerformanceProfile(
+            Constants.PerformanceProfiles profile) {
+            return this;
+        }
+
+        @Override
+        protected OnPremiseAspectEngine<?, ?> newEngine(
+            List<String> properties) {
+            return null;
+        }
+
+        @Override
+        protected boolean isLicenseKeyRequired(
+            DataFileConfiguration dataFileConfig) {
+            return licenseKeyRequired;
+        }
     }
 }

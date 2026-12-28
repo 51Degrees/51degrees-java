@@ -310,6 +310,10 @@ template <typename T> T SwigValueInit() {
 #include <string>
 
 
+#include <memory>
+#include <new>
+
+
 #include "cxx/src/ipi/EngineIpi.hpp"
 
 using namespace FiftyoneDegrees::Common;
@@ -318,6 +322,19 @@ using namespace FiftyoneDegrees::IpIntelligence;
 
 #include <map>
 #include <stdexcept>
+
+
+#include <cstring>
+  template <typename P> static P fiftyoneFromJlong(jlong value) {
+    P pointer = 0;
+    memcpy(&pointer, &value, sizeof(pointer));
+    return pointer;
+  }
+  template <typename P> static jlong fiftyoneToJlong(P pointer) {
+    jlong value = 0;
+    memcpy(&value, &pointer, sizeof(pointer));
+    return value;
+  }
 
 SWIGINTERN std::map< std::string,std::string,std::less< std::string > >::iterator std_map_Sl_std_string_Sc_std_string_Sg__iterator_getNextUnchecked(std::map< std::string,std::string >::iterator *self){
           std::map< std::string, std::string, std::less< std::string > >::iterator copy = (*self);
@@ -438,6 +455,10 @@ SWIGINTERN void std_vector_Sl_std_string_Sg__doRemoveRange(std::vector< std::str
           throw std::out_of_range("vector index out of range");
         }
       }
+
+#include <memory>
+#include <new>
+
 
 SWIGINTERN void SWIG_JavaException(JNIEnv *jenv, int code, const char *msg) {
   SWIG_JavaExceptionCodes exception_code = SWIG_JavaUnknownError;
@@ -913,27 +934,36 @@ SWIGINTERN int ResultsIpi_copyValueAsUTF8String(ResultsIpi *self,int requiredPro
         return required;
     }
 
+  static std::string fiftyoneBytesToString(const char bytes[], size_t length) {
+    size_t used = 0;
+    while (used < length && bytes[used] != '\0') {
+      used++;
+    }
+    return used == 0 ? std::string() : std::string(bytes, used);
+  }
+
+
   void Evidence_AddFromBytes(EvidenceBase *evidence, const char key[], size_t keyLength, const char value[], size_t valueLength) {
-    (*evidence)[key] = value;
+    (*evidence)[fiftyoneBytesToString(key, keyLength)] = fiftyoneBytesToString(value, valueLength);
   }
 
   Value<std::string> Results_GetValueAsString(ResultsBase *results, const char propertyName[], size_t propertyNameLength) {
-    return results->getValueAsString(propertyName);
+    return results->getValueAsString(fiftyoneBytesToString(propertyName, propertyNameLength));
   }
   Value<std::vector<std::string>> Results_GetValues(ResultsBase *results, const char propertyName[], size_t propertyNameLength) {
-    return results->getValues(propertyName);
+    return results->getValues(fiftyoneBytesToString(propertyName, propertyNameLength));
   }
   Value<bool> Results_GetValueAsBool(ResultsBase *results, const char propertyName[], size_t propertyNameLength) {
-    return results->getValueAsBool(propertyName);
+    return results->getValueAsBool(fiftyoneBytesToString(propertyName, propertyNameLength));
   }
   Value<int> Results_GetValueAsInteger(ResultsBase *results, const char propertyName[], size_t propertyNameLength) {
-    return results->getValueAsInteger(propertyName);
+    return results->getValueAsInteger(fiftyoneBytesToString(propertyName, propertyNameLength));
   }
   Value<double> Results_GetValueAsDouble(ResultsBase *results, const char propertyName[], size_t propertyNameLength) {
-    return results->getValueAsDouble(propertyName);
+    return results->getValueAsDouble(fiftyoneBytesToString(propertyName, propertyNameLength));
   }
   bool Results_ContainsProperty(ResultsBase *results, const char propertyName[], size_t propertyNameLength) {
-    return results->containsProperty(propertyName);
+    return results->containsProperty(fiftyoneBytesToString(propertyName, propertyNameLength));
   }
 
 
@@ -948,7 +978,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   result = (std::map< std::string,std::string > *)new std::map< std::string,std::string >();
-  *(std::map< std::string,std::string > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -961,13 +991,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::map< std::string,std::string > **)&jarg1;
+  arg1 = fiftyoneFromJlong< std::map< std::string,std::string > * >(jarg1);
   if (!arg1) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "std::map< std::string,std::string > const & is null");
     return 0;
   } 
   result = (std::map< std::string,std::string > *)new std::map< std::string,std::string >((std::map< std::string,std::string > const &)*arg1);
-  *(std::map< std::string,std::string > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -980,9 +1010,9 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::map< std::string,std::string >::iterator **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::map< std::string,std::string >::iterator * >(jarg1); 
   result = std_map_Sl_std_string_Sc_std_string_Sg__iterator_getNextUnchecked(arg1);
-  *(std::map< std::string,std::string,std::less< std::string > >::iterator **)&jresult = new std::map< std::string,std::string,std::less< std::string > >::iterator(result); 
+  jresult = fiftyoneToJlong< std::map< std::string,std::string,std::less< std::string > >::iterator * >(new std::map< std::string,std::string,std::less< std::string > >::iterator(result)); 
   return jresult;
 }
 
@@ -998,8 +1028,8 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
   (void)jcls;
   (void)jarg1_;
   (void)jarg2_;
-  arg1 = *(std::map< std::string,std::string >::iterator **)&jarg1; 
-  argp2 = *(std::map< std::string,std::string >::iterator **)&jarg2; 
+  arg1 = fiftyoneFromJlong< std::map< std::string,std::string >::iterator * >(jarg1); 
+  argp2 = fiftyoneFromJlong< std::map< std::string,std::string >::iterator * >(jarg2);
   if (!argp2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "Attempt to dereference null std::map< std::string,std::string >::iterator");
     return 0;
@@ -1019,7 +1049,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::map< std::string,std::string >::iterator **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::map< std::string,std::string >::iterator * >(jarg1); 
   result = std_map_Sl_std_string_Sc_std_string_Sg__iterator_getKey((std::map< std::string,std::string >::iterator const *)arg1);
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -1034,7 +1064,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::map< std::string,std::string >::iterator **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::map< std::string,std::string >::iterator * >(jarg1); 
   result = std_map_Sl_std_string_Sc_std_string_Sg__iterator_getValue((std::map< std::string,std::string >::iterator const *)arg1);
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -1048,7 +1078,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::map< std::string,std::string >::iterator **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::map< std::string,std::string >::iterator * >(jarg1); 
   if(!jarg2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "null string");
     return ;
@@ -1067,7 +1097,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(std::map< std::string,std::string >::iterator **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::map< std::string,std::string >::iterator * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -1117,6 +1147,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -1129,7 +1164,7 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::map< std::string,std::string > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::map< std::string,std::string > * >(jarg1); 
   result = (bool)((std::map< std::string,std::string > const *)arg1)->empty();
   jresult = (jboolean)result; 
   return jresult;
@@ -1142,7 +1177,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::map< std::string,std::string > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::map< std::string,std::string > * >(jarg1); 
   (arg1)->clear();
 }
 
@@ -1156,7 +1191,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::map< std::string,std::string > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::map< std::string,std::string > * >(jarg1); 
   if(!jarg2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "null string");
     return 0;
@@ -1167,7 +1202,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   arg2 = &arg2_str;
   jenv->ReleaseStringUTFChars(jarg2, arg2_pstr); 
   result = (arg1)->find((std::string const &)*arg2);
-  *(std::map< std::string,std::string >::iterator **)&jresult = new std::map< std::string,std::string >::iterator(result); 
+  jresult = fiftyoneToJlong< std::map< std::string,std::string >::iterator * >(new std::map< std::string,std::string >::iterator(result)); 
   return jresult;
 }
 
@@ -1180,9 +1215,9 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::map< std::string,std::string > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::map< std::string,std::string > * >(jarg1); 
   result = (arg1)->begin();
-  *(std::map< std::string,std::string >::iterator **)&jresult = new std::map< std::string,std::string >::iterator(result); 
+  jresult = fiftyoneToJlong< std::map< std::string,std::string >::iterator * >(new std::map< std::string,std::string >::iterator(result)); 
   return jresult;
 }
 
@@ -1195,9 +1230,9 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::map< std::string,std::string > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::map< std::string,std::string > * >(jarg1); 
   result = (arg1)->end();
-  *(std::map< std::string,std::string >::iterator **)&jresult = new std::map< std::string,std::string >::iterator(result); 
+  jresult = fiftyoneToJlong< std::map< std::string,std::string >::iterator * >(new std::map< std::string,std::string >::iterator(result)); 
   return jresult;
 }
 
@@ -1210,7 +1245,7 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::map< std::string,std::string > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::map< std::string,std::string > * >(jarg1); 
   try {
     result = std_map_Sl_std_string_Sc_std_string_Sg__sizeImpl((std::map< std::string,std::string > const *)arg1);
   } catch(std::out_of_range &_e) {
@@ -1231,7 +1266,7 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::map< std::string,std::string > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::map< std::string,std::string > * >(jarg1); 
   if(!jarg2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "null string");
     return 0;
@@ -1255,7 +1290,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::map< std::string,std::string > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::map< std::string,std::string > * >(jarg1); 
   if(!jarg2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "null string");
     return ;
@@ -1287,8 +1322,8 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jcls;
   (void)jarg1_;
   (void)jarg2_;
-  arg1 = *(std::map< std::string,std::string > **)&jarg1; 
-  argp2 = *(std::map< std::string,std::string,std::less< std::string > >::iterator **)&jarg2; 
+  arg1 = fiftyoneFromJlong< std::map< std::string,std::string > * >(jarg1); 
+  argp2 = fiftyoneFromJlong< std::map< std::string,std::string,std::less< std::string > >::iterator * >(jarg2);
   if (!argp2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "Attempt to dereference null std::map< std::string,std::string,std::less< std::string > >::iterator const");
     return ;
@@ -1303,7 +1338,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(std::map< std::string,std::string > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::map< std::string,std::string > * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -1353,6 +1388,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -1364,7 +1404,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   result = (std::vector< std::string > *)new std::vector< std::string >();
-  *(std::vector< std::string > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -1377,13 +1417,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< std::string > **)&jarg1;
+  arg1 = fiftyoneFromJlong< std::vector< std::string > * >(jarg1);
   if (!arg1) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "std::vector< std::string > const & is null");
     return 0;
   } 
   result = (std::vector< std::string > *)new std::vector< std::string >((std::vector< std::string > const &)*arg1);
-  *(std::vector< std::string > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -1396,7 +1436,7 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< std::string > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< std::string > * >(jarg1); 
   result = (bool)((std::vector< std::string > const *)arg1)->empty();
   jresult = (jboolean)result; 
   return jresult;
@@ -1409,7 +1449,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< std::string > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< std::string > * >(jarg1); 
   (arg1)->clear();
 }
 
@@ -1438,7 +1478,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     SWIG_JavaThrowException(jenv, SWIG_JavaIndexOutOfBoundsException, (&_e)->what());
     return 0;
   }
-  *(std::vector< std::string > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -1451,7 +1491,7 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< std::string > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< std::string > * >(jarg1); 
   try {
     result = std_vector_Sl_std_string_Sg__doCapacity(arg1);
   } catch(std::out_of_range &_e) {
@@ -1470,7 +1510,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< std::string > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< std::string > * >(jarg1); 
   arg2 = jarg2; 
   try {
     std_vector_Sl_std_string_Sg__doReserve(arg1,SWIG_STD_MOVE(*(&arg2)));
@@ -1492,7 +1532,7 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< std::string > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< std::string > * >(jarg1); 
   try {
     result = std_vector_Sl_std_string_Sg__doSize((std::vector< std::string > const *)arg1);
   } catch(std::out_of_range &_e) {
@@ -1511,7 +1551,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< std::string > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< std::string > * >(jarg1); 
   if(!jarg2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "null string");
     return ;
@@ -1533,7 +1573,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< std::string > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< std::string > * >(jarg1); 
   arg2 = jarg2; 
   if(!jarg3) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "null string");
@@ -1562,7 +1602,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< std::string > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< std::string > * >(jarg1); 
   arg2 = jarg2; 
   try {
     result = std_vector_Sl_std_string_Sg__doRemove(arg1,SWIG_STD_MOVE(*(&arg2)));
@@ -1584,7 +1624,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< std::string > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< std::string > * >(jarg1); 
   arg2 = jarg2; 
   try {
     result = (std::vector< std::string >::value_type *) &std_vector_Sl_std_string_Sg__doGet(arg1,SWIG_STD_MOVE(*(&arg2)));
@@ -1607,7 +1647,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< std::string > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< std::string > * >(jarg1); 
   arg2 = jarg2; 
   if(!jarg3) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "null string");
@@ -1637,7 +1677,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< std::string > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< std::string > * >(jarg1); 
   arg2 = jarg2; 
   arg3 = jarg3; 
   try {
@@ -1654,7 +1694,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(std::vector< std::string > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< std::string > * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -1702,6 +1742,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -1763,8 +1808,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(RequiredPropertiesConfig **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -1777,7 +1827,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< std::string > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< std::string > * >(jarg1); 
   {
     try {
       result = (RequiredPropertiesConfig *)new RequiredPropertiesConfig((std::vector< std::string > const *)arg1);;
@@ -1827,8 +1877,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(RequiredPropertiesConfig **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -1894,8 +1949,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(RequiredPropertiesConfig **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   if (arg1) jenv->ReleaseStringUTFChars(jarg1, (const char *)arg1);
   return jresult;
 }
@@ -1906,7 +1966,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(RequiredPropertiesConfig **)&jarg1; 
+  arg1 = fiftyoneFromJlong< RequiredPropertiesConfig * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -1956,6 +2016,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -1968,7 +2033,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(RequiredPropertiesConfig **)&jarg1; 
+  arg1 = fiftyoneFromJlong< RequiredPropertiesConfig * >(jarg1); 
   {
     try {
       result = (arg1)->getProperties();;
@@ -2018,8 +2083,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< std::string > **)&jresult = new std::vector< std::string >(result); 
+  jresult = fiftyoneToJlong< std::vector< std::string > * >(new std::vector< std::string >(result)); 
   return jresult;
 }
 
@@ -2079,8 +2149,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< std::string > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -2093,7 +2168,7 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Value< std::string > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< std::string > * >(jarg1); 
   {
     try {
       result = (bool)(arg1)->hasValue();;
@@ -2143,6 +2218,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -2157,7 +2237,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Value< std::string > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< std::string > * >(jarg1); 
   {
     try {
       result = (char *)(arg1)->getNoValueMessage();;
@@ -2207,6 +2287,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   if (result) jresult = jenv->NewStringUTF((const char *)result);
   return jresult;
@@ -2221,7 +2306,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Value< std::string > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< std::string > * >(jarg1); 
   {
     try {
       result = (arg1)->getValue();;
@@ -2271,6 +2356,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -2282,7 +2372,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(Value< std::string > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< std::string > * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -2330,6 +2420,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -2391,8 +2486,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< bool > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -2405,7 +2505,7 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Value< bool > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< bool > * >(jarg1); 
   {
     try {
       result = (bool)(arg1)->hasValue();;
@@ -2455,6 +2555,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -2469,7 +2574,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Value< bool > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< bool > * >(jarg1); 
   {
     try {
       result = (char *)(arg1)->getNoValueMessage();;
@@ -2519,6 +2624,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   if (result) jresult = jenv->NewStringUTF((const char *)result);
   return jresult;
@@ -2533,7 +2643,7 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Value< bool > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< bool > * >(jarg1); 
   {
     try {
       result = (bool)(arg1)->getValue();;
@@ -2583,6 +2693,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -2594,7 +2709,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(Value< bool > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< bool > * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -2642,6 +2757,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -2703,8 +2823,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< int > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -2717,7 +2842,7 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Value< int > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< int > * >(jarg1); 
   {
     try {
       result = (bool)(arg1)->hasValue();;
@@ -2767,6 +2892,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -2781,7 +2911,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Value< int > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< int > * >(jarg1); 
   {
     try {
       result = (char *)(arg1)->getNoValueMessage();;
@@ -2831,6 +2961,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   if (result) jresult = jenv->NewStringUTF((const char *)result);
   return jresult;
@@ -2845,7 +2980,7 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Value< int > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< int > * >(jarg1); 
   {
     try {
       result = (int)(arg1)->getValue();;
@@ -2895,6 +3030,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -2906,7 +3046,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(Value< int > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< int > * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -2954,6 +3094,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -3015,8 +3160,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< std::vector< std::string > > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -3029,7 +3179,7 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Value< std::vector< std::string > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< std::vector< std::string > > * >(jarg1); 
   {
     try {
       result = (bool)(arg1)->hasValue();;
@@ -3079,6 +3229,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -3093,7 +3248,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Value< std::vector< std::string > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< std::vector< std::string > > * >(jarg1); 
   {
     try {
       result = (char *)(arg1)->getNoValueMessage();;
@@ -3143,6 +3298,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   if (result) jresult = jenv->NewStringUTF((const char *)result);
   return jresult;
@@ -3157,7 +3317,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Value< std::vector< std::string > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< std::vector< std::string > > * >(jarg1); 
   {
     try {
       result = (arg1)->getValue();;
@@ -3207,8 +3367,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< std::string > **)&jresult = new std::vector< std::string >(result); 
+  jresult = fiftyoneToJlong< std::vector< std::string > * >(new std::vector< std::string >(result)); 
   return jresult;
 }
 
@@ -3218,7 +3383,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(Value< std::vector< std::string > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< std::vector< std::string > > * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -3266,6 +3431,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -3327,8 +3497,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< double > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -3341,7 +3516,7 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Value< double > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< double > * >(jarg1); 
   {
     try {
       result = (bool)(arg1)->hasValue();;
@@ -3391,6 +3566,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -3405,7 +3585,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Value< double > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< double > * >(jarg1); 
   {
     try {
       result = (char *)(arg1)->getNoValueMessage();;
@@ -3455,6 +3635,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   if (result) jresult = jenv->NewStringUTF((const char *)result);
   return jresult;
@@ -3469,7 +3654,7 @@ SWIGEXPORT jdouble JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Value< double > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< double > * >(jarg1); 
   {
     try {
       result = (double)(arg1)->getValue();;
@@ -3519,6 +3704,11 @@ SWIGEXPORT jdouble JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jdouble)result; 
   return jresult;
@@ -3530,7 +3720,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(Value< double > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< double > * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -3578,6 +3768,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -3589,7 +3784,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(ResultsBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsBase * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -3637,6 +3832,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -3651,7 +3851,7 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsBase * >(jarg1); 
   {
     try {
       result = (int)(arg1)->getAvailableProperties();;
@@ -3701,6 +3901,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -3716,7 +3921,7 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsBase * >(jarg1); 
   if(!jarg2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "null string");
     return 0;
@@ -3775,6 +3980,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -3789,7 +3999,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsBase * >(jarg1); 
   {
     try {
       result = (arg1)->getProperties();;
@@ -3839,8 +4049,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< std::string > **)&jresult = new std::vector< std::string >(result); 
+  jresult = fiftyoneToJlong< std::vector< std::string > * >(new std::vector< std::string >(result)); 
   return jresult;
 }
 
@@ -3854,7 +4069,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsBase * >(jarg1); 
   arg2 = (int)jarg2; 
   {
     try {
@@ -3905,6 +4120,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -3920,7 +4140,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsBase * >(jarg1); 
   if(!jarg2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "null string");
     return 0;
@@ -3979,8 +4199,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< std::vector< std::string > > **)&jresult = new Value< std::vector< std::string > >(result); 
+  jresult = fiftyoneToJlong< Value< std::vector< std::string > > * >(new Value< std::vector< std::string > >(result)); 
   return jresult;
 }
 
@@ -3994,7 +4219,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsBase * >(jarg1); 
   arg2 = (int)jarg2; 
   {
     try {
@@ -4045,8 +4270,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< std::vector< std::string > > **)&jresult = new Value< std::vector< std::string > >(result); 
+  jresult = fiftyoneToJlong< Value< std::vector< std::string > > * >(new Value< std::vector< std::string > >(result)); 
   return jresult;
 }
 
@@ -4060,7 +4290,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsBase * >(jarg1); 
   if(!jarg2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "null string");
     return 0;
@@ -4119,8 +4349,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< std::string > **)&jresult = new Value< std::string >(result); 
+  jresult = fiftyoneToJlong< Value< std::string > * >(new Value< std::string >(result)); 
   return jresult;
 }
 
@@ -4134,7 +4369,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsBase * >(jarg1); 
   arg2 = (int)jarg2; 
   {
     try {
@@ -4185,8 +4420,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< std::string > **)&jresult = new Value< std::string >(result); 
+  jresult = fiftyoneToJlong< Value< std::string > * >(new Value< std::string >(result)); 
   return jresult;
 }
 
@@ -4200,7 +4440,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsBase * >(jarg1); 
   if(!jarg2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "null string");
     return 0;
@@ -4259,8 +4499,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< bool > **)&jresult = new Value< bool >(result); 
+  jresult = fiftyoneToJlong< Value< bool > * >(new Value< bool >(result)); 
   return jresult;
 }
 
@@ -4274,7 +4519,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsBase * >(jarg1); 
   arg2 = (int)jarg2; 
   {
     try {
@@ -4325,8 +4570,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< bool > **)&jresult = new Value< bool >(result); 
+  jresult = fiftyoneToJlong< Value< bool > * >(new Value< bool >(result)); 
   return jresult;
 }
 
@@ -4340,7 +4590,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsBase * >(jarg1); 
   if(!jarg2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "null string");
     return 0;
@@ -4399,8 +4649,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< int > **)&jresult = new Value< int >(result); 
+  jresult = fiftyoneToJlong< Value< int > * >(new Value< int >(result)); 
   return jresult;
 }
 
@@ -4414,7 +4669,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsBase * >(jarg1); 
   arg2 = (int)jarg2; 
   {
     try {
@@ -4465,8 +4720,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< int > **)&jresult = new Value< int >(result); 
+  jresult = fiftyoneToJlong< Value< int > * >(new Value< int >(result)); 
   return jresult;
 }
 
@@ -4480,7 +4740,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsBase * >(jarg1); 
   if(!jarg2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "null string");
     return 0;
@@ -4539,8 +4799,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< double > **)&jresult = new Value< double >(result); 
+  jresult = fiftyoneToJlong< Value< double > * >(new Value< double >(result)); 
   return jresult;
 }
 
@@ -4554,7 +4819,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsBase * >(jarg1); 
   arg2 = (int)jarg2; 
   {
     try {
@@ -4605,8 +4870,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< double > **)&jresult = new Value< double >(result); 
+  jresult = fiftyoneToJlong< Value< double > * >(new Value< double >(result)); 
   return jresult;
 }
 
@@ -4620,7 +4890,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsBase * >(jarg1); 
   if(!jarg2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "null string");
     return 0;
@@ -4679,8 +4949,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< bool > **)&jresult = new Value< bool >(result); 
+  jresult = fiftyoneToJlong< Value< bool > * >(new Value< bool >(result)); 
   return jresult;
 }
 
@@ -4694,7 +4969,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsBase * >(jarg1); 
   arg2 = (int)jarg2; 
   {
     try {
@@ -4745,8 +5020,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< bool > **)&jresult = new Value< bool >(result); 
+  jresult = fiftyoneToJlong< Value< bool > * >(new Value< bool >(result)); 
   return jresult;
 }
 
@@ -4760,7 +5040,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsBase * >(jarg1); 
   if(!jarg2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "null string");
     return 0;
@@ -4819,8 +5099,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< int > **)&jresult = new Value< int >(result); 
+  jresult = fiftyoneToJlong< Value< int > * >(new Value< int >(result)); 
   return jresult;
 }
 
@@ -4834,7 +5119,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsBase * >(jarg1); 
   arg2 = (int)jarg2; 
   {
     try {
@@ -4885,8 +5170,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< int > **)&jresult = new Value< int >(result); 
+  jresult = fiftyoneToJlong< Value< int > * >(new Value< int >(result)); 
   return jresult;
 }
 
@@ -4900,7 +5190,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsBase * >(jarg1); 
   if(!jarg2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "null string");
     return 0;
@@ -4959,8 +5249,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< double > **)&jresult = new Value< double >(result); 
+  jresult = fiftyoneToJlong< Value< double > * >(new Value< double >(result)); 
   return jresult;
 }
 
@@ -4974,7 +5269,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsBase * >(jarg1); 
   arg2 = (int)jarg2; 
   {
     try {
@@ -5025,8 +5320,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< double > **)&jresult = new Value< double >(result); 
+  jresult = fiftyoneToJlong< Value< double > * >(new Value< double >(result)); 
   return jresult;
 }
 
@@ -5039,7 +5339,7 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Date **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Date * >(jarg1); 
   {
     try {
       result = (int)(arg1)->getYear();;
@@ -5089,6 +5389,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -5103,7 +5408,7 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Date **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Date * >(jarg1); 
   {
     try {
       result = (int)(arg1)->getMonth();;
@@ -5153,6 +5458,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -5167,7 +5477,7 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Date **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Date * >(jarg1); 
   {
     try {
       result = (int)(arg1)->getDay();;
@@ -5217,6 +5527,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -5228,7 +5543,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(Date **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Date * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -5278,6 +5593,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -5290,7 +5610,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(PropertyMetaData **)&jarg1; 
+  arg1 = fiftyoneFromJlong< PropertyMetaData * >(jarg1); 
   {
     try {
       result = (arg1)->getName();;
@@ -5340,6 +5660,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -5354,7 +5679,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(PropertyMetaData **)&jarg1; 
+  arg1 = fiftyoneFromJlong< PropertyMetaData * >(jarg1); 
   {
     try {
       result = (arg1)->getDataFilesWherePresent();;
@@ -5404,8 +5729,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< std::string > **)&jresult = new std::vector< std::string >(result); 
+  jresult = fiftyoneToJlong< std::vector< std::string > * >(new std::vector< std::string >(result)); 
   return jresult;
 }
 
@@ -5418,7 +5748,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(PropertyMetaData **)&jarg1; 
+  arg1 = fiftyoneFromJlong< PropertyMetaData * >(jarg1); 
   {
     try {
       result = (arg1)->getType();;
@@ -5468,6 +5798,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -5482,7 +5817,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(PropertyMetaData **)&jarg1; 
+  arg1 = fiftyoneFromJlong< PropertyMetaData * >(jarg1); 
   {
     try {
       result = (arg1)->getCategory();;
@@ -5532,6 +5867,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -5546,7 +5886,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(PropertyMetaData **)&jarg1; 
+  arg1 = fiftyoneFromJlong< PropertyMetaData * >(jarg1); 
   {
     try {
       result = (arg1)->getUrl();;
@@ -5596,6 +5936,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -5610,7 +5955,7 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(PropertyMetaData **)&jarg1; 
+  arg1 = fiftyoneFromJlong< PropertyMetaData * >(jarg1); 
   {
     try {
       result = (bool)(arg1)->getAvailable();;
@@ -5660,6 +6005,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -5674,7 +6024,7 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(PropertyMetaData **)&jarg1; 
+  arg1 = fiftyoneFromJlong< PropertyMetaData * >(jarg1); 
   {
     try {
       result = (int)(arg1)->getDisplayOrder();;
@@ -5724,6 +6074,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -5738,7 +6093,7 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(PropertyMetaData **)&jarg1; 
+  arg1 = fiftyoneFromJlong< PropertyMetaData * >(jarg1); 
   {
     try {
       result = (bool)(arg1)->getIsMandatory();;
@@ -5788,6 +6143,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -5802,7 +6162,7 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(PropertyMetaData **)&jarg1; 
+  arg1 = fiftyoneFromJlong< PropertyMetaData * >(jarg1); 
   {
     try {
       result = (bool)(arg1)->getIsList();;
@@ -5852,6 +6212,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -5866,7 +6231,7 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(PropertyMetaData **)&jarg1; 
+  arg1 = fiftyoneFromJlong< PropertyMetaData * >(jarg1); 
   {
     try {
       result = (bool)(arg1)->getIsObsolete();;
@@ -5916,6 +6281,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -5930,7 +6300,7 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(PropertyMetaData **)&jarg1; 
+  arg1 = fiftyoneFromJlong< PropertyMetaData * >(jarg1); 
   {
     try {
       result = (bool)(arg1)->getShow();;
@@ -5980,6 +6350,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -5994,7 +6369,7 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(PropertyMetaData **)&jarg1; 
+  arg1 = fiftyoneFromJlong< PropertyMetaData * >(jarg1); 
   {
     try {
       result = (bool)(arg1)->getShowValues();;
@@ -6044,6 +6419,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -6058,7 +6438,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(PropertyMetaData **)&jarg1; 
+  arg1 = fiftyoneFromJlong< PropertyMetaData * >(jarg1); 
   {
     try {
       result = (arg1)->getDescription();;
@@ -6108,6 +6488,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -6119,7 +6504,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(PropertyMetaData **)&jarg1; 
+  arg1 = fiftyoneFromJlong< PropertyMetaData * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -6169,6 +6554,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -6181,7 +6571,7 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ComponentMetaData **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ComponentMetaData * >(jarg1); 
   {
     try {
       result = (int)(arg1)->getComponentIdAsInt();;
@@ -6231,6 +6621,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -6245,7 +6640,7 @@ SWIGEXPORT int JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_swi
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ComponentMetaData **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ComponentMetaData * >(jarg1); 
   {
     try {
       result = (arg1)->getComponentId();;
@@ -6295,6 +6690,11 @@ SWIGEXPORT int JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_swi
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (int)result;
   return jresult;
@@ -6309,7 +6709,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ComponentMetaData **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ComponentMetaData * >(jarg1); 
   {
     try {
       result = (arg1)->getName();;
@@ -6359,6 +6759,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -6370,7 +6775,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(ComponentMetaData **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ComponentMetaData * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -6420,6 +6825,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -6432,7 +6842,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ProfileMetaData **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ProfileMetaData * >(jarg1); 
   {
     try {
       result = (uint32_t)(arg1)->getProfileId();;
@@ -6482,6 +6892,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jlong)result; 
   return jresult;
@@ -6493,7 +6908,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(ProfileMetaData **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ProfileMetaData * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -6541,6 +6956,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -6602,8 +7022,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< uint8_t > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -6616,7 +7041,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< uint8_t > **)&jarg1;
+  arg1 = fiftyoneFromJlong< std::vector< uint8_t > * >(jarg1);
   if (!arg1) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "std::vector< uint8_t > const & is null");
     return 0;
@@ -6670,8 +7095,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< uint8_t > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -6684,7 +7114,7 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< uint8_t > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< uint8_t > * >(jarg1); 
   {
     try {
       result = (bool)((std::vector< uint8_t > const *)arg1)->empty();;
@@ -6734,6 +7164,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -6746,7 +7181,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< uint8_t > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< uint8_t > * >(jarg1); 
   {
     try {
       (arg1)->clear();;
@@ -6794,6 +7229,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -6866,8 +7306,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< uint8_t > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -6880,7 +7325,7 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< uint8_t > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< uint8_t > * >(jarg1); 
   {
     try {
       try {
@@ -6935,6 +7380,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -6948,7 +7398,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< uint8_t > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< uint8_t > * >(jarg1); 
   arg2 = jarg2; 
   {
     try {
@@ -7007,6 +7457,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -7019,7 +7474,7 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< uint8_t > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< uint8_t > * >(jarg1); 
   {
     try {
       try {
@@ -7074,6 +7529,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -7088,7 +7548,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< uint8_t > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< uint8_t > * >(jarg1); 
   temp2 = (std::vector< unsigned char >::value_type)jarg2; 
   arg2 = &temp2; 
   {
@@ -7140,6 +7600,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -7153,7 +7618,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< uint8_t > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< uint8_t > * >(jarg1); 
   arg2 = jarg2; 
   temp3 = (std::vector< unsigned char >::value_type)jarg3; 
   arg3 = &temp3; 
@@ -7211,6 +7676,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -7224,7 +7694,7 @@ SWIGEXPORT jshort JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< uint8_t > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< uint8_t > * >(jarg1); 
   arg2 = jarg2; 
   {
     try {
@@ -7280,6 +7750,11 @@ SWIGEXPORT jshort JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jshort)result; 
   return jresult;
@@ -7295,7 +7770,7 @@ SWIGEXPORT jshort JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< uint8_t > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< uint8_t > * >(jarg1); 
   arg2 = jarg2; 
   {
     try {
@@ -7351,6 +7826,11 @@ SWIGEXPORT jshort JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jshort)*result; 
   return jresult;
@@ -7368,7 +7848,7 @@ SWIGEXPORT jshort JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< uint8_t > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< uint8_t > * >(jarg1); 
   arg2 = jarg2; 
   temp3 = (std::vector< unsigned char >::value_type)jarg3; 
   arg3 = &temp3; 
@@ -7426,6 +7906,11 @@ SWIGEXPORT jshort JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jshort)result; 
   return jresult;
@@ -7440,7 +7925,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< uint8_t > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< uint8_t > * >(jarg1); 
   arg2 = jarg2; 
   arg3 = jarg3; 
   {
@@ -7497,23 +7982,39 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
 
-SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_swig_IpIntelligenceOnPremiseEngineModuleJNI_UTF8StringSwig_1copyToArray(JNIEnv *jenv, jclass jcls, jlong jarg1, jobject jarg1_, jlong jarg2, jint jarg3) {
+SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_swig_IpIntelligenceOnPremiseEngineModuleJNI_UTF8StringSwig_1copyToArray(JNIEnv *jenv, jclass jcls, jlong jarg1, jobject jarg1_, jbyteArray jarg2) {
   jint jresult = 0 ;
   std::vector< uint8_t > *arg1 = 0 ;
   unsigned char *arg2 = (unsigned char *)0 ;
   int arg3 ;
+  std::vector< unsigned char > buffer2 ;
   int result;
   
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< uint8_t > **)&jarg1; 
-  arg2 = *(unsigned char **)&jarg2; 
-  arg3 = (int)jarg3; 
+  arg1 = fiftyoneFromJlong< std::vector< uint8_t > * >(jarg1); 
+  {
+    if (!jarg2) {
+      SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "The array to copy into is null");
+      return 0;
+    }
+    arg3 = (int)jenv->GetArrayLength(jarg2);
+    buffer2.resize((size_t)arg3);
+    if (arg3 > 0) {
+      jenv->GetByteArrayRegion(jarg2, 0, arg3, reinterpret_cast<jbyte *>(buffer2.data()));
+    }
+    arg2 = buffer2.data();
+  }
   {
     try {
       result = (int)std_vector_Sl_uint8_t_Sg__copyToArray(arg1,arg2,arg3);;
@@ -7563,8 +8064,18 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
+  {
+    if (arg3 > 0) {
+      jenv->SetByteArrayRegion(jarg2, 0, arg3, reinterpret_cast<const jbyte *>(buffer2.data()));
+    }
+  }
   
   return jresult;
 }
@@ -7575,7 +8086,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(std::vector< uint8_t > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< uint8_t > * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -7623,6 +8134,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -7702,8 +8218,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(ValueMetaDataKey **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -7713,6 +8234,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   std::string arg1 ;
   unsigned char *arg2 = (unsigned char *)0 ;
   long arg3 ;
+  std::unique_ptr< unsigned char [] > buffer2 ;
   ValueMetaDataKey *result = 0 ;
   
   (void)jenv;
@@ -7726,34 +8248,28 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (&arg1)->assign(arg1_pstr);
   jenv->ReleaseStringUTFChars(jarg1, arg1_pstr); 
   {
-    /*@SWIG:../../../../../cxx/src/common/JavaTypes.i,28,JAVA_UBYTE_ARR_TYPEMAP_BODY@*/    long arrSize = 0;
+    /*@SWIG:../../../../../cxx/src/common/JavaTypes.i,33,JAVA_UBYTE_ARR_TYPEMAP_BODY@*/    long arrSize = 0;
     if (jarg2 != NULL) {
       // Get the number of bytes in the byte array.
       arrSize = jenv->GetArrayLength(jarg2);
-      // Allocate memory for the destination byte array used internally by
-      // the data set. This memory is required for the lifetime of the data
-      // set.
-      arg2 = (unsigned char*)malloc(arrSize);
-      if (arg2 == NULL) {
+      // Copy the byte array into memory that is freed when the call
+      // returns, by any way it returns. The C++ code copies anything it
+      // keeps. The copy has a byte more than the array, so an empty array
+      // is never passed as null.
+      buffer2.reset(new (std::nothrow) unsigned char[(size_t)arrSize + 1]);
+      if (!buffer2) {
         SWIG_JavaThrowException(
           jenv,
-          SWIG_JavaRuntimeException,
+          SWIG_JavaOutOfMemoryError,
           "Failed to allocate memory to copy the input byte array.");
         return 0;
       }
-      // Attempt to get a pointer to the data within the jbyteArray.
-      jbyte* data = jenv->GetByteArrayElements(jarg2, NULL);
-      if (data == NULL) {
-        SWIG_JavaThrowException(
-          jenv,
-          SWIG_JavaRuntimeException,
-          "Failed to obtain pointer to the input byte array.");
-        return 0;
-      }
-      // Copy the input byte array to the destination and release the
-      // reference to source pointer.
-      memcpy(arg2, data, arrSize);
-      jenv->ReleaseByteArrayElements(jarg2, data, JNI_ABORT);
+      jenv->GetByteArrayRegion(
+        jarg2,
+        0,
+        (jsize)arrSize,
+        reinterpret_cast<jbyte *>(buffer2.get()));
+      arg2 = buffer2.get();
     }
     else {
       // Let the underlying C implementation throw the null pointer exception.
@@ -7811,8 +8327,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(ValueMetaDataKey **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   
   return jresult;
 }
@@ -7826,7 +8347,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ValueMetaDataKey **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ValueMetaDataKey * >(jarg1); 
   {
     try {
       result = (arg1)->getPropertyName();;
@@ -7876,6 +8397,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -7890,7 +8416,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ValueMetaDataKey **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ValueMetaDataKey * >(jarg1); 
   {
     try {
       result = (arg1)->getValueName();;
@@ -7940,6 +8466,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -7951,7 +8482,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(ValueMetaDataKey **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ValueMetaDataKey * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -8001,6 +8532,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -8013,7 +8549,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ValueMetaData **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ValueMetaData * >(jarg1); 
   {
     try {
       result = (arg1)->getName();;
@@ -8063,6 +8599,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -8077,7 +8618,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ValueMetaData **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ValueMetaData * >(jarg1); 
   {
     try {
       result = (arg1)->getDescription();;
@@ -8127,6 +8668,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -8141,7 +8687,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ValueMetaData **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ValueMetaData * >(jarg1); 
   {
     try {
       result = (arg1)->getUrl();;
@@ -8191,6 +8737,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -8205,7 +8756,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ValueMetaData **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ValueMetaData * >(jarg1); 
   {
     try {
       result = (arg1)->getUtf8ValueName();;
@@ -8255,8 +8806,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< uint8_t > **)&jresult = new std::vector< uint8_t >(result); 
+  jresult = fiftyoneToJlong< std::vector< uint8_t > * >(new std::vector< uint8_t >(result)); 
   return jresult;
 }
 
@@ -8266,7 +8822,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(ValueMetaData **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ValueMetaData * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -8314,6 +8870,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -8325,7 +8886,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(Collection< byte,ComponentMetaData > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Collection< byte,ComponentMetaData > * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -8373,6 +8934,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -8388,7 +8954,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Collection< byte,ComponentMetaData > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Collection< byte,ComponentMetaData > * >(jarg1); 
   {
     arg2 = (byte)jarg2;
   }
@@ -8441,8 +9007,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(ComponentMetaData **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   
   return jresult;
 }
@@ -8457,7 +9028,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Collection< byte,ComponentMetaData > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Collection< byte,ComponentMetaData > * >(jarg1); 
   arg2 = (uint32_t)jarg2; 
   {
     try {
@@ -8508,8 +9079,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(ComponentMetaData **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -8522,7 +9098,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Collection< byte,ComponentMetaData > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Collection< byte,ComponentMetaData > * >(jarg1); 
   {
     try {
       result = (uint32_t)(arg1)->getSize();;
@@ -8572,6 +9148,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jlong)result; 
   return jresult;
@@ -8583,7 +9164,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(Collection< std::string,PropertyMetaData > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Collection< std::string,PropertyMetaData > * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -8633,6 +9214,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -8646,7 +9232,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Collection< std::string,PropertyMetaData > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Collection< std::string,PropertyMetaData > * >(jarg1); 
   if(!jarg2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "null string");
     return 0;
@@ -8704,8 +9290,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(PropertyMetaData **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -8719,7 +9310,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Collection< std::string,PropertyMetaData > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Collection< std::string,PropertyMetaData > * >(jarg1); 
   arg2 = (uint32_t)jarg2; 
   {
     try {
@@ -8770,8 +9361,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(PropertyMetaData **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -8784,7 +9380,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Collection< std::string,PropertyMetaData > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Collection< std::string,PropertyMetaData > * >(jarg1); 
   {
     try {
       result = (uint32_t)(arg1)->getSize();;
@@ -8834,6 +9430,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jlong)result; 
   return jresult;
@@ -8845,7 +9446,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(Collection< uint32_t,ProfileMetaData > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Collection< uint32_t,ProfileMetaData > * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -8895,6 +9496,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -8908,7 +9514,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Collection< uint32_t,ProfileMetaData > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Collection< uint32_t,ProfileMetaData > * >(jarg1); 
   arg2 = (unsigned int)jarg2; 
   {
     try {
@@ -8959,8 +9565,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(ProfileMetaData **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -8974,7 +9585,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Collection< uint32_t,ProfileMetaData > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Collection< uint32_t,ProfileMetaData > * >(jarg1); 
   arg2 = (uint32_t)jarg2; 
   {
     try {
@@ -9025,8 +9636,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(ProfileMetaData **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -9039,7 +9655,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Collection< uint32_t,ProfileMetaData > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Collection< uint32_t,ProfileMetaData > * >(jarg1); 
   {
     try {
       result = (uint32_t)(arg1)->getSize();;
@@ -9089,6 +9705,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jlong)result; 
   return jresult;
@@ -9100,7 +9721,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(Collection< ValueMetaDataKey,ValueMetaData > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Collection< ValueMetaDataKey,ValueMetaData > * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -9150,6 +9771,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -9165,8 +9791,8 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jcls;
   (void)jarg1_;
   (void)jarg2_;
-  arg1 = *(Collection< ValueMetaDataKey,ValueMetaData > **)&jarg1; 
-  argp2 = *(ValueMetaDataKey **)&jarg2; 
+  arg1 = fiftyoneFromJlong< Collection< ValueMetaDataKey,ValueMetaData > * >(jarg1); 
+  argp2 = fiftyoneFromJlong< ValueMetaDataKey * >(jarg2);
   if (!argp2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "Attempt to dereference null ValueMetaDataKey");
     return 0;
@@ -9221,8 +9847,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(ValueMetaData **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -9236,7 +9867,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Collection< ValueMetaDataKey,ValueMetaData > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Collection< ValueMetaDataKey,ValueMetaData > * >(jarg1); 
   arg2 = (uint32_t)jarg2; 
   {
     try {
@@ -9287,8 +9918,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(ValueMetaData **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -9301,7 +9937,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Collection< ValueMetaDataKey,ValueMetaData > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Collection< ValueMetaDataKey,ValueMetaData > * >(jarg1); 
   {
     try {
       result = (uint32_t)(arg1)->getSize();;
@@ -9351,6 +9987,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jlong)result; 
   return jresult;
@@ -9362,7 +10003,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(MetaData **)&jarg1; 
+  arg1 = fiftyoneFromJlong< MetaData * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -9412,6 +10053,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -9424,7 +10070,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(MetaData **)&jarg1; 
+  arg1 = fiftyoneFromJlong< MetaData * >(jarg1); 
   {
     try {
       result = (Collection< byte,ComponentMetaData > *)(arg1)->getComponents();;
@@ -9474,8 +10120,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Collection< byte,ComponentMetaData > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -9488,7 +10139,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(MetaData **)&jarg1; 
+  arg1 = fiftyoneFromJlong< MetaData * >(jarg1); 
   {
     try {
       result = (Collection< std::string,PropertyMetaData > *)(arg1)->getProperties();;
@@ -9538,8 +10189,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Collection< std::string,PropertyMetaData > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -9552,7 +10208,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(MetaData **)&jarg1; 
+  arg1 = fiftyoneFromJlong< MetaData * >(jarg1); 
   {
     try {
       result = (Collection< uint32_t,ProfileMetaData > *)(arg1)->getProfiles();;
@@ -9602,8 +10258,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Collection< uint32_t,ProfileMetaData > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -9616,7 +10277,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(MetaData **)&jarg1; 
+  arg1 = fiftyoneFromJlong< MetaData * >(jarg1); 
   {
     try {
       result = (Collection< ValueMetaDataKey,ValueMetaData > *)(arg1)->getValues();;
@@ -9666,8 +10327,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Collection< ValueMetaDataKey,ValueMetaData > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -9682,8 +10348,8 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jcls;
   (void)jarg1_;
   (void)jarg2_;
-  arg1 = *(MetaData **)&jarg1; 
-  arg2 = *(PropertyMetaData **)&jarg2; 
+  arg1 = fiftyoneFromJlong< MetaData * >(jarg1); 
+  arg2 = fiftyoneFromJlong< PropertyMetaData * >(jarg2); 
   {
     try {
       result = (Collection< ValueMetaDataKey,ValueMetaData > *)(arg1)->getValuesForProperty(arg2);;
@@ -9733,8 +10399,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Collection< ValueMetaDataKey,ValueMetaData > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -9749,8 +10420,8 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jcls;
   (void)jarg1_;
   (void)jarg2_;
-  arg1 = *(MetaData **)&jarg1; 
-  arg2 = *(ProfileMetaData **)&jarg2; 
+  arg1 = fiftyoneFromJlong< MetaData * >(jarg1); 
+  arg2 = fiftyoneFromJlong< ProfileMetaData * >(jarg2); 
   {
     try {
       result = (Collection< ValueMetaDataKey,ValueMetaData > *)(arg1)->getValuesForProfile(arg2);;
@@ -9800,8 +10471,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Collection< ValueMetaDataKey,ValueMetaData > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -9816,8 +10492,8 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jcls;
   (void)jarg1_;
   (void)jarg2_;
-  arg1 = *(MetaData **)&jarg1; 
-  arg2 = *(ProfileMetaData **)&jarg2; 
+  arg1 = fiftyoneFromJlong< MetaData * >(jarg1); 
+  arg2 = fiftyoneFromJlong< ProfileMetaData * >(jarg2); 
   {
     try {
       result = (ComponentMetaData *)(arg1)->getComponentForProfile(arg2);;
@@ -9867,8 +10543,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(ComponentMetaData **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -9883,8 +10564,8 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jcls;
   (void)jarg1_;
   (void)jarg2_;
-  arg1 = *(MetaData **)&jarg1; 
-  arg2 = *(PropertyMetaData **)&jarg2; 
+  arg1 = fiftyoneFromJlong< MetaData * >(jarg1); 
+  arg2 = fiftyoneFromJlong< PropertyMetaData * >(jarg2); 
   {
     try {
       result = (ComponentMetaData *)(arg1)->getComponentForProperty(arg2);;
@@ -9934,8 +10615,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(ComponentMetaData **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -9950,8 +10636,8 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jcls;
   (void)jarg1_;
   (void)jarg2_;
-  arg1 = *(MetaData **)&jarg1; 
-  arg2 = *(ComponentMetaData **)&jarg2; 
+  arg1 = fiftyoneFromJlong< MetaData * >(jarg1); 
+  arg2 = fiftyoneFromJlong< ComponentMetaData * >(jarg2); 
   {
     try {
       result = (ProfileMetaData *)(arg1)->getDefaultProfileForComponent(arg2);;
@@ -10001,8 +10687,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(ProfileMetaData **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -10017,8 +10708,8 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jcls;
   (void)jarg1_;
   (void)jarg2_;
-  arg1 = *(MetaData **)&jarg1; 
-  arg2 = *(PropertyMetaData **)&jarg2; 
+  arg1 = fiftyoneFromJlong< MetaData * >(jarg1); 
+  arg2 = fiftyoneFromJlong< PropertyMetaData * >(jarg2); 
   {
     try {
       result = (ValueMetaData *)(arg1)->getDefaultValueForProperty(arg2);;
@@ -10068,8 +10759,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(ValueMetaData **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -10084,8 +10780,8 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jcls;
   (void)jarg1_;
   (void)jarg2_;
-  arg1 = *(MetaData **)&jarg1; 
-  arg2 = *(ComponentMetaData **)&jarg2; 
+  arg1 = fiftyoneFromJlong< MetaData * >(jarg1); 
+  arg2 = fiftyoneFromJlong< ComponentMetaData * >(jarg2); 
   {
     try {
       result = (Collection< std::string,PropertyMetaData > *)(arg1)->getPropertiesForComponent(arg2);;
@@ -10135,8 +10831,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Collection< std::string,PropertyMetaData > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -10151,8 +10852,8 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jcls;
   (void)jarg1_;
   (void)jarg2_;
-  arg1 = *(MetaData **)&jarg1; 
-  arg2 = *(ValueMetaData **)&jarg2; 
+  arg1 = fiftyoneFromJlong< MetaData * >(jarg1); 
+  arg2 = fiftyoneFromJlong< ValueMetaData * >(jarg2); 
   {
     try {
       result = (PropertyMetaData *)(arg1)->getPropertyForValue(arg2);;
@@ -10202,8 +10903,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(PropertyMetaData **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -10213,7 +10919,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(EngineBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< EngineBase * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -10263,6 +10969,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -10274,7 +10985,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(EngineBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< EngineBase * >(jarg1); 
   if(!jarg2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "null string");
     return ;
@@ -10333,6 +11044,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -10344,7 +11060,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(EngineBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< EngineBase * >(jarg1); 
   if(!jarg2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "null string");
     return ;
@@ -10403,6 +11119,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -10415,7 +11136,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(EngineBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< EngineBase * >(jarg1); 
   {
     try {
       result = (MetaData *)(arg1)->getMetaData();;
@@ -10465,8 +11186,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(MetaData **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -10479,7 +11205,7 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(EngineBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< EngineBase * >(jarg1); 
   {
     try {
       result = (bool)(arg1)->getAutomaticUpdatesEnabled();;
@@ -10529,6 +11255,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -10545,8 +11276,8 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jcls;
   (void)jarg1_;
   (void)jarg2_;
-  arg1 = *(EngineBase **)&jarg1; 
-  arg2 = *(EvidenceBase **)&jarg2; 
+  arg1 = fiftyoneFromJlong< EngineBase * >(jarg1); 
+  arg2 = fiftyoneFromJlong< EvidenceBase * >(jarg2); 
   {
     try {
       result = (ResultsBase *)(arg1)->processBase(arg2);;
@@ -10596,8 +11327,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(ResultsBase **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -10608,7 +11344,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(EngineBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< EngineBase * >(jarg1); 
   {
     try {
       (arg1)->refreshData();;
@@ -10658,6 +11394,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -10669,12 +11410,18 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(EngineBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< EngineBase * >(jarg1); 
   arg2 = 0;
   if (jarg2) {
     arg2 = (char *)jenv->GetStringUTFChars(jarg2, 0);
     if (!arg2) return ;
   }
+  
+  if (!arg2) {
+    SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "The file name is null");
+    return ;
+  }
+  
   {
     try {
       (arg1)->refreshData((char const *)arg2);;
@@ -10724,6 +11471,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
   if (arg2) jenv->ReleaseStringUTFChars(jarg2, (const char *)arg2);
 }
@@ -10733,40 +11485,35 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   EngineBase *arg1 = 0 ;
   unsigned char *arg2 = (unsigned char *)0 ;
   long arg3 ;
+  std::unique_ptr< unsigned char [] > buffer2 ;
   
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(EngineBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< EngineBase * >(jarg1); 
   {
-    /*@SWIG:../../../../../cxx/src/common/JavaTypes.i,28,JAVA_UBYTE_ARR_TYPEMAP_BODY@*/    long arrSize = 0;
+    /*@SWIG:../../../../../cxx/src/common/JavaTypes.i,33,JAVA_UBYTE_ARR_TYPEMAP_BODY@*/    long arrSize = 0;
     if (jarg2 != NULL) {
       // Get the number of bytes in the byte array.
       arrSize = jenv->GetArrayLength(jarg2);
-      // Allocate memory for the destination byte array used internally by
-      // the data set. This memory is required for the lifetime of the data
-      // set.
-      arg2 = (unsigned char*)malloc(arrSize);
-      if (arg2 == NULL) {
+      // Copy the byte array into memory that is freed when the call
+      // returns, by any way it returns. The C++ code copies anything it
+      // keeps. The copy has a byte more than the array, so an empty array
+      // is never passed as null.
+      buffer2.reset(new (std::nothrow) unsigned char[(size_t)arrSize + 1]);
+      if (!buffer2) {
         SWIG_JavaThrowException(
           jenv,
-          SWIG_JavaRuntimeException,
+          SWIG_JavaOutOfMemoryError,
           "Failed to allocate memory to copy the input byte array.");
         return ;
       }
-      // Attempt to get a pointer to the data within the jbyteArray.
-      jbyte* data = jenv->GetByteArrayElements(jarg2, NULL);
-      if (data == NULL) {
-        SWIG_JavaThrowException(
-          jenv,
-          SWIG_JavaRuntimeException,
-          "Failed to obtain pointer to the input byte array.");
-        return ;
-      }
-      // Copy the input byte array to the destination and release the
-      // reference to source pointer.
-      memcpy(arg2, data, arrSize);
-      jenv->ReleaseByteArrayElements(jarg2, data, JNI_ABORT);
+      jenv->GetByteArrayRegion(
+        jarg2,
+        0,
+        (jsize)arrSize,
+        reinterpret_cast<jbyte *>(buffer2.get()));
+      arg2 = buffer2.get();
     }
     else {
       // Let the underlying C implementation throw the null pointer exception.
@@ -10824,6 +11571,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
   
 }
@@ -10837,7 +11589,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(EngineBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< EngineBase * >(jarg1); 
   {
     try {
       result = (arg1)->getDataUpdateUrl();;
@@ -10887,6 +11639,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -10901,7 +11658,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(EngineBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< EngineBase * >(jarg1); 
   {
     try {
       result = (arg1)->getPublishedTime();;
@@ -10951,8 +11708,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Date **)&jresult = new Date(result); 
+  jresult = fiftyoneToJlong< Date * >(new Date(result)); 
   return jresult;
 }
 
@@ -10965,7 +11727,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(EngineBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< EngineBase * >(jarg1); 
   {
     try {
       result = (arg1)->getUpdateAvailableTime();;
@@ -11015,8 +11777,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Date **)&jresult = new Date(result); 
+  jresult = fiftyoneToJlong< Date * >(new Date(result)); 
   return jresult;
 }
 
@@ -11029,7 +11796,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(EngineBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< EngineBase * >(jarg1); 
   {
     try {
       result = (arg1)->getDataFilePath();;
@@ -11079,6 +11846,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -11093,7 +11865,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(EngineBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< EngineBase * >(jarg1); 
   {
     try {
       result = (arg1)->getDataFileTempPath();;
@@ -11143,6 +11915,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -11157,7 +11934,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(EngineBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< EngineBase * >(jarg1); 
   {
     try {
       result = (arg1)->getProduct();;
@@ -11207,6 +11984,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -11221,7 +12003,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(EngineBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< EngineBase * >(jarg1); 
   {
     try {
       result = (arg1)->getType();;
@@ -11271,6 +12053,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -11285,7 +12072,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(EngineBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< EngineBase * >(jarg1); 
   {
     try {
       result = (std::vector< std::string > *)(arg1)->getKeys();;
@@ -11335,8 +12122,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< std::string > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -11349,7 +12141,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(EngineBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< EngineBase * >(jarg1); 
   {
     try {
       result = (arg1)->getRequiredProperties();;
@@ -11399,8 +12191,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< std::string > **)&jresult = new std::vector< std::string >(result); 
+  jresult = fiftyoneToJlong< std::vector< std::string > * >(new std::vector< std::string >(result)); 
   return jresult;
 }
 
@@ -11413,7 +12210,7 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(EngineBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< EngineBase * >(jarg1); 
   {
     try {
       result = (bool)(arg1)->getIsThreadSafe();;
@@ -11463,6 +12260,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -11477,7 +12279,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(WeightedValue< std::string > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< WeightedValue< std::string > * >(jarg1); 
   {
     try {
       result = (arg1)->getValue();;
@@ -11527,6 +12329,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -11540,7 +12347,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(WeightedValue< std::string > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< WeightedValue< std::string > * >(jarg1); 
   if(!jarg2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "null string");
     return ;
@@ -11598,6 +12405,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -11610,7 +12422,7 @@ SWIGEXPORT jfloat JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(WeightedValue< std::string > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< WeightedValue< std::string > * >(jarg1); 
   {
     try {
       result = (float)(arg1)->getWeight();;
@@ -11660,6 +12472,11 @@ SWIGEXPORT jfloat JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jfloat)result; 
   return jresult;
@@ -11674,7 +12491,7 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(WeightedValue< std::string > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< WeightedValue< std::string > * >(jarg1); 
   {
     try {
       result = (uint16_t)WeightedValue_Sl_std_string_Sg__getShortRawWeight(arg1);;
@@ -11724,6 +12541,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -11737,7 +12559,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(WeightedValue< std::string > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< WeightedValue< std::string > * >(jarg1); 
   arg2 = (uint16_t)jarg2; 
   {
     try {
@@ -11788,6 +12610,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -11797,7 +12624,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(WeightedValue< std::string > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< WeightedValue< std::string > * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -11847,6 +12674,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -11859,7 +12691,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(WeightedValue< std::vector< uint8_t > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< WeightedValue< std::vector< uint8_t > > * >(jarg1); 
   {
     try {
       result = (arg1)->getValue();;
@@ -11909,8 +12741,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< uint8_t > **)&jresult = new std::vector< uint8_t >(result); 
+  jresult = fiftyoneToJlong< std::vector< uint8_t > * >(new std::vector< uint8_t >(result)); 
   return jresult;
 }
 
@@ -11924,8 +12761,8 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jcls;
   (void)jarg1_;
   (void)jarg2_;
-  arg1 = *(WeightedValue< std::vector< uint8_t > > **)&jarg1; 
-  argp2 = *(std::vector< uint8_t > **)&jarg2; 
+  arg1 = fiftyoneFromJlong< WeightedValue< std::vector< uint8_t > > * >(jarg1); 
+  argp2 = fiftyoneFromJlong< std::vector< uint8_t > * >(jarg2);
   if (!argp2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "Attempt to dereference null std::vector< uint8_t >");
     return ;
@@ -11980,6 +12817,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -11992,7 +12834,7 @@ SWIGEXPORT jfloat JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(WeightedValue< std::vector< uint8_t > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< WeightedValue< std::vector< uint8_t > > * >(jarg1); 
   {
     try {
       result = (float)(arg1)->getWeight();;
@@ -12042,6 +12884,11 @@ SWIGEXPORT jfloat JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jfloat)result; 
   return jresult;
@@ -12056,7 +12903,7 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(WeightedValue< std::vector< uint8_t > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< WeightedValue< std::vector< uint8_t > > * >(jarg1); 
   {
     try {
       result = (uint16_t)WeightedValue_Sl_std_vector_Sl_uint8_t_Sg__Sg__getShortRawWeight(arg1);;
@@ -12106,6 +12953,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -12119,7 +12971,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(WeightedValue< std::vector< uint8_t > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< WeightedValue< std::vector< uint8_t > > * >(jarg1); 
   arg2 = (uint16_t)jarg2; 
   {
     try {
@@ -12170,6 +13022,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -12179,7 +13036,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(WeightedValue< std::vector< uint8_t > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< WeightedValue< std::vector< uint8_t > > * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -12229,6 +13086,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -12241,7 +13103,7 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(WeightedValue< bool > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< WeightedValue< bool > * >(jarg1); 
   {
     try {
       result = (bool)(arg1)->getValue();;
@@ -12291,6 +13153,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -12304,7 +13171,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(WeightedValue< bool > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< WeightedValue< bool > * >(jarg1); 
   arg2 = jarg2 ? true : false; 
   {
     try {
@@ -12355,6 +13222,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -12367,7 +13239,7 @@ SWIGEXPORT jfloat JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(WeightedValue< bool > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< WeightedValue< bool > * >(jarg1); 
   {
     try {
       result = (float)(arg1)->getWeight();;
@@ -12417,6 +13289,11 @@ SWIGEXPORT jfloat JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jfloat)result; 
   return jresult;
@@ -12431,7 +13308,7 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(WeightedValue< bool > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< WeightedValue< bool > * >(jarg1); 
   {
     try {
       result = (uint16_t)WeightedValue_Sl_bool_Sg__getShortRawWeight(arg1);;
@@ -12481,6 +13358,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -12494,7 +13376,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(WeightedValue< bool > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< WeightedValue< bool > * >(jarg1); 
   arg2 = (uint16_t)jarg2; 
   {
     try {
@@ -12545,6 +13427,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -12554,7 +13441,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(WeightedValue< bool > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< WeightedValue< bool > * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -12604,6 +13491,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -12616,7 +13508,7 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(WeightedValue< int > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< WeightedValue< int > * >(jarg1); 
   {
     try {
       result = (int)(arg1)->getValue();;
@@ -12666,6 +13558,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -12679,7 +13576,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(WeightedValue< int > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< WeightedValue< int > * >(jarg1); 
   arg2 = (int)jarg2; 
   {
     try {
@@ -12730,6 +13627,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -12742,7 +13644,7 @@ SWIGEXPORT jfloat JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(WeightedValue< int > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< WeightedValue< int > * >(jarg1); 
   {
     try {
       result = (float)(arg1)->getWeight();;
@@ -12792,6 +13694,11 @@ SWIGEXPORT jfloat JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jfloat)result; 
   return jresult;
@@ -12806,7 +13713,7 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(WeightedValue< int > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< WeightedValue< int > * >(jarg1); 
   {
     try {
       result = (uint16_t)WeightedValue_Sl_int_Sg__getShortRawWeight(arg1);;
@@ -12856,6 +13763,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -12869,7 +13781,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(WeightedValue< int > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< WeightedValue< int > * >(jarg1); 
   arg2 = (uint16_t)jarg2; 
   {
     try {
@@ -12920,6 +13832,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -12929,7 +13846,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(WeightedValue< int > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< WeightedValue< int > * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -12979,6 +13896,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -12991,7 +13913,7 @@ SWIGEXPORT jdouble JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(WeightedValue< double > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< WeightedValue< double > * >(jarg1); 
   {
     try {
       result = (double)(arg1)->getValue();;
@@ -13041,6 +13963,11 @@ SWIGEXPORT jdouble JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jdouble)result; 
   return jresult;
@@ -13054,7 +13981,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(WeightedValue< double > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< WeightedValue< double > * >(jarg1); 
   arg2 = (double)jarg2; 
   {
     try {
@@ -13105,6 +14032,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -13117,7 +14049,7 @@ SWIGEXPORT jfloat JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(WeightedValue< double > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< WeightedValue< double > * >(jarg1); 
   {
     try {
       result = (float)(arg1)->getWeight();;
@@ -13167,6 +14099,11 @@ SWIGEXPORT jfloat JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jfloat)result; 
   return jresult;
@@ -13181,7 +14118,7 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(WeightedValue< double > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< WeightedValue< double > * >(jarg1); 
   {
     try {
       result = (uint16_t)WeightedValue_Sl_double_Sg__getShortRawWeight(arg1);;
@@ -13231,6 +14168,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -13244,7 +14186,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(WeightedValue< double > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< WeightedValue< double > * >(jarg1); 
   arg2 = (uint16_t)jarg2; 
   {
     try {
@@ -13295,6 +14237,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -13304,7 +14251,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(WeightedValue< double > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< WeightedValue< double > * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -13352,6 +14299,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -13411,6 +14363,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -13474,6 +14431,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -13535,6 +14497,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -13545,39 +14512,34 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   jlong jresult = 0 ;
   unsigned char *arg1 = (unsigned char *)0 ;
   fiftyoneDegreesIpType arg2 ;
+  std::unique_ptr< unsigned char [] > buffer1 ;
   IpAddress *result = 0 ;
   
   (void)jenv;
   (void)jcls;
   {
-    /*@SWIG:../../../../../cxx/src/common/JavaTypes.i,28,JAVA_UBYTE_ARR_TYPEMAP_BODY@*/    long arrSize = 0;
+    /*@SWIG:../../../../../cxx/src/common/JavaTypes.i,33,JAVA_UBYTE_ARR_TYPEMAP_BODY@*/    long arrSize = 0;
     if (jarg1 != NULL) {
       // Get the number of bytes in the byte array.
       arrSize = jenv->GetArrayLength(jarg1);
-      // Allocate memory for the destination byte array used internally by
-      // the data set. This memory is required for the lifetime of the data
-      // set.
-      arg1 = (unsigned char*)malloc(arrSize);
-      if (arg1 == NULL) {
+      // Copy the byte array into memory that is freed when the call
+      // returns, by any way it returns. The C++ code copies anything it
+      // keeps. The copy has a byte more than the array, so an empty array
+      // is never passed as null.
+      buffer1.reset(new (std::nothrow) unsigned char[(size_t)arrSize + 1]);
+      if (!buffer1) {
         SWIG_JavaThrowException(
           jenv,
-          SWIG_JavaRuntimeException,
+          SWIG_JavaOutOfMemoryError,
           "Failed to allocate memory to copy the input byte array.");
         return 0;
       }
-      // Attempt to get a pointer to the data within the jbyteArray.
-      jbyte* data = jenv->GetByteArrayElements(jarg1, NULL);
-      if (data == NULL) {
-        SWIG_JavaThrowException(
-          jenv,
-          SWIG_JavaRuntimeException,
-          "Failed to obtain pointer to the input byte array.");
-        return 0;
-      }
-      // Copy the input byte array to the destination and release the
-      // reference to source pointer.
-      memcpy(arg1, data, arrSize);
-      jenv->ReleaseByteArrayElements(jarg1, data, JNI_ABORT);
+      jenv->GetByteArrayRegion(
+        jarg1,
+        0,
+        (jsize)arrSize,
+        reinterpret_cast<jbyte *>(buffer1.get()));
+      arg1 = buffer1.get();
     }
     else {
       // Let the underlying C implementation throw the null pointer exception.
@@ -13635,8 +14597,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(IpAddress **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   
   return jresult;
 }
@@ -13654,6 +14621,12 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     arg1 = (char *)jenv->GetStringUTFChars(jarg1, 0);
     if (!arg1) return 0;
   }
+  
+  if (!arg1) {
+    SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "The IP address is null");
+    return 0;
+  }
+  
   {
     try {
       result = (IpAddress *)new IpAddress((char const *)arg1);;
@@ -13703,8 +14676,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(IpAddress **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   if (arg1) jenv->ReleaseStringUTFChars(jarg1, (const char *)arg1);
   return jresult;
 }
@@ -13714,40 +14692,35 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   IpAddress *arg1 = 0 ;
   unsigned char *arg2 = (unsigned char *)0 ;
   uint32_t arg3 ;
+  std::unique_ptr< unsigned char [] > buffer2 ;
   
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(IpAddress **)&jarg1; 
+  arg1 = fiftyoneFromJlong< IpAddress * >(jarg1); 
   {
-    /*@SWIG:../../../../../cxx/src/common/JavaTypes.i,28,JAVA_UBYTE_ARR_TYPEMAP_BODY@*/    long arrSize = 0;
+    /*@SWIG:../../../../../cxx/src/common/JavaTypes.i,33,JAVA_UBYTE_ARR_TYPEMAP_BODY@*/    long arrSize = 0;
     if (jarg2 != NULL) {
       // Get the number of bytes in the byte array.
       arrSize = jenv->GetArrayLength(jarg2);
-      // Allocate memory for the destination byte array used internally by
-      // the data set. This memory is required for the lifetime of the data
-      // set.
-      arg2 = (unsigned char*)malloc(arrSize);
-      if (arg2 == NULL) {
+      // Copy the byte array into memory that is freed when the call
+      // returns, by any way it returns. The C++ code copies anything it
+      // keeps. The copy has a byte more than the array, so an empty array
+      // is never passed as null.
+      buffer2.reset(new (std::nothrow) unsigned char[(size_t)arrSize + 1]);
+      if (!buffer2) {
         SWIG_JavaThrowException(
           jenv,
-          SWIG_JavaRuntimeException,
+          SWIG_JavaOutOfMemoryError,
           "Failed to allocate memory to copy the input byte array.");
         return ;
       }
-      // Attempt to get a pointer to the data within the jbyteArray.
-      jbyte* data = jenv->GetByteArrayElements(jarg2, NULL);
-      if (data == NULL) {
-        SWIG_JavaThrowException(
-          jenv,
-          SWIG_JavaRuntimeException,
-          "Failed to obtain pointer to the input byte array.");
-        return ;
-      }
-      // Copy the input byte array to the destination and release the
-      // reference to source pointer.
-      memcpy(arg2, data, arrSize);
-      jenv->ReleaseByteArrayElements(jarg2, data, JNI_ABORT);
+      jenv->GetByteArrayRegion(
+        jarg2,
+        0,
+        (jsize)arrSize,
+        reinterpret_cast<jbyte *>(buffer2.get()));
+      arg2 = buffer2.get();
     }
     else {
       // Let the underlying C implementation throw the null pointer exception.
@@ -13805,6 +14778,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
   
 }
@@ -13818,7 +14796,7 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(IpAddress **)&jarg1; 
+  arg1 = fiftyoneFromJlong< IpAddress * >(jarg1); 
   {
     try {
       result = (fiftyoneDegreesIpType)(arg1)->getType();;
@@ -13868,6 +14846,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -13879,7 +14862,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(IpAddress **)&jarg1; 
+  arg1 = fiftyoneFromJlong< IpAddress * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -13927,6 +14910,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -13988,8 +14976,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< WeightedValue< std::string > > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -14002,7 +14995,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< std::string > > **)&jarg1;
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< std::string > > * >(jarg1);
   if (!arg1) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "std::vector< WeightedValue< std::string > > const & is null");
     return 0;
@@ -14056,8 +15049,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< WeightedValue< std::string > > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -14070,7 +15068,7 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< std::string > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< std::string > > * >(jarg1); 
   {
     try {
       result = (bool)((std::vector< WeightedValue< std::string > > const *)arg1)->empty();;
@@ -14120,6 +15118,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -14132,7 +15135,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< std::string > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< std::string > > * >(jarg1); 
   {
     try {
       (arg1)->clear();;
@@ -14182,6 +15185,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -14196,7 +15204,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jcls;
   (void)jarg2_;
   arg1 = jarg1; 
-  arg2 = *(WeightedValue< std::string > **)&jarg2;
+  arg2 = fiftyoneFromJlong< WeightedValue< std::string > * >(jarg2);
   if (!arg2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "WeightedValue< std::string > const & is null");
     return 0;
@@ -14255,8 +15263,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< WeightedValue< std::string > > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -14269,7 +15282,7 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< std::string > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< std::string > > * >(jarg1); 
   {
     try {
       try {
@@ -14324,6 +15337,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -14337,7 +15355,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< std::string > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< std::string > > * >(jarg1); 
   arg2 = jarg2; 
   {
     try {
@@ -14396,6 +15414,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -14408,7 +15431,7 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< std::string > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< std::string > > * >(jarg1); 
   {
     try {
       try {
@@ -14463,6 +15486,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -14477,8 +15505,8 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jcls;
   (void)jarg1_;
   (void)jarg2_;
-  arg1 = *(std::vector< WeightedValue< std::string > > **)&jarg1; 
-  arg2 = *(std::vector< WeightedValue< std::string > >::value_type **)&jarg2;
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< std::string > > * >(jarg1); 
+  arg2 = fiftyoneFromJlong< std::vector< WeightedValue< std::string > >::value_type * >(jarg2);
   if (!arg2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "std::vector< WeightedValue< std::string > >::value_type const & is null");
     return ;
@@ -14532,6 +15560,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -14545,9 +15578,9 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jcls;
   (void)jarg1_;
   (void)jarg3_;
-  arg1 = *(std::vector< WeightedValue< std::string > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< std::string > > * >(jarg1); 
   arg2 = jarg2; 
-  arg3 = *(std::vector< WeightedValue< std::string > >::value_type **)&jarg3;
+  arg3 = fiftyoneFromJlong< std::vector< WeightedValue< std::string > >::value_type * >(jarg3);
   if (!arg3) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "std::vector< WeightedValue< std::string > >::value_type const & is null");
     return ;
@@ -14606,6 +15639,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -14619,7 +15657,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< std::string > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< std::string > > * >(jarg1); 
   arg2 = jarg2; 
   {
     try {
@@ -14675,8 +15713,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< WeightedValue< std::string > >::value_type **)&jresult = new std::vector< WeightedValue< std::string > >::value_type(result); 
+  jresult = fiftyoneToJlong< std::vector< WeightedValue< std::string > >::value_type * >(new std::vector< WeightedValue< std::string > >::value_type(result)); 
   return jresult;
 }
 
@@ -14690,7 +15733,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< std::string > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< std::string > > * >(jarg1); 
   arg2 = jarg2; 
   {
     try {
@@ -14746,8 +15789,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< WeightedValue< std::string > >::value_type **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -14763,9 +15811,9 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jcls;
   (void)jarg1_;
   (void)jarg3_;
-  arg1 = *(std::vector< WeightedValue< std::string > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< std::string > > * >(jarg1); 
   arg2 = jarg2; 
-  arg3 = *(std::vector< WeightedValue< std::string > >::value_type **)&jarg3;
+  arg3 = fiftyoneFromJlong< std::vector< WeightedValue< std::string > >::value_type * >(jarg3);
   if (!arg3) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "std::vector< WeightedValue< std::string > >::value_type const & is null");
     return 0;
@@ -14824,8 +15872,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< WeightedValue< std::string > >::value_type **)&jresult = new std::vector< WeightedValue< std::string > >::value_type(result); 
+  jresult = fiftyoneToJlong< std::vector< WeightedValue< std::string > >::value_type * >(new std::vector< WeightedValue< std::string > >::value_type(result)); 
   return jresult;
 }
 
@@ -14838,7 +15891,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< std::string > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< std::string > > * >(jarg1); 
   arg2 = jarg2; 
   arg3 = jarg3; 
   {
@@ -14895,6 +15948,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -14904,7 +15962,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(std::vector< WeightedValue< std::string > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< std::string > > * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -14952,6 +16010,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -15013,8 +16076,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< WeightedValue< std::vector< uint8_t > > > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -15027,7 +16095,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< std::vector< uint8_t > > > **)&jarg1;
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< std::vector< uint8_t > > > * >(jarg1);
   if (!arg1) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "std::vector< WeightedValue< std::vector< uint8_t > > > const & is null");
     return 0;
@@ -15081,8 +16149,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< WeightedValue< std::vector< uint8_t > > > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -15095,7 +16168,7 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< std::vector< uint8_t > > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< std::vector< uint8_t > > > * >(jarg1); 
   {
     try {
       result = (bool)((std::vector< WeightedValue< std::vector< uint8_t > > > const *)arg1)->empty();;
@@ -15145,6 +16218,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -15157,7 +16235,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< std::vector< uint8_t > > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< std::vector< uint8_t > > > * >(jarg1); 
   {
     try {
       (arg1)->clear();;
@@ -15207,6 +16285,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -15221,7 +16304,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jcls;
   (void)jarg2_;
   arg1 = jarg1; 
-  arg2 = *(WeightedValue< std::vector< uint8_t > > **)&jarg2;
+  arg2 = fiftyoneFromJlong< WeightedValue< std::vector< uint8_t > > * >(jarg2);
   if (!arg2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "WeightedValue< std::vector< uint8_t > > const & is null");
     return 0;
@@ -15280,8 +16363,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< WeightedValue< std::vector< uint8_t > > > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -15294,7 +16382,7 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< std::vector< uint8_t > > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< std::vector< uint8_t > > > * >(jarg1); 
   {
     try {
       try {
@@ -15349,6 +16437,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -15362,7 +16455,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< std::vector< uint8_t > > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< std::vector< uint8_t > > > * >(jarg1); 
   arg2 = jarg2; 
   {
     try {
@@ -15421,6 +16514,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -15433,7 +16531,7 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< std::vector< uint8_t > > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< std::vector< uint8_t > > > * >(jarg1); 
   {
     try {
       try {
@@ -15488,6 +16586,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -15502,8 +16605,8 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jcls;
   (void)jarg1_;
   (void)jarg2_;
-  arg1 = *(std::vector< WeightedValue< std::vector< uint8_t > > > **)&jarg1; 
-  arg2 = *(std::vector< WeightedValue< std::vector< unsigned char > > >::value_type **)&jarg2;
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< std::vector< uint8_t > > > * >(jarg1); 
+  arg2 = fiftyoneFromJlong< std::vector< WeightedValue< std::vector< unsigned char > > >::value_type * >(jarg2);
   if (!arg2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "std::vector< WeightedValue< std::vector< unsigned char > > >::value_type const & is null");
     return ;
@@ -15557,6 +16660,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -15570,9 +16678,9 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jcls;
   (void)jarg1_;
   (void)jarg3_;
-  arg1 = *(std::vector< WeightedValue< std::vector< uint8_t > > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< std::vector< uint8_t > > > * >(jarg1); 
   arg2 = jarg2; 
-  arg3 = *(std::vector< WeightedValue< std::vector< unsigned char > > >::value_type **)&jarg3;
+  arg3 = fiftyoneFromJlong< std::vector< WeightedValue< std::vector< unsigned char > > >::value_type * >(jarg3);
   if (!arg3) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "std::vector< WeightedValue< std::vector< unsigned char > > >::value_type const & is null");
     return ;
@@ -15631,6 +16739,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -15644,7 +16757,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< std::vector< uint8_t > > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< std::vector< uint8_t > > > * >(jarg1); 
   arg2 = jarg2; 
   {
     try {
@@ -15700,8 +16813,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< WeightedValue< std::vector< unsigned char > > >::value_type **)&jresult = new std::vector< WeightedValue< std::vector< unsigned char > > >::value_type(result); 
+  jresult = fiftyoneToJlong< std::vector< WeightedValue< std::vector< unsigned char > > >::value_type * >(new std::vector< WeightedValue< std::vector< unsigned char > > >::value_type(result)); 
   return jresult;
 }
 
@@ -15715,7 +16833,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< std::vector< uint8_t > > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< std::vector< uint8_t > > > * >(jarg1); 
   arg2 = jarg2; 
   {
     try {
@@ -15771,8 +16889,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< WeightedValue< std::vector< unsigned char > > >::value_type **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -15788,9 +16911,9 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jcls;
   (void)jarg1_;
   (void)jarg3_;
-  arg1 = *(std::vector< WeightedValue< std::vector< uint8_t > > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< std::vector< uint8_t > > > * >(jarg1); 
   arg2 = jarg2; 
-  arg3 = *(std::vector< WeightedValue< std::vector< unsigned char > > >::value_type **)&jarg3;
+  arg3 = fiftyoneFromJlong< std::vector< WeightedValue< std::vector< unsigned char > > >::value_type * >(jarg3);
   if (!arg3) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "std::vector< WeightedValue< std::vector< unsigned char > > >::value_type const & is null");
     return 0;
@@ -15849,8 +16972,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< WeightedValue< std::vector< unsigned char > > >::value_type **)&jresult = new std::vector< WeightedValue< std::vector< unsigned char > > >::value_type(result); 
+  jresult = fiftyoneToJlong< std::vector< WeightedValue< std::vector< unsigned char > > >::value_type * >(new std::vector< WeightedValue< std::vector< unsigned char > > >::value_type(result)); 
   return jresult;
 }
 
@@ -15863,7 +16991,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< std::vector< uint8_t > > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< std::vector< uint8_t > > > * >(jarg1); 
   arg2 = jarg2; 
   arg3 = jarg3; 
   {
@@ -15920,6 +17048,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -15929,7 +17062,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(std::vector< WeightedValue< std::vector< uint8_t > > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< std::vector< uint8_t > > > * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -15977,6 +17110,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -16038,8 +17176,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< WeightedValue< bool > > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -16052,7 +17195,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< bool > > **)&jarg1;
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< bool > > * >(jarg1);
   if (!arg1) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "std::vector< WeightedValue< bool > > const & is null");
     return 0;
@@ -16106,8 +17249,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< WeightedValue< bool > > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -16120,7 +17268,7 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< bool > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< bool > > * >(jarg1); 
   {
     try {
       result = (bool)((std::vector< WeightedValue< bool > > const *)arg1)->empty();;
@@ -16170,6 +17318,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -16182,7 +17335,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< bool > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< bool > > * >(jarg1); 
   {
     try {
       (arg1)->clear();;
@@ -16232,6 +17385,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -16246,7 +17404,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jcls;
   (void)jarg2_;
   arg1 = jarg1; 
-  arg2 = *(WeightedValue< bool > **)&jarg2;
+  arg2 = fiftyoneFromJlong< WeightedValue< bool > * >(jarg2);
   if (!arg2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "WeightedValue< bool > const & is null");
     return 0;
@@ -16305,8 +17463,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< WeightedValue< bool > > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -16319,7 +17482,7 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< bool > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< bool > > * >(jarg1); 
   {
     try {
       try {
@@ -16374,6 +17537,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -16387,7 +17555,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< bool > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< bool > > * >(jarg1); 
   arg2 = jarg2; 
   {
     try {
@@ -16446,6 +17614,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -16458,7 +17631,7 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< bool > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< bool > > * >(jarg1); 
   {
     try {
       try {
@@ -16513,6 +17686,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -16527,8 +17705,8 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jcls;
   (void)jarg1_;
   (void)jarg2_;
-  arg1 = *(std::vector< WeightedValue< bool > > **)&jarg1; 
-  arg2 = *(std::vector< WeightedValue< bool > >::value_type **)&jarg2;
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< bool > > * >(jarg1); 
+  arg2 = fiftyoneFromJlong< std::vector< WeightedValue< bool > >::value_type * >(jarg2);
   if (!arg2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "std::vector< WeightedValue< bool > >::value_type const & is null");
     return ;
@@ -16582,6 +17760,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -16595,9 +17778,9 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jcls;
   (void)jarg1_;
   (void)jarg3_;
-  arg1 = *(std::vector< WeightedValue< bool > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< bool > > * >(jarg1); 
   arg2 = jarg2; 
-  arg3 = *(std::vector< WeightedValue< bool > >::value_type **)&jarg3;
+  arg3 = fiftyoneFromJlong< std::vector< WeightedValue< bool > >::value_type * >(jarg3);
   if (!arg3) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "std::vector< WeightedValue< bool > >::value_type const & is null");
     return ;
@@ -16656,6 +17839,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -16669,7 +17857,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< bool > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< bool > > * >(jarg1); 
   arg2 = jarg2; 
   {
     try {
@@ -16725,8 +17913,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< WeightedValue< bool > >::value_type **)&jresult = new std::vector< WeightedValue< bool > >::value_type(result); 
+  jresult = fiftyoneToJlong< std::vector< WeightedValue< bool > >::value_type * >(new std::vector< WeightedValue< bool > >::value_type(result)); 
   return jresult;
 }
 
@@ -16740,7 +17933,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< bool > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< bool > > * >(jarg1); 
   arg2 = jarg2; 
   {
     try {
@@ -16796,8 +17989,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< WeightedValue< bool > >::value_type **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -16813,9 +18011,9 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jcls;
   (void)jarg1_;
   (void)jarg3_;
-  arg1 = *(std::vector< WeightedValue< bool > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< bool > > * >(jarg1); 
   arg2 = jarg2; 
-  arg3 = *(std::vector< WeightedValue< bool > >::value_type **)&jarg3;
+  arg3 = fiftyoneFromJlong< std::vector< WeightedValue< bool > >::value_type * >(jarg3);
   if (!arg3) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "std::vector< WeightedValue< bool > >::value_type const & is null");
     return 0;
@@ -16874,8 +18072,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< WeightedValue< bool > >::value_type **)&jresult = new std::vector< WeightedValue< bool > >::value_type(result); 
+  jresult = fiftyoneToJlong< std::vector< WeightedValue< bool > >::value_type * >(new std::vector< WeightedValue< bool > >::value_type(result)); 
   return jresult;
 }
 
@@ -16888,7 +18091,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< bool > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< bool > > * >(jarg1); 
   arg2 = jarg2; 
   arg3 = jarg3; 
   {
@@ -16945,6 +18148,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -16954,7 +18162,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(std::vector< WeightedValue< bool > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< bool > > * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -17002,6 +18210,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -17063,8 +18276,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< WeightedValue< int > > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -17077,7 +18295,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< int > > **)&jarg1;
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< int > > * >(jarg1);
   if (!arg1) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "std::vector< WeightedValue< int > > const & is null");
     return 0;
@@ -17131,8 +18349,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< WeightedValue< int > > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -17145,7 +18368,7 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< int > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< int > > * >(jarg1); 
   {
     try {
       result = (bool)((std::vector< WeightedValue< int > > const *)arg1)->empty();;
@@ -17195,6 +18418,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -17207,7 +18435,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< int > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< int > > * >(jarg1); 
   {
     try {
       (arg1)->clear();;
@@ -17257,6 +18485,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -17271,7 +18504,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jcls;
   (void)jarg2_;
   arg1 = jarg1; 
-  arg2 = *(WeightedValue< int > **)&jarg2;
+  arg2 = fiftyoneFromJlong< WeightedValue< int > * >(jarg2);
   if (!arg2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "WeightedValue< int > const & is null");
     return 0;
@@ -17330,8 +18563,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< WeightedValue< int > > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -17344,7 +18582,7 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< int > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< int > > * >(jarg1); 
   {
     try {
       try {
@@ -17399,6 +18637,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -17412,7 +18655,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< int > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< int > > * >(jarg1); 
   arg2 = jarg2; 
   {
     try {
@@ -17471,6 +18714,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -17483,7 +18731,7 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< int > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< int > > * >(jarg1); 
   {
     try {
       try {
@@ -17538,6 +18786,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -17552,8 +18805,8 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jcls;
   (void)jarg1_;
   (void)jarg2_;
-  arg1 = *(std::vector< WeightedValue< int > > **)&jarg1; 
-  arg2 = *(std::vector< WeightedValue< int > >::value_type **)&jarg2;
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< int > > * >(jarg1); 
+  arg2 = fiftyoneFromJlong< std::vector< WeightedValue< int > >::value_type * >(jarg2);
   if (!arg2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "std::vector< WeightedValue< int > >::value_type const & is null");
     return ;
@@ -17607,6 +18860,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -17620,9 +18878,9 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jcls;
   (void)jarg1_;
   (void)jarg3_;
-  arg1 = *(std::vector< WeightedValue< int > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< int > > * >(jarg1); 
   arg2 = jarg2; 
-  arg3 = *(std::vector< WeightedValue< int > >::value_type **)&jarg3;
+  arg3 = fiftyoneFromJlong< std::vector< WeightedValue< int > >::value_type * >(jarg3);
   if (!arg3) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "std::vector< WeightedValue< int > >::value_type const & is null");
     return ;
@@ -17681,6 +18939,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -17694,7 +18957,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< int > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< int > > * >(jarg1); 
   arg2 = jarg2; 
   {
     try {
@@ -17750,8 +19013,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< WeightedValue< int > >::value_type **)&jresult = new std::vector< WeightedValue< int > >::value_type(result); 
+  jresult = fiftyoneToJlong< std::vector< WeightedValue< int > >::value_type * >(new std::vector< WeightedValue< int > >::value_type(result)); 
   return jresult;
 }
 
@@ -17765,7 +19033,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< int > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< int > > * >(jarg1); 
   arg2 = jarg2; 
   {
     try {
@@ -17821,8 +19089,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< WeightedValue< int > >::value_type **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -17838,9 +19111,9 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jcls;
   (void)jarg1_;
   (void)jarg3_;
-  arg1 = *(std::vector< WeightedValue< int > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< int > > * >(jarg1); 
   arg2 = jarg2; 
-  arg3 = *(std::vector< WeightedValue< int > >::value_type **)&jarg3;
+  arg3 = fiftyoneFromJlong< std::vector< WeightedValue< int > >::value_type * >(jarg3);
   if (!arg3) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "std::vector< WeightedValue< int > >::value_type const & is null");
     return 0;
@@ -17899,8 +19172,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< WeightedValue< int > >::value_type **)&jresult = new std::vector< WeightedValue< int > >::value_type(result); 
+  jresult = fiftyoneToJlong< std::vector< WeightedValue< int > >::value_type * >(new std::vector< WeightedValue< int > >::value_type(result)); 
   return jresult;
 }
 
@@ -17913,7 +19191,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< int > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< int > > * >(jarg1); 
   arg2 = jarg2; 
   arg3 = jarg3; 
   {
@@ -17970,6 +19248,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -17979,7 +19262,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(std::vector< WeightedValue< int > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< int > > * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -18027,6 +19310,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -18088,8 +19376,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< WeightedValue< double > > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -18102,7 +19395,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< double > > **)&jarg1;
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< double > > * >(jarg1);
   if (!arg1) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "std::vector< WeightedValue< double > > const & is null");
     return 0;
@@ -18156,8 +19449,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< WeightedValue< double > > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -18170,7 +19468,7 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< double > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< double > > * >(jarg1); 
   {
     try {
       result = (bool)((std::vector< WeightedValue< double > > const *)arg1)->empty();;
@@ -18220,6 +19518,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -18232,7 +19535,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< double > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< double > > * >(jarg1); 
   {
     try {
       (arg1)->clear();;
@@ -18282,6 +19585,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -18296,7 +19604,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jcls;
   (void)jarg2_;
   arg1 = jarg1; 
-  arg2 = *(WeightedValue< double > **)&jarg2;
+  arg2 = fiftyoneFromJlong< WeightedValue< double > * >(jarg2);
   if (!arg2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "WeightedValue< double > const & is null");
     return 0;
@@ -18355,8 +19663,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< WeightedValue< double > > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -18369,7 +19682,7 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< double > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< double > > * >(jarg1); 
   {
     try {
       try {
@@ -18424,6 +19737,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -18437,7 +19755,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< double > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< double > > * >(jarg1); 
   arg2 = jarg2; 
   {
     try {
@@ -18496,6 +19814,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -18508,7 +19831,7 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< double > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< double > > * >(jarg1); 
   {
     try {
       try {
@@ -18563,6 +19886,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -18577,8 +19905,8 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jcls;
   (void)jarg1_;
   (void)jarg2_;
-  arg1 = *(std::vector< WeightedValue< double > > **)&jarg1; 
-  arg2 = *(std::vector< WeightedValue< double > >::value_type **)&jarg2;
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< double > > * >(jarg1); 
+  arg2 = fiftyoneFromJlong< std::vector< WeightedValue< double > >::value_type * >(jarg2);
   if (!arg2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "std::vector< WeightedValue< double > >::value_type const & is null");
     return ;
@@ -18632,6 +19960,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -18645,9 +19978,9 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jcls;
   (void)jarg1_;
   (void)jarg3_;
-  arg1 = *(std::vector< WeightedValue< double > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< double > > * >(jarg1); 
   arg2 = jarg2; 
-  arg3 = *(std::vector< WeightedValue< double > >::value_type **)&jarg3;
+  arg3 = fiftyoneFromJlong< std::vector< WeightedValue< double > >::value_type * >(jarg3);
   if (!arg3) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "std::vector< WeightedValue< double > >::value_type const & is null");
     return ;
@@ -18706,6 +20039,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -18719,7 +20057,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< double > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< double > > * >(jarg1); 
   arg2 = jarg2; 
   {
     try {
@@ -18775,8 +20113,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< WeightedValue< double > >::value_type **)&jresult = new std::vector< WeightedValue< double > >::value_type(result); 
+  jresult = fiftyoneToJlong< std::vector< WeightedValue< double > >::value_type * >(new std::vector< WeightedValue< double > >::value_type(result)); 
   return jresult;
 }
 
@@ -18790,7 +20133,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< double > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< double > > * >(jarg1); 
   arg2 = jarg2; 
   {
     try {
@@ -18846,8 +20189,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< WeightedValue< double > >::value_type **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -18863,9 +20211,9 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jcls;
   (void)jarg1_;
   (void)jarg3_;
-  arg1 = *(std::vector< WeightedValue< double > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< double > > * >(jarg1); 
   arg2 = jarg2; 
-  arg3 = *(std::vector< WeightedValue< double > >::value_type **)&jarg3;
+  arg3 = fiftyoneFromJlong< std::vector< WeightedValue< double > >::value_type * >(jarg3);
   if (!arg3) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "std::vector< WeightedValue< double > >::value_type const & is null");
     return 0;
@@ -18924,8 +20272,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< WeightedValue< double > >::value_type **)&jresult = new std::vector< WeightedValue< double > >::value_type(result); 
+  jresult = fiftyoneToJlong< std::vector< WeightedValue< double > >::value_type * >(new std::vector< WeightedValue< double > >::value_type(result)); 
   return jresult;
 }
 
@@ -18938,7 +20291,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(std::vector< WeightedValue< double > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< double > > * >(jarg1); 
   arg2 = jarg2; 
   arg3 = jarg3; 
   {
@@ -18995,6 +20348,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -19004,7 +20362,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(std::vector< WeightedValue< double > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< std::vector< WeightedValue< double > > * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -19052,6 +20410,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -19113,8 +20476,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< std::vector< WeightedValue< std::string > > > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -19127,7 +20495,7 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Value< std::vector< WeightedValue< std::string > > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< std::vector< WeightedValue< std::string > > > * >(jarg1); 
   {
     try {
       result = (bool)(arg1)->hasValue();;
@@ -19177,6 +20545,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -19191,7 +20564,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Value< std::vector< WeightedValue< std::string > > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< std::vector< WeightedValue< std::string > > > * >(jarg1); 
   {
     try {
       result = (char *)(arg1)->getNoValueMessage();;
@@ -19241,6 +20614,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   if (result) jresult = jenv->NewStringUTF((const char *)result);
   return jresult;
@@ -19255,7 +20633,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Value< std::vector< WeightedValue< std::string > > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< std::vector< WeightedValue< std::string > > > * >(jarg1); 
   {
     try {
       result = (arg1)->getValue();;
@@ -19305,8 +20683,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< WeightedValue< std::string > > **)&jresult = new std::vector< WeightedValue< std::string > >(result); 
+  jresult = fiftyoneToJlong< std::vector< WeightedValue< std::string > > * >(new std::vector< WeightedValue< std::string > >(result)); 
   return jresult;
 }
 
@@ -19316,7 +20699,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(Value< std::vector< WeightedValue< std::string > > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< std::vector< WeightedValue< std::string > > > * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -19364,6 +20747,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -19425,8 +20813,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< std::vector< WeightedValue< std::vector< uint8_t > > > > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -19439,7 +20832,7 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Value< std::vector< WeightedValue< std::vector< uint8_t > > > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< std::vector< WeightedValue< std::vector< uint8_t > > > > * >(jarg1); 
   {
     try {
       result = (bool)(arg1)->hasValue();;
@@ -19489,6 +20882,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -19503,7 +20901,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Value< std::vector< WeightedValue< std::vector< uint8_t > > > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< std::vector< WeightedValue< std::vector< uint8_t > > > > * >(jarg1); 
   {
     try {
       result = (char *)(arg1)->getNoValueMessage();;
@@ -19553,6 +20951,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   if (result) jresult = jenv->NewStringUTF((const char *)result);
   return jresult;
@@ -19567,7 +20970,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Value< std::vector< WeightedValue< std::vector< uint8_t > > > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< std::vector< WeightedValue< std::vector< uint8_t > > > > * >(jarg1); 
   {
     try {
       result = (arg1)->getValue();;
@@ -19617,8 +21020,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< WeightedValue< std::vector< uint8_t > > > **)&jresult = new std::vector< WeightedValue< std::vector< uint8_t > > >(result); 
+  jresult = fiftyoneToJlong< std::vector< WeightedValue< std::vector< uint8_t > > > * >(new std::vector< WeightedValue< std::vector< uint8_t > > >(result)); 
   return jresult;
 }
 
@@ -19628,7 +21036,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(Value< std::vector< WeightedValue< std::vector< uint8_t > > > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< std::vector< WeightedValue< std::vector< uint8_t > > > > * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -19676,6 +21084,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -19737,8 +21150,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< std::vector< WeightedValue< bool > > > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -19751,7 +21169,7 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Value< std::vector< WeightedValue< bool > > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< std::vector< WeightedValue< bool > > > * >(jarg1); 
   {
     try {
       result = (bool)(arg1)->hasValue();;
@@ -19801,6 +21219,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -19815,7 +21238,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Value< std::vector< WeightedValue< bool > > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< std::vector< WeightedValue< bool > > > * >(jarg1); 
   {
     try {
       result = (char *)(arg1)->getNoValueMessage();;
@@ -19865,6 +21288,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   if (result) jresult = jenv->NewStringUTF((const char *)result);
   return jresult;
@@ -19879,7 +21307,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Value< std::vector< WeightedValue< bool > > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< std::vector< WeightedValue< bool > > > * >(jarg1); 
   {
     try {
       result = (arg1)->getValue();;
@@ -19929,8 +21357,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< WeightedValue< bool > > **)&jresult = new std::vector< WeightedValue< bool > >(result); 
+  jresult = fiftyoneToJlong< std::vector< WeightedValue< bool > > * >(new std::vector< WeightedValue< bool > >(result)); 
   return jresult;
 }
 
@@ -19940,7 +21373,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(Value< std::vector< WeightedValue< bool > > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< std::vector< WeightedValue< bool > > > * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -19988,6 +21421,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -20049,8 +21487,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< std::vector< WeightedValue< int > > > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -20063,7 +21506,7 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Value< std::vector< WeightedValue< int > > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< std::vector< WeightedValue< int > > > * >(jarg1); 
   {
     try {
       result = (bool)(arg1)->hasValue();;
@@ -20113,6 +21556,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -20127,7 +21575,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Value< std::vector< WeightedValue< int > > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< std::vector< WeightedValue< int > > > * >(jarg1); 
   {
     try {
       result = (char *)(arg1)->getNoValueMessage();;
@@ -20177,6 +21625,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   if (result) jresult = jenv->NewStringUTF((const char *)result);
   return jresult;
@@ -20191,7 +21644,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Value< std::vector< WeightedValue< int > > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< std::vector< WeightedValue< int > > > * >(jarg1); 
   {
     try {
       result = (arg1)->getValue();;
@@ -20241,8 +21694,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< WeightedValue< int > > **)&jresult = new std::vector< WeightedValue< int > >(result); 
+  jresult = fiftyoneToJlong< std::vector< WeightedValue< int > > * >(new std::vector< WeightedValue< int > >(result)); 
   return jresult;
 }
 
@@ -20252,7 +21710,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(Value< std::vector< WeightedValue< int > > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< std::vector< WeightedValue< int > > > * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -20300,6 +21758,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -20361,8 +21824,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< std::vector< WeightedValue< double > > > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -20375,7 +21843,7 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Value< std::vector< WeightedValue< double > > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< std::vector< WeightedValue< double > > > * >(jarg1); 
   {
     try {
       result = (bool)(arg1)->hasValue();;
@@ -20425,6 +21893,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -20439,7 +21912,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Value< std::vector< WeightedValue< double > > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< std::vector< WeightedValue< double > > > * >(jarg1); 
   {
     try {
       result = (char *)(arg1)->getNoValueMessage();;
@@ -20489,6 +21962,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   if (result) jresult = jenv->NewStringUTF((const char *)result);
   return jresult;
@@ -20503,7 +21981,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Value< std::vector< WeightedValue< double > > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< std::vector< WeightedValue< double > > > * >(jarg1); 
   {
     try {
       result = (arg1)->getValue();;
@@ -20553,8 +22031,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< WeightedValue< double > > **)&jresult = new std::vector< WeightedValue< double > >(result); 
+  jresult = fiftyoneToJlong< std::vector< WeightedValue< double > > * >(new std::vector< WeightedValue< double > >(result)); 
   return jresult;
 }
 
@@ -20564,7 +22047,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(Value< std::vector< WeightedValue< double > > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< std::vector< WeightedValue< double > > > * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -20612,6 +22095,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -20673,8 +22161,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< IpAddress > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -20687,7 +22180,7 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Value< IpAddress > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< IpAddress > * >(jarg1); 
   {
     try {
       result = (bool)(arg1)->hasValue();;
@@ -20737,6 +22230,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -20751,7 +22249,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Value< IpAddress > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< IpAddress > * >(jarg1); 
   {
     try {
       result = (char *)(arg1)->getNoValueMessage();;
@@ -20801,6 +22299,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   if (result) jresult = jenv->NewStringUTF((const char *)result);
   return jresult;
@@ -20815,7 +22318,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Value< IpAddress > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< IpAddress > * >(jarg1); 
   {
     try {
       result = (arg1)->getValue();;
@@ -20865,8 +22368,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(IpAddress **)&jresult = new IpAddress(result); 
+  jresult = fiftyoneToJlong< IpAddress * >(new IpAddress(result)); 
   return jresult;
 }
 
@@ -20876,7 +22384,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(Value< IpAddress > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< IpAddress > * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -20924,6 +22432,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -20985,8 +22498,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< std::vector< uint8_t > > **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -20999,7 +22517,7 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Value< std::vector< uint8_t > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< std::vector< uint8_t > > * >(jarg1); 
   {
     try {
       result = (bool)(arg1)->hasValue();;
@@ -21049,6 +22567,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -21063,7 +22586,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Value< std::vector< uint8_t > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< std::vector< uint8_t > > * >(jarg1); 
   {
     try {
       result = (char *)(arg1)->getNoValueMessage();;
@@ -21113,6 +22636,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   if (result) jresult = jenv->NewStringUTF((const char *)result);
   return jresult;
@@ -21127,7 +22655,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(Value< std::vector< uint8_t > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< std::vector< uint8_t > > * >(jarg1); 
   {
     try {
       result = (arg1)->getValue();;
@@ -21177,8 +22705,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< uint8_t > **)&jresult = new std::vector< uint8_t >(result); 
+  jresult = fiftyoneToJlong< std::vector< uint8_t > * >(new std::vector< uint8_t >(result)); 
   return jresult;
 }
 
@@ -21188,7 +22721,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(Value< std::vector< uint8_t > > **)&jarg1; 
+  arg1 = fiftyoneFromJlong< Value< std::vector< uint8_t > > * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -21236,6 +22769,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -21247,7 +22785,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(ResultsIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsIpi * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -21295,6 +22833,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -21310,7 +22853,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsIpi * >(jarg1); 
   if(!jarg2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "null string");
     return 0;
@@ -21369,8 +22912,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< std::vector< WeightedValue< std::string > > > **)&jresult = new Value< std::vector< WeightedValue< std::string > > >(result); 
+  jresult = fiftyoneToJlong< Value< std::vector< WeightedValue< std::string > > > * >(new Value< std::vector< WeightedValue< std::string > > >(result)); 
   return jresult;
 }
 
@@ -21384,7 +22932,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsIpi * >(jarg1); 
   arg2 = (int)jarg2; 
   {
     try {
@@ -21435,8 +22983,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< std::vector< WeightedValue< std::string > > > **)&jresult = new Value< std::vector< WeightedValue< std::string > > >(result); 
+  jresult = fiftyoneToJlong< Value< std::vector< WeightedValue< std::string > > > * >(new Value< std::vector< WeightedValue< std::string > > >(result)); 
   return jresult;
 }
 
@@ -21450,7 +23003,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsIpi * >(jarg1); 
   if(!jarg2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "null string");
     return 0;
@@ -21509,8 +23062,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< std::vector< WeightedValue< std::vector< uint8_t > > > > **)&jresult = new Value< std::vector< WeightedValue< std::vector< uint8_t > > > >(result); 
+  jresult = fiftyoneToJlong< Value< std::vector< WeightedValue< std::vector< uint8_t > > > > * >(new Value< std::vector< WeightedValue< std::vector< uint8_t > > > >(result)); 
   return jresult;
 }
 
@@ -21524,7 +23082,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsIpi * >(jarg1); 
   arg2 = (int)jarg2; 
   {
     try {
@@ -21575,8 +23133,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< std::vector< WeightedValue< std::vector< uint8_t > > > > **)&jresult = new Value< std::vector< WeightedValue< std::vector< uint8_t > > > >(result); 
+  jresult = fiftyoneToJlong< Value< std::vector< WeightedValue< std::vector< uint8_t > > > > * >(new Value< std::vector< WeightedValue< std::vector< uint8_t > > > >(result)); 
   return jresult;
 }
 
@@ -21590,7 +23153,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsIpi * >(jarg1); 
   if(!jarg2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "null string");
     return 0;
@@ -21649,8 +23212,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< std::vector< uint8_t > > **)&jresult = new Value< std::vector< uint8_t > >(result); 
+  jresult = fiftyoneToJlong< Value< std::vector< uint8_t > > * >(new Value< std::vector< uint8_t > >(result)); 
   return jresult;
 }
 
@@ -21664,7 +23232,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsIpi * >(jarg1); 
   arg2 = (int)jarg2; 
   {
     try {
@@ -21715,8 +23283,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< std::vector< uint8_t > > **)&jresult = new Value< std::vector< uint8_t > >(result); 
+  jresult = fiftyoneToJlong< Value< std::vector< uint8_t > > * >(new Value< std::vector< uint8_t > >(result)); 
   return jresult;
 }
 
@@ -21731,7 +23304,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsIpi * >(jarg1); 
   if(!jarg2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "null string");
     return 0;
@@ -21791,8 +23364,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< std::vector< WeightedValue< std::string > > > **)&jresult = new Value< std::vector< WeightedValue< std::string > > >(result); 
+  jresult = fiftyoneToJlong< Value< std::vector< WeightedValue< std::string > > > * >(new Value< std::vector< WeightedValue< std::string > > >(result)); 
   return jresult;
 }
 
@@ -21807,7 +23385,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsIpi * >(jarg1); 
   arg2 = (int)jarg2; 
   arg3 = (uint8_t)jarg3; 
   {
@@ -21859,8 +23437,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< std::vector< WeightedValue< std::string > > > **)&jresult = new Value< std::vector< WeightedValue< std::string > > >(result); 
+  jresult = fiftyoneToJlong< Value< std::vector< WeightedValue< std::string > > > * >(new Value< std::vector< WeightedValue< std::string > > >(result)); 
   return jresult;
 }
 
@@ -21874,7 +23457,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsIpi * >(jarg1); 
   if(!jarg2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "null string");
     return 0;
@@ -21933,8 +23516,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< std::vector< WeightedValue< bool > > > **)&jresult = new Value< std::vector< WeightedValue< bool > > >(result); 
+  jresult = fiftyoneToJlong< Value< std::vector< WeightedValue< bool > > > * >(new Value< std::vector< WeightedValue< bool > > >(result)); 
   return jresult;
 }
 
@@ -21948,7 +23536,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsIpi * >(jarg1); 
   arg2 = (int)jarg2; 
   {
     try {
@@ -21999,8 +23587,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< std::vector< WeightedValue< bool > > > **)&jresult = new Value< std::vector< WeightedValue< bool > > >(result); 
+  jresult = fiftyoneToJlong< Value< std::vector< WeightedValue< bool > > > * >(new Value< std::vector< WeightedValue< bool > > >(result)); 
   return jresult;
 }
 
@@ -22014,7 +23607,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsIpi * >(jarg1); 
   if(!jarg2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "null string");
     return 0;
@@ -22073,8 +23666,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< std::vector< WeightedValue< int > > > **)&jresult = new Value< std::vector< WeightedValue< int > > >(result); 
+  jresult = fiftyoneToJlong< Value< std::vector< WeightedValue< int > > > * >(new Value< std::vector< WeightedValue< int > > >(result)); 
   return jresult;
 }
 
@@ -22088,7 +23686,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsIpi * >(jarg1); 
   arg2 = (int)jarg2; 
   {
     try {
@@ -22139,8 +23737,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< std::vector< WeightedValue< int > > > **)&jresult = new Value< std::vector< WeightedValue< int > > >(result); 
+  jresult = fiftyoneToJlong< Value< std::vector< WeightedValue< int > > > * >(new Value< std::vector< WeightedValue< int > > >(result)); 
   return jresult;
 }
 
@@ -22154,7 +23757,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsIpi * >(jarg1); 
   if(!jarg2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "null string");
     return 0;
@@ -22213,8 +23816,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< std::vector< WeightedValue< double > > > **)&jresult = new Value< std::vector< WeightedValue< double > > >(result); 
+  jresult = fiftyoneToJlong< Value< std::vector< WeightedValue< double > > > * >(new Value< std::vector< WeightedValue< double > > >(result)); 
   return jresult;
 }
 
@@ -22228,7 +23836,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsIpi * >(jarg1); 
   arg2 = (int)jarg2; 
   {
     try {
@@ -22279,8 +23887,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< std::vector< WeightedValue< double > > > **)&jresult = new Value< std::vector< WeightedValue< double > > >(result); 
+  jresult = fiftyoneToJlong< Value< std::vector< WeightedValue< double > > > * >(new Value< std::vector< WeightedValue< double > > >(result)); 
   return jresult;
 }
 
@@ -22294,7 +23907,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsIpi * >(jarg1); 
   if(!jarg2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "null string");
     return 0;
@@ -22353,8 +23966,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< IpAddress > **)&jresult = new Value< IpAddress >(result); 
+  jresult = fiftyoneToJlong< Value< IpAddress > * >(new Value< IpAddress >(result)); 
   return jresult;
 }
 
@@ -22368,7 +23986,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsIpi * >(jarg1); 
   arg2 = (int)jarg2; 
   {
     try {
@@ -22419,8 +24037,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< IpAddress > **)&jresult = new Value< IpAddress >(result); 
+  jresult = fiftyoneToJlong< Value< IpAddress > * >(new Value< IpAddress >(result)); 
   return jresult;
 }
 
@@ -22433,7 +24056,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsIpi * >(jarg1); 
   {
     try {
       result = (arg1)->getTargetIpAddress();;
@@ -22483,27 +24106,43 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< IpAddress > **)&jresult = new Value< IpAddress >(result); 
+  jresult = fiftyoneToJlong< Value< IpAddress > * >(new Value< IpAddress >(result)); 
   return jresult;
 }
 
 
-SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_swig_IpIntelligenceOnPremiseEngineModuleJNI_ResultsIpiSwig_1copyValueAsUTF8String(JNIEnv *jenv, jclass jcls, jlong jarg1, jobject jarg1_, jint jarg2, jlong jarg3, jint jarg4) {
+SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_swig_IpIntelligenceOnPremiseEngineModuleJNI_ResultsIpiSwig_1copyValueAsUTF8String(JNIEnv *jenv, jclass jcls, jlong jarg1, jobject jarg1_, jint jarg2, jbyteArray jarg3) {
   jint jresult = 0 ;
   ResultsIpi *arg1 = 0 ;
   int arg2 ;
   unsigned char *arg3 = (unsigned char *)0 ;
   int arg4 ;
+  std::vector< unsigned char > buffer3 ;
   int result;
   
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsIpi * >(jarg1); 
   arg2 = (int)jarg2; 
-  arg3 = *(unsigned char **)&jarg3; 
-  arg4 = (int)jarg4; 
+  {
+    if (!jarg3) {
+      SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "The array to copy into is null");
+      return 0;
+    }
+    arg4 = (int)jenv->GetArrayLength(jarg3);
+    buffer3.resize((size_t)arg4);
+    if (arg4 > 0) {
+      jenv->GetByteArrayRegion(jarg3, 0, arg4, reinterpret_cast<jbyte *>(buffer3.data()));
+    }
+    arg3 = buffer3.data();
+  }
   {
     try {
       result = (int)ResultsIpi_copyValueAsUTF8String(arg1,arg2,arg3,arg4);;
@@ -22553,8 +24192,18 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
+  {
+    if (arg4 > 0) {
+      jenv->SetByteArrayRegion(jarg3, 0, arg4, reinterpret_cast<const jbyte *>(buffer3.data()));
+    }
+  }
   
   return jresult;
 }
@@ -22565,7 +24214,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(ConfigBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ConfigBase * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -22615,6 +24264,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -22626,7 +24280,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ConfigBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ConfigBase * >(jarg1); 
   arg2 = jarg2 ? true : false; 
   {
     try {
@@ -22677,6 +24331,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -22688,7 +24347,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ConfigBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ConfigBase * >(jarg1); 
   arg2 = jarg2 ? true : false; 
   {
     try {
@@ -22739,6 +24398,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -22750,7 +24414,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ConfigBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ConfigBase * >(jarg1); 
   arg2 = jarg2 ? true : false; 
   {
     try {
@@ -22801,6 +24465,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -22814,8 +24483,8 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jcls;
   (void)jarg1_;
   (void)jarg2_;
-  arg1 = *(ConfigBase **)&jarg1; 
-  argp2 = *(std::vector< std::string > **)&jarg2; 
+  arg1 = fiftyoneFromJlong< ConfigBase * >(jarg1); 
+  argp2 = fiftyoneFromJlong< std::vector< std::string > * >(jarg2);
   if (!argp2) {
     SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "Attempt to dereference null std::vector< std::string >");
     return ;
@@ -22870,6 +24539,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -22882,7 +24556,7 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ConfigBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ConfigBase * >(jarg1); 
   {
     try {
       result = (bool)(arg1)->getUseUpperPrefixHeaders();;
@@ -22932,6 +24606,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -22946,7 +24625,7 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ConfigBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ConfigBase * >(jarg1); 
   {
     try {
       result = (bool)(arg1)->getUseTempFile();;
@@ -22996,6 +24675,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -23010,7 +24694,7 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ConfigBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ConfigBase * >(jarg1); 
   {
     try {
       result = (bool)(arg1)->getReuseTempFile();;
@@ -23060,6 +24744,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   return jresult;
@@ -23074,7 +24763,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ConfigBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ConfigBase * >(jarg1); 
   {
     try {
       result = (arg1)->getTempDirectories();;
@@ -23124,8 +24813,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(std::vector< std::string > **)&jresult = new std::vector< std::string >(result); 
+  jresult = fiftyoneToJlong< std::vector< std::string > * >(new std::vector< std::string >(result)); 
   return jresult;
 }
 
@@ -23138,7 +24832,7 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ConfigBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ConfigBase * >(jarg1); 
   {
     try {
       result = (uint16_t)(arg1)->getConcurrency();;
@@ -23186,6 +24880,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -23249,8 +24948,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(CollectionConfig **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -23262,7 +24966,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(CollectionConfig **)&jarg1; 
+  arg1 = fiftyoneFromJlong< CollectionConfig * >(jarg1); 
   arg2 = (uint32_t)jarg2; 
   {
     try {
@@ -23313,6 +25017,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -23324,7 +25033,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(CollectionConfig **)&jarg1; 
+  arg1 = fiftyoneFromJlong< CollectionConfig * >(jarg1); 
   arg2 = (uint16_t)jarg2; 
   {
     try {
@@ -23375,6 +25084,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -23386,7 +25100,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(CollectionConfig **)&jarg1; 
+  arg1 = fiftyoneFromJlong< CollectionConfig * >(jarg1); 
   arg2 = (uint32_t)jarg2; 
   {
     try {
@@ -23437,6 +25151,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -23449,7 +25168,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(CollectionConfig **)&jarg1; 
+  arg1 = fiftyoneFromJlong< CollectionConfig * >(jarg1); 
   {
     try {
       result = (uint32_t)(arg1)->getCapacity();;
@@ -23499,6 +25218,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jlong)result; 
   return jresult;
@@ -23513,7 +25237,7 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(CollectionConfig **)&jarg1; 
+  arg1 = fiftyoneFromJlong< CollectionConfig * >(jarg1); 
   {
     try {
       result = (uint16_t)(arg1)->getConcurrency();;
@@ -23563,6 +25287,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -23577,7 +25306,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(CollectionConfig **)&jarg1; 
+  arg1 = fiftyoneFromJlong< CollectionConfig * >(jarg1); 
   {
     try {
       result = (uint32_t)(arg1)->getLoaded();;
@@ -23627,6 +25356,11 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jlong)result; 
   return jresult;
@@ -23638,7 +25372,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(CollectionConfig **)&jarg1; 
+  arg1 = fiftyoneFromJlong< CollectionConfig * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -23686,6 +25420,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -23747,8 +25486,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(ConfigIpi **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -23759,7 +25503,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ConfigIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ConfigIpi * >(jarg1); 
   {
     try {
       (arg1)->setHighPerformance();;
@@ -23809,6 +25553,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -23819,7 +25568,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ConfigIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ConfigIpi * >(jarg1); 
   {
     try {
       (arg1)->setBalanced();;
@@ -23869,6 +25618,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -23879,7 +25633,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ConfigIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ConfigIpi * >(jarg1); 
   {
     try {
       (arg1)->setBalancedTemp();;
@@ -23929,6 +25683,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -23939,7 +25698,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ConfigIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ConfigIpi * >(jarg1); 
   {
     try {
       (arg1)->setLowMemory();;
@@ -23989,6 +25748,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -23999,7 +25763,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ConfigIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ConfigIpi * >(jarg1); 
   {
     try {
       (arg1)->setMaxPerformance();;
@@ -24049,6 +25813,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -24060,7 +25829,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ConfigIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ConfigIpi * >(jarg1); 
   arg2 = (uint16_t)jarg2; 
   {
     try {
@@ -24111,6 +25880,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -24123,7 +25897,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ConfigIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ConfigIpi * >(jarg1); 
   {
     try {
       result = (CollectionConfig *) &((ConfigIpi const *)arg1)->getStrings();;
@@ -24173,8 +25947,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(CollectionConfig **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -24187,7 +25966,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ConfigIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ConfigIpi * >(jarg1); 
   {
     try {
       result = (CollectionConfig *) &((ConfigIpi const *)arg1)->getComponents();;
@@ -24237,8 +26016,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(CollectionConfig **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -24251,7 +26035,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ConfigIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ConfigIpi * >(jarg1); 
   {
     try {
       result = (CollectionConfig *) &((ConfigIpi const *)arg1)->getMaps();;
@@ -24301,8 +26085,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(CollectionConfig **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -24315,7 +26104,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ConfigIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ConfigIpi * >(jarg1); 
   {
     try {
       result = (CollectionConfig *) &((ConfigIpi const *)arg1)->getProperties();;
@@ -24365,8 +26154,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(CollectionConfig **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -24379,7 +26173,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ConfigIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ConfigIpi * >(jarg1); 
   {
     try {
       result = (CollectionConfig *) &((ConfigIpi const *)arg1)->getValues();;
@@ -24429,8 +26223,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(CollectionConfig **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -24443,7 +26242,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ConfigIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ConfigIpi * >(jarg1); 
   {
     try {
       result = (CollectionConfig *) &((ConfigIpi const *)arg1)->getProfiles();;
@@ -24493,8 +26292,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(CollectionConfig **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -24507,7 +26311,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ConfigIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ConfigIpi * >(jarg1); 
   {
     try {
       result = (CollectionConfig *) &((ConfigIpi const *)arg1)->getGraphs();;
@@ -24557,8 +26361,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(CollectionConfig **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -24571,7 +26380,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ConfigIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ConfigIpi * >(jarg1); 
   {
     try {
       result = (CollectionConfig *) &((ConfigIpi const *)arg1)->getProfileGroups();;
@@ -24621,8 +26430,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(CollectionConfig **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -24635,7 +26449,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ConfigIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ConfigIpi * >(jarg1); 
   {
     try {
       result = (CollectionConfig *) &((ConfigIpi const *)arg1)->getProfileOffsets();;
@@ -24685,8 +26499,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(CollectionConfig **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -24699,7 +26518,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ConfigIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ConfigIpi * >(jarg1); 
   {
     try {
       result = (CollectionConfig *) &((ConfigIpi const *)arg1)->getPropertyTypes();;
@@ -24749,8 +26568,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(CollectionConfig **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -24763,7 +26587,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ConfigIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ConfigIpi * >(jarg1); 
   {
     try {
       result = (CollectionConfig *) &((ConfigIpi const *)arg1)->getGraph();;
@@ -24813,8 +26637,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(CollectionConfig **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -24827,7 +26656,7 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ConfigIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ConfigIpi * >(jarg1); 
   {
     try {
       result = (uint16_t)((ConfigIpi const *)arg1)->getConcurrency();;
@@ -24877,6 +26706,11 @@ SWIGEXPORT jint JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jint)result; 
   return jresult;
@@ -24888,7 +26722,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(ConfigIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ConfigIpi * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -24936,6 +26770,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -24997,8 +26836,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(EvidenceBase **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -25008,7 +26852,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(EvidenceBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< EvidenceBase * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -25056,6 +26900,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
     catch(invalid_argument& e) {
       {
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -25117,8 +26966,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(EvidenceIpi **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -25128,7 +26982,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(EvidenceIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< EvidenceIpi * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -25178,6 +27032,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -25202,8 +27061,8 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   std::string arg1_str(arg1_pstr);
   arg1 = &arg1_str;
   jenv->ReleaseStringUTFChars(jarg1, arg1_pstr); 
-  arg2 = *(ConfigIpi **)&jarg2; 
-  arg3 = *(RequiredPropertiesConfig **)&jarg3; 
+  arg2 = fiftyoneFromJlong< ConfigIpi * >(jarg2); 
+  arg3 = fiftyoneFromJlong< RequiredPropertiesConfig * >(jarg3); 
   {
     try {
       result = (EngineIpi *)new EngineIpi((std::string const &)*arg1,arg2,arg3);;
@@ -25253,8 +27112,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(EngineIpi **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -25265,6 +27129,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   long arg2 ;
   ConfigIpi *arg3 = 0 ;
   RequiredPropertiesConfig *arg4 = 0 ;
+  std::unique_ptr< unsigned char [] > buffer1 ;
   EngineIpi *result = 0 ;
   
   (void)jenv;
@@ -25272,34 +27137,28 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jarg3_;
   (void)jarg4_;
   {
-    /*@SWIG:../../../../../cxx/src/common/JavaTypes.i,28,JAVA_UBYTE_ARR_TYPEMAP_BODY@*/    long arrSize = 0;
+    /*@SWIG:../../../../../cxx/src/common/JavaTypes.i,33,JAVA_UBYTE_ARR_TYPEMAP_BODY@*/    long arrSize = 0;
     if (jarg1 != NULL) {
       // Get the number of bytes in the byte array.
       arrSize = jenv->GetArrayLength(jarg1);
-      // Allocate memory for the destination byte array used internally by
-      // the data set. This memory is required for the lifetime of the data
-      // set.
-      arg1 = (unsigned char*)malloc(arrSize);
-      if (arg1 == NULL) {
+      // Copy the byte array into memory that is freed when the call
+      // returns, by any way it returns. The C++ code copies anything it
+      // keeps. The copy has a byte more than the array, so an empty array
+      // is never passed as null.
+      buffer1.reset(new (std::nothrow) unsigned char[(size_t)arrSize + 1]);
+      if (!buffer1) {
         SWIG_JavaThrowException(
           jenv,
-          SWIG_JavaRuntimeException,
+          SWIG_JavaOutOfMemoryError,
           "Failed to allocate memory to copy the input byte array.");
         return 0;
       }
-      // Attempt to get a pointer to the data within the jbyteArray.
-      jbyte* data = jenv->GetByteArrayElements(jarg1, NULL);
-      if (data == NULL) {
-        SWIG_JavaThrowException(
-          jenv,
-          SWIG_JavaRuntimeException,
-          "Failed to obtain pointer to the input byte array.");
-        return 0;
-      }
-      // Copy the input byte array to the destination and release the
-      // reference to source pointer.
-      memcpy(arg1, data, arrSize);
-      jenv->ReleaseByteArrayElements(jarg1, data, JNI_ABORT);
+      jenv->GetByteArrayRegion(
+        jarg1,
+        0,
+        (jsize)arrSize,
+        reinterpret_cast<jbyte *>(buffer1.get()));
+      arg1 = buffer1.get();
     }
     else {
       // Let the underlying C implementation throw the null pointer exception.
@@ -25308,8 +27167,8 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     /*@SWIG@*/
     arg2 = arrSize;
   }
-  arg3 = *(ConfigIpi **)&jarg3; 
-  arg4 = *(RequiredPropertiesConfig **)&jarg4; 
+  arg3 = fiftyoneFromJlong< ConfigIpi * >(jarg3); 
+  arg4 = fiftyoneFromJlong< RequiredPropertiesConfig * >(jarg4); 
   {
     try {
       result = (EngineIpi *)new EngineIpi(arg1,arg2,arg3,arg4);;
@@ -25359,8 +27218,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(EngineIpi **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   
   return jresult;
 }
@@ -25374,7 +27238,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(EngineIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< EngineIpi * >(jarg1); 
   {
     try {
       result = (arg1)->getPublishedTime();;
@@ -25424,8 +27288,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Date **)&jresult = new Date(result); 
+  jresult = fiftyoneToJlong< Date * >(new Date(result)); 
   return jresult;
 }
 
@@ -25438,7 +27307,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(EngineIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< EngineIpi * >(jarg1); 
   {
     try {
       result = (arg1)->getUpdateAvailableTime();;
@@ -25488,8 +27357,165 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Date **)&jresult = new Date(result); 
+  jresult = fiftyoneToJlong< Date * >(new Date(result)); 
+  return jresult;
+}
+
+
+SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_swig_IpIntelligenceOnPremiseEngineModuleJNI_EngineIpiSwig_1getPublishedTimeFromFile(JNIEnv *jenv, jclass jcls, jstring jarg1) {
+  jlong jresult = 0 ;
+  std::string *arg1 = 0 ;
+  Date result;
+  
+  (void)jenv;
+  (void)jcls;
+  if(!jarg1) {
+    SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "null string");
+    return 0;
+  }
+  const char *arg1_pstr = jenv->GetStringUTFChars(jarg1, 0); 
+  if (!arg1_pstr) return 0;
+  std::string arg1_str(arg1_pstr);
+  arg1 = &arg1_str;
+  jenv->ReleaseStringUTFChars(jarg1, arg1_pstr); 
+  {
+    try {
+      result = EngineIpi::getPublishedTimeFromFile((std::string const &)*arg1);;
+    }
+    catch(FatalException& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
+    catch(NotImplementedException& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
+    catch(InvalidPropertyException& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
+    catch(EvidenceException& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
+    catch(TooManyValuesException& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
+    catch(NoValuesAvailableException& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }	
+    catch(StatusCodeException& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
+    catch(runtime_error& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
+    catch(invalid_argument& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
+  }
+  jresult = fiftyoneToJlong< Date * >(new Date(result)); 
+  return jresult;
+}
+
+
+SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_swig_IpIntelligenceOnPremiseEngineModuleJNI_EngineIpiSwig_1getProductFromFile(JNIEnv *jenv, jclass jcls, jstring jarg1) {
+  jstring jresult = 0 ;
+  std::string *arg1 = 0 ;
+  std::string result;
+  
+  (void)jenv;
+  (void)jcls;
+  if(!jarg1) {
+    SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "null string");
+    return 0;
+  }
+  const char *arg1_pstr = jenv->GetStringUTFChars(jarg1, 0); 
+  if (!arg1_pstr) return 0;
+  std::string arg1_str(arg1_pstr);
+  arg1 = &arg1_str;
+  jenv->ReleaseStringUTFChars(jarg1, arg1_pstr); 
+  {
+    try {
+      result = EngineIpi::getProductFromFile((std::string const &)*arg1);;
+    }
+    catch(FatalException& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
+    catch(NotImplementedException& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
+    catch(InvalidPropertyException& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
+    catch(EvidenceException& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
+    catch(TooManyValuesException& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
+    catch(NoValuesAvailableException& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }	
+    catch(StatusCodeException& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
+    catch(runtime_error& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
+    catch(invalid_argument& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
+  }
+  jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
 }
 
@@ -25502,7 +27528,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(EngineIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< EngineIpi * >(jarg1); 
   {
     try {
       result = (arg1)->getDataFilePath();;
@@ -25552,6 +27578,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -25566,7 +27597,7 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(EngineIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< EngineIpi * >(jarg1); 
   {
     try {
       result = (arg1)->getDataFileTempPath();;
@@ -25616,6 +27647,11 @@ SWIGEXPORT jstring JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = jenv->NewStringUTF((&result)->c_str()); 
   return jresult;
@@ -25628,7 +27664,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(EngineIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< EngineIpi * >(jarg1); 
   {
     try {
       (arg1)->refreshData();;
@@ -25678,6 +27714,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -25689,12 +27730,18 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(EngineIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< EngineIpi * >(jarg1); 
   arg2 = 0;
   if (jarg2) {
     arg2 = (char *)jenv->GetStringUTFChars(jarg2, 0);
     if (!arg2) return ;
   }
+  
+  if (!arg2) {
+    SWIG_JavaThrowException(jenv, SWIG_JavaNullPointerException, "The file name is null");
+    return ;
+  }
+  
   {
     try {
       (arg1)->refreshData((char const *)arg2);;
@@ -25744,6 +27791,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
   if (arg2) jenv->ReleaseStringUTFChars(jarg2, (const char *)arg2);
 }
@@ -25753,40 +27805,35 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   EngineIpi *arg1 = 0 ;
   unsigned char *arg2 = (unsigned char *)0 ;
   long arg3 ;
+  std::unique_ptr< unsigned char [] > buffer2 ;
   
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(EngineIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< EngineIpi * >(jarg1); 
   {
-    /*@SWIG:../../../../../cxx/src/common/JavaTypes.i,28,JAVA_UBYTE_ARR_TYPEMAP_BODY@*/    long arrSize = 0;
+    /*@SWIG:../../../../../cxx/src/common/JavaTypes.i,33,JAVA_UBYTE_ARR_TYPEMAP_BODY@*/    long arrSize = 0;
     if (jarg2 != NULL) {
       // Get the number of bytes in the byte array.
       arrSize = jenv->GetArrayLength(jarg2);
-      // Allocate memory for the destination byte array used internally by
-      // the data set. This memory is required for the lifetime of the data
-      // set.
-      arg2 = (unsigned char*)malloc(arrSize);
-      if (arg2 == NULL) {
+      // Copy the byte array into memory that is freed when the call
+      // returns, by any way it returns. The C++ code copies anything it
+      // keeps. The copy has a byte more than the array, so an empty array
+      // is never passed as null.
+      buffer2.reset(new (std::nothrow) unsigned char[(size_t)arrSize + 1]);
+      if (!buffer2) {
         SWIG_JavaThrowException(
           jenv,
-          SWIG_JavaRuntimeException,
+          SWIG_JavaOutOfMemoryError,
           "Failed to allocate memory to copy the input byte array.");
         return ;
       }
-      // Attempt to get a pointer to the data within the jbyteArray.
-      jbyte* data = jenv->GetByteArrayElements(jarg2, NULL);
-      if (data == NULL) {
-        SWIG_JavaThrowException(
-          jenv,
-          SWIG_JavaRuntimeException,
-          "Failed to obtain pointer to the input byte array.");
-        return ;
-      }
-      // Copy the input byte array to the destination and release the
-      // reference to source pointer.
-      memcpy(arg2, data, arrSize);
-      jenv->ReleaseByteArrayElements(jarg2, data, JNI_ABORT);
+      jenv->GetByteArrayRegion(
+        jarg2,
+        0,
+        (jsize)arrSize,
+        reinterpret_cast<jbyte *>(buffer2.get()));
+      arg2 = buffer2.get();
     }
     else {
       // Let the underlying C implementation throw the null pointer exception.
@@ -25844,6 +27891,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
   
 }
@@ -25859,8 +27911,8 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jcls;
   (void)jarg1_;
   (void)jarg2_;
-  arg1 = *(EngineIpi **)&jarg1; 
-  arg2 = *(EvidenceIpi **)&jarg2; 
+  arg1 = fiftyoneFromJlong< EngineIpi * >(jarg1); 
+  arg2 = fiftyoneFromJlong< EvidenceIpi * >(jarg2); 
   {
     try {
       result = (ResultsIpi *)(arg1)->process(arg2);;
@@ -25910,8 +27962,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(ResultsIpi **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -25925,7 +27982,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(EngineIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< EngineIpi * >(jarg1); 
   arg2 = 0;
   if (jarg2) {
     arg2 = (char *)jenv->GetStringUTFChars(jarg2, 0);
@@ -25980,8 +28037,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(ResultsIpi **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   if (arg2) jenv->ReleaseStringUTFChars(jarg2, (const char *)arg2);
   return jresult;
 }
@@ -25993,41 +28055,36 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   unsigned char *arg2 = (unsigned char *)0 ;
   long arg3 ;
   fiftyoneDegreesIpType arg4 ;
+  std::unique_ptr< unsigned char [] > buffer2 ;
   ResultsIpi *result = 0 ;
   
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(EngineIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< EngineIpi * >(jarg1); 
   {
-    /*@SWIG:../../../../../cxx/src/common/JavaTypes.i,28,JAVA_UBYTE_ARR_TYPEMAP_BODY@*/    long arrSize = 0;
+    /*@SWIG:../../../../../cxx/src/common/JavaTypes.i,33,JAVA_UBYTE_ARR_TYPEMAP_BODY@*/    long arrSize = 0;
     if (jarg2 != NULL) {
       // Get the number of bytes in the byte array.
       arrSize = jenv->GetArrayLength(jarg2);
-      // Allocate memory for the destination byte array used internally by
-      // the data set. This memory is required for the lifetime of the data
-      // set.
-      arg2 = (unsigned char*)malloc(arrSize);
-      if (arg2 == NULL) {
+      // Copy the byte array into memory that is freed when the call
+      // returns, by any way it returns. The C++ code copies anything it
+      // keeps. The copy has a byte more than the array, so an empty array
+      // is never passed as null.
+      buffer2.reset(new (std::nothrow) unsigned char[(size_t)arrSize + 1]);
+      if (!buffer2) {
         SWIG_JavaThrowException(
           jenv,
-          SWIG_JavaRuntimeException,
+          SWIG_JavaOutOfMemoryError,
           "Failed to allocate memory to copy the input byte array.");
         return 0;
       }
-      // Attempt to get a pointer to the data within the jbyteArray.
-      jbyte* data = jenv->GetByteArrayElements(jarg2, NULL);
-      if (data == NULL) {
-        SWIG_JavaThrowException(
-          jenv,
-          SWIG_JavaRuntimeException,
-          "Failed to obtain pointer to the input byte array.");
-        return 0;
-      }
-      // Copy the input byte array to the destination and release the
-      // reference to source pointer.
-      memcpy(arg2, data, arrSize);
-      jenv->ReleaseByteArrayElements(jarg2, data, JNI_ABORT);
+      jenv->GetByteArrayRegion(
+        jarg2,
+        0,
+        (jsize)arrSize,
+        reinterpret_cast<jbyte *>(buffer2.get()));
+      arg2 = buffer2.get();
     }
     else {
       // Let the underlying C implementation throw the null pointer exception.
@@ -26086,8 +28143,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(ResultsIpi **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   
   return jresult;
 }
@@ -26103,8 +28165,8 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jcls;
   (void)jarg1_;
   (void)jarg2_;
-  arg1 = *(EngineIpi **)&jarg1; 
-  arg2 = *(EvidenceBase **)&jarg2; 
+  arg1 = fiftyoneFromJlong< EngineIpi * >(jarg1); 
+  arg2 = fiftyoneFromJlong< EvidenceBase * >(jarg2); 
   {
     try {
       result = (ResultsBase *)(arg1)->processBase(arg2);;
@@ -26154,8 +28216,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(ResultsBase **)&jresult = result; 
+  jresult = fiftyoneToJlong(result); 
   return jresult;
 }
 
@@ -26165,7 +28232,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   
   (void)jenv;
   (void)jcls;
-  arg1 = *(EngineIpi **)&jarg1; 
+  arg1 = fiftyoneFromJlong< EngineIpi * >(jarg1); 
   {
     try {
       delete arg1;;
@@ -26215,6 +28282,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -26229,7 +28301,7 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(EvidenceBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< EvidenceBase * >(jarg1); 
   {
     if (jarg2) {
       arg2 = (char *) jenv->GetByteArrayElements(jarg2, 0);
@@ -26297,6 +28369,11 @@ SWIGEXPORT void JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_sw
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
   {
     if (jarg2) jenv->ReleaseByteArrayElements(jarg2, (jbyte *)arg2, 0);
@@ -26319,7 +28396,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsBase * >(jarg1); 
   {
     if (jarg2) {
       arg2 = (char *) jenv->GetByteArrayElements(jarg2, 0);
@@ -26378,8 +28455,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< std::string > **)&jresult = new Value< std::string >(result); 
+  jresult = fiftyoneToJlong< Value< std::string > * >(new Value< std::string >(result)); 
   {
     if (jarg2) jenv->ReleaseByteArrayElements(jarg2, (jbyte *)arg2, 0);
   }
@@ -26398,7 +28480,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsBase * >(jarg1); 
   {
     if (jarg2) {
       arg2 = (char *) jenv->GetByteArrayElements(jarg2, 0);
@@ -26457,8 +28539,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< std::vector< std::string > > **)&jresult = new Value< std::vector< std::string > >(result); 
+  jresult = fiftyoneToJlong< Value< std::vector< std::string > > * >(new Value< std::vector< std::string > >(result)); 
   {
     if (jarg2) jenv->ReleaseByteArrayElements(jarg2, (jbyte *)arg2, 0);
   }
@@ -26477,7 +28564,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsBase * >(jarg1); 
   {
     if (jarg2) {
       arg2 = (char *) jenv->GetByteArrayElements(jarg2, 0);
@@ -26536,8 +28623,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< bool > **)&jresult = new Value< bool >(result); 
+  jresult = fiftyoneToJlong< Value< bool > * >(new Value< bool >(result)); 
   {
     if (jarg2) jenv->ReleaseByteArrayElements(jarg2, (jbyte *)arg2, 0);
   }
@@ -26556,7 +28648,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsBase * >(jarg1); 
   {
     if (jarg2) {
       arg2 = (char *) jenv->GetByteArrayElements(jarg2, 0);
@@ -26615,8 +28707,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< int > **)&jresult = new Value< int >(result); 
+  jresult = fiftyoneToJlong< Value< int > * >(new Value< int >(result)); 
   {
     if (jarg2) jenv->ReleaseByteArrayElements(jarg2, (jbyte *)arg2, 0);
   }
@@ -26635,7 +28732,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsBase * >(jarg1); 
   {
     if (jarg2) {
       arg2 = (char *) jenv->GetByteArrayElements(jarg2, 0);
@@ -26694,8 +28791,13 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
-  *(Value< double > **)&jresult = new Value< double >(result); 
+  jresult = fiftyoneToJlong< Value< double > * >(new Value< double >(result)); 
   {
     if (jarg2) jenv->ReleaseByteArrayElements(jarg2, (jbyte *)arg2, 0);
   }
@@ -26714,7 +28816,7 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
   (void)jenv;
   (void)jcls;
   (void)jarg1_;
-  arg1 = *(ResultsBase **)&jarg1; 
+  arg1 = fiftyoneFromJlong< ResultsBase * >(jarg1); 
   {
     if (jarg2) {
       arg2 = (char *) jenv->GetByteArrayElements(jarg2, 0);
@@ -26773,6 +28875,11 @@ SWIGEXPORT jboolean JNICALL Java_fiftyone_ipintelligence_engine_onpremise_intero
         SWIG_JavaException(jenv, SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_JavaException(jenv, SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (jboolean)result; 
   {
@@ -26787,7 +28894,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     jlong baseptr = 0;
     (void)jenv;
     (void)jcls;
-    *(ResultsBase **)&baseptr = *(ResultsIpi **)&jarg1;
+    baseptr = fiftyoneToJlong< ResultsBase * >(fiftyoneFromJlong< ResultsIpi * >(jarg1));
     return baseptr;
 }
 
@@ -26795,7 +28902,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     jlong baseptr = 0;
     (void)jenv;
     (void)jcls;
-    *(ConfigBase **)&baseptr = *(ConfigIpi **)&jarg1;
+    baseptr = fiftyoneToJlong< ConfigBase * >(fiftyoneFromJlong< ConfigIpi * >(jarg1));
     return baseptr;
 }
 
@@ -26803,7 +28910,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     jlong baseptr = 0;
     (void)jenv;
     (void)jcls;
-    *(std::map< std::string,std::string > **)&baseptr = *(EvidenceBase **)&jarg1;
+    baseptr = fiftyoneToJlong< std::map< std::string,std::string > * >(fiftyoneFromJlong< EvidenceBase * >(jarg1));
     return baseptr;
 }
 
@@ -26811,7 +28918,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     jlong baseptr = 0;
     (void)jenv;
     (void)jcls;
-    *(EvidenceBase **)&baseptr = *(EvidenceIpi **)&jarg1;
+    baseptr = fiftyoneToJlong< EvidenceBase * >(fiftyoneFromJlong< EvidenceIpi * >(jarg1));
     return baseptr;
 }
 
@@ -26819,7 +28926,7 @@ SWIGEXPORT jlong JNICALL Java_fiftyone_ipintelligence_engine_onpremise_interop_s
     jlong baseptr = 0;
     (void)jenv;
     (void)jcls;
-    *(EngineBase **)&baseptr = *(EngineIpi **)&jarg1;
+    baseptr = fiftyoneToJlong< EngineBase * >(fiftyoneFromJlong< EngineIpi * >(jarg1));
     return baseptr;
 }
 

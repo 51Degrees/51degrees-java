@@ -31,5 +31,6 @@
 </head>
 <body>
     <p>Star Sign : ${message}</p>
+    ${findOutMore}
 </body>
 </html>

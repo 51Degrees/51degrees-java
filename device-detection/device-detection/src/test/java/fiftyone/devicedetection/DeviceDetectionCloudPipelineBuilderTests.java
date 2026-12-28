@@ -23,6 +23,8 @@
 package fiftyone.devicedetection;
 
 import fiftyone.devicedetection.shared.DeviceData;
+import fiftyone.pipeline.cloudrequestengine.flowelements.CloudRequestEngine;
+import fiftyone.pipeline.cloudrequestengine.flowelements.CloudRequestEngineDefault;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.exceptions.PipelineConfigurationException;
 import fiftyone.pipeline.core.flowelements.Pipeline;
@@ -70,10 +72,12 @@ public class DeviceDetectionCloudPipelineBuilderTests {
     private static class FakeCloud implements HttpClient {
         final List<String> dataRequests =
             Collections.synchronizedList(new ArrayList<String>());
+        final List<HttpURLConnection> connections =
+            Collections.synchronizedList(new ArrayList<HttpURLConnection>());
 
         @Override
         public HttpURLConnection connect(URL url) {
-            return new HttpURLConnection(url) {
+            HttpURLConnection connection = new HttpURLConnection(url) {
                 @Override
                 public void connect() {
                 }
@@ -92,6 +96,8 @@ public class DeviceDetectionCloudPipelineBuilderTests {
                     return 200;
                 }
             };
+            connections.add(connection);
+            return connection;
         }
 
         @Override
@@ -170,6 +176,43 @@ public class DeviceDetectionCloudPipelineBuilderTests {
                 URLDecoder.decode(parts.length > 1 ? parts[1] : "", "UTF-8"));
         }
         return fields;
+    }
+
+    /**
+     * The time limit and the recovery period set on the Pipeline builder
+     * reach the Cloud Request Engine.
+     */
+    @Test
+    public void TimeoutAndRecoveryPeriod_PassedToTheEngine() throws Exception {
+        try (Pipeline pipeline = builder(RESOURCE_KEY)
+                .setTimeOutSeconds(5)
+                .setRecoverySeconds(7.5)
+                .build()) {
+            CloudRequestEngineDefault engine = (CloudRequestEngineDefault)
+                pipeline.getElement(CloudRequestEngine.class);
+            assertEquals(7.5, engine.getRecoverySeconds(), 0);
+        }
+        assertFalse(cloud.connections.isEmpty());
+        for (HttpURLConnection connection : cloud.connections) {
+            assertEquals(5000, connection.getReadTimeout());
+        }
+    }
+
+    /**
+     * With neither set, the Cloud Request Engine keeps its defaults of 2
+     * and 60 seconds.
+     */
+    @Test
+    public void NoTimeoutOrRecoveryPeriod_EngineDefaults() throws Exception {
+        try (Pipeline pipeline = builder(RESOURCE_KEY).build()) {
+            CloudRequestEngineDefault engine = (CloudRequestEngineDefault)
+                pipeline.getElement(CloudRequestEngine.class);
+            assertEquals(60.0, engine.getRecoverySeconds(), 0);
+        }
+        assertFalse(cloud.connections.isEmpty());
+        for (HttpURLConnection connection : cloud.connections) {
+            assertEquals(2000, connection.getReadTimeout());
+        }
     }
 
     @Test

@@ -19,6 +19,25 @@
  * in the end user terms of the application under an appropriate heading,
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
+/*!
+ * @example console/MetadataOnPrem.java
+ *
+ * This example shows how to access metadata about the IP Intelligence properties that are available 
+ * in the data file. This can be useful for understanding what information is available and how to access it.
+ *
+ * The example will output the available properties along with details about their data types and descriptions.
+ * This helps you understand what IP Intelligence data you can access for your use case.
+ *
+ * This example is available in full on [GitHub](https://github.com/51Degrees/51degrees-java/blob/main/examples/ip-intelligence/console/src/main/java/fiftyone/ipintelligence/examples/console/MetadataOnPrem.java).
+ *
+ * Required Maven Dependencies:
+ * - [com.51degrees:ip-intelligence](https://central.sonatype.com/artifact/com.51degrees/ip-intelligence)
+ *
+ * By default the example uses the free Lite IP Intelligence data file, which it downloads when
+ * it is missing. To obtain an Enterprise data file, which has many more properties, please
+ * [contact us](https://51degrees.com/contact-us?utm_source=code&utm_medium=example&utm_campaign=51degrees-java&utm_content=console-src-main-java-fiftyone-ipintelligence-examples-console-metadataonprem.java&utm_term=header).
+ */
+
 package fiftyone.ipintelligence.examples.console;
 
 import fiftyone.ipintelligence.examples.shared.FindOutMore;
@@ -45,22 +64,6 @@ import static fiftyone.common.testhelpers.LogbackHelper.configureLogback;
 import static fiftyone.pipeline.util.FileFinder.getFilePath;
 import static fiftyone.ipintelligence.examples.shared.DataFileHelper.LITE_DATA_FILE_REL_PATH;
 
-/**
- * This example shows how to access metadata about the IP Intelligence properties that are available 
- * in the data file. This can be useful for understanding what information is available and how to access it.
- *
- * The example will output the available properties along with details about their data types and descriptions.
- * This helps you understand what IP Intelligence data you can access for your use case.
- *
- * This example is available in full on [GitHub](https://github.com/51Degrees/51degrees-java/blob/main/examples/ip-intelligence/console/src/main/java/fiftyone/ipintelligence/examples/console/MetadataOnPrem.java).
- *
- * Required Maven Dependencies:
- * - [com.51degrees:ip-intelligence](https://central.sonatype.com/artifact/com.51degrees/ip-intelligence)
- *
- * By default the example uses the free Lite IP Intelligence data file, which it downloads when
- * it is missing. To obtain an Enterprise data file, which has many more properties, please
- * [contact us](https://51degrees.com/contact-us?utm_source=code&utm_medium=example&utm_campaign=51degrees-java&utm_content=console-src-main-java-fiftyone-ipintelligence-examples-console-metadataonprem.java&utm_term=header).
- */
 public class MetadataOnPrem {
     /**
      * This example's tag in the links of its "Find out more" section.
@@ -107,8 +110,8 @@ public class MetadataOnPrem {
         // profile. There is no need to build a complete pipeline to read the
         // metadata. Code that already has a pipeline can get its engine with
         // pipeline.getElement(IPIntelligenceOnPremiseEngine.class).
-        try (IPIntelligenceOnPremiseEngine engine =
-                     new IPIntelligenceOnPremiseEngineBuilder(LoggerFactory.getILoggerFactory())
+        IPIntelligenceOnPremiseEngine engine =
+                new IPIntelligenceOnPremiseEngineBuilder(LoggerFactory.getILoggerFactory())
                 // We use the low memory profile to minimize memory usage for this
                 // metadata example, which is memory-intensive.
                 .setPerformanceProfile(Constants.PerformanceProfiles.LowMemory)
@@ -116,7 +119,8 @@ public class MetadataOnPrem {
                 .setAutoUpdate(false)
                 .setDataFileSystemWatcher(false)
                 .setDataUpdateOnStartup(false)
-                .build(dataFileLocation, false)){
+                .build(dataFileLocation, false);
+        try {
 
             PrintWriter writer = new PrintWriter(output);
             logger.info("Listing Components");
@@ -138,6 +142,8 @@ public class MetadataOnPrem {
             if (DataFileHelper.isFreeDataFile(engine)) {
                 DataFileHelper.writeEnterpriseOffer(writer, CONTACT_US);
             }
+        } finally {
+            engine.close();
         }
     }
 
@@ -174,16 +180,19 @@ public class MetadataOnPrem {
         // materializing them all just to call size() exhausts the heap
         // (OutOfMemoryError). counting() retains only the per-group total.
         //
-        // A try-with-resource block MUST be used for the collections of
-        // metadata returned by the engine. Each one holds a reference to the
+        // The collections of metadata returned by the engine MUST be closed
+        // in a finally block. Each one holds a reference to the
         // engine's data set until it is closed, so if it is left open the
         // data set cannot be freed when the engine is closed.
         Map<String, Long> groups;
-        try (CloseableIterable<ProfileMetaData> profiles = engine.getProfiles()) {
+        CloseableIterable<ProfileMetaData> profiles = engine.getProfiles();
+        try {
             groups = StreamSupport.stream(profiles.spliterator(), false)
                     .collect(Collectors.groupingBy(
                             p -> p.getComponent().getName(),
                             Collectors.counting()));
+        } finally {
+            profiles.close();
         }
         groups.forEach((k,v)->output.format("%s Profiles: %d\n", k , v));
     }
@@ -193,12 +202,15 @@ public class MetadataOnPrem {
     // more readable.
     private static void outputComponents(IPIntelligenceOnPremiseEngine engine, PrintWriter output)
             throws Exception {
-        // See outputProfileDetails for why this is a try-with-resource block.
-        try (CloseableIterable<ComponentMetaData> components = engine.getComponents()) {
+        // See outputProfileDetails for why this is closed in a finally block.
+        CloseableIterable<ComponentMetaData> components = engine.getComponents();
+        try {
             for (ComponentMetaData c : components) {
                 output.println("Component - "+ c.getName());
                 outputProperties(c, output);
             }
+        } finally {
+            components.close();
         }
     }
 
@@ -206,8 +218,9 @@ public class MetadataOnPrem {
             throws Exception {
         // The properties of a component, and the values of a property, are
         // collections that are closed in the same way.
-        try (CloseableIterable<FiftyOneAspectPropertyMetaData> properties =
-                     component.getProperties()) {
+        CloseableIterable<FiftyOneAspectPropertyMetaData> properties =
+                component.getProperties();
+        try {
             if (properties.iterator().hasNext() == false) {
                 output.println("    ... no properties");
                 return;
@@ -229,8 +242,9 @@ public class MetadataOnPrem {
                 if (property.getCategory().equals("Metrics")==false) {
                     StringBuilder values = new StringBuilder("        Possible " +
                             "values: ");
-                    try (CloseableIterable<ValueMetaData> propertyValues =
-                                 property.getValues()) {
+                    CloseableIterable<ValueMetaData> propertyValues =
+                            property.getValues();
+                    try {
                         Spliterator<ValueMetaData> spliterator2 =
                                 propertyValues.spliterator();
                         StreamSupport.stream(spliterator2, false)
@@ -251,10 +265,14 @@ public class MetadataOnPrem {
                         if (spliterator2.estimateSize() > 20) {
                             values.append(" +  more ...");
                         }
+                    } finally {
+                        propertyValues.close();
                     }
                     output.println(values);
                 }
             }
+        } finally {
+            properties.close();
         }
     }
 

@@ -5,7 +5,10 @@ Describe 'the workflows' {
 
     # Each name holds one thing, so a workflow never fills one name from the
     # secret or variable of another. The 51Did license key, for one, unseals
-    # only results made with the resource key of its own account.
+    # only results made with the resource key of its own account. A workflow
+    # writes two settings itself, rather than from a secret: that warnings are
+    # errors, and the package version Examples vs Published Packages is given
+    # when run by hand, under the name python's copy gives it.
     It 'fill every _51DEGREES_ name from the secret or variable of the same name' {
         $workflows = Join-Path $PSScriptRoot '../.github/workflows'
         $lines = @(Get-ChildItem $workflows -Filter *.yml |
@@ -19,8 +22,22 @@ Describe 'the workflows' {
         $lines | Should -Not -BeNullOrEmpty
         $lines | Where-Object {
             $_.Text -notmatch (':\s*\$\{\{\s*(?:secrets|vars)\.' +
-                [regex]::Escape($_.Name) + '\s*\}\}\s*$')
+                [regex]::Escape($_.Name) + '\s*\}\}\s*$') -and
+            $_.Text -cnotmatch ':\s*_51DEGREES_WARNINGS_AS_ERRORS:\s*''true''$' -and
+            $_.Text -cnotmatch '^examples-published\.yml:\d+:\s*_51DEGREES_PACKAGE_VERSION:\s*\$\{\{\s*inputs\.version\s*\}\}$'
         } | ForEach-Object Text | Should -BeNullOrEmpty
+    }
+
+    It 'make every warning an error in each workflow that runs Maven' {
+        $workflows = Join-Path $PSScriptRoot '../.github/workflows'
+        foreach ($file in Get-ChildItem $workflows -Filter *.yml) {
+            $text = Get-Content -Raw $file.FullName
+            if ($text -match '(?m)^\s*(run:\s*)?mvn\s') {
+                $text | Should -MatchExactly (
+                    '(?m)^env[:]\s*\n\s+_51DEGREES_WARNINGS_AS_ERRORS:\s*''true''') `
+                    -Because "$($file.Name) runs Maven"
+            }
+        }
     }
 
     # The resource keys and the license keys are organization secrets, and
@@ -56,9 +73,10 @@ Describe 'the workflows' {
     }
 
     # cloud-51did.yml runs the live tests once. The tests read each key
-    # under its own name, so the step sets no name of its own. The step's
-    # script runs here with mvn replaced by a function that records what it
-    # is handed.
+    # under its own name, so the step sets no name of its own. Every key is
+    # required, and each module must have run a test. The step's script runs
+    # here with mvn replaced by a function that records what it is handed and
+    # writes the reports Maven would write.
     Context 'cloud-51did.yml' {
 
         BeforeAll {
@@ -72,6 +90,25 @@ Describe 'the workflows' {
                 if ($line.Length -gt $indent + 2) { $line.Substring($indent + 2) } else { '' }
             }
             $script:Step = [scriptblock]::Create($body -join "`n")
+
+            # Writes a report in each module of a run of the given number of
+            # tests, of which the given number were skipped.
+            function script:Write-Reports([int]$Tests, [int]$Skipped,
+                    [string[]]$Modules = @('pipeline.did', 'pipeline.cloudrequestengine')) {
+                foreach ($module in $Modules) {
+                    $folder = "pipeline/$module/target/surefire-reports"
+                    New-Item -ItemType Directory -Force $folder | Out-Null
+                    $cases = (1..$Tests | ForEach-Object {
+                        if ($_ -le $Skipped) {
+                            "<testcase classname=`"Live`" name=`"t$_`"><skipped/></testcase>"
+                        } else {
+                            "<testcase classname=`"Live`" name=`"t$_`"/>"
+                        }
+                    }) -join ''
+                    Set-Content "$folder/TEST-Live.xml" ("<testsuite tests=`"$Tests`" " +
+                        "skipped=`"$Skipped`">$cases</testsuite>")
+                }
+            }
         }
 
         BeforeEach {
@@ -82,9 +119,12 @@ Describe 'the workflows' {
             $env:_51DEGREES_RESOURCE_KEY_BESPOKE = 'resource-bespoke'
             $env:_51DEGREES_LICENSE_KEY_51DID = 'license-51did'
             $env:_51DEGREES_LICENSE_KEY_BESPOKE = 'license-bespoke'
+            Push-Location TestDrive:
         }
 
         AfterEach {
+            Pop-Location
+            Remove-Item TestDrive:/pipeline -Recurse -Force -ErrorAction SilentlyContinue
             Get-ChildItem env: | Where-Object { $_.Name -like '_51DEGREES_*' } |
                 ForEach-Object { Remove-Item "Env:$($_.Name)" }
             $script:Saved | ForEach-Object { Set-Item "Env:$($_.Name)" $_.Value }
@@ -97,9 +137,10 @@ Describe 'the workflows' {
                     Where-Object { $_.Name -like '_51DEGREES_*' } |
                     ForEach-Object { "$($_.Name)=$($_.Value)" } | Sort-Object)
                 $runs.Add($names)
+                Write-Reports -Tests 2 -Skipped 0
                 $global:LASTEXITCODE = 0
             }
-            & $script:Step 6> $null
+            { & $script:Step 6> $null } | Should -Not -Throw
 
             $runs.Count | Should -Be 1
             $runs[0] | Should -Be @(
@@ -109,54 +150,61 @@ Describe 'the workflows' {
                 '_51DEGREES_RESOURCE_KEY_BESPOKE=resource-bespoke')
         }
 
-        # A license key with no resource key of its own account means an
-        # organization secret is missing. The licensed tests would then
-        # never run, and the job would still pass, so the step fails naming
-        # the missing secret.
-        It 'fails naming <Resource> when <License> has a value and it is empty' -ForEach @(
-            @{ Resource = '_51DEGREES_RESOURCE_KEY_51DID'; License = '_51DEGREES_LICENSE_KEY_51DID' }
-            @{ Resource = '_51DEGREES_RESOURCE_KEY_BESPOKE'; License = '_51DEGREES_LICENSE_KEY_BESPOKE' }
+        # Every key is required, so a missing one fails the step, named,
+        # before anything runs. A run without a key would skip the tests that
+        # need it and still pass.
+        It 'fails naming <Name> when it is empty' -ForEach @(
+            @{ Name = '_51DEGREES_RESOURCE_KEY_51DID' }
+            @{ Name = '_51DEGREES_LICENSE_KEY_51DID' }
+            @{ Name = '_51DEGREES_RESOURCE_KEY_BESPOKE' }
+            @{ Name = '_51DEGREES_LICENSE_KEY_BESPOKE' }
         ) {
             $runs = [System.Collections.Generic.List[object]]::new()
             function mvn {
                 $runs.Add('run')
                 $global:LASTEXITCODE = 0
             }
-            Remove-Item "Env:$Resource"
+            Remove-Item "Env:$Name"
 
-            { & $script:Step 6> $null } | Should -Throw "*$Resource*"
+            { & $script:Step 6> $null } | Should -Throw "*$Name*"
             $runs | Should -BeNullOrEmpty
         }
 
-        # A deployment without 51Did has neither key, and the runner then
-        # sets both names empty. The tests must still run with the Bespoke
-        # key, with no failure.
-        It 'runs the tests when both 51Did keys are empty' {
-            $runs = [System.Collections.Generic.List[object]]::new()
-            function mvn {
-                $runs.Add('run')
-                $global:LASTEXITCODE = 0
-            }
+        It 'names each 51Did key when both are empty' {
+            function mvn { $global:LASTEXITCODE = 0 }
             $env:_51DEGREES_RESOURCE_KEY_51DID = ''
             $env:_51DEGREES_LICENSE_KEY_51DID = ''
 
-            { & $script:Step 6> $null } | Should -Not -Throw
-            $runs.Count | Should -Be 1
+            { & $script:Step 6> $null } |
+                Should -Throw '*_51DEGREES_RESOURCE_KEY_51DID, _51DEGREES_LICENSE_KEY_51DID*'
         }
 
-        # A run with no resource key would skip every live test and still
-        # pass, having called nothing.
-        It 'fails when no resource key has a value' {
-            $runs = [System.Collections.Generic.List[object]]::new()
+        It 'passes, showing each skip, when every module ran a test' {
             function mvn {
-                $runs.Add('run')
+                Write-Reports -Tests 3 -Skipped 1
                 $global:LASTEXITCODE = 0
             }
-            Get-ChildItem env: | Where-Object { $_.Name -like '_51DEGREES_*' } |
-                ForEach-Object { Remove-Item "Env:$($_.Name)" }
 
-            { & $script:Step 6> $null } | Should -Throw '*resource key*'
-            $runs | Should -BeNullOrEmpty
+            { & $script:Step 6> $null } | Should -Not -Throw
+        }
+
+        It 'fails when a module ran no test' {
+            function mvn {
+                Write-Reports -Tests 1 -Skipped 0 -Modules 'pipeline.did'
+                Write-Reports -Tests 2 -Skipped 2 -Modules 'pipeline.cloudrequestengine'
+                $global:LASTEXITCODE = 0
+            }
+
+            { & $script:Step 6> $null } | Should -Throw '*no test in pipeline.cloudrequestengine ran*'
+        }
+
+        It 'fails when Maven fails' {
+            function mvn {
+                Write-Reports -Tests 2 -Skipped 0
+                $global:LASTEXITCODE = 1
+            }
+
+            { & $script:Step 6> $null } | Should -Throw '*Maven failed*'
         }
 
         # The cloud tests call the service the organization variable names,
@@ -186,7 +234,8 @@ Describe 'the workflows' {
                 if ($line.Length -gt $indent + 2) { $line.Substring($indent + 2) } else { '' }
             }
             $script:Step = [scriptblock]::Create($body -join "`n")
-            $script:Report = 'web/human-confidence/target/surefire-reports/' +
+            $script:Report = 'examples/device-detection/web/human-confidence/' +
+                'target/surefire-reports/' +
                 'TEST-fiftyone.devicedetection.examples.web.HumanConfidenceLiveTest.xml'
             # The names the step and the tests read.
             $script:Read = '^(_51DEGREES_.*|CLOUD_STAGING_ENDPOINT|RESOURCE_KEY_BESPOKE_STAGING)$'
@@ -219,7 +268,7 @@ Describe 'the workflows' {
 
         AfterEach {
             Pop-Location
-            Remove-Item TestDrive:/web -Recurse -Force -ErrorAction SilentlyContinue
+            Remove-Item TestDrive:/examples -Recurse -Force -ErrorAction SilentlyContinue
             Get-ChildItem env: | Where-Object { $_.Name -match $script:Read } |
                 ForEach-Object { Remove-Item "Env:$($_.Name)" }
             $script:Saved | ForEach-Object { Set-Item "Env:$($_.Name)" $_.Value }

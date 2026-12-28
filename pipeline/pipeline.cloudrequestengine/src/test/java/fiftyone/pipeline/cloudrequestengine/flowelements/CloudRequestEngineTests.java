@@ -49,6 +49,7 @@ import org.slf4j.Logger;
 import java.io.IOException;
 import java.net.MalformedURLException;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -111,13 +112,13 @@ public class CloudRequestEngineTests extends CloudRequestEngineTestsBase {
 
     /**
      * The cloud answers a refused license key with an error that names it.
-     * The exception the engine raises, and every log entry, show the key
-     * only by its last 4 characters.
+     * The exception the engine raises, and every log entry, show no part
+     * of the key.
      */
     @Test
-    public void Process_LicenseKeyInCloudError_Masked() throws Exception {
+    public void Process_LicenseKeyInCloudError_Hidden() throws Exception {
         final String licenseKey = "TESTKEYNOTREALABCDEFGHIJ1234";
-        final String masked = "************************1234";
+        final String hidden = "supplied: [hidden]";
         jsonResponse = "{\"errors\":[\"Invalid license key(s) supplied: " +
             licenseKey + "\"]}";
         configureMockedClient();
@@ -161,7 +162,9 @@ public class CloudRequestEngineTests extends CloudRequestEngineTestsBase {
             }
             assertFalse(reported.toString().contains(licenseKey),
                     reported.toString());
-            assertTrue(reported.toString().contains(masked),
+            assertTrue(reported.toString().contains(hidden),
+                    reported.toString());
+            assertFalse(reported.toString().contains("*1234"),
                     reported.toString());
         }
     }
@@ -385,7 +388,7 @@ public class CloudRequestEngineTests extends CloudRequestEngineTestsBase {
         return Stream.of(
                 Arguments.of("query+header (no conflict)", false, "query.User-Agent=iPhone", "header.User-Agent=iPhone"),
                 Arguments.of("query+cookie (no conflict)", false, "query.User-Agent=iPhone", "cookie.User-Agent=iPhone"),
-                Arguments.of("header+cookie (conflict)", true, "header.User-Agent=iPhone", "cookie.User-Agent=iPhone"),
+                Arguments.of("header+cookie (conflict)", true, "header.51D_Value=1", "cookie.51D_Value=1"),
                 Arguments.of("query+a (no conflict)", false, "query.value=1", "a.value=1"),
                 Arguments.of("a+b (conflict)", true, "a.value=1", "b.value=1"),
                 Arguments.of("e+f (conflict)", true, "e.value=1", "f.value=1"));
@@ -443,7 +446,6 @@ public class CloudRequestEngineTests extends CloudRequestEngineTestsBase {
         }
     }
 
-    @SuppressWarnings("serial")
     private static Stream<Arguments> getSelectedEvidenceArgs() {
         return Stream.of(
                 Arguments.of(
@@ -488,7 +490,6 @@ public class CloudRequestEngineTests extends CloudRequestEngineTestsBase {
         assertEquals(expectedValue, result);
     }
 
-    @SuppressWarnings("serial")
     private static Stream<Arguments> getFormDataArgs() {
         return Stream.of(
                 Arguments.of(
@@ -694,20 +695,19 @@ public class CloudRequestEngineTests extends CloudRequestEngineTestsBase {
     }
 
     /**
-     * Every Evidence value is sent, including Evidence the cloud service
-     * does not list as accepted, apart from the reserved names under any
-     * prefix.
+     * Evidence the cloud service does not list as accepted is sent, apart
+     * from the reserved names under any prefix.
      * See the Processing section of the cloud request engine specification.
      */
     @Test
-    public void process_SendsEveryEvidenceValueButTheReservedNames()
+    public void process_SendsEvidenceTheServiceDoesNotListButTheReservedNames()
         throws Exception {
         acceptEvidence(Arrays.asList("query.User-Agent"));
         Map<String, Object> evidence = new HashMap<>();
         evidence.put("query.User-Agent", "iPhone");
         evidence.put("header.accept-language", "en-GB");
         evidence.put("header.X-Other", "other");
-        evidence.put("cookie.session", "abc");
+        evidence.put("cookie.51D_session", "abc");
         evidence.put("server.client-ip", "1.2.3.4");
         evidence.put("other.VALUES", "ismobile");
         evidence.put("server.licence", "evidence-licence");
@@ -720,11 +720,108 @@ public class CloudRequestEngineTests extends CloudRequestEngineTestsBase {
                 "User-Agent=iPhone",
                 "accept-language=en-GB",
                 "X-Other=other",
-                "session=abc",
+                "51D_session=abc",
                 "client-ip=1.2.3.4")),
             new HashSet<>(items),
-            "The request did not carry every Evidence value apart from " +
-                "the reserved names: " + items);
+            "The request did not carry the Evidence the service does not " +
+                "list, or carried a reserved name: " + items);
+    }
+
+    /**
+     * The request carries only the Evidence that usage sharing shares,
+     * whatever its configuration, or that a Flow Element in the Pipeline
+     * accepts. Headers and 51D_ cookies the cloud service does not list
+     * are still sent.
+     * See the Processing section of the cloud request engine specification
+     * and the Shared Evidence section of the usage sharing element
+     * specification.
+     */
+    @Test
+    public void process_OnlySharedEvidenceReachesTheCloudRequest()
+        throws Exception {
+        acceptEvidence(Arrays.asList("query.User-Agent"));
+        Map<String, Object> evidence = new HashMap<>();
+        evidence.put("query.User-Agent", "iPhone");
+        evidence.put("query.51D_field", "shared-query");
+        evidence.put("query.field", "value");
+        evidence.put("header.X-Other", "other");
+        evidence.put("header.Cookie", "name=value");
+        evidence.put("cookie.51D_name", "shared-cookie");
+        evidence.put("cookie.name", "value");
+        evidence.put("server.request-query", "field=value");
+        evidence.put("server.request-path", "/page");
+
+        List<String> items = postedItems(null, evidence);
+
+        assertEquals(
+            new HashSet<>(Arrays.asList(
+                "resource=resourcekey",
+                "User-Agent=iPhone",
+                "51D_field=shared-query",
+                "X-Other=other",
+                "51D_name=shared-cookie")),
+            new HashSet<>(items),
+            "The request did not carry only the Evidence usage sharing " +
+                "can share: " + items);
+    }
+
+    /**
+     * The request carries id.email and id.salt, as the whole key or after
+     * a '.', only where a Flow Element in the Pipeline accepts the key.
+     * Here no Flow Element accepts them, so none is sent.
+     * See the Processing section of the cloud request engine specification.
+     */
+    @Test
+    public void process_IdEmailAndIdSaltGoOnlyWhereAccepted_NoneAccepted()
+        throws Exception {
+        acceptEvidence(Arrays.asList("query.User-Agent"));
+        Map<String, Object> evidence = new HashMap<>();
+        evidence.put("query.User-Agent", "iPhone");
+        evidence.put("id.email", "someone@example.com");
+        evidence.put("ID.Salt", "salt");
+        evidence.put("query.id.email", "someone@example.com");
+        evidence.put("header.id.email", "someone@example.com");
+        evidence.put("header.ID.SALT", "salt");
+        evidence.put("server.id.salt", "salt");
+
+        List<String> items = postedItems(null, evidence);
+
+        assertEquals(
+            new HashSet<>(Arrays.asList(
+                "resource=resourcekey",
+                "User-Agent=iPhone")),
+            new HashSet<>(items),
+            "The request carried id.email or id.salt that no Flow " +
+                "Element accepts: " + items);
+    }
+
+    /**
+     * The request carries id.email and id.salt, as the whole key or after
+     * a '.', where a Flow Element in the Pipeline accepts the key, in any
+     * letter case. Here the cloud service lists them.
+     * See the Processing section of the cloud request engine specification.
+     */
+    @Test
+    public void process_IdEmailAndIdSaltGoOnlyWhereAccepted_Accepted()
+        throws Exception {
+        acceptEvidence(Arrays.asList(
+            "query.id.email", "header.id.salt", "id.email"));
+        Map<String, Object> evidence = new HashMap<>();
+        evidence.put("Query.ID.Email", "query-value");
+        evidence.put("header.id.salt", "header-value");
+        evidence.put("ID.EMAIL", "whole-value");
+
+        List<String> items = postedItems(null, evidence);
+
+        assertEquals(
+            new HashSet<>(Arrays.asList(
+                "resource=resourcekey",
+                "ID.Email=query-value",
+                "id.salt=header-value",
+                "EMAIL=whole-value")),
+            new HashSet<>(items),
+            "The request did not carry the accepted id.email and id.salt: " +
+                items);
     }
 
     /**
@@ -970,7 +1067,6 @@ public class CloudRequestEngineTests extends CloudRequestEngineTestsBase {
      * the configured origin header value.
      */
     @Test
-    @SuppressWarnings("unchecked")
     public void OriginHeader() throws Exception {
         final String resourceKey = "resource_key";
         final String userAgent = "iPhone";
@@ -991,14 +1087,18 @@ public class CloudRequestEngineTests extends CloudRequestEngineTestsBase {
             data.process();
         }
 
-        ArgumentCaptor<Map<String, String>> argumentsCaptured = ArgumentCaptor.forClass(Map.class);
+        AtomicReference<Map<String, String>> headersSent =
+            new AtomicReference<>();
 
         verify(httpClient, times(1)) // we expected a single external POST request
                 .postData(
                         argThat(c -> {
                             return c.getURL().equals(expectedUrl); // to this uri
                         }),
-                        argumentsCaptured.capture(),
+                        argThat(sent -> {
+                            headersSent.set(sent);
+                            return true;
+                        }),
                         argThat(bytes -> {
                             String string = new String(bytes);
                             return string.contains("resource=" + resourceKey) && // content contains resource key
@@ -1006,7 +1106,7 @@ public class CloudRequestEngineTests extends CloudRequestEngineTestsBase {
                         }));
 
         // Verify that the origin header has the expected value.
-        Map<String, String> headers = argumentsCaptured.getValue();
+        Map<String, String> headers = headersSent.get();
         assertTrue(headers.containsKey(Constants.OriginHeaderName));
         assertEquals(origin, headers.get(Constants.OriginHeaderName));
     }

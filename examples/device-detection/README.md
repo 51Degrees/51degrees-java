@@ -36,6 +36,11 @@ a link to ask for a copy. [Contact us](https://51degrees.com/contact-us?utm_sour
 for a copy of the Enterprise data file, and pass its path as the first
 argument to use it.
 
+The PerformanceBenchmark test is skipped unless `_51DEGREES_PERFORMANCE_RUN`
+is `true`, as the performance step sets it. It then needs `TAC-HashV41.hash`
+or `Enterprise-HashV41.hash` and fails without one, rather than using the
+Lite data file.
+
 ## Cloud resource keys
 
 You will require [resource keys](https://51degrees.com/documentation/_services__cloud__resource_keys.html?utm_source=github&utm_medium=readme&utm_campaign=51degrees-java&utm_content=readme.md&utm_term=cloud-resource-keys)
@@ -64,7 +69,7 @@ results of the change.
 By default, the examples use the packages from Maven Central. To build them
 against the packages in this repository instead, run Maven from the root of
 the repository with the `dev` profile, as the
-[root README](../../README.md#examples) describes:
+[root README](https://github.com/51Degrees/51degrees-java/blob/main/README.md#examples) describes:
 
 ```
 mvn install -DskipTests -Pdev
@@ -98,6 +103,11 @@ The tables below describe the examples available in this repository.
 | ManualDataUpdate         | How to make the device detection engine load a new data file when the application decides to, rather than through an automatic update, with no restart.                                                                     |
 
 ## Running built examples from command line
+
+Build the examples with JDK 17. They compile for Java 8 and treat every
+compiler warning as an error, and javac 21 and later warn that Java 8 is
+obsolete, so the build fails on JDK 21 and later. The JARs it makes run on
+Java 8 or later.
 
 Running
 
@@ -178,5 +188,5 @@ work needs from the Flow Data on the request's thread, into its own
 variables, and passes those values, not the Flow Data. The Flow Data is
 closed when the request ends, so work that outlives the request must not
 keep it either. The
-[pipeline README](../../pipeline/README.md#flow-data-and-threads)
+[pipeline README](https://github.com/51Degrees/51degrees-java/blob/main/pipeline/README.md#flow-data-and-threads)
 shows such a hand-off.

@@ -1,4 +1,4 @@
-# 51Degrees Device Detection Engines
+# 51Degrees Device Detection for Java
 
 ![51Degrees](https://raw.githubusercontent.com/51Degrees/51degrees-java/main/.github/images/logo-160.png "Data rewards the curious") **Java Device Detection**
 
@@ -60,7 +60,7 @@ the [latest version](https://mvnrepository.com/artifact/com.51degrees/device-det
 <dependency>
     <groupId>com.51degrees</groupId>
     <artifactId>device-detection</artifactId>
-    <version>4.5.x</version>
+    <version>4.6.x</version>
 </dependency>
 ```
 
@@ -79,7 +79,9 @@ platform/architecture) This section explains how to build this binary.
       - Minimum platform toolset version is `v142`
       - Minimum Windows SDK version is `10.0.18362.0`
     - Set the CMake command path in the PATH environment variable: 
-      - `set PATH="[Visual Studio Installation Path]\[Visual Studio Version]\BuildTools\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\";%PATH%`
+      ```bat
+      set PATH="[Visual Studio Installation Path]\[Visual Studio Version]\BuildTools\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin";%PATH%
+      ```
 
   - Linux:
     - Debian / Ubuntu: `sudo apt-get install g++ make libatomic1 cmake`
@@ -152,7 +154,7 @@ and also add a transitive dependency these jars need (would have been added by M
 <dependency>
     <groupId>com.51degrees</groupId>
     <artifactId>pipeline.engines.fiftyone</artifactId>
-    <version>4.5.x</version>
+    <version>4.6.x</version>
 </dependency>
 ```
 ## Native library access

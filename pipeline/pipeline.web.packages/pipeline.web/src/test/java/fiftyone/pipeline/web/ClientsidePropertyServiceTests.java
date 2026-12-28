@@ -168,14 +168,13 @@ public class ClientsidePropertyServiceTests {
    * headers in the Vary header once it has them.
    */
   @Test
-  @SuppressWarnings("rawtypes")
   public void JavaScript_VaryHeader_ReadAgainUntilLoaded() throws IOException {
-    FlowElement element = mock(FlowElement.class);
+    FlowElement<?, ?> element = mock(FlowElement.class);
     when(element.getEvidenceKeyFilter()).thenReturn(
       new EvidenceKeyFilterWhitelist(new ArrayList<String>()),
       new EvidenceKeyFilterWhitelist(Arrays.asList("header.User-Agent")));
     when(element.hasLoadedProperties()).thenReturn(false, true);
-    List<FlowElement> elements = new ArrayList<>();
+    List<FlowElement<?, ?>> elements = new ArrayList<>();
     elements.add(element);
     Configure(elements);
 
@@ -264,15 +263,14 @@ public class ClientsidePropertyServiceTests {
    * Evidence key filter, so they are in the Vary header too.
    */
   @Test
-  @SuppressWarnings("rawtypes")
   public void JavaScript_VaryHeader_ParallelElements() throws IOException {
     EvidenceKeyFilterAggregator group = new EvidenceKeyFilterAggregator();
     group.addFilter(new EvidenceKeyFilterWhitelist(
       Arrays.asList("header.User-Agent"),
       String.CASE_INSENSITIVE_ORDER));
-    FlowElement element = mock(FlowElement.class);
+    FlowElement<?, ?> element = mock(FlowElement.class);
     when(element.getEvidenceKeyFilter()).thenReturn(group);
-    List<FlowElement> elements = new ArrayList<>();
+    List<FlowElement<?, ?>> elements = new ArrayList<>();
     elements.add(element);
     Configure(elements);
 
@@ -407,6 +405,50 @@ public class ClientsidePropertyServiceTests {
     service.serveJson(request, response);
 
     ValidateFailedResponse(JSON_CONTENT, JSON_CONTENT_TYPE);
+  }
+
+  /**
+   * While an element does not know the Evidence it accepts, as after its
+   * service could not be reached, a response is not cached and has no ETag,
+   * and no If-None-Match is answered with a 304.
+   */
+  @Test
+  public void JavaScript_AcceptedEvidenceNotKnown_NoCacheAndNoETag()
+    throws IOException {
+    String etag = configureNotKnown();
+    ifNoneMatch(etag);
+
+    assertFalse(
+      service.serveJavascriptNotModified(flowData, request, response));
+    service.serveJavascript(request, response);
+
+    ValidateFailedResponse(JS_CONTENT, JS_CONTENT_TYPE);
+  }
+
+  @Test
+  public void Json_AcceptedEvidenceNotKnown_NoCacheAndNoETag()
+    throws IOException {
+    String etag = configureNotKnown();
+    ifNoneMatch(etag);
+
+    assertFalse(service.serveJsonNotModified(flowData, request, response));
+    service.serveJson(request, response);
+
+    ValidateFailedResponse(JSON_CONTENT, JSON_CONTENT_TYPE);
+  }
+
+  /**
+   * Configure an element that does not know the Evidence it accepts.
+   * @return the ETag of the same request once it does
+   */
+  private String configureNotKnown() throws IOException {
+    List<FlowElement<?, ?>> elements = ConfigureElements(
+      Collections.singletonList(Arrays.asList("header.User-Agent")));
+    Configure(elements);
+    String etag = etagSent();
+    when(elements.get(0).hasLoadedProperties()).thenReturn(false);
+    Configure(elements);
+    return etag;
   }
 
   /**
@@ -667,8 +709,8 @@ public class ClientsidePropertyServiceTests {
   }
 
   /**
-   * "*" matches, as the endpoint always has a representation. RFC 9110
-   * section 13.1.2 step 1.
+   * "*" matches where the Evidence has every value the Pipeline accepts, as
+   * it does here. RFC 9110 section 13.1.2 step 1.
    */
   @Test
   public void IfNoneMatch_Star_304() throws IOException {
@@ -997,6 +1039,11 @@ public class ClientsidePropertyServiceTests {
   private static class UserAgentElement
     extends FlowElementBase<ElementData, ElementPropertyMetaData> {
 
+      @Override
+      protected Class<ElementData> getDataType() {
+          return ElementData.class;
+      }
+
     private final EvidenceKeyFilter filter = new EvidenceKeyFilterWhitelist(
       Collections.singletonList("header.user-agent"),
       String.CASE_INSENSITIVE_ORDER);
@@ -1121,15 +1168,15 @@ public class ClientsidePropertyServiceTests {
     verify(response).setHeader(eq("Access-Control-Allow-Origin"), eq("*"));
   }
 
-  @SuppressWarnings("rawtypes")
-  private List<FlowElement> ConfigureElements(List<List<String>> evidenceHeaders) {
-    List<FlowElement> elements = new ArrayList<FlowElement>();
+  private List<FlowElement<?, ?>> ConfigureElements(List<List<String>> evidenceHeaders) {
+    List<FlowElement<?, ?>> elements = new ArrayList<FlowElement<?, ?>>();
 
     for (List<String> entry : evidenceHeaders) {
       if(entry != null) {
-        FlowElement element = mock(FlowElement.class);
+        FlowElement<?, ?> element = mock(FlowElement.class);
         EvidenceKeyFilter filter = new EvidenceKeyFilterWhitelist(entry);
         when(element.getEvidenceKeyFilter()).thenReturn(filter);
+        when(element.hasLoadedProperties()).thenReturn(true);
 
         elements.add(element);
       }
@@ -1138,14 +1185,14 @@ public class ClientsidePropertyServiceTests {
     return elements;
   }
 
-  @SuppressWarnings("rawtypes")
-  private void Configure(List<FlowElement> elements) {
+  private void Configure(List<FlowElement<?, ?>> elements) {
     if(elements == null){
       elements = new ArrayList<>();
     }
     
     pipeline = mock(Pipeline.class);
-    when(pipeline.getFlowElements()).thenReturn(elements);
+    doReturn(elements)
+            .when(pipeline).getFlowElements();
     when(pipeline.getElement(JavaScriptBuilderElement.class)).thenReturn(jsElement);
     when(pipeline.getElement(JsonBuilderElement.class)).thenReturn(jsonElement);
     when(pipeline.getEvidenceKeyFilter())

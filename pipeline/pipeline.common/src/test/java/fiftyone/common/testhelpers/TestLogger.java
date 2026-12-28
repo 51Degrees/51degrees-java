@@ -25,8 +25,8 @@ package fiftyone.common.testhelpers;
 import org.slf4j.Logger;
 import org.slf4j.Marker;
 
-import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.junit.Assert.fail;
 
@@ -35,8 +35,8 @@ public class TestLogger implements Logger {
     private final Logger internalLogger;
     private final String name;
 
-    public List<String> warningsLogged = new ArrayList<>();
-    public List<String> errorsLogged = new ArrayList<>();
+    public List<String> warningsLogged = new CopyOnWriteArrayList<>();
+    public List<String> errorsLogged = new CopyOnWriteArrayList<>();
 
     public TestLogger(String name, Logger internalLogger) {
         this.name = name;

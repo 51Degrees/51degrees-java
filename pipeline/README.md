@@ -1,4 +1,4 @@
-# 51Degrees Pipeline
+# 51Degrees Pipeline for Java
 
 ![51Degrees](https://raw.githubusercontent.com/51Degrees/51degrees-java/main/.github/images/logo-160.png "Data rewards the curious") **Java Pipeline**
 
@@ -29,6 +29,7 @@ but additional caution should be applied.
 - pipeline.engines.fiftyone - Functionality that is specific to 51Degrees engines.
 - pipeline.cloudrequestengine - An engine that is used to retrieve data from 51Degrees' cloud API.
 - pipeline.derivedproperty - The Derived Property Element, which produces new properties from the properties other elements produce, following rules written in a script. Every Derived Property Element in a Pipeline writes into the same Element Data, so two of them must not be members of the same parallel group.
+- pipeline.agentsignature - The Agent Signature Element, which checks the Web Bot Auth signature an automated agent sends with its request against the key the agent publishes, and sets IsCrawler to true in Device Detection's Element Data for a request that carries one, whether or not it verifies. Add it after Device Detection and outside any parallel group. The agent card registries it is given are read once for the life of the process, so a registry or card that cannot be fetched then is not tried again until the process restarts.
 
 ## Installation
 
@@ -71,7 +72,7 @@ If granting native access to every jar on the classpath is too broad, move
 all other dependencies - including the other four 51Degrees jars - on the classpath:
 
 ```bash
-java -cp "libs/*" --module-path mods/pipeline.engines.fiftyone-4.5.7.jar --add-modules fiftyone.pipeline.engines.fiftyone --enable-native-access=fiftyone.pipeline.engines.fiftyone com.example.Main
+java -cp "libs/*" --module-path mods/pipeline.engines.fiftyone-4.6.2.jar --add-modules fiftyone.pipeline.engines.fiftyone --enable-native-access=fiftyone.pipeline.engines.fiftyone com.example.Main
 ```
 
 The same jar must not appear on both paths, so keep it in a directory of its own rather
@@ -134,7 +135,7 @@ it either. A Flow Data is not safe to use from several threads at once, and an
 application that shares one across threads is responsible for any locking.
 
 This controller, based on the
-[clientside-element-mvc](pipeline.developer-examples/pipeline.developer-examples.clientside-element-mvc)
+[clientside-element-mvc](https://github.com/51Degrees/51degrees-java/tree/main/pipeline/pipeline.developer-examples/pipeline.developer-examples.clientside-element-mvc)
 example, hands a value to an executor.
 
 ```java

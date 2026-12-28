@@ -87,13 +87,60 @@ public class DataKeyTests {
     }
 
     @Test
-    public void DataKey_Equality_DespiteDifferentKeyNames() {
+    public void DataKey_Inequality_DifferentKeyNames() {
         DataKey key = new DataKeyBuilderDefault()
             .add(1, "abc", 123).build();
         DataKey key2 = new DataKeyBuilderDefault()
             .add(1, "ab", 123).build();
 
+        assertFalse(key.equals(key2));
+    }
+
+    @Test
+    public void DataKey_Equality_KeyNamesInAnyCase() {
+        DataKey key = new DataKeyBuilderDefault()
+            .add(1, "header.User-Agent", "abc")
+            .add(1, "cookie.51D_Answer", "x").build();
+        DataKey key2 = new DataKeyBuilderDefault()
+            .add(1, "cookie.51d_answer", "x")
+            .add(1, "HEADER.USER-AGENT", "abc").build();
+
+        assertEquals(key.hashCode(), key2.hashCode());
         assertTrue(key.equals(key2));
+    }
+
+    @Test
+    public void DataKey_Inequality_ValuesSwappedBetweenNames() {
+        DataKey key = new DataKeyBuilderDefault()
+            .add(1, "cookie.51D_ScreenPixelsWidth", "1080")
+            .add(1, "cookie.51D_ScreenPixelsHeight", "1920").build();
+        DataKey key2 = new DataKeyBuilderDefault()
+            .add(1, "cookie.51D_ScreenPixelsWidth", "1920")
+            .add(1, "cookie.51D_ScreenPixelsHeight", "1080").build();
+
+        assertFalse(key.equals(key2));
+    }
+
+    @Test
+    public void DataKey_Inequality_SameValueUnderAnotherName() {
+        DataKey key = new DataKeyBuilderDefault()
+            .add(1, "header.user-agent", "abc")
+            .add(1, "cookie.51D_A", "x").build();
+        DataKey key2 = new DataKeyBuilderDefault()
+            .add(1, "header.user-agent", "abc")
+            .add(1, "cookie.51D_B", "x").build();
+
+        assertFalse(key.equals(key2));
+    }
+
+    @Test
+    public void DataKey_Inequality_ValuesInAnotherOrder() {
+        DataKey key = new DataKeyBuilderDefault()
+            .add(1, "abc", 123).add(2, "xyz", 789).build();
+        DataKey key2 = new DataKeyBuilderDefault()
+            .add(1, "abc", 789).add(2, "xyz", 123).build();
+
+        assertFalse(key.equals(key2));
     }
 
     @Test

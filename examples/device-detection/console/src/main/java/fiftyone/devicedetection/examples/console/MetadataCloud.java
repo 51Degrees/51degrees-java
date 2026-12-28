@@ -24,6 +24,7 @@ package fiftyone.devicedetection.examples.console;
 import fiftyone.devicedetection.examples.shared.FindOutMore;
 import fiftyone.devicedetection.DeviceDetectionPipelineBuilder;
 import fiftyone.devicedetection.cloud.flowelements.DeviceDetectionCloudEngine;
+import fiftyone.devicedetection.examples.shared.DataFileHelper;
 import fiftyone.devicedetection.examples.shared.KeyHelper;
 import fiftyone.pipeline.cloudrequestengine.flowelements.CloudRequestEngine;
 import fiftyone.pipeline.core.data.EvidenceKeyFilterWhitelist;
@@ -50,6 +51,21 @@ public class MetadataCloud {
             "console-src-main-java-fiftyone-devicedetection-examples-console-metadatacloud.java";
 
     private static final Logger logger = LoggerFactory.getLogger(GettingStartedOnPrem.class);
+
+    /**
+     * Where to ask about a resource key with the paid properties, tagged
+     * with this example.
+     */
+    static final String CONTACT_US =
+            FindOutMore.link("contact-us", EXAMPLE_TAG, "paid-properties");
+
+    /**
+     * The configuration page, tagged with this example, which creates a
+     * Resource Key with the properties the cloud examples use.
+     */
+    static final String CONFIGURE =
+            FindOutMore.link(KeyHelper.FREE_PROPERTIES_CONFIGURATION,
+                    EXAMPLE_TAG, "create-key");
 
     /**
      * The resource key can be supplied as an argument to this program, or
@@ -86,14 +102,25 @@ public class MetadataCloud {
         // the meta-data.
         // If you already have a pipeline and just want to get a reference to the engine 
         // then you can use `var engine = pipeline.GetElement<DeviceDetectionHashEngine>();`
-        try (Pipeline pipeline = new DeviceDetectionPipelineBuilder(LoggerFactory.getILoggerFactory())
+        Pipeline pipeline = new DeviceDetectionPipelineBuilder(LoggerFactory.getILoggerFactory())
                 .useCloud(resourceKey)
-                .build()) {
+                .build();
+        try {
 
             PrintWriter writer = new PrintWriter(output);
 
             logger.info("Listing Properties");
-            outputProperties(pipeline.getElement(DeviceDetectionCloudEngine.class), writer);
+            DeviceDetectionCloudEngine engine =
+                    pipeline.getElement(DeviceDetectionCloudEngine.class);
+            outputProperties(engine, writer);
+            // The properties in PAID_PROPERTIES need a paid Resource Key, so
+            // a free key's list does not have them. When the list could not
+            // be loaded, nothing is said about them.
+            DataFileHelper.writePaidKeyNote(writer,
+                    DataFileHelper.missingProperties(
+                            engine.hasLoadedProperties(), engine.getProperties(),
+                            DataFileHelper.PAID_PROPERTIES),
+                    CONFIGURE, CONTACT_US);
             writer.println();
             writer.flush();
 
@@ -108,6 +135,8 @@ public class MetadataCloud {
             outputEvidenceKeyDetails(pipeline.getElement(CloudRequestEngine.class), writer);
             writer.println();
             writer.flush();
+        } finally {
+            pipeline.close();
         }
     }
 

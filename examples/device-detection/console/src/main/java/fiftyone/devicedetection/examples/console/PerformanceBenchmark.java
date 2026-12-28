@@ -46,6 +46,7 @@ import java.util.*;
 import java.util.concurrent.*;
 
 import static fiftyone.devicedetection.examples.shared.DataFileHelper.getDataFileLocation;
+import static fiftyone.devicedetection.examples.shared.DataFileHelper.getPerformanceDataFileLocation;
 import static fiftyone.devicedetection.examples.shared.DataFileHelper.getEvidenceFile;
 import static fiftyone.devicedetection.examples.shared.DataFileHelper.LITE_HASH_DATA_FILE_PATH;
 import static fiftyone.pipeline.engines.Constants.PerformanceProfiles.*;
@@ -54,8 +55,8 @@ import static fiftyone.pipeline.engines.Constants.PerformanceProfiles.*;
  * The example illustrates the flexibility with which the 51Degrees pipeline can be configured
  * to achieve a range of outcomes relating to speed, accuracy, predictive power, memory usage.
  * <p>
- * Please see <a href="/documentation/4.5/_device_detection__features__performance_options.html">performance options</a>)
- * and <a href="/documentation/4.5/_device_detection__hash.html#DeviceDetection_Hash_DataSetProduction_Performance">hash dataset options</a>
+ * Please see <a href="/documentation/_device_detection__features__performance_options.html">performance options</a>)
+ * and <a href="/documentation/_device_detection__hash.html#DeviceDetection_Hash_DataSetProduction_Performance">hash dataset options</a>
  * for more information about adjusting performance.
  */
 public class PerformanceBenchmark {
@@ -86,6 +87,8 @@ public class PerformanceBenchmark {
     private int numberOfThreads = DEFAULT_NUMBER_OF_THREADS;
     private List<Map<String, String>> evidence;
     private String dataFileLocation;
+    // true when only a TAC or Enterprise data file may be measured
+    private boolean licensedOnly;
     private PrintWriter writer;
 
     // a default set of configurations: (profile, allProperties, performanceGraph, predictiveGraph)
@@ -112,7 +115,8 @@ public class PerformanceBenchmark {
                 dataFilename,
                 evidenceFilename,
                 numberOfThreads,
-                new PrintWriter(System.out,true));
+                new PrintWriter(System.out,true),
+                false);
         FindOutMore.write(System.out, EXAMPLE_TAG,
                 FindOutMore.ON_PREMISE_REPOSITORIES);
     }
@@ -123,17 +127,31 @@ public class PerformanceBenchmark {
      * @param dataFilename     path to the 51Degrees device data file for testing
      * @param evidenceFilename path to a text file of evidence
      * @param numberOfThreads  number of concurrent threads
+     * @param licensedOnly     true to fail, rather than measure, unless the
+     *                         data file is the TAC or Enterprise file. When
+     *                         no data file is given, only the TAC file, then
+     *                         the Enterprise file, is looked for.
      * @throws Exception as a catch all
      */
     protected void runBenchmarks(PerformanceConfiguration[] performanceConfigurations,
                                  String dataFilename,
                                  String evidenceFilename,
                                  int numberOfThreads,
-                                 PrintWriter writer) throws Exception {
+                                 PrintWriter writer,
+                                 boolean licensedOnly) throws Exception {
 
         logger.info("Running Performance example");
 
-        this.dataFileLocation = getDataFileLocation(dataFilename);
+        this.licensedOnly = licensedOnly;
+        if (licensedOnly) {
+            this.dataFileLocation = getPerformanceDataFileLocation(dataFilename);
+            // Fail before the first benchmark rather than after it.
+            DataFileHelper.requireLicensedTier(
+                    DataFileHelper.getDatafileMetaData(dataFileLocation).getTier(),
+                    dataFileLocation);
+        } else {
+            this.dataFileLocation = getDataFileLocation(dataFilename);
+        }
 
         File evidenceFile = getEvidenceFile(evidenceFilename);
         this.evidence = Collections.unmodifiableList(
@@ -193,6 +211,11 @@ public class PerformanceBenchmark {
                 DeviceDetectionHashEngine engine =
                         pipeline.getElement(DeviceDetectionHashEngine.class);
                 DataFileHelper.logDataFileInfo(engine);
+                if (licensedOnly) {
+                    // The tier of the data file that was loaded
+                    DataFileHelper.requireLicensedTier(
+                            engine.getDataSourceTier(), dataFileLocation);
+                }
                 usedLiteDataFile = DataFileHelper.isLiteDataFile(engine);
             } else {
                 logger.info("Load memory from {}", dataFileLocation);
@@ -206,6 +229,15 @@ public class PerformanceBenchmark {
 
                 setPipelinePerformanceProperties(builder, config);
                 pipeline = builder.build();
+
+                if (licensedOnly) {
+                    // Name the data file, as the disk benchmark does
+                    DeviceDetectionHashEngine engine =
+                            pipeline.getElement(DeviceDetectionHashEngine.class);
+                    DataFileHelper.logDataFileInfo(engine, dataFileLocation);
+                    DataFileHelper.requireLicensedTier(
+                            engine.getDataSourceTier(), dataFileLocation);
+                }
             }
 
             // run the benchmarks twice, once to warm up the JVM
@@ -229,8 +261,8 @@ public class PerformanceBenchmark {
      * Helper to set the critical performance settings of the pipeline, shared between memory and
      * disk data source pipeline creation, to ensure consistency.
      * <p>
-     * Please see <a href="/documentation/4.5/_device_detection__features__performance_options.html">performance options</a>)
-     * and <a href="/documentation/4.5/_device_detection__hash.html#DeviceDetection_Hash_DataSetProduction_Performance">hash dataset options</a>
+     * Please see <a href="/documentation/_device_detection__features__performance_options.html">performance options</a>)
+     * and <a href="/documentation/_device_detection__hash.html#DeviceDetection_Hash_DataSetProduction_Performance">hash dataset options</a>
      * for more information about adjusting performance.
      * @param builder          the builder to configure
      * @param config benchmark configuration
@@ -329,7 +361,7 @@ public class PerformanceBenchmark {
 
         BenchmarkRunnable(Pipeline pipeline, List<Map<String, String>> evidence) {
             this.testList = evidence;
-            // initialise the benchmark variables
+            // initialize the benchmark variables
             this.pipeline = pipeline;
             this.result = new BenchmarkResult();
 
@@ -346,28 +378,33 @@ public class PerformanceBenchmark {
             for (Map<String, String> evidence : testList) {
                 // the benchmark is for detection time only
 
-                // A try-with-resource block MUST be used for the
-                // FlowData instance. This ensures that native resources
+                // The FlowData instance MUST be closed in a finally
+                // block. This ensures that native resources
                 // created by the device detection engine are freed.
-                try (FlowData flowData = pipeline.createFlowData()) {
-                    flowData
-                            .addEvidence(evidence)
-                            .process();
+                try {
+                    FlowData flowData = pipeline.createFlowData();
+                    try {
+                        flowData
+                                .addEvidence(evidence)
+                                .process();
 
-                    // Calculate a checksum to compare different runs on
-                    // the same data.
-                    DeviceData device = flowData.get(DeviceData.class);
-                    if (device != null) {
-                        if (device.getIsMobile().hasValue()) {
-                            Object value = device.getIsMobile().getValue();
-                            if (value != null) {
-                                result.checkSum += value.hashCode();
+                        // Calculate a checksum to compare different runs on
+                        // the same data.
+                        DeviceData device = flowData.get(DeviceData.class);
+                        if (device != null) {
+                            if (device.getIsMobile().hasValue()) {
+                                Object value = device.getIsMobile().getValue();
+                                if (value != null) {
+                                    result.checkSum += value.hashCode();
+                                }
                             }
                         }
-                    }
-                    result.count++;
-                    if (result.count >= TESTS_PER_THREAD) {
-                        break;
+                        result.count++;
+                        if (result.count >= TESTS_PER_THREAD) {
+                            break;
+                        }
+                    } finally {
+                        flowData.close();
                     }
                 } catch (Exception e) {
                     logger.error("Exception getting flow data", e);
@@ -387,7 +424,7 @@ public class PerformanceBenchmark {
         // processing time in millis this thread
         private long elapsedMillis;
 
-        // used to ensure compiler optimiser doesn't optimise out the very
+        // used to ensure compiler optimizer doesn't optimize out the very
         // method that the benchmark is testing.
         private int checkSum;
 
@@ -427,8 +464,8 @@ public class PerformanceBenchmark {
  * reduces detection time compared with requesting properties from multiple components. If you
  * don't specify any properties to detect, then all properties are detected.
  *
- * Please review [performance options](/documentation/4.5/_device_detection__features__performance_options.html)
- * and [hash dataset options](/documentation/4.5/_device_detection__hash.html#DeviceDetection_Hash_DataSetProduction_Performance)
+ * Please review [performance options](/documentation/_device_detection__features__performance_options.html)
+ * and [hash dataset options](/documentation/_device_detection__hash.html#DeviceDetection_Hash_DataSetProduction_Performance)
  * for more information about adjusting performance.
  *
  * This example is available in full on [GitHub](https://github.com/51Degrees/51degrees-java/blob/main/examples/device-detection/console/src/main/java/fiftyone/devicedetection/examples/console/PerformanceBenchmark.java).

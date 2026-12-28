@@ -52,6 +52,11 @@ import java.util.function.Function;
 @ElementBuilder
 public class CloudRequestEngineBuilder extends
     AspectEngineBuilderBase<CloudRequestEngineBuilder, CloudRequestEngine> {
+
+    @Override
+    protected CloudRequestEngineBuilder self() {
+        return this;
+    }
 	
     private final HttpClient httpClient;
 
@@ -64,6 +69,11 @@ public class CloudRequestEngineBuilder extends
     private final List<String> requestedProperties = new ArrayList<>();
     private String cloudRequestOrigin = null;
     private int timeoutMillis = Constants.DEFAULT_TIMEOUT_MILLIS;
+    private double recoverySeconds = Constants.DEFAULT_RECOVERY_SECONDS;
+    private int failuresToEnterRecovery =
+        Constants.DEFAULT_FAILURES_TO_ENTER_RECOVERY;
+    private int failuresWindowSeconds =
+        Constants.DEFAULT_FAILURES_WINDOW_SECONDS;
     private CloudDiscoveryState discoveryState = null;
     private CloudRequestEngineDefault built = null;
     
@@ -72,10 +82,21 @@ public class CloudRequestEngineBuilder extends
     	return System.getenv(name);
     };
 
+    /**
+     * Create a new builder with the default HTTP client.
+     *
+     * @param loggerFactory creates the loggers the engine uses
+     */
     public CloudRequestEngineBuilder(ILoggerFactory loggerFactory) {
         this(loggerFactory, new HttpClientDefault());
     }
 
+    /**
+     * Create a new builder.
+     *
+     * @param loggerFactory creates the loggers the engine uses
+     * @param httpClient used to make requests to the cloud service
+     */
     public CloudRequestEngineBuilder(
         ILoggerFactory loggerFactory,
         HttpClient httpClient) {
@@ -92,7 +113,8 @@ public class CloudRequestEngineBuilder extends
 
         /*
          *  Check if endPoint has been explicitly set via setEndpoint.
-         *  If not check for environment variable _51DEGREES_CLOUD_ENDPOINT.
+         *  If not check for environment variable _51DEGREES_CLOUD_ENDPOINT,
+         *  then its deprecated name FOD_CLOUD_API_URL.
          *  If nothing else is set, use default value.
          */
         if (endPoint == null || endPoint.isEmpty()) {
@@ -116,15 +138,18 @@ public class CloudRequestEngineBuilder extends
             evidenceKeysEndpoint,
             timeoutMillis,
             cloudRequestOrigin,
-            requested);
+            requested,
+            recoverySeconds,
+            failuresToEnterRecovery,
+            failuresWindowSeconds);
         if (discoveryState != null) {
             engine.useDiscoveryState(discoveryState);
         }
         else {
             // Fetch the accessible properties and the accepted evidence
             // keys now, so that the built engine is ready. A 4xx answer
-            // fails the build, and any other failure is retried on first
-            // use.
+            // other than a 429 fails the build, and any other failure is
+            // retried on first use.
             engine.discover();
         }
         built = engine;
@@ -159,10 +184,27 @@ public class CloudRequestEngineBuilder extends
 
     /**
      * The end point that {@link Constants#CLOUD_ENDPOINT_VARIABLE} gives,
-     * or null or empty when it gives none.
+     * or, when that is unset or empty, the one its deprecated name gives,
+     * with a warning. Null or empty when neither gives one.
      */
+    @SuppressWarnings("deprecation")
     private String endPointFromEnvironment() {
-        return getEnvVar.apply(Constants.CLOUD_ENDPOINT_VARIABLE);
+        String value = getEnvVar.apply(Constants.CLOUD_ENDPOINT_VARIABLE);
+        if (value != null && value.isEmpty() == false) {
+            return value;
+        }
+        String old = getEnvVar.apply(Constants.FOD_CLOUD_API_URL);
+        if (old != null && old.isEmpty() == false) {
+            loggerFactory.getLogger(CloudRequestEngine.class.getName()).warn(
+                "The " + Constants.FOD_CLOUD_API_URL + " environment " +
+                "variable is deprecated and " +
+                Constants.CLOUD_ENDPOINT_VARIABLE + " replaces it. The " +
+                "cloud endpoint was read from " + Constants.FOD_CLOUD_API_URL +
+                " because " + Constants.CLOUD_ENDPOINT_VARIABLE + " is not " +
+                "set. Set " + Constants.CLOUD_ENDPOINT_VARIABLE + " to the " +
+                "same value.");
+        }
+        return old;
     }
 
     private static String trimmed(String value) {
@@ -210,6 +252,12 @@ public class CloudRequestEngineBuilder extends
         }
     }
     
+    /**
+     * Build an engine using the current options.
+     *
+     * @return a new engine
+     * @throws Exception if the engine could not be created
+     */
     public CloudRequestEngine build() throws Exception {
         return buildEngine();
     }
@@ -360,6 +408,54 @@ public class CloudRequestEngineBuilder extends
     @DefaultValue(intValue = Constants.DEFAULT_TIMEOUT_MILLIS / 1000)
     public CloudRequestEngineBuilder setTimeOutSeconds(int timeout) {
         this.timeoutMillis = timeout * 1000;
+        return this;
+    }
+
+    /**
+     * The recovery period, being how long the engine waits before it tries
+     * discovery again once the number of requests set by
+     * {@link #setFailuresToEnterRecovery(int)} have failed discovery within
+     * the time set by {@link #setFailuresWindowSeconds(int)}. A failure
+     * counts when it would not fail the build, such as no answer, a 5xx or
+     * a 429. Requests in that time fail at once rather than wait for the
+     * timeout. Zero or less means there is no recovery period.
+     * <p>
+     * Default value is 60 seconds
+     * @param seconds the recovery period in seconds
+     * @return this builder
+     */
+    @DefaultValue(doubleValue = Constants.DEFAULT_RECOVERY_SECONDS)
+    public CloudRequestEngineBuilder setRecoverySeconds(double seconds) {
+        this.recoverySeconds = seconds;
+        return this;
+    }
+
+    /**
+     * How many requests must fail discovery within the time set by
+     * {@link #setFailuresWindowSeconds(int)} to start the recovery period.
+     * <p>
+     * Default value is 10
+     * @param failures the number of failed requests
+     * @return this builder
+     */
+    @DefaultValue(intValue = Constants.DEFAULT_FAILURES_TO_ENTER_RECOVERY)
+    public CloudRequestEngineBuilder setFailuresToEnterRecovery(int failures) {
+        this.failuresToEnterRecovery = failures;
+        return this;
+    }
+
+    /**
+     * The time within which the number of requests set by
+     * {@link #setFailuresToEnterRecovery(int)} must fail discovery to start
+     * the recovery period.
+     * <p>
+     * Default value is 100 seconds
+     * @param seconds the time in seconds
+     * @return this builder
+     */
+    @DefaultValue(intValue = Constants.DEFAULT_FAILURES_WINDOW_SECONDS)
+    public CloudRequestEngineBuilder setFailuresWindowSeconds(int seconds) {
+        this.failuresWindowSeconds = seconds;
         return this;
     }
 

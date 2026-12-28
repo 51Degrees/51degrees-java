@@ -40,6 +40,7 @@ Describe 'Test-AllowedName' {
     It 'allows the CI name <Name>' -ForEach @(
         @{ Name = 'CLOUD_STAGING_ENDPOINT' }
         @{ Name = 'RESOURCE_KEY_BESPOKE_STAGING' }
+        @{ Name = 'LIVE_CLOUD_TESTS' }
     ) {
         Test-AllowedName $Name | Should -BeTrue
     }
@@ -56,6 +57,8 @@ Describe 'Test-AllowedName' {
         @{ Name = 'user.dir' }
         @{ Name = 'logback.configurationFile' }
         @{ Name = 'maven.multiModuleProjectDirectory' }
+        @{ Name = 'https.proxyHost' }
+        @{ Name = 'https.proxyPort' }
     ) {
         Test-AllowedName $Name | Should -BeTrue
     }

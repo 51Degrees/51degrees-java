@@ -29,15 +29,19 @@ import fiftyone.pipeline.core.data.types.JavaScript;
 import fiftyone.pipeline.engines.data.AspectData;
 import fiftyone.pipeline.engines.data.AspectPropertyMetaData;
 import fiftyone.pipeline.engines.data.AspectPropertyValue;
+import fiftyone.pipeline.engines.data.AspectPropertyValueDefault;
 import fiftyone.pipeline.engines.data.ProvidesValuesAsString;
 import fiftyone.pipeline.engines.flowelements.AspectEngine;
 import fiftyone.pipeline.engines.services.MissingPropertyService;
 import org.slf4j.Logger;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 import static fiftyone.pipeline.util.Types.getPrimitiveTypeMap;
 
@@ -53,10 +57,26 @@ import static fiftyone.pipeline.util.Types.getPrimitiveTypeMap;
 public abstract class DeviceDataBaseOnPremise extends DeviceDataBase
     implements ProvidesValuesAsString {
 
+    /**
+     * Maps each primitive type to its boxed type.
+     * @deprecated no longer used, as native values are converted without
+     * it. Use {@link fiftyone.pipeline.util.Types#getPrimitiveTypeMap()}
+     * for the same map.
+     */
+    @Deprecated
     protected final Map<Class<?>, Class<?>> primitiveTypes;
     private final Object dataLock = new Object();
     private final Object getLock = new Object();
     private boolean mapPopulated = false;
+
+    /**
+     * The Properties a Flow Element that shares this instance has set, such
+     * as IsCrawler, which the Agent Signature Element sets for a request
+     * with a Web Bot Auth signature. Every read of one of these gives the
+     * value set rather than the value in the results.
+     */
+    private final Set<String> setKeys =
+        new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
 
     /**
      * Constructs a new instance.
@@ -74,6 +94,91 @@ public abstract class DeviceDataBaseOnPremise extends DeviceDataBase
         MissingPropertyService missingPropertyService) {
         super(logger, flowData, engine, missingPropertyService);
         primitiveTypes = getPrimitiveTypeMap();
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * A value put here, by a Flow Element that shares this instance, is the
+     * value every later read gives, through the typed getters,
+     * {@link #get(String)}, {@link #asKeyMap()},
+     * {@link #getStoredValueAsString(String)} and the values of the
+     * Property, in place of the value in the results.
+     */
+    @Override
+    public void put(String key, Object value) {
+        super.put(key, value);
+        // Only a value in the form the results give is read in their
+        // place. Anything else is kept as before and read from the results.
+        if (value instanceof AspectPropertyValue) {
+            setKeys.add(key);
+        } else {
+            setKeys.remove(key);
+        }
+    }
+
+    @Override
+    protected void onReuse() {
+        super.onReuse();
+        setKeys.clear();
+    }
+
+    /**
+     * Whether a Flow Element that shares this instance has set the Property.
+     * @param propertyName name of the Property
+     * @return true if a value was set
+     */
+    protected boolean isSet(String propertyName) {
+        return setKeys.isEmpty() == false && setKeys.contains(propertyName);
+    }
+
+    /**
+     * The values of a Property a Flow Element that shares this instance has
+     * set, as {@link #getValues(String)} gives them, being the one value in
+     * the text form the results use. An implementation of
+     * {@link #getValues(String)} returns this where it is not null.
+     * @param propertyName name of the Property
+     * @return the values, or null when the Property was not set
+     */
+    protected AspectPropertyValue<List<String>> getSetValues(
+        String propertyName) {
+        if (isSet(propertyName) == false) {
+            return null;
+        }
+        Object set = super.asKeyMap().get(propertyName);
+        if (set instanceof AspectPropertyValue == false) {
+            return null;
+        }
+        AspectPropertyValue<String> text =
+            asStoredString((AspectPropertyValue<?>) set);
+        AspectPropertyValue<List<String>> result =
+            new AspectPropertyValueDefault<>();
+        if (text.hasValue()) {
+            result.setValue(Collections.singletonList(text.getValue()));
+        } else {
+            result.setNoValueMessage(text.getNoValueMessage());
+        }
+        return result;
+    }
+
+    /**
+     * A set value as the text the results hold for it, where a boolean is
+     * True or False, as the data file writes it.
+     */
+    private static AspectPropertyValue<String> asStoredString(
+        AspectPropertyValue<?> value) {
+        AspectPropertyValue<String> result = new AspectPropertyValueDefault<>();
+        if (value.hasValue()) {
+            Object inner = value.getValue();
+            if (inner instanceof Boolean) {
+                result.setValue((Boolean) inner ? "True" : "False");
+            } else {
+                result.setValue(String.valueOf(inner));
+            }
+        } else {
+            result.setNoValueMessage(value.getNoValueMessage());
+        }
+        return result;
     }
 
     /**
@@ -113,10 +218,15 @@ public abstract class DeviceDataBaseOnPremise extends DeviceDataBase
      * instance is not safe to use from several threads at once. A caller
      * that shares it coordinates its own access.
      */
-    @SuppressWarnings("unchecked")
     @Override
     public AspectPropertyValue<String> getStoredValueAsString(
         String propertyName) {
+        if (isSet(propertyName)) {
+            Object set = super.asKeyMap().get(propertyName);
+            if (set instanceof AspectPropertyValue) {
+                return asStoredString((AspectPropertyValue<?>) set);
+            }
+        }
         getAs(propertyName,
             AspectPropertyValue.class,
             getPropertyType(propertyName));
@@ -162,6 +272,24 @@ public abstract class DeviceDataBaseOnPremise extends DeviceDataBase
         String propertyName);
 
     /**
+     * Whether the map {@link #asKeyMap()} fills holds the value in the form
+     * asked for. The map holds each property as the type in its metadata, so
+     * a property asked for as another type is read from the results instead.
+     * @param key name of the property
+     * @param type the type asked for
+     * @param parameterizedTypes the parameterized types asked for
+     * @return true if the value in the map is in the form asked for
+     */
+    private boolean isHeldInMap(
+        String key,
+        Class<?> type,
+        Class<?>[] parameterizedTypes) {
+        return type.equals(AspectPropertyValue.class) == false ||
+            parameterizedTypes.length == 0 ||
+            parameterizedTypes[0].equals(getPropertyType(key));
+    }
+
+    /**
      * By default, the base map will not be populated as doing so is a fairly
      * expensive operation. Instead, we override the AsDictionary method to
      * populate the dictionary on-demand.
@@ -177,6 +305,12 @@ public abstract class DeviceDataBaseOnPremise extends DeviceDataBase
                     for (ElementPropertyMetaData property : getPipeline()
                         .getElementAvailableProperties()
                         .get(getEngines().get(0).getElementDataKey()).values()) {
+                        // A value set in this instance, by a Flow Element
+                        // that shares it, is kept rather than replaced by
+                        // the value in the results.
+                        if (isSet(property.getName())) {
+                            continue;
+                        }
                         map.put(property.getName().toLowerCase(Locale.ROOT),
                             getAs(property.getName(),
                                 AspectPropertyValue.class,
@@ -198,7 +332,6 @@ public abstract class DeviceDataBaseOnPremise extends DeviceDataBase
      * @param propertyName name of the property
      * @return value type, or {@link Object} if unknown
      */
-    @SuppressWarnings("unchecked")
     protected Class<?> getPropertyType(String propertyName) {
         Class<?> type = Object.class;
         Map<String, ElementPropertyMetaData> properties =
@@ -207,38 +340,65 @@ public abstract class DeviceDataBaseOnPremise extends DeviceDataBase
         if (properties != null) {
             ElementPropertyMetaData property = properties.get(propertyName);
             if (property != null) {
-                type = (Class<Object>)property.getType();
+                type = property.getType();
             }
         }
         return type;
     }
 
-    @SuppressWarnings("unchecked")
     @Override
     protected <T> TryGetResult<T> tryGetValue(
         String key,
         Class<T> type,
-        Class<?>... parameterisedTypes) {
+        Class<?>... parameterizedTypes) {
         TryGetResult<T> result = new TryGetResult<>();
-        if (mapPopulated == true) {
-            // If the complete set of values has been populated
-            // then we can use the base implementation to get
-            // the value from the dictionary.
+        if (isSet(key)) {
+            // A value set in this instance, by a Flow Element that shares
+            // it such as the Agent Signature Element setting IsCrawler, is
+            // read in place of the value in the results, in whatever form
+            // it is asked for.
+            Object obj = super.asKeyMap().get(key);
+            if (type.equals(AspectPropertyValue.class) &&
+                parameterizedTypes.length > 0) {
+                if (parameterizedTypes[0].equals(String.class)) {
+                    obj = asStoredString((AspectPropertyValue<?>) obj);
+                } else if (parameterizedTypes[0].equals(List.class)) {
+                    obj = getSetValues(key);
+                }
+            }
+            try {
+                result.setValue(type.cast(obj));
+            } catch (ClassCastException e) {
+                throw new ClassCastException(
+                    "Expected property '" + key + "' to be of type '" +
+                        type.getSimpleName() + "' but it is '" +
+                        (obj == null ? "null" : obj.getClass().getSimpleName()) +
+                        "'");
+            }
+            return result;
+        }
+        if (mapPopulated == true &&
+            isHeldInMap(key, type, parameterizedTypes)) {
+            // If the complete set of values has been populated, and the
+            // value is wanted in the form the map holds it, then we can
+            // use the base implementation to get the value from the
+            // dictionary.
             return super.tryGetValue(key, type);
         } else {
             // If the complete set of values has not been populated
             // then we don't want to retrieve values for all
             // properties so just get the one we want.
             if (propertyIsAvailable(key)) {
+                Class<?> valueType = type;
                 if (type.equals(Object.class)) {
-                    type = (Class<T>)AspectPropertyValue.class;
-                    parameterisedTypes = new Class<?>[]{ getPropertyType(key) };
+                    valueType = AspectPropertyValue.class;
+                    parameterizedTypes = new Class<?>[]{ getPropertyType(key) };
                 }
                 synchronized (getLock) {
                     Object obj = null;
-                    if (type.equals(AspectPropertyValue.class)){
-                        if (parameterisedTypes.length > 0) {
-                            Class<?> innerType = parameterisedTypes[0];
+                    if (valueType.equals(AspectPropertyValue.class)){
+                        if (parameterizedTypes.length > 0) {
+                            Class<?> innerType = parameterizedTypes[0];
                             if (innerType.equals(String.class)) {
                                 obj = getValueAsString(key);
                             } else if (innerType.equals(Boolean.class)) {
@@ -260,13 +420,9 @@ public abstract class DeviceDataBaseOnPremise extends DeviceDataBase
                         }
                     }
                     try {
-                        T value;
-                        if (type.isPrimitive()) {
-                            value = (T) primitiveTypes.get(type).cast(obj);
-                        } else {
-                            value = type.cast(obj);
-                        }
-                        result.setValue(value);
+                        // A primitive type's cast accepts only null, as
+                        // the value is always an AspectPropertyValue.
+                        result.setValue(type.cast(obj));
                     } catch (ClassCastException e) {
                         throw new ClassCastException(
                             "Expected property '" + key + "' to be of " +

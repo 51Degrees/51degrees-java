@@ -98,15 +98,16 @@ public class KeyHelper {
         "_51DEGREES_RESOURCE_KEY";
 
     /**
-     * The configuration page that creates a key with the free properties
-     * the cloud examples use.
+     * The configuration page with the properties the cloud getting started
+     * examples use. Some of them need a paid license, so a key created
+     * there without a License Key has only the free ones.
      */
     public static final String FREE_PROPERTIES_CONFIGURATION =
         "configure/jqz435Nc";
 
     /**
      * The configuration page that creates a key with the properties the
-     * TAC and native model examples use, which need a paid licence.
+     * TAC and native model examples use, which need a paid license.
      */
     public static final String PAID_PROPERTIES_CONFIGURATION =
         "configure/QKyYH5XT";
@@ -140,6 +141,26 @@ public class KeyHelper {
     public static void writeNoResourceKey(PrintStream output, String example,
                                           String variable,
                                           String configuration) {
+        writeNoResourceKey(output, example, variable, configuration,
+            PAID_PROPERTIES_CONFIGURATION.equals(configuration));
+    }
+
+    /**
+     * Writes what a cloud example needs when it has no resource key, as
+     * {@link #writeNoResourceKey(PrintStream, String, String, String)}
+     * does, for an example whose properties may need a paid license
+     * whichever configuration page it links to.
+     * @param output where to write
+     * @param example the example's tag, as its Find out more section has it
+     * @param variable the variable the example reads its key from
+     * @param configuration the configuration page for the key
+     * @param paid true when the properties need a paid license, which adds
+     *             a link to the contact page
+     */
+    public static void writeNoResourceKey(PrintStream output, String example,
+                                          String variable,
+                                          String configuration,
+                                          boolean paid) {
         output.println();
         output.println("This example calls the 51Degrees cloud service, " +
             "which needs a resource key, and none is set.");
@@ -149,8 +170,8 @@ public class KeyHelper {
         output.println("Create a resource key with the properties this " +
             "example uses at " +
             FindOutMore.link(configuration, example, "no-resource-key"));
-        if (PAID_PROPERTIES_CONFIGURATION.equals(configuration)) {
-            output.println("These properties need a paid licence. Contact " +
+        if (paid) {
+            output.println("These properties need a paid license. Contact " +
                 "us about one at " +
                 FindOutMore.link("contact-us", example, "no-resource-key"));
         }
@@ -292,8 +313,8 @@ public class KeyHelper {
 
     public static String getOrSetTestResourceKey(String value, boolean shouldThrow) {
         return getOrSetResourceKey(value, TEST_RESOURCE_KEY,
-            "A free resource key configured with the " +
-                "properties required by this example may be obtained from " +
+            "A resource key configured with the properties this " +
+                "example uses can be created at " +
                 "https://51degrees.com/configure/jqz435Nc?utm_source=code&utm_medium=example&utm_campaign=51degrees-java&utm_content=shared-src-main-java-fiftyone-devicedetection-examples-shared-keyhelper.java&utm_term=resource-key-required ",
             shouldThrow);
     }

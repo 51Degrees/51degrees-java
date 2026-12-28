@@ -25,6 +25,7 @@ package fiftyone.devicedetection.examples.shared;
 import fiftyone.devicedetection.hash.engine.onpremise.flowelements.DeviceDetectionHashEngine;
 import fiftyone.devicedetection.hash.engine.onpremise.flowelements.DeviceDetectionHashEngineBuilder;
 import fiftyone.pipeline.core.configuration.PipelineOptions;
+import fiftyone.pipeline.core.data.ElementPropertyMetaData;
 import fiftyone.pipeline.engines.data.AspectEngineDataFile;
 import fiftyone.pipeline.engines.fiftyone.data.FiftyOneAspectPropertyMetaData;
 import fiftyone.pipeline.engines.fiftyone.data.FiftyOneDataFile;
@@ -110,10 +111,13 @@ public static class DatafileInfo {
         }
     }
     public static DatafileInfo getDatafileMetaData(String dataFileLocation) throws Exception {
-        try(DeviceDetectionHashEngine ddhe = new DeviceDetectionHashEngineBuilder()
+        DeviceDetectionHashEngine ddhe = new DeviceDetectionHashEngineBuilder()
                 .setAutoUpdate(false)
-                .build(dataFileLocation,false)) {
+                .build(dataFileLocation,false);
+        try {
             return new DatafileInfo((FiftyOneDataFile) ddhe.getDataFileMetaData(), ddhe.getDataSourceTier());
+        } finally {
+            ddhe.close();
         }
     }
 
@@ -125,16 +129,27 @@ public static class DatafileInfo {
      * @param engine the engine whose data file is logged
      */
     public static void logDataFileInfo(DeviceDetectionHashEngine engine) {
+        logDataFileInfo(engine, engine.getDataFileMetaData().getDataFilePath());
+    }
+
+    /**
+     * Logs the data file in use, and a warning if it is old, for an engine
+     * that has no file path of its own, such as one built from a buffer.
+     * @param engine the engine whose data file is logged
+     * @param dataFileLocation the path of the file the engine was loaded from
+     */
+    public static void logDataFileInfo(DeviceDetectionHashEngine engine,
+                                       String dataFileLocation) {
         // Lite or Enterprise
         String dataTier = engine.getDataSourceTier();
         // date of creation
         Date fileDate = engine.getDataFilePublishedDate();
-        String dataFileLocation = engine.getDataFileMetaData().getDataFilePath();
 
         long daysOld = ChronoUnit.DAYS.between(fileDate.toInstant(), Instant.now());
         String displayDate = new SimpleDateFormat("yyyy-MM-dd hh:mm:ss").format(fileDate);
-        logger.info("Used a '{}' data file, created {}, {} days ago, from location '{}'",
-                dataTier, displayDate, daysOld, dataFileLocation);
+        logger.info("Used a '{}' data file, created {}, {} days ago, from location '{}'{}",
+                dataTier, displayDate, daysOld, dataFileLocation,
+                resolvedSuffix(dataFileLocation));
         if (daysOld > 28) {
             logger.warn("This example is using a data file that is more " +
                     "than {} days old. A more recent data file " +
@@ -146,6 +161,23 @@ public static class DatafileInfo {
                     "the latest 'Lite' data file. Contact us about the " +
                     "Enterprise data file, which includes automatic daily " +
                     "updates, at " + CONTACT_US);
+        }
+    }
+
+    /**
+     * Names the real file, when it differs from the path, so the log shows
+     * which file was read. Empty when the two are the same or the real file
+     * cannot be resolved.
+     * @param path the path the engine opened
+     * @return text to add to the log line
+     */
+    private static String resolvedSuffix(String path) {
+        try {
+            String real = new File(path).getCanonicalPath();
+            return real.equals(new File(path).getAbsolutePath()) ? "" :
+                    ", which is the file '" + real + "'";
+        } catch (java.io.IOException | RuntimeException e) {
+            return "";
         }
     }
 
@@ -219,13 +251,123 @@ public static class DatafileInfo {
     }
 
     /**
+     * Shown in place of a value for a property that the resource key in
+     * use does not include, because only a paid resource key has it.
+     */
+    public static final String NEEDS_PAID_KEY = "needs a paid Resource Key";
+
+    /**
+     * Properties the cloud examples ask for that only a paid resource key
+     * has. A free key has IsMobile and DeviceType, and none of these.
+     */
+    public static final String[] PAID_PROPERTIES = {
+            "PlatformName", "PlatformVersion", "BrowserName",
+            "BrowserVersion", "HardwareVendor", "HardwareName"
+    };
+
+    /**
+     * The properties named that a cloud engine does not have, because the
+     * resource key in use does not include them. When the engine has not
+     * loaded the key's list of properties, such as after a request for the
+     * list failed, which properties the key has is not known, so none is
+     * given as missing and the example says nothing about paid properties.
+     * @param loaded whether the engine has loaded the key's list of
+     *               properties, from its hasLoadedProperties()
+     * @param properties the engine's properties, from its getProperties()
+     * @param names the properties to look for
+     * @return the names the engine does not have, in the order given, or
+     *         none when the list is not loaded
+     */
+    public static List<String> missingProperties(
+            boolean loaded,
+            Iterable<? extends ElementPropertyMetaData> properties,
+            String... names) {
+        List<String> missing = new ArrayList<>();
+        if (loaded == false) {
+            return missing;
+        }
+        for (String name : names) {
+            boolean found = false;
+            for (ElementPropertyMetaData property : properties) {
+                found |= property.getName().equalsIgnoreCase(name);
+            }
+            if (found == false) {
+                missing.add(name);
+            }
+        }
+        return missing;
+    }
+
+    /**
+     * Writes, after a cloud example has asked for properties that the
+     * Resource Key in use does not include, which they are and that they
+     * need a paid Resource Key. The properties of a Resource Key are chosen
+     * when it is created and cannot be changed, so it says where to create
+     * one that includes them, and where to ask which key is needed. Writes
+     * nothing when no property is missing.
+     * @param output where to write
+     * @param missing the properties the key does not include, as
+     *                {@link #missingProperties} gives them
+     * @param configure the link to the configuration page, tagged with the
+     *                  example's file
+     * @param contactUs the link to the contact page, tagged with the
+     *                  example's file so an enquiry can be traced to it
+     */
+    public static void writePaidKeyNote(PrintWriter output,
+                                        List<String> missing,
+                                        String configure,
+                                        String contactUs) {
+        if (missing.isEmpty()) {
+            return;
+        }
+        output.println();
+        output.println(paidKeyNote(missing, configure, contactUs));
+        output.flush();
+    }
+
+    /**
+     * The note {@link #writePaidKeyNote} writes, such as "HardwareVendor is
+     * not in the Resource Key in use. It needs a paid Resource Key: create
+     * one that includes it at ..., or contact us about which key you need
+     * at ...".
+     * @param missing the properties the key does not include, at least one
+     * @param configure the link to the configuration page
+     * @param contactUs the link to the contact page
+     * @return the note
+     */
+    public static String paidKeyNote(List<String> missing,
+                                     String configure,
+                                     String contactUs) {
+        boolean one = missing.size() == 1;
+        return joinNames(missing) +
+                (one ? " is" : " are") + " not in the Resource Key in use. " +
+                (one ? "It needs" : "They need") + " a paid Resource Key: " +
+                "create one that includes " + (one ? "it" : "them") + " at " +
+                configure + ", or contact us about which key you need at " +
+                contactUs;
+    }
+
+    /**
+     * The names as a list in a sentence, such as "A and B" or "A, B, and C".
+     */
+    private static String joinNames(List<String> names) {
+        if (names.size() == 1) {
+            return names.get(0);
+        }
+        if (names.size() == 2) {
+            return names.get(0) + " and " + names.get(1);
+        }
+        return String.join(", ", names.subList(0, names.size() - 1)) +
+                ", and " + names.get(names.size() - 1);
+    }
+
+    /**
      * Tries to find the passed file, or if null a default file
      * @param evidenceFilename a filename to find
      * @return a File object
      * @throws Exception if the file was not found
      */
 
-    @SuppressWarnings("RedundantThrows")
     public static File getEvidenceFile(String evidenceFilename) throws Exception {
         if (Objects.isNull(evidenceFilename)) {
             evidenceFilename = EVIDENCE_FILE_PATH;
@@ -248,7 +390,6 @@ public static class DatafileInfo {
      * @return a full pathname
      * @throws Exception if the file was not found
      */
-    @SuppressWarnings("RedundantThrows")
     public static String getDataFileLocation(String dataFilename) throws Exception {
         if (Objects.isNull(dataFilename)) {
             dataFilename = findHashFileName();
@@ -272,10 +413,18 @@ public static class DatafileInfo {
      * @return the path of the file, or null when there is none
      */
     private static String findHashFileName() {
-        for (String file : new String[]{
-                TAC_HASH_DATA_FILE_NAME,
+        return findFirstFile(TAC_HASH_DATA_FILE_NAME,
                 ENTERPRISE_HASH_DATA_FILE_NAME,
-                LITE_HASH_DATA_FILE_PATH}) {
+                LITE_HASH_DATA_FILE_PATH);
+    }
+
+    /**
+     * The first of the files that is found below the project root.
+     * @param files the names of the files, in order of preference
+     * @return the path of the file, or null when there is none
+     */
+    private static String findFirstFile(String... files) {
+        for (String file : files) {
             try {
                 return getFilePath(file).getPath();
             } catch (Exception e) {
@@ -283,6 +432,52 @@ public static class DatafileInfo {
             }
         }
         return null;
+    }
+
+    /**
+     * Tries to find the passed file for a performance benchmark, or if null
+     * the TAC file, then the Enterprise file. There is no fallback to the
+     * free Lite file, because a benchmark of a Lite file is not a result to
+     * publish.
+     * @param dataFilename a filename to find
+     * @return a full pathname
+     * @throws Exception if the file was not found, or no TAC or Enterprise
+     *         file was found when none was passed
+     */
+    public static String getPerformanceDataFileLocation(String dataFilename)
+            throws Exception {
+        if (Objects.isNull(dataFilename)) {
+            dataFilename = findFirstFile(TAC_HASH_DATA_FILE_NAME,
+                    ENTERPRISE_HASH_DATA_FILE_NAME);
+            if (Objects.isNull(dataFilename)) {
+                String message = "Could not find the TAC data file '" +
+                        TAC_HASH_DATA_FILE_NAME + "' or the Enterprise " +
+                        "data file '" + ENTERPRISE_HASH_DATA_FILE_NAME +
+                        "'. The performance benchmark needs one of them " +
+                        "and does not use the Lite data file.";
+                logger.error(message);
+                throw new IllegalStateException(message);
+            }
+        }
+        return getDataFileLocation(dataFilename);
+    }
+
+    /**
+     * Fails unless the tier is TAC or Enterprise, the only data files a
+     * performance benchmark is measured on.
+     * @param tier the tier the data file reports
+     * @param dataFileLocation where the data file is
+     * @throws IllegalStateException if the tier is another
+     */
+    public static void requireLicensedTier(String tier,
+                                           String dataFileLocation) {
+        if ("TAC".equals(tier) == false && "Enterprise".equals(tier) == false) {
+            String message = "The performance benchmark needs a TAC or " +
+                    "Enterprise data file, but '" + dataFileLocation +
+                    "' is a '" + tier + "' data file.";
+            logger.error(message);
+            throw new IllegalStateException(message);
+        }
     }
 
     /**

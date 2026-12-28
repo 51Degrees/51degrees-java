@@ -44,5 +44,11 @@
  * {@link fiftyone.pipeline.did.RedeemResult}. Every call that may reach
  * the cloud returns at once and answers through a
  * {@link java.util.concurrent.CompletableFuture}.
+ * <p>
+ * {@link fiftyone.pipeline.did.HumanConfidenceClient}, the Human Confidence
+ * class library, redeems a sealed Human Confidence result outside a
+ * Pipeline into a typed
+ * {@link fiftyone.pipeline.did.HumanConfidenceRedeemResult}, with the same
+ * {@link fiftyone.pipeline.did.Outcome} values as a 51Did redemption.
  */
 package fiftyone.pipeline.did;

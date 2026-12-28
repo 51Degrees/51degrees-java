@@ -1,4 +1,4 @@
-# 51Degrees IP Intelligence Engines
+# 51Degrees IP Intelligence for Java
 
 ![51Degrees](https://raw.githubusercontent.com/51Degrees/51degrees-java/main/.github/images/logo-160.png "Data rewards the curious") **Java IP Intelligence**
 
@@ -7,6 +7,8 @@
 ## Introduction
 
 This repository contains Java implementation of the IP Intelligence [specification](https://github.com/51Degrees/specifications/blob/main/ip-intelligence-specification/README.md).
+
+An alternative to MaxMind, IP2Location, IPinfo, DB-IP and Digital Element.
 
 ## Dependencies
 
@@ -54,7 +56,7 @@ the [latest version](https://mvnrepository.com/artifact/com.51degrees/ip-intelli
 <dependency>
     <groupId>com.51degrees</groupId>
     <artifactId>ip-intelligence</artifactId>
-    <version>4.4.19</version>
+    <version>4.6.2</version>
 </dependency>
 ```
 
@@ -73,7 +75,9 @@ platform/architecture) This section explains how to build this binary.
       - Minimum platform toolset version is `v142`
       - Minimum Windows SDK version is `10.0.18362.0`
     - Set the CMake command path in the PATH environment variable: 
-      - `set PATH="[Visual Studio Installation Path]\[Visual Studio Version]\BuildTools\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\";%PATH%`
+      ```bat
+      set PATH="[Visual Studio Installation Path]\[Visual Studio Version]\BuildTools\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin";%PATH%
+      ```
 
   - Linux:
     - Debian / Ubuntu: `sudo apt-get install g++ make libatomic1 cmake`

@@ -43,6 +43,18 @@
             <groupId>org.apache.tomcat.embed</groupId>
             <artifactId>tomcat-embed-core</artifactId>
         </dependency>
+        <!-- The Location examples' helpers, for the Find out more section,
+             the tagged links and the resource key. -->
+        <dependency>
+            <groupId>${project.groupId}</groupId>
+            <artifactId>geo-location.examples</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>junit</groupId>
+            <artifactId>junit</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
 </project>

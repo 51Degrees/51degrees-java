@@ -35,10 +35,13 @@ public class DidHttpException extends IOException {
 
     private static final long serialVersionUID = 1L;
 
+    /** The HTTP status code of the answer. */
     private final int statusCode;
+    /** The content of the answer. */
     private final String body;
 
     /**
+     * Create a new instance.
      * @param message    what went wrong
      * @param statusCode the HTTP status the service answered with
      * @param body       the body the service answered with
@@ -49,16 +52,18 @@ public class DidHttpException extends IOException {
         this.body = body == null ? "" : body;
     }
 
-    /** @return the HTTP status the service answered with */
+    /**
+     * Returns the HTTP status the service answered with.
+     * @return the HTTP status the service answered with
+     */
     public int getStatusCode() {
         return statusCode;
     }
 
     /**
-     * The body the service answered with, as it was sent. It is not masked,
-     * and the answer to a request that sent a license key can hold that
-     * key, so a caller that logs the body or puts it in a message must
-     * mask any license key in it first.
+     * The body the service answered with. Where {@link DidClient} made the
+     * request, the license key, sealed result and transaction it sent are
+     * each replaced in full by {@code [hidden]}.
      * @return the body, never null
      */
     public String getBody() {

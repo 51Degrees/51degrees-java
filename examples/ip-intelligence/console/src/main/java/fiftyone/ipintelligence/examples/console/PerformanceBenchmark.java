@@ -112,6 +112,8 @@ public class PerformanceBenchmark {
     private int numberOfThreads = DEFAULT_NUMBER_OF_THREADS;
     private List<Map<String, String>> evidence;
     private String dataFileLocation;
+    // true when only the Enterprise data file may be measured
+    private boolean enterpriseOnly;
     // the properties asked for when not asking for all of them
     private List<String> properties;
     private PrintWriter writer;
@@ -138,7 +140,8 @@ public class PerformanceBenchmark {
                 dataFilename,
                 evidenceFilename,
                 numberOfThreads,
-                new PrintWriter(System.out,true));
+                new PrintWriter(System.out,true),
+                false);
         FindOutMore.write(System.out, EXAMPLE_TAG,
                 FindOutMore.ON_PREMISE_REPOSITORIES);
     }
@@ -149,17 +152,31 @@ public class PerformanceBenchmark {
      * @param dataFilename     path to the 51Degrees IP Intelligence data file for testing
      * @param evidenceFilename path to a text file of evidence
      * @param numberOfThreads  number of concurrent threads
+     * @param enterpriseOnly   true to fail, rather than measure, unless the
+     *                         data file is the Enterprise file. When no data
+     *                         file is given, the Enterprise file is used.
      * @throws Exception as a catch all
      */
     protected void runBenchmarks(PerformanceConfiguration[] performanceConfigurations,
                                  String dataFilename,
                                  String evidenceFilename,
                                  int numberOfThreads,
-                                 PrintWriter writer) throws Exception {
+                                 PrintWriter writer,
+                                 boolean enterpriseOnly) throws Exception {
 
         logger.info("Running Performance example");
 
+        this.enterpriseOnly = enterpriseOnly;
+        if (enterpriseOnly && Objects.isNull(dataFilename)) {
+            dataFilename = DataFileHelper.findEnterpriseDataFile();
+        }
         this.dataFileLocation = getDataFileLocation(dataFilename);
+        if (enterpriseOnly) {
+            // Fail before the first benchmark rather than after it.
+            DataFileHelper.requireEnterpriseTier(
+                    DataFileHelper.getDatafileMetaData(dataFileLocation).getTier(),
+                    dataFileLocation);
+        }
         this.properties = benchmarkProperties(dataFileLocation);
 
         File evidenceFile = getEvidenceFile(evidenceFilename);
@@ -209,6 +226,11 @@ public class PerformanceBenchmark {
             IPIntelligenceOnPremiseEngine engine =
                     pipeline.getElement(IPIntelligenceOnPremiseEngine.class);
             DataFileHelper.logDataFileInfo(engine);
+            if (enterpriseOnly) {
+                // The tier of the data file that was loaded
+                DataFileHelper.requireEnterpriseTier(
+                        engine.getDataSourceTier(), dataFileLocation);
+            }
             usedFreeDataFile = DataFileHelper.isFreeDataFile(engine);
             readRegisteredName = DataFileHelper.hasProperty(engine, "RegisteredName");
 
@@ -276,14 +298,17 @@ public class PerformanceBenchmark {
      */
     static List<String> benchmarkProperties(String dataFileLocation)
             throws Exception {
-        try (IPIntelligenceOnPremiseEngine engine =
-                     new IPIntelligenceOnPremiseEngineBuilder()
-                             .setPerformanceProfile(LowMemory)
-                             .setAutoUpdate(false)
-                             .build(dataFileLocation, false)) {
+        IPIntelligenceOnPremiseEngine engine =
+                new IPIntelligenceOnPremiseEngineBuilder()
+                        .setPerformanceProfile(LowMemory)
+                        .setAutoUpdate(false)
+                        .build(dataFileLocation, false);
+        try {
             return Collections.singletonList(
                     DataFileHelper.hasProperty(engine, "RegisteredName") ?
                             "RegisteredName" : "AsnName");
+        } finally {
+            engine.close();
         }
     }
 
@@ -359,7 +384,7 @@ public class PerformanceBenchmark {
                           List<Map<String, String>> evidence,
                           boolean readRegisteredName) {
             this.testList = evidence;
-            // initialise the benchmark variables
+            // initialize the benchmark variables
             this.pipeline = pipeline;
             this.readRegisteredName = readRegisteredName;
             this.result = new BenchmarkResult();
@@ -377,33 +402,38 @@ public class PerformanceBenchmark {
             for (Map<String, String> evidence : testList) {
                 // the benchmark is for processing time only
 
-                // A try-with-resource block MUST be used for the
-                // FlowData instance. This ensures that native resources
+                // The FlowData instance MUST be closed in a finally
+                // block. This ensures that native resources
                 // created by the IP Intelligence engine are freed.
-                try (FlowData flowData = pipeline.createFlowData()) {
-                    flowData
-                            .addEvidence(evidence)
-                            .process();
+                try {
+                    FlowData flowData = pipeline.createFlowData();
+                    try {
+                        flowData
+                                .addEvidence(evidence)
+                                .process();
 
-                    // Calculate a checksum to compare different runs on
-                    // the same data.
-                    IPIntelligenceData ipData = flowData.get(IPIntelligenceData.class);
-                    if (ipData != null) {
-                        AspectPropertyValue<String> name = readRegisteredName ?
-                                ipData.getRegisteredName() : ipData.getAsnName();
-                        if (name.hasValue()) {
-                            String value = name.getValue();
-                            if (value != null) {
-                                result.checkSum += value.hashCode();
+                        // Calculate a checksum to compare different runs on
+                        // the same data.
+                        IPIntelligenceData ipData = flowData.get(IPIntelligenceData.class);
+                        if (ipData != null) {
+                            AspectPropertyValue<String> name = readRegisteredName ?
+                                    ipData.getRegisteredName() : ipData.getAsnName();
+                            if (name.hasValue()) {
+                                String value = name.getValue();
+                                if (value != null) {
+                                    result.checkSum += value.hashCode();
 //                                for (IWeightedValue<?> weightedValue : value) {
 //                                    result.checkSum += weightedValue.getValue().hashCode();
 //                                }
+                                }
                             }
                         }
-                    }
-                    result.count++;
-                    if (result.count >= TESTS_PER_THREAD) {
-                        break;
+                        result.count++;
+                        if (result.count >= TESTS_PER_THREAD) {
+                            break;
+                        }
+                    } finally {
+                        flowData.close();
                     }
                 } catch (Exception e) {
                     logger.error("Exception getting flow data", e);
@@ -423,7 +453,7 @@ public class PerformanceBenchmark {
         // processing time in millis this thread
         private long elapsedMillis;
 
-        // used to ensure compiler optimiser doesn't optimise out the very
+        // used to ensure compiler optimizer doesn't optimize out the very
         // method that the benchmark is testing.
         private int checkSum;
 

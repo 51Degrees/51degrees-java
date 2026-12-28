@@ -38,6 +38,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static fiftyone.pipeline.util.FileFinder.getFilePath;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -49,7 +50,6 @@ import static org.junit.Assume.assumeTrue;
  * leaves the caller's own Flow Elements open.
  * @see <a href="https://github.com/51Degrees/specifications/blob/52e9b047743db365592f9bd1c737fc7ddb6a2de4/pipeline-specification/features/resource-cleanup.md">Specification</a>
  */
-@SuppressWarnings("rawtypes")
 public class RefusedBuildTests {
 
     /**
@@ -57,6 +57,8 @@ public class RefusedBuildTests {
      */
     private static final String ASN_IPI_DATA_FILE_NAME =
         "51Degrees-IPIV4AsnIpiV41.ipi";
+
+    private static final String REFUSED = "Refused by the test.";
 
     private final ILoggerFactory loggerFactory =
         LoggerFactory.getILoggerFactory();
@@ -67,7 +69,7 @@ public class RefusedBuildTests {
      */
     private static class RecordingBuilder
         extends IPIntelligenceOnPremisePipelineBuilder {
-        private final List<FlowElement> made = new ArrayList<>();
+        private final List<FlowElement<?, ?>> made = new ArrayList<>();
 
         RecordingBuilder(ILoggerFactory loggerFactory) {
             super(
@@ -78,16 +80,23 @@ public class RefusedBuildTests {
                     new HttpClientDefault()));
         }
 
-        List<FlowElement> elements() {
+        List<FlowElement<?, ?>> elements() {
             return super.getFlowElements();
         }
 
+        // Refuses the Pipeline after the builder has made its Flow
+        // Elements.
         @Override
-        protected List<FlowElement> getFlowElements() {
-            final List<FlowElement> elements = super.getFlowElements();
-            return new AbstractList<FlowElement>() {
+        protected void onPreBuild() {
+            throw new PipelineConfigurationException(REFUSED);
+        }
+
+        @Override
+        protected List<FlowElement<?, ?>> getFlowElements() {
+            final List<FlowElement<?, ?>> elements = super.getFlowElements();
+            return new AbstractList<FlowElement<?, ?>>() {
                 @Override
-                public FlowElement get(int index) {
+                public FlowElement<?, ?> get(int index) {
                     return elements.get(index);
                 }
 
@@ -97,18 +106,18 @@ public class RefusedBuildTests {
                 }
 
                 @Override
-                public void add(int index, FlowElement element) {
+                public void add(int index, FlowElement<?, ?> element) {
                     made.add(element);
                     elements.add(index, element);
                 }
 
                 @Override
-                public FlowElement set(int index, FlowElement element) {
+                public FlowElement<?, ?> set(int index, FlowElement<?, ?> element) {
                     return elements.set(index, element);
                 }
 
                 @Override
-                public FlowElement remove(int index) {
+                public FlowElement<?, ?> remove(int index) {
                     return elements.remove(index);
                 }
             };
@@ -126,8 +135,9 @@ public class RefusedBuildTests {
     }
 
     /**
-     * Usage sharing the caller adds goes before the engine and the usage
-     * sharing element the builder adds, so the Pipeline is refused.
+     * The Pipeline is refused after the builder has made the engine and
+     * the usage sharing element, while the caller holds a Flow Element of
+     * its own.
      */
     @Test
     public void Refused_ElementsTheBuilderMadeAreClosed() throws Exception {
@@ -141,15 +151,14 @@ public class RefusedBuildTests {
             builder.addFlowElement(callers);
             try {
                 builder.build().close();
-                fail("A Pipeline with usage sharing first was built");
+                fail("A refused Pipeline was built");
             } catch (PipelineConfigurationException e) {
-                assertTrue(e.getMessage(),
-                    e.getMessage().contains("must be the last Flow Element"));
+                assertEquals(REFUSED, e.getMessage());
             }
 
             assertFalse("The builder made no Flow Elements",
                 builder.made.isEmpty());
-            for (FlowElement element : builder.made) {
+            for (FlowElement<?, ?> element : builder.made) {
                 assertTrue(element + " that the builder made is open",
                     element.isClosed());
                 assertFalse(element + " is still in the builder's list",

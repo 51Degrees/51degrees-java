@@ -11,18 +11,24 @@ repositories used to do for one package tree each.
   publish, the two on-premise engines that build a native library, and the
   generated accessors. The other scripts loop over it rather than naming
   folders themselves.
-- [packages.json](packages.json) lists every published module as a package,
-  named by its artifactId, with its folder, the other folders its build takes
-  files from, and the packages it depends on, its parent included. A parent's
-  folder is its `pom.xml` alone, because the rest of the folder is its
-  modules. [build-project.ps1](build-project.ps1) fails a pull request whose
-  poms refer to a package that `DependsOn` does not name, or add a module
-  that has no entry.
+- [packages.json](packages.json) lists every module of the published trees,
+  named by its artifactId, with its folder. Each published module is a
+  package, with the other folders its build takes files from and the packages
+  it depends on, its parent included. The example modules inside the
+  published trees have `Publish` false, so they are never released. A
+  parent's folder is its `pom.xml` alone, because the rest of the folder is
+  its modules. [build-project.ps1](build-project.ps1) fails a pull request
+  whose poms refer to a package that `DependsOn` does not name, whose
+  published poms refer to an unpublished module, or that adds a module with
+  no entry. Its Pester 5 tests are [packages.Tests.ps1](packages.Tests.ps1).
 - The root `pom.xml` builds every tree in one reactor but is not their parent.
   [build-package.ps1](build-package.ps1) writes each published module's own
   version into its `pom.xml`, with the versions of its parent and of the
   packages it depends on, and deploys only the modules being released. The
-  examples are built and tested but left out of the deploy.
+  examples are built and tested but left out of the deploy. The example
+  modules inside the published trees take the versions of the published
+  packages they refer to and keep their own, so the reactor still finds every
+  parent.
 - [build-project.ps1](build-project.ps1) and
   [run-unit-tests.ps1](run-unit-tests.ps1) use the `dev` profile, so a pull
   request tests the examples against the libraries it changes. The publish
@@ -40,6 +46,14 @@ repositories used to do for one package tree each.
   [select-options.Tests.ps1](select-options.Tests.ps1), which
   [ci-script-tests.yml](../.github/workflows/ci-script-tests.yml) runs on
   Linux and Windows for each pull request that changes this folder.
+- [options.json](options.json) tests on JDK 8, 11, 17 and 21 on Linux x64,
+  Linux ARM and Windows. The macOS entries test on JDK 11, 17 and 21 only,
+  because the GitHub macOS images (`macos-15` and `macos-15-intel`) have no
+  JDK 8, so no `JAVA_HOME_8_*` variable is set there. The nightly performance
+  run measures the entries that set both `RunPerformance` and
+  `PackageRequirement`. The documentation's nightly benchmarks page shows
+  `Ubuntu_Java_21`, so that Device Detection and IP Intelligence are measured
+  on the same JDK, the newest one tested.
 - [fetch-assets.ps1](fetch-assets.ps1) fetches every data file as one of
   common-ci's assets, which each run caches once, and links or copies it into
   `cxx/data/device-detection` or `cxx/data/ip-intelligence`, where the tests
@@ -48,15 +62,27 @@ repositories used to do for one package tree each.
   of cxx. No test job downloads a data file, so a file added to the data
   repository needs an entry in common-ci's `steps/fetch-assets.ps1` before CI
   can use it.
+- [.mvn/maven.config](../.mvn/maven.config) has Maven try a download six times.
+  Each try waits up to 60 seconds for an answer. After a 429, or an answer
+  that says the server is down, the next try is 30 seconds later. It uses the
+  wagon transport, which tries again after a timeout, where Maven's default
+  one doesn't. Where Maven Central can't be reached at all, each file takes
+  about six minutes to fail. `maxBackoffSeconds` is 0 because wagon's own wait
+  after a 429 gives Maven an empty file first.
 - [run-fresh-clone-example.ps1](run-fresh-clone-example.ps1) runs a
   product's console example jar from the repository root for
   [examples-fresh-clone.yml](../.github/workflows/examples-fresh-clone.yml).
   It fails unless the example exits with 0 and prints results, and unless it
   downloads its free data file exactly when the job expects it to. That
-  workflow's Ubuntu job downloads each product's free data file once a run,
-  as a test of the download, and its other jobs take the file from the cache
-  the Ubuntu job saves. To run it by hand, build the console examples as
-  [AGENTS.md](../AGENTS.md#build) says, then from the repository root give
+  workflow's Ubuntu job has each example download its free data file once a
+  run, as a test of the download. Given `-LinkFile` and `-ServeFile`, the
+  script serves the file common-ci's fetch-assets step fetched from a
+  stand-in on the runner, and points the data file's link at the stand-in
+  while the example runs, so the example downloads nothing from the
+  Distributor. The link is put back afterwards. The other jobs take the file
+  from the cache the Ubuntu job saves. To run it by hand, build the console
+  examples as [AGENTS.md](../AGENTS.md#build) says, then from the repository
+  root give
   `-ExpectDownload` when the free data file is only a link, and leave it out
   when the file is there.
 
@@ -66,10 +92,34 @@ repositories used to do for one package tree each.
 
   [run-fresh-clone-example.Tests.ps1](run-fresh-clone-example.Tests.ps1)
   tests it with `pwsh -File` and with the workflow's own calls.
+- [run-published-examples.ps1](run-published-examples.ps1) runs the tests of
+  both examples trees against the packages on Maven Central for
+  [examples-published.yml](../.github/workflows/examples-published.yml). It
+  pins the packages the examples name by version to the version given, to the
+  version a publish tagged once Maven Central lists it, or to the latest
+  release, and starts Maven from an empty local repository. It fails unless
+  each tree ran tests, every test passed or is one of the few it lists as
+  skipping by design, and every pinned package came from Maven Central. To
+  run it by hand, put the data files in `cxx/data` and set the keys, then from
+  the repository root give
+
+  ```
+  pwsh -File ./ci/run-published-examples.ps1 -Version 4.6.2
+  ```
+
+  [run-published-examples.Tests.ps1](run-published-examples.Tests.ps1) tests
+  it with a stand-in for Maven and a folder in place of Maven Central.
 - [run-performance-tests.ps1](run-performance-tests.ps1) measures the Pipeline
   API, Device Detection and IP Intelligence and writes one results file per
   configuration. The Device Detection and IP Intelligence metrics are prefixed
   with the product, as both use the same names.
+- [generate-accessors.ps1](generate-accessors.ps1) copies the typed
+  property accessors that the generator in the
+  [tools](https://github.com/51Degrees/tools) repository writes into the two
+  shared modules. It adds the `@return` tag to each getter's comment, and
+  keeps the class comment the generator leaves out, so javadoc builds them.
+  The Data File Change workflow runs it. Its Pester tests are
+  [generate-accessors.Tests.ps1](generate-accessors.Tests.ps1).
 - Each package has its own version, tagged `<package>/<version>`, such as
   `pipeline.core/4.5.131`. A publish releases a package when a file under its
   folders changed since its last tag, and every package that depends on it,
@@ -123,9 +173,12 @@ read two names that common-ci does not export.
 To run the on-premise tests:
 
 - `_51DEGREES_LICENSE_KEY`: [license key](https://51degrees.com/pricing?utm_source=github&utm_medium=readme&utm_campaign=51degrees-java&utm_content=ci-readme.md&utm_term=secrets)
-  for the data files. common-ci downloads the Device Detection TAC and the IP
-  Intelligence Enterprise data files from the Distributor with it, and the
-  data file update example uses it.
+  for the data files, on a developer's machine. There common-ci downloads the
+  Device Detection TAC and the IP Intelligence Enterprise data files with it.
+  In GitHub Actions every data file comes from the one shared copy that
+  common-ci's Nightly Shared Assets workflow downloads each day. The data
+  file update example tests do not use it: they give the example a made-up
+  key and a stand-in for the Distributor on the runner.
 
 To run the cloud tests, the resource keys and the license keys are
 organization secrets:
@@ -164,6 +217,16 @@ two names that only CI uses and so have no `_51DEGREES_` prefix:
   runs the live test of the Bespoke key with it, expecting `Passive`.
 
 A cloud test with no key is skipped, naming the variable it reads.
+
+Live cloud tests run once for each operating system. The Intel macOS
+entries in [options.json](options.json) set `LiveCloudTests` to false, as
+the arm64 entries run them for macOS. On those entries
+[setup-environment.ps1](setup-environment.ps1) removes every
+`_51DEGREES_RESOURCE_KEY` name, the license key of the same account and
+`RESOURCE_KEY_BESPOKE_STAGING`, so the tests that read a key skip. It also
+sets `LIVE_CLOUD_TESTS`, a name only CI uses, to false, and the tests that
+call the cloud with a fixed key skip when it is. Every other test still runs
+there.
 
 To publish to Maven Central (51Degrees only), these organization secrets,
 which only CI uses and so have no `_51DEGREES_` prefix. common-ci reads them

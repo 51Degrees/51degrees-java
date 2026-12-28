@@ -25,12 +25,15 @@ package fiftyone.devicedetection.examples.shared;
 import org.junit.AssumptionViolatedException;
 import org.junit.Test;
 
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.util.HashMap;
 import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
@@ -262,5 +265,38 @@ public class KeyHelperTest {
         };
         return new URLClassLoader(new URL[]{KeyHelper.class
             .getProtectionDomain().getCodeSource().getLocation()}, parent);
+    }
+
+    /**
+     * With no key, the message names the variable and links to the
+     * configuration page. A paid example also links to the contact page,
+     * whichever configuration page it gives.
+     */
+    @Test
+    public void writeNoResourceKey_Paid_LinksToTheContactPage()
+        throws Exception {
+        String free = noResourceKey(KeyHelper.FREE_PROPERTIES_CONFIGURATION,
+            false);
+        assertTrue(free, free.contains("Set the _51DEGREES_RESOURCE_KEY " +
+            "environment variable"));
+        assertTrue(free, free.contains(FindOutMore.link(
+            KeyHelper.FREE_PROPERTIES_CONFIGURATION, "test-example",
+            "no-resource-key")));
+        assertFalse(free, free.contains("contact-us"));
+        String paid = noResourceKey("configure", true);
+        assertTrue(paid, paid.contains(FindOutMore.link(
+            "configure", "test-example", "no-resource-key")));
+        assertTrue(paid, paid.contains("These properties need a paid " +
+            "license. Contact us about one at " + FindOutMore.link(
+            "contact-us", "test-example", "no-resource-key")));
+    }
+
+    private static String noResourceKey(String configuration, boolean paid)
+        throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        PrintStream output = new PrintStream(bytes, true, "UTF-8");
+        KeyHelper.writeNoResourceKey(output, "test-example",
+            KeyHelper.RESOURCE_KEY_VARIABLE, configuration, paid);
+        return bytes.toString("UTF-8");
     }
 }

@@ -67,7 +67,7 @@ import static org.junit.Assume.assumeFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doCallRealMethod;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.verify;
@@ -132,8 +132,7 @@ public class DataUpdateServiceWatchedFileTests {
             fileWrapperFactory,
             futureFactory(timers, watcher));
 
-        OnPremiseAspectEngine<? extends AspectData,
-            ? extends AspectPropertyMetaData> engine = engine();
+        OnPremiseAspectEngine<?, ?> engine = engine();
         Path directory = Files.createTempDirectory("watched");
         Path dataFile = directory.resolve("data.dat");
         Files.write(dataFile, "Old".getBytes());
@@ -202,8 +201,7 @@ public class DataUpdateServiceWatchedFileTests {
             fileWrapperFactory,
             futureFactory(timers, watcher));
 
-        OnPremiseAspectEngine<? extends AspectData,
-            ? extends AspectPropertyMetaData> engine = engine();
+        OnPremiseAspectEngine<?, ?> engine = engine();
         Path directory = Files.createTempDirectory("watched");
         Path dataFile = directory.resolve("data.dat");
         Files.write(dataFile, "Old".getBytes());
@@ -297,8 +295,7 @@ public class DataUpdateServiceWatchedFileTests {
             fileWrapperFactory(),
             timerFactory(timers));
 
-        OnPremiseAspectEngine<? extends AspectData,
-            ? extends AspectPropertyMetaData> engine = engine();
+        OnPremiseAspectEngine<?, ?> engine = engine();
         Path directory = Files.createTempDirectory("watched");
         Path dataFile = directory.resolve("data.dat");
         Files.write(dataFile, "Old".getBytes());
@@ -516,8 +513,7 @@ public class DataUpdateServiceWatchedFileTests {
             new AtomicReference<>();
         final CountDownLatch done = new CountDownLatch(1);
         final AtomicBoolean stop = new AtomicBoolean(false);
-        final OnPremiseAspectEngine<? extends AspectData,
-            ? extends AspectPropertyMetaData> engine = engine();
+        final OnPremiseAspectEngine<?, ?> engine = engine();
         final DataUpdateServiceDefault service;
         final Path directory;
         final Path dataFile;
@@ -544,7 +540,10 @@ public class DataUpdateServiceWatchedFileTests {
             });
             // The service checks the file with checkReadable, which opens
             // the reader above.
-            doCallRealMethod().when(wrapper).checkReadable();
+            doAnswer(invocation -> {
+                wrapper.getReader().close();
+                return null;
+            }).when(wrapper).checkReadable();
             FileWrapperFactory fileWrapperFactory =
                 mock(FileWrapperFactory.class, withSettings().stubOnly());
             when(fileWrapperFactory.build(anyString())).thenReturn(wrapper);
@@ -614,12 +613,18 @@ public class DataUpdateServiceWatchedFileTests {
         }
 
         @Override
-        public void close() throws Exception {
+        public void close() {
             // Lets an update that would not give up end, so the thread stops.
             stop.set(true);
             locked.set(false);
-            if (runner.isAlive()) {
-                runner.join(WAIT_FOR_EVENT_MILLIS);
+            try {
+                if (runner.isAlive()) {
+                    runner.join(WAIT_FOR_EVENT_MILLIS);
+                }
+            } catch (InterruptedException e) {
+                // The files are still removed, and the test thread keeps its
+                // interrupt for the test to see.
+                Thread.currentThread().interrupt();
             }
             cleanUp(file, directory, dataFile);
         }
@@ -707,9 +712,7 @@ public class DataUpdateServiceWatchedFileTests {
         return started;
     }
 
-    @SuppressWarnings("unchecked")
-    private static OnPremiseAspectEngine<? extends AspectData,
-        ? extends AspectPropertyMetaData> engine() {
+    private static OnPremiseAspectEngine<?, ?> engine() {
         return mock(OnPremiseAspectEngine.class);
     }
 

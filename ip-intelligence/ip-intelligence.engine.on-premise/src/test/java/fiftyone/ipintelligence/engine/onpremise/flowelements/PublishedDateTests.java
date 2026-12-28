@@ -31,6 +31,7 @@ import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.Calendar;
 import java.util.TimeZone;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 import static org.junit.Assert.assertEquals;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
@@ -78,6 +79,11 @@ public class PublishedDateTests {
             IPIntelligenceOnPremiseEngine.class.getDeclaredField("engine");
         field.setAccessible(true);
         field.set(engine, nativeEngine);
+        // The mock skips field initializers, so the lock is set here.
+        Field lock = IPIntelligenceOnPremiseEngine.class
+            .getDeclaredField("nativeObjects");
+        lock.setAccessible(true);
+        lock.set(engine, new ReentrantReadWriteLock());
         Date published = mock(Date.class);
         when(published.getYear()).thenReturn(YEAR);
         when(published.getMonth()).thenReturn(MONTH);
