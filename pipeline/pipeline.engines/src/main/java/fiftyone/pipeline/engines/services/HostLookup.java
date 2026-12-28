@@ -139,9 +139,9 @@ final class HostLookup {
     }
 
     /**
-     * Start the lookup on its own thread. A finished lookup is removed from
-     * those in progress, so the next request looks up again, which the JVM's
-     * cache answers while the address is cached.
+     * Start the lookup on its own thread. It is removed from those in progress
+     * before its result is given out, so the next request always starts a new
+     * one, which the JVM's cache answers while the address is cached.
      */
     private void start(
         String key,
@@ -149,13 +149,16 @@ final class HostLookup {
         CompletableFuture<InetAddress[]> lookup) {
         try {
             LOOKUPS.execute(() -> {
+                InetAddress[] addresses;
                 try {
-                    lookup.complete(resolver.resolve(host));
+                    addresses = resolver.resolve(host);
                 } catch (Throwable e) {
-                    lookup.completeExceptionally(e);
-                } finally {
                     inProgress.remove(key, lookup);
+                    lookup.completeExceptionally(e);
+                    return;
                 }
+                inProgress.remove(key, lookup);
+                lookup.complete(addresses);
             });
         } catch (RuntimeException | Error e) {
             inProgress.remove(key, lookup);

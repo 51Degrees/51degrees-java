@@ -44,6 +44,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
@@ -76,6 +77,9 @@ public class HostLookupTests {
 
     /** The longest a test waits for another thread to reach a point. */
     private static final long WAIT_MILLIS = 10000;
+
+    /** How many lookups one test makes, each after the one before. */
+    private static final int LOOKUPS_IN_TURN = 20000;
 
     private final CountDownLatch release = new CountDownLatch(1);
     private final CountDownLatch entered = new CountDownLatch(1);
@@ -153,21 +157,38 @@ public class HostLookupTests {
         assertEquals(0, calls.get());
     }
 
+    /**
+     * Makes one request after another and checks that each starts a lookup of
+     * its own. There are many, because the order of two threads decides whether
+     * a request finds the lookup before it.
+     */
+    private void assertEachLooksUp(HostLookup lookup, boolean fails)
+        throws Exception {
+        for (int i = 1; i <= LOOKUPS_IN_TURN; i++) {
+            try {
+                lookup.lookUp(url(), (int) WAIT_MILLIS);
+                assertFalse("The lookup should have failed.", fails);
+            } catch (UnknownHostException e) {
+                assertTrue("The lookup should not have failed.", fails);
+            }
+            assertEquals(i, calls.get());
+        }
+    }
+
     @Test
     public void LookUp_AfterAFailure_LooksUpAgain() throws Exception {
-        HostLookup lookup = new HostLookup(host -> {
+        assertEachLooksUp(new HostLookup(host -> {
             calls.incrementAndGet();
             throw new UnknownHostException(host);
-        });
-        for (int i = 0; i < 2; i++) {
-            try {
-                lookup.lookUp(url(), TIMEOUT_MILLIS);
-                fail("The lookup should have failed.");
-            } catch (UnknownHostException e) {
-                // Expected.
-            }
-        }
-        assertEquals(2, calls.get());
+        }), true);
+    }
+
+    @Test
+    public void LookUp_AfterAnAnswer_LooksUpAgain() throws Exception {
+        assertEachLooksUp(new HostLookup(host -> {
+            calls.incrementAndGet();
+            return new InetAddress[] { InetAddress.getLoopbackAddress() };
+        }), false);
     }
 
     @Test
