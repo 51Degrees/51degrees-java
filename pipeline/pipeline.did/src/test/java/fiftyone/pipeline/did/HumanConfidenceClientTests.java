@@ -28,6 +28,7 @@ import org.junit.Test;
 import java.io.IOException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
@@ -37,6 +38,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
@@ -254,6 +256,160 @@ public class HumanConfidenceClientTests {
                 }
             }
             assertTrue(message, message.contains("[hidden]"));
+        }
+    }
+
+    /**
+     * Each error leaves out each key of a setting that holds several, in
+     * any letter case, as written or escaped.
+     */
+    @Test
+    public void redeem_ErrorsHideEachKeyInAnyLetterCase() {
+        HumanConfidenceClient twoKeys = HumanConfidenceClient
+            .builder("SECRET+KEY123,OTHER KEY456")
+            .endpoint(ENDPOINT)
+            .transport(transport)
+            .build();
+        for (String sent : new String[] {
+                "SECRET+KEY123",
+                "secret+key123",
+                "SECRET\\u002BKEY123",
+                "secret%2bkey123",
+                "other key456",
+                "OTHER%20KEY456" }) {
+            for (int status : new int[] { 302, 400, 500 }) {
+                transport.queue(status,
+                    "{\"errors\":[\"Refused " + sent + ".\"]}");
+
+                Throwable error = failure(Throwable.class,
+                    twoKeys.redeem(SEALED, TRANSACTION));
+
+                String text = error.toString();
+                if (error instanceof DidHttpException) {
+                    text += " " + ((DidHttpException) error).getBody();
+                }
+                assertTrue(text, text.contains("Refused [hidden]."));
+                text = text.toLowerCase(Locale.ROOT);
+                assertFalse(text, text.contains("key123"));
+                assertFalse(text, text.contains("key456"));
+            }
+        }
+    }
+
+    private static HumanConfidenceClient clientWith(HttpTransport sender) {
+        return HumanConfidenceClient.builder(DidClientTests.ESCAPED_KEY)
+            .endpoint(ENDPOINT)
+            .transport(sender)
+            .build();
+    }
+
+    /**
+     * The key is hidden in errors and results, whichever characters are
+     * escaped.
+     */
+    @Test
+    public void redeem_HidesTheKeyHoweverItIsEscaped() {
+        HumanConfidenceClient escaped = clientWith(transport);
+        for (String sent : DidClientTests.ESCAPED) {
+            for (String body : new String[] {
+                    "{\"errors\":[\"Refused " + sent + ".\"]}",
+                    "{\"" + sent + "\":1}" }) {
+                for (int status : new int[] { 302, 400, 404, 500 }) {
+                    transport.queue(status, body);
+                    DidClientTests.assertHidden(failure(Throwable.class,
+                        escaped.redeem(SEALED, TRANSACTION)), "12");
+                }
+            }
+            transport.queue(200, "{\"status\":\"" + sent + "\"}");
+            HumanConfidenceRedeemResult result =
+                escaped.redeem(SEALED, TRANSACTION).join();
+            assertEquals("[hidden]", result.getStatusValue());
+            assertFalse(result.toString().contains("12"));
+        }
+        assertFalse(escaped.toString().contains("12"));
+    }
+
+    /**
+     * The key alone is replaced where the sealed result overlaps it, so the
+     * text is the same for every such value.
+     */
+    @Test
+    public void redeem_ValuesOverlapTheKey_TextIsTheSame() {
+        String before = "Sorry, but this call was refused. The key is ";
+        String after = " for this account of yours, sorry";
+        for (String value
+                : DidClientTests.overlappingValues(before, LICENSE, after)) {
+            transport.queue(400,
+                "{\"errors\":[\"" + before + LICENSE + after + "\"]}");
+
+            String text = failure(IllegalArgumentException.class,
+                client.redeem(value, TRANSACTION)).getMessage();
+
+            DidClientTests.assertNoPartOf(LICENSE, text);
+            assertEquals(value, before + "[hidden]" + after, text);
+        }
+    }
+
+    /** What replaced the key isn't searched for the sealed result. */
+    @Test
+    public void redeem_WhatReplacedTheKeyIsNotSearchedAgain() {
+        for (String sealed : new String[] { "hidden", "idde" }) {
+            transport.queue(400,
+                "{\"errors\":[\"Refused " + LICENSE + ".\"]}");
+            assertEquals("Refused [hidden].",
+                failure(IllegalArgumentException.class,
+                    client.redeem(sealed, TRANSACTION)).getMessage());
+            transport.queue(500, "Refused " + LICENSE + ".");
+            assertEquals("Refused [hidden].",
+                failure(DidHttpException.class,
+                    client.redeem(sealed, TRANSACTION)).getBody());
+        }
+    }
+
+    /** A key of digits is hidden where it comes as a number. */
+    @Test
+    public void redeem_HidesAKeyOfDigits() {
+        for (String key : new String[] { "1234567890", "12345678e9" }) {
+            HumanConfidenceClient digits = HumanConfidenceClient.builder(key)
+                .endpoint(ENDPOINT)
+                .transport(transport)
+                .build();
+            transport.queue(200, "{\"status\":" + key + "}");
+            assertEquals("[hidden]",
+                digits.redeem(SEALED, TRANSACTION).join().getStatusValue());
+            transport.queue(400, "{\"errors\":[" + key + "]}");
+            assertEquals("[hidden]", failure(IllegalArgumentException.class,
+                digits.redeem(SEALED, TRANSACTION)).getMessage());
+        }
+    }
+
+    /** An error of the caller's own transport is the same object. */
+    @Test
+    public void redeem_TransportErrorIsTheSameObject() {
+        for (Throwable error : DidClientTests.transportErrors(
+                DidClientTests.ESCAPED_KEY + " " + SEALED + " " +
+                    TRANSACTION)) {
+            String before = DidClientTests.printed(error);
+            DidClientTests.HeldTransport held =
+                new DidClientTests.HeldTransport();
+            CompletableFuture<?> answer =
+                clientWith(held).redeem(SEALED, TRANSACTION);
+            held.fail(error);
+            assertSame(error, failure(Throwable.class, answer));
+            DidClientTests.assertHolderHides(
+                answer, error,
+                DidClientTests.ESCAPED_KEY, SEALED, TRANSACTION);
+            if (error instanceof RuntimeException) {
+                CompletableFuture<?> thrown =
+                    clientWith(DidClientTests.throwing(
+                        (RuntimeException) error))
+                        .redeem(SEALED, TRANSACTION);
+                assertSame(error, failure(Throwable.class, thrown));
+                DidClientTests.assertHolderHides(
+                    thrown, error,
+                    DidClientTests.ESCAPED_KEY, SEALED, TRANSACTION);
+            }
+            assertEquals(before, DidClientTests.printed(error));
         }
     }
 

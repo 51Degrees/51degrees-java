@@ -101,6 +101,22 @@ final class HumanConfidencePages {
     }
 
     /**
+     * The transaction kept for a page, leaving it kept.
+     * @param key the page id, or null
+     * @return the transaction, expired or not, or null where none is kept
+     * for the key
+     */
+    String peek(String key) {
+        if (key == null) {
+            return null;
+        }
+        synchronized (pages) {
+            Kept kept = pages.get(key);
+            return kept == null ? null : kept.transaction;
+        }
+    }
+
+    /**
      * Whether a transaction is kept for a page, leaving it kept.
      * @param key the page id, or null
      * @return true where a transaction that has not expired is kept for
