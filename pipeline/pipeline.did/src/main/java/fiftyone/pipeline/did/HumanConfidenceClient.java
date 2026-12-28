@@ -44,7 +44,7 @@ import java.util.concurrent.Executor;
  * <p>
  * The request goes through the same {@link HttpTransport} as
  * {@link DidClient}'s, and fails in the same ways. The License Key, the
- * sealed result and the transaction are each replaced in full by
+ * sealed result, and the transaction are each replaced in full by
  * {@code [hidden]} in every error message. One instance is safe to share
  * across threads.
  * <p>
@@ -200,7 +200,8 @@ public final class HumanConfidenceClient {
                 + "&transaction="
                 + DidClient.encode(DidClient.nullToEmpty(transaction))
                 + "&license=" + DidClient.encode(licenseKey);
-            final String[] hidden = { licenseKey, sealedResult, transaction };
+            final HiddenText hidden =
+                new HiddenText(licenseKey, sealedResult, transaction);
             return DidClient.send(transport, "POST", endpoint + "hc/redeem",
                     form.getBytes(StandardCharsets.UTF_8), hidden)
                 .thenApply(response -> DidClient.readRedeemAnswer(

@@ -328,7 +328,9 @@ public final class RedeemResult {
      * @param statusCode the HTTP status, 200 or 503
      * @param json       the body parsed as a JSON object, or null where it
      *                   is empty or not a JSON object
-     * @param raw        the body as received
+     * @param raw        the body with the License Key hidden, and with the
+     *                   sealed result and the transaction hidden in each null
+     *                   reason that is text
      * @return the typed result
      */
     static RedeemResult fromResponse(
@@ -498,8 +500,8 @@ public final class RedeemResult {
     }
 
     /**
-     * @return the {@code status} word exactly as the cloud sent it, so an
-     *         unrecognised word (mapped to {@link Outcome#UNREADABLE}) is
+     * @return the {@code status} word as the cloud sent it, so an
+     *         unrecognized word (mapped to {@link Outcome#UNREADABLE}) is
      *         still visible, or null where the cloud sent none. On a 503
      *         it is {@code unconfirmed}, whatever the body says.
      */
@@ -520,11 +522,11 @@ public final class RedeemResult {
     }
 
     /**
-     * Returns the {@code context} word exactly as the cloud sent it, so an
+     * Returns the {@code context} word as the cloud sent it, so an
      * unrecognized word (mapped to {@link Context#UNREADABLE}) is still
      * visible.
-     * @return the {@code context} word exactly as the cloud sent it, so an
-     *         unrecognised word (mapped to {@link Context#UNREADABLE}) is
+     * @return the {@code context} word as the cloud sent it, so an
+     *         unrecognized word (mapped to {@link Context#UNREADABLE}) is
      *         still visible, or the verdict's own word when the cloud sent
      *         none. On a 503 it is {@code unconfirmed}, whatever the body
      *         says.
@@ -594,7 +596,7 @@ public final class RedeemResult {
     }
 
     /**
-     * @return the {@code humanConfidence} word exactly as the cloud sent
+     * @return the {@code humanConfidence} word as the cloud sent
      *         it, or null where it sent none
      */
     public String getHumanConfidenceValue() {
@@ -646,8 +648,10 @@ public final class RedeemResult {
     }
 
     /**
-     * Returns the response body as received.
-     * @return the response body as received
+     * Returns the response body as received, with the License Key hidden. The
+     * sealed result and the transaction are hidden in each null reason in it
+     * that is text.
+     * @return the response body with those values hidden
      */
     public String getRaw() {
         return raw;

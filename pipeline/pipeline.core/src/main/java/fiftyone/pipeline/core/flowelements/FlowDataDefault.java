@@ -191,8 +191,33 @@ class FlowDataDefault implements FlowData {
                     error.getFlowElement().getClass().getSimpleName() +
                     "-" + error.getFlowElement().hashCode();
             }
-            logger.error(message, error.getThrowable());
+            String text = logText(error);
+            if (text == null) {
+                logger.error(message, error.getThrowable());
+            } else {
+                logger.error(message + ": " + text);
+            }
         }
+    }
+
+    /**
+     * The text to log for an error, as every element of the Pipeline leaves
+     * it, whichever of them recorded the error.
+     * @param error the error
+     * @return the text, or null to log the error itself, where it can be
+     * printed and no element gives a text
+     */
+    private String logText(FlowError error) {
+        if (error.getThrowable() == null) {
+            return null;
+        }
+        String text = FlowElementBase.printed(error.getThrowable());
+        if (text != null) {
+            return FlowElementBase.shownBy(text, error, this);
+        }
+        String shown = FlowElementBase.shownBy(
+            FlowElementBase.NOT_PRINTED, error, this);
+        return shown == null ? FlowElementBase.NOT_PRINTED : shown;
     }
 
     @Override
