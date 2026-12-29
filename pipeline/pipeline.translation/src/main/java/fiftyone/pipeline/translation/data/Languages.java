@@ -120,6 +120,39 @@ public class Languages {
     }
 
     /**
+     * The available locale that a fixed language means. That is the locale
+     * itself, or else the first locale of its language in alphabetical order,
+     * so "fr" and "fr-CA" are both "fr_FR" where that is the only French
+     * locale. Letter case doesn't matter, and a dash is the same as an
+     * underscore.
+     * @param language a locale such as "fr_FR", or a language such as "fr"
+     * @return the locale key, or null where there is no locale of the language
+     */
+    public String fixedLocale(String language) {
+        if (language == null) {
+            return null;
+        }
+        String wanted = language.trim().replace('-', '_');
+        int end = wanted.indexOf('_');
+        String base = end < 0 ? wanted : wanted.substring(0, end);
+        if (base.isEmpty()) {
+            return null;
+        }
+        String first = null;
+        // The keys are in alphabetical order.
+        for (String locale : translators.keySet()) {
+            if (locale.equalsIgnoreCase(wanted)) {
+                return locale;
+            }
+            if (first == null && (locale.equalsIgnoreCase(base) ||
+                startsWithIgnoreCase(locale, base + "_"))) {
+                first = locale;
+            }
+        }
+        return first;
+    }
+
+    /**
      * Parse an Accept-Language header value (e.g.
      * "es,de-DE;q=0.8,en;q=0.5") into an ordered list of normalised language
      * tags. Tags are ordered by quality (descending, stable so equal-quality
