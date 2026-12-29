@@ -570,7 +570,7 @@ public class JavaScriptBuilderElement
      * whose key an element in the Pipeline accepts, other than those in
      * {@link #EXCLUDED_PARAMETERS}. An element whose keys cannot be read
      * accepts none, which is logged as a warning the first time only. See
-     * <a href="https://github.com/51Degrees/specifications/blob/3e83bc71b118402bc37299dd5de10366f23b1d05/pipeline-specification/pipeline-elements/javascript-builder.md#process">javascript-builder.md</a>.
+     * <a href="https://github.com/51Degrees/specifications/blob/4f84037bbbeaa2253681e3f3c0b913b42c244755/pipeline-specification/pipeline-elements/javascript-builder.md#process">javascript-builder.md</a>.
      */
     private Map<String, String> getParameters(FlowData data) throws UnsupportedEncodingException {
         HashMap<String, String> parameters = new HashMap<>();
@@ -616,8 +616,7 @@ public class JavaScriptBuilderElement
      * filter gives the answer. Where it cannot, each element is asked.
      * @param key the Evidence key
      * @param data the Flow Data of the request
-     * @param notRead gets the name of each element that gives no answer, or
-     *                the Pipeline where every element gives one
+     * @param notRead gets the data key of each element that gives no answer
      */
     private boolean isAccepted(
         String key,
@@ -631,14 +630,11 @@ public class JavaScriptBuilderElement
         } catch (RuntimeException e) {
             logger.debug("The Pipeline's filter gave no answer.", e);
         }
-        boolean accepted = getEvidenceKeyFilter().include(key);
+        boolean accepted = isAcceptedBy(this, key, notRead);
         Pipeline pipeline = data.getPipeline();
         if (pipeline != null) {
             accepted |= isAcceptedByAny(
                 pipeline.getFlowElements(), key, notRead);
-        }
-        if (notRead.isEmpty()) {
-            notRead.add("the Pipeline");
         }
         return accepted;
     }
@@ -660,19 +656,29 @@ public class JavaScriptBuilderElement
                     notRead);
                 continue;
             }
-            try {
-                EvidenceKeyFilter filter = element.getEvidenceKeyFilter();
-                if (filter == null) {
-                    notRead.add(element.getElementDataKey());
-                } else {
-                    accepted |= filter.include(key);
-                }
-            } catch (RuntimeException e) {
-                logger.debug("An element's filter gave no answer.", e);
-                notRead.add(element.getElementDataKey());
-            }
+            accepted |= isAcceptedBy(element, key, notRead);
         }
         return accepted;
+    }
+
+    /**
+     * Whether the element accepts the key. One whose filter is missing or
+     * gives no answer accepts nothing.
+     */
+    private boolean isAcceptedBy(
+        FlowElement<?, ?> element,
+        String key,
+        Set<String> notRead) {
+        try {
+            EvidenceKeyFilter filter = element.getEvidenceKeyFilter();
+            if (filter != null) {
+                return filter.include(key);
+            }
+        } catch (RuntimeException e) {
+            logger.debug("An element's filter gave no answer.", e);
+        }
+        notRead.add(element.getElementDataKey());
+        return false;
     }
 
     private String serializeParameters(Map<String, String> parameters) {

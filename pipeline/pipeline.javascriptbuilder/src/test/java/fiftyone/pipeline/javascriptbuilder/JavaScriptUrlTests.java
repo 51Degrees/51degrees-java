@@ -70,7 +70,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 /**
@@ -254,7 +256,7 @@ public class JavaScriptUrlTests {
      * The parameters are the query values an element in the Pipeline
      * accepts, the JavaScript Builder's own included, without the session
      * id and the sequence. See
-     * <a href="https://github.com/51Degrees/specifications/blob/3e83bc71b118402bc37299dd5de10366f23b1d05/pipeline-specification/pipeline-elements/javascript-builder.md#process">javascript-builder.md</a>.
+     * <a href="https://github.com/51Degrees/specifications/blob/4f84037bbbeaa2253681e3f3c0b913b42c244755/pipeline-specification/pipeline-elements/javascript-builder.md#process">javascript-builder.md</a>.
      */
     @Test
     public void Parameters_AreTheQueryValuesThePipelineAccepts()
@@ -532,7 +534,7 @@ public class JavaScriptUrlTests {
 
     /**
      * Where the Flow Data's own filter throws or is null, each element is
-     * asked, and one warning is logged.
+     * asked. Nothing is logged as a warning, as every element answers.
      */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
@@ -565,10 +567,46 @@ public class JavaScriptUrlTests {
                 }
             }
         }
+        assertEquals(Collections.<String>emptyList(), warnings());
+    }
+
+    /**
+     * A JavaScript Builder whose own filter throws or is null accepts nothing
+     * itself. The script is still made, with what the other elements accept.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    public void Parameters_OwnKeysCannotBeRead_OthersStay(
+        boolean isThrowing) throws Exception {
+        JavaScriptBuilderElement jsElement = spy(builderElement());
+        doReturn(isThrowing ? THROWS : null)
+            .when(jsElement).getEvidenceKeyFilter();
+        AcceptingElement runs = running(
+            jsElement,
+            Collections.singletonMap("getEvidenceKeyFilter", () -> null),
+            "query.other");
+        JSONObject expected = new JSONObject().put("other", "kept");
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+            .addFlowElement(new SequenceElementBuilder(loggerFactory).build())
+            .addFlowElement(new JsonBuilderElementBuilder(loggerFactory).build())
+            .addFlowElement(runs)
+            .build()) {
+            for (int i = 0; i < 3; i++) {
+                try (FlowData flowData = pipeline.createFlowData()) {
+                    flowData.addEvidence("query.other", "kept");
+                    flowData.addEvidence("query.fod-js-object-name", "named");
+                    flowData.process();
+                    JSONObject actual = parameters(
+                        flowData.getFromElement(jsElement).getJavaScript());
+                    assertTrue(expected.similar(actual),
+                        "The parameters are " + actual);
+                }
+            }
+        }
         assertEquals(Collections.singletonList(
-            "The evidence accepted by the Pipeline could not be read, so the " +
-                "JavaScript has no parameters that only it accepts. This is " +
-                "reported once."), warnings());
+            "The evidence accepted by javascript-builder could not be read, " +
+                "so the JavaScript has no parameters that only it accepts. " +
+                "This is reported once."), warnings());
     }
 
     /** The parameters in the script made for the Evidence given. */

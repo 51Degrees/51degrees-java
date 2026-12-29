@@ -227,7 +227,7 @@ public class ServerRoutePassThroughTests {
      * the cloud service those values, the browser test answers, and the
      * Human Confidence values the page posts. Each round's form is built
      * from the parameters the script holds. See
-     * <a href="https://github.com/51Degrees/specifications/blob/3e83bc71b118402bc37299dd5de10366f23b1d05/pipeline-specification/pipeline-elements/javascript-builder.md#process">javascript-builder.md</a>.
+     * <a href="https://github.com/51Degrees/specifications/blob/4f84037bbbeaa2253681e3f3c0b913b42c244755/pipeline-specification/pipeline-elements/javascript-builder.md#process">javascript-builder.md</a>.
      */
     @Test
     public void serverRoute_ThePageKeepsItsValuesOnEveryRound()
