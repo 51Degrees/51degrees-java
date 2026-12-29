@@ -28,6 +28,8 @@ import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.core.flowelements.PipelineBuilder;
 import org.json.JSONArray;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.net.MalformedURLException;
 import java.util.ArrayList;
@@ -58,16 +60,17 @@ public class CloudRequestEngineCacheKeyCaseTests
     }
 
     /**
-     * Process the two pieces of Evidence in turn with one engine that has a
+     * Process the pieces of Evidence in turn with one engine that has a
      * cache, and count the requests that reach the cloud service.
      */
-    private int requestsFor(String[] first, String[] second) throws Exception {
-        evidenceKeysResponse =
-            new JSONArray(Arrays.asList("query.User-Agent")).toString();
+    private int requestsFor(String[]... requests) throws Exception {
+        evidenceKeysResponse = new JSONArray(Arrays.asList(
+            "query.User-Agent", "query.kept", "query.dotted.name")).toString();
         configureMockedClient();
         final List<String> answers = new ArrayList<>(Arrays.asList(
             "{'device':{'value':'1'}}",
-            "{'device':{'value':'2'}}"));
+            "{'device':{'value':'2'}}",
+            "{'device':{'value':'3'}}"));
         doAnswer(invocation -> {
             java.net.HttpURLConnection connection = invocation.getArgument(0);
             String path = connection.getURL().getPath();
@@ -87,15 +90,44 @@ public class CloudRequestEngineCacheKeyCaseTests
                 .build();
         try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
                 .addFlowElement(engine).build()) {
-            for (String[] evidence : new String[][] { first, second }) {
+            for (String[] evidence : requests) {
                 try (FlowData data = pipeline.createFlowData()) {
-                    data.addEvidence(evidence[0], evidence[1]);
+                    for (int i = 0; i < evidence.length; i += 2) {
+                        data.addEvidence(evidence[i], evidence[i + 1]);
+                    }
                     data.process();
                     data.get(CloudRequestData.class).getJsonResponse();
                 }
             }
         }
-        return 2 - answers.size();
+        return 3 - answers.size();
+    }
+
+    /**
+     * Three requests, one with a value, one without it, and one with another
+     * value, and how many of them reach the cloud service.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "query.kept, 3",
+        "header.kept, 3",
+        "Header.KEPT, 3",
+        "server.kept, 3",
+        "own.kept, 3",
+        "kept, 3",
+        "header.dotted.name, 3",
+        "query.51D_x, 3",
+        "header.51D_x, 3",
+        "server.51d_x, 3",
+        "header.other, 1",
+        "header.x51D_x, 1"
+    })
+    public void requestsByTheNameOfAValue(String key, int expected)
+        throws Exception {
+        assertEquals(expected, requestsFor(
+            new String[] { "query.User-Agent", "iPhone", key, "first" },
+            new String[] { "query.User-Agent", "iPhone" },
+            new String[] { "query.User-Agent", "iPhone", key, "second" }));
     }
 
     @Test
