@@ -405,6 +405,137 @@ public class IsCrawlerTests {
         }
     }
 
+    /**
+     * A Signature or a Signature-Input whose whole value is empty, once the
+     * spaces and tabs at its ends are taken off, is read as if it was not
+     * sent, under the header keys and under trusted query keys. Two empty
+     * lines are a comma, which is not empty.
+     * @see <a href="https://www.rfc-editor.org/rfc/rfc9651#section-3.2">RFC 9651 section 3.2</a>
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"header.", "query."})
+    public void emptySignatureHeaderIsReadAsNotSent(String prefix)
+        throws Exception {
+        RequestSigner.Signed good =
+            RequestSigner.sign(new RequestSigner.Options());
+        try (Fixture fixture = new Fixture(
+            Outcome.Verified, true, true, "query.".equals(prefix))) {
+            List<String> unsigned = properties(fixture.process(plain()));
+            for (String empty : new String[] {"", " \t"}) {
+                String comma = "," + empty;
+                String[][] cases = {
+                    // Signature, Signature-Input, and the status, with null
+                    // for a header that is not sent.
+                    {empty, empty, Constants.STATUS_ABSENT},
+                    {empty, null, Constants.STATUS_ABSENT},
+                    {null, empty, Constants.STATUS_ABSENT},
+                    {empty, good.signatureInput, Constants.STATUS_INVALID},
+                    {good.signature, empty, Constants.STATUS_INVALID},
+                    {comma, good.signatureInput, Constants.STATUS_INVALID},
+                    {comma, empty, Constants.STATUS_INVALID},
+                    {comma, null, Constants.STATUS_INVALID},
+                    {comma, comma, Constants.STATUS_INVALID},
+                };
+                for (String[] c : cases) {
+                    String name = prefix + " Signature '" + c[0] +
+                        "' and Signature-Input '" + c[1] + "'";
+                    Map<String, Object> evidence = plain();
+                    evidence.put(prefix + "signature-agent", good.signatureAgent);
+                    if (c[0] != null) {
+                        evidence.put(prefix + "signature", c[0]);
+                    }
+                    if (c[1] != null) {
+                        evidence.put(prefix + "signature-input", c[1]);
+                    }
+                    FlowData data = fixture.process(evidence);
+                    assertEquals(c[2], status(data), name);
+                    if (Constants.STATUS_ABSENT.equals(c[2])) {
+                        assertEquals(unsigned, properties(data), name);
+                    } else {
+                        assertEquals(Constants.REASON_MALFORMED,
+                            data.get(IAgentSignatureData.class)
+                                .getAgentSignatureReason().getValue(), name);
+                    }
+                    assertUnchanged(data, fixture);
+                    assertEquals("High", humanConfidence(data), name);
+                }
+            }
+        }
+    }
+
+    /** An empty Signature-Agent gives what a request without one gives. */
+    @ParameterizedTest
+    @ValueSource(strings = {"header.", "query."})
+    public void emptySignatureAgentIsReadAsNotSent(String prefix)
+        throws Exception {
+        try (Fixture fixture = new Fixture(
+            Outcome.Verified, true, true, "query.".equals(prefix))) {
+            Map<String, Object> evidence = new LinkedHashMap<>();
+            for (Map.Entry<String, Object> entry :
+                signed(new RequestSigner.Options()).entrySet()) {
+                evidence.put(
+                    entry.getKey().replace("header.", prefix),
+                    entry.getValue());
+            }
+            evidence.remove(prefix + "signature-agent");
+            List<String> without = properties(fixture.process(evidence));
+            for (String empty : new String[] {"", " \t"}) {
+                evidence.put(prefix + "signature-agent", empty);
+                FlowData data = fixture.process(evidence);
+                assertEquals(Constants.REASON_NO_AGENT,
+                    data.get(IAgentSignatureData.class)
+                        .getAgentSignatureReason().getValue());
+                assertEquals(without, properties(data));
+                assertCrawler(data, true);
+            }
+        }
+    }
+
+    /**
+     * Where forwarded Evidence is trusted, empty query keys leave the
+     * request to the header keys, and one that is not empty does not.
+     */
+    @Test
+    public void emptyQueryKeysLeaveTheHeaderKeys() throws Exception {
+        try (Fixture fixture = new Fixture(Outcome.Verified, true, true, true)) {
+            for (String empty : new String[] {"", " \t"}) {
+                Map<String, Object> evidence =
+                    signed(new RequestSigner.Options());
+                evidence.put("query.signature", empty);
+                evidence.put("query.signature-input", empty);
+                assertEquals(Constants.STATUS_VERIFIED,
+                    status(fixture.process(evidence)));
+                evidence.put("query.signature-input",
+                    evidence.get("header.signature-input"));
+                assertEquals(Constants.STATUS_INVALID,
+                    status(fixture.process(evidence)));
+            }
+        }
+    }
+
+    /** Each Property's value, or its message where it has none. */
+    private static List<String> properties(FlowData data) {
+        IAgentSignatureData result = data.get(IAgentSignatureData.class);
+        List<String> values = new ArrayList<>();
+        for (AspectPropertyValue<?> value : new AspectPropertyValue<?>[] {
+            result.getAgentSignature(),
+            result.getAgentSignatureReason(),
+            result.getAgentSignatureAgent(),
+            result.getAgentSignatureKeyId(),
+            result.getAgentSignatureAlgorithm(),
+            result.getAgentSignatureCreated(),
+            result.getAgentSignatureExpires(),
+            result.getAgentSignatureNonce(),
+            result.getAgentSignaturePurpose(),
+            result.getAgentSignatureName(),
+            result.getAgentSignatureProductToken(),
+            result.getAgentSignatureCardUrl()}) {
+            values.add(value.hasValue() ?
+                "value " + value.getValue() : value.getNoValueMessage());
+        }
+        return values;
+    }
+
     @Test
     public void forwardedSignatureIsCrawler() throws Exception {
         try (Fixture fixture = new Fixture(Outcome.Verified, true, true, true)) {

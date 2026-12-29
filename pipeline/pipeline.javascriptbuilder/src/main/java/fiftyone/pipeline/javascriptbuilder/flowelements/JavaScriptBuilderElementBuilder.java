@@ -50,7 +50,7 @@ public class JavaScriptBuilderElementBuilder {
     private final ILoggerFactory loggerFactory;
     private final Logger logger;
     
-    /** Host of the callback URL, or empty to use the Host header. */
+    /** Host of the callback URL, or empty to use the host of the request. */
     protected String host = "";
     /** Path of the callback endpoint. */
     protected String endpoint = "";

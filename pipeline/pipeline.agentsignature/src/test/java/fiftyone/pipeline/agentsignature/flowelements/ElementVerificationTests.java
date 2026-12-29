@@ -515,6 +515,46 @@ public class ElementVerificationTests {
     }
 
     /**
+     * An empty port after the host is left out of '@authority' and
+     * '@target-uri', as the default one is. The host Evidence keeps it.
+     */
+    @Test
+    public void emptyPortIsLeftOutOfTheAuthorityAndTheTargetUri()
+        throws Exception {
+        serveKey();
+        Pipeline pipeline = pipeline(builder());
+        String agent = "agent1=\"" + RequestSigner.SIGNATURE_AGENT_ORIGIN +
+            "\"";
+        for (String scheme : new String[]{"http", "https"}) {
+            for (String authority : new String[]{"example.com", "[::1]"}) {
+                String params = "(\"@authority\" \"@target-uri\" " +
+                    "\"signature-agent\");created=" + RequestSigner.CREATED +
+                    ";expires=" + RequestSigner.EXPIRES + ";keyid=\"" +
+                    RequestSigner.ED25519_THUMBPRINT +
+                    "\";tag=\"web-bot-auth\"";
+                Map<String, Object> evidence = new LinkedHashMap<>();
+                evidence.put("header.host", authority + ":");
+                evidence.put("header.protocol", scheme);
+                evidence.put("server.request-path", "/p");
+                evidence.put("server.request-query", "");
+                evidence.put("header.signature-agent", agent);
+                evidence.put("header.signature-input", "sig1=" + params);
+                evidence.put("header.signature", "sig1=:" +
+                    RequestSigner.signBase(
+                        "\"@authority\": " + authority +
+                        "\n\"@target-uri\": " + scheme + "://" + authority +
+                        "/p\n\"signature-agent\": " + agent +
+                        "\n\"@signature-params\": " + params) + ":");
+                FlowData data = process(pipeline, evidence);
+                assertOutcome(data,
+                    Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+                assertEquals(authority + ":",
+                    data.getEvidence().get("header.host"));
+            }
+        }
+    }
+
+    /**
      * A Host that starts with a colon names no host, so neither '@authority'
      * nor '@target-uri' can be rebuilt.
      */

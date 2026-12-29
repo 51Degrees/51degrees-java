@@ -211,10 +211,13 @@ final class SignatureBase {
     }
 
     /**
-     * Build the '@authority' derived component from the value of the Host
-     * header, as RFC 9421 section 2.2.3 describes. The host is lower cased
-     * and a port that is the default for the scheme is removed.
-     * @param host the value of the Host header
+     * Build the '@authority' derived component from the host of the request,
+     * as RFC 9421 section 2.2.3 describes. The host is lower cased, and a port
+     * that is empty or the default for the scheme is removed, as RFC 3986
+     * section 6.2.3 and RFC 9110 section 4.2.3 describe.
+     * @param host the host and any port, from the request target where it is
+     *             in absolute form, and otherwise from the Host header, or
+     *             the one the web server gives for an HTTP/2 request
      * @param scheme the scheme of the request, used only to decide which
      *               port is the default one. May be null.
      * @return the authority, or null when there is no host, which a value
@@ -236,9 +239,11 @@ final class SignatureBase {
         // after that bracket.
         int searchFrom = authority.lastIndexOf(']');
         int separator = authority.indexOf(':', searchFrom < 0 ? 0 : searchFrom);
-        if (separator >= 0 &&
-            authority.substring(separator).equals(defaultPort)) {
-            authority = authority.substring(0, separator);
+        if (separator >= 0) {
+            String port = authority.substring(separator);
+            if (port.equals(":") || port.equals(defaultPort)) {
+                authority = authority.substring(0, separator);
+            }
         }
         return authority;
     }

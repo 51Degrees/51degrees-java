@@ -769,19 +769,32 @@ public final class AgentSignatureElement
     }
 
     private static boolean hasValue(FlowData data, String key) {
-        TryGetResult<Object> result = data.tryGetEvidence(key, Object.class);
-        return result != null && result.hasValue() && result.getValue() != null;
+        return getSignatureHeader(data, key) != null;
     }
 
     /**
-     * Read a value by name from the prefix the signature came from.
+     * Read a signature header. A value of nothing but spaces and tabs is
+     * read as if the header was not sent, because a structured field with
+     * no members is not sent at all.
+     * @see <a href="https://www.rfc-editor.org/rfc/rfc9651#section-3.2">RFC 9651 section 3.2</a>
+     * @return the value, or null where there is none
+     */
+    private static String getSignatureHeader(FlowData data, String key) {
+        String value = getEvidence(data, key);
+        return value == null || SignatureBase.trim(value).isEmpty() ?
+            null : value;
+    }
+
+    /**
+     * Read a signature header by name from the prefix the signature came
+     * from.
      * @return the value, or null where that prefix did not carry the name
      */
     private static String getBySource(
         FlowData data,
         String source,
         String name) {
-        return getEvidence(data, source + EVIDENCE_SEPERATOR + name);
+        return getSignatureHeader(data, source + EVIDENCE_SEPERATOR + name);
     }
 
     private static String getEvidence(FlowData data, String key) {

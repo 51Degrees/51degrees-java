@@ -48,9 +48,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 public class SignatureBaseTests {
 
     /**
-     * The host is lower cased and only the default port for the scheme is
-     * removed, and a port inside the brackets of an IPv6 host is never
-     * taken for the port.
+     * The host is lower cased and only an empty port and the default port for
+     * the scheme are removed, and a port inside the brackets of an IPv6 host
+     * is never taken for the port.
      */
     @ParameterizedTest(name = "{0} over {1} is {2}")
     @CsvSource({
@@ -64,6 +64,10 @@ public class SignatureBaseTests {
         "'  example.com  ', https, example.com",
         "[::1]:443, https, [::1]",
         "[::1], https, [::1]",
+        "example.com:, https, example.com",
+        "example.com:, http, example.com",
+        "[::1]:, https, [::1]",
+        "[::1]:, http, [::1]",
         "[2001:db8::1]:8080, https, [2001:db8::1]:8080",
     })
     public void authorityFollowsTheRules(

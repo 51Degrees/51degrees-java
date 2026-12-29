@@ -29,6 +29,7 @@ import fiftyone.pipeline.core.data.FlowData;
 import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpSession;
+import java.util.Collections;
 import java.util.Enumeration;
 
 import static fiftyone.pipeline.core.Constants.*;
@@ -48,6 +49,20 @@ public interface WebRequestEvidenceServiceCore {
     /**
      * Collect all the evidence needed from the request and add to the
      * {@link FlowData} instance.
+     * <p>
+     * The three signature headers are read with getHeaders, so a wrapper that
+     * changes one of them has to override that method. Where the request
+     * target is in absolute form, the host is the one it names, as RFC 9112
+     * section 3.2.2 describes. On Jetty the target is read from Jetty's own
+     * request, which is found inside any
+     * {@link javax.servlet.ServletRequestWrapper} and not inside a request
+     * object of another kind.
+     * <p>
+     * On Jetty the host of an HTTP/2 request is its :authority field, and the
+     * Host header where there is none. On any other server it is the server
+     * name and port that the server gives, where localhost on the default port
+     * of the scheme counts as no host, because Tomcat gives it for a request
+     * that names none.
      * @param flowData to get the {@link FlowData#getEvidenceKeyFilter()} from
      *                 and add the evidence to
      * @param request the {@link HttpServletRequest} to get the evidence from
@@ -72,6 +87,64 @@ public interface WebRequestEvidenceServiceCore {
         private static final String EVIDENCE_REQUEST_QUERY =
             EVIDENCE_SERVER_PREFIX + EVIDENCE_SEPERATOR + "request-query";
 
+        private static final String HOST_HEADER = "host";
+
+        /**
+         * The headers whose value is a structured field, which can be sent in
+         * more than one line and is read whole.
+         */
+        private static final String[] SIGNATURE_HEADERS = {
+            "signature", "signature-input", "signature-agent"
+        };
+
+        private static boolean isSignatureHeader(String name) {
+            for (String header : SIGNATURE_HEADERS) {
+                if (header.equalsIgnoreCase(name)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /**
+         * Every line of a header in the order sent, without the spaces and
+         * tabs at its ends and joined with a comma and a space. An empty line
+         * keeps its comma, so the value is the one RFC 9110 section 5.2 and
+         * RFC 9421 section 2.1 give.
+         */
+        private static String allLines(
+            HttpServletRequest request,
+            String name) {
+            Enumeration<String> lines = request.getHeaders(name);
+            if (lines == null || lines.hasMoreElements() == false) {
+                return request.getHeader(name);
+            }
+            StringBuilder value = new StringBuilder();
+            String separator = "";
+            for (String line : Collections.list(lines)) {
+                value.append(separator).append(trim(line));
+                separator = ", ";
+            }
+            return value.toString();
+        }
+
+        /** A line without the spaces and tabs at its ends. */
+        private static String trim(String line) {
+            int start = 0;
+            int end = line.length();
+            while (start < end && isSpace(line.charAt(start))) {
+                start++;
+            }
+            while (end > start && isSpace(line.charAt(end - 1))) {
+                end--;
+            }
+            return line.substring(start, end);
+        }
+
+        private static boolean isSpace(char c) {
+            return c == ' ' || c == '\t';
+        }
+
         @Override
         public void addEvidenceFromRequest(
             FlowData flowData,
@@ -79,17 +152,38 @@ public interface WebRequestEvidenceServiceCore {
             // Added on every request, whether or not any element accepts it.
             WebRequestEvidence.of(flowData);
 
+            // The host that the request target names, as RFC 9112 section
+            // 3.2.2 describes, or the host of an HTTP/2 request. Where a
+            // target names no host, the request has none.
+            String authority = RequestTarget.authority(request);
             Enumeration<String> headerNames = request.getHeaderNames();
             if (headerNames != null) {
                 while (headerNames.hasMoreElements()) {
                     String headerName = headerNames.nextElement();
-                    String headerValue = request.getHeader(headerName);
+                    if (authority != null &&
+                        HOST_HEADER.equalsIgnoreCase(headerName)) {
+                        continue;
+                    }
+                    String headerValue;
+                    if (isSignatureHeader(headerName)) {
+                        headerValue = allLines(request, headerName);
+                    } else {
+                        headerValue = request.getHeader(headerName);
+                    }
                     String evidenceKey = EVIDENCE_HTTPHEADER_PREFIX +
                         EVIDENCE_SEPERATOR +
                         headerName;
                     checkAndAdd(flowData, evidenceKey, headerValue);
                 }
 
+            }
+            if (authority != null && authority.isEmpty() == false) {
+                checkAndAdd(
+                    flowData,
+                    EVIDENCE_HTTPHEADER_PREFIX +
+                        EVIDENCE_SEPERATOR +
+                        HOST_HEADER,
+                    authority);
             }
             Cookie[] cookies = request.getCookies();
             if (cookies != null) {

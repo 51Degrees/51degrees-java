@@ -46,7 +46,7 @@ public final class Constants {
     /** The name of the Signature-Agent header, with no prefix. */
     public static final String EVIDENCE_SIGNATURE_AGENT_NAME =
         "signature-agent";
-    /** The name of the Host header, with no prefix. */
+    /** The name of the host, with no prefix. */
     public static final String EVIDENCE_HOST_NAME = "host";
     /** The name of the protocol, with no prefix. */
     public static final String EVIDENCE_PROTOCOL_NAME = "protocol";
@@ -70,7 +70,11 @@ public final class Constants {
     public static final String EVIDENCE_SIGNATURE_AGENT_KEY =
         EVIDENCE_HTTPHEADER_PREFIX + EVIDENCE_SEPERATOR +
         EVIDENCE_SIGNATURE_AGENT_NAME;
-    /** The Evidence key of the Host header. */
+    /**
+     * The Evidence key of the host. It is the one in a request target in
+     * absolute form, or in the Host header. For an HTTP/2 request it is the
+     * one the web server gives.
+     */
     public static final String EVIDENCE_HOST_KEY =
         EVIDENCE_HTTPHEADER_PREFIX + EVIDENCE_SEPERATOR + EVIDENCE_HOST_NAME;
     /** The Evidence key of the request method. */
