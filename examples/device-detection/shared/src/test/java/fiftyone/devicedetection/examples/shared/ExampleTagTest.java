@@ -99,13 +99,18 @@ public class ExampleTagTest {
         assertEquals(new ArrayList<String>(), wrong);
     }
 
+    /**
+     * The tag is in the example's constant, or in the links of an example
+     * that is one file on its own.
+     */
     @Test
     public void EveryExample_HasATag() throws IOException {
         List<String> untagged = new ArrayList<>();
         for (Path file : sources()) {
             String text = read(file);
             if (text.contains("static void main(") &&
-                text.contains("String EXAMPLE_TAG =") == false) {
+                text.contains("String EXAMPLE_TAG =") == false &&
+                text.contains("utm_content=" + tagOf(file) + "&") == false) {
                 untagged.add(tagOf(file));
             }
         }

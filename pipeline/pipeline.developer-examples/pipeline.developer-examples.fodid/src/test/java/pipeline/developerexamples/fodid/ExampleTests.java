@@ -27,6 +27,7 @@ import com.swancommunity.owid.Crypto;
 import fiftyone.pipeline.did.DidClient;
 import fiftyone.pipeline.did.FodId;
 import fiftyone.pipeline.did.HttpTransport;
+import fiftyone.pipeline.did.RedeemResult;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.jupiter.api.BeforeEach;
@@ -408,6 +409,56 @@ public class ExampleTests {
     }
 
     // ----- Helpers -----
+
+    /**
+     * The server makes the session's transaction value and keeps it, so
+     * the same session gets the same value, and a session it doesn't hold
+     * has none.
+     */
+    @Test
+    public void Transaction_Is_Made_And_Kept_By_The_Server() {
+        String[] session = CreatorContextDemoServer.session(null);
+        assertEquals(64, session[1].length());
+        assertEquals(session[1],
+            CreatorContextDemoServer.session(session[0])[1]);
+        assertEquals(session[0], CreatorContextDemoServer.cookie(
+            "other=1; " + CreatorContextDemoServer.SESSION_COOKIE + "="
+                + session[0]));
+        assertEquals(session[1],
+            CreatorContextDemoServer.transaction(session[0]));
+        assertEquals(null, CreatorContextDemoServer.transaction("unknown"));
+        assertEquals(null, CreatorContextDemoServer.transaction(null));
+        assertFalse(session[1].equals(
+            CreatorContextDemoServer.session(null)[1]));
+    }
+
+    /**
+     * A redemption whose status is not success counts as Medium, and so
+     * does a success that carries no High, Medium or Low.
+     */
+    @Test
+    public void Status_Other_Than_Success_Counts_As_Medium()
+            throws Exception {
+        String[][] cases = {
+            {"{\"status\":\"success\",\"signature\":\"verified\","
+                + "\"context\":\"verified\",\"humanConfidence\":\"High\"}",
+                "High"},
+            {"{\"status\":\"success\",\"signature\":\"verified\","
+                + "\"context\":\"verified\",\"humanConfidence\":\"Low\"}",
+                "Low"},
+            {"{\"status\":\"success\",\"signature\":\"verified\","
+                + "\"context\":\"verified\"}", "Medium"},
+            {"{\"status\":\"expired\"}", "Medium"},
+            {"{\"status\":\"unreadable\"}", "Medium"},
+        };
+        for (String[] c : cases) {
+            init();
+            transport.queue(200, c[0]);
+            RedeemResult redeemed = client.redeem(did, "sealed", "abc").join();
+            assertEquals(c[1], CreatorContextDemoServer
+                .humanConfidence(redeemed).getValue(), c[0]);
+        }
+    }
 
     /**
      * A one-entry key list in force since yesterday, so the identifier
