@@ -123,6 +123,15 @@ Each creates one Flow Data for each request, processes it, and closes it when
 the request ends. Application code reads it through `FlowDataProviderCore` or
 `FlowDataProvider`.
 
+Both also serve the client-side script. Its callbacks carry a value from the
+script's address, such as `?tenant=acme`, only where a Flow Element in the
+Pipeline accepts its key, which is `query.tenant`. The same is true of a
+`query.` value that an application adds to the Flow Data itself. The script
+adds its own session id and sequence, so those are left out. So are
+`query.humanconfidence`, `query.humanconfidencepage`, and the
+[eight keys](https://github.com/51Degrees/specifications/blob/4f84037bbbeaa2253681e3f3c0b913b42c244755/pipeline-specification/features/advertize-accepted-evidence.md#passing-evidence-on)
+for the signature, the host, and the request line.
+
 ### Flow Data and threads
 
 A Flow Data cannot be used by two threads at once. A servlet or a controller

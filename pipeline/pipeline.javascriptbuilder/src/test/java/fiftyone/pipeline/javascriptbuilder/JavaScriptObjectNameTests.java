@@ -25,6 +25,7 @@ package fiftyone.pipeline.javascriptbuilder;
 import fiftyone.common.testhelpers.TestLogger;
 import fiftyone.common.testhelpers.TestLoggerFactory;
 import fiftyone.pipeline.core.data.Evidence;
+import fiftyone.pipeline.core.data.EvidenceKeyFilterWhitelist;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.data.TryGetResult;
 import fiftyone.pipeline.core.exceptions.PipelineConfigurationException;
@@ -475,6 +476,8 @@ public class JavaScriptObjectNameTests {
         Evidence evidenceObj = mock(Evidence.class);
         when(evidenceObj.asKeyMap()).thenReturn(evidence);
         when(flowData.getEvidence()).thenReturn(evidenceObj);
+        when(flowData.getEvidenceKeyFilter()).thenReturn(
+            new EvidenceKeyFilterWhitelist(new ArrayList<>(evidence.keySet())));
         when(flowData.tryGetEvidence(anyString(), any()))
             .thenAnswer(invocation -> {
                 TryGetResult<Object> getResult = new TryGetResult<>();

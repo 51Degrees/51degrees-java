@@ -386,7 +386,7 @@ public class JavaScriptMinifyTests {
         @Override
         public EvidenceKeyFilter getEvidenceKeyFilter() {
             return new EvidenceKeyFilterWhitelist(
-                Collections.<String>emptyList());
+                Collections.singletonList("query.some-value"));
         }
 
         @Override

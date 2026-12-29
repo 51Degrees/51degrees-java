@@ -29,8 +29,12 @@ import fiftyone.pipeline.core.flowelements.PipelineBuilder;
 import fiftyone.pipeline.engines.fiftyone.flowelements.SequenceElementBuilder;
 import fiftyone.pipeline.javascriptbuilder.flowelements.JavaScriptBuilderElement;
 import fiftyone.pipeline.javascriptbuilder.flowelements.JavaScriptBuilderElementBuilder;
+import fiftyone.pipeline.javascriptbuilder.helpers.AcceptingElement;
 import fiftyone.pipeline.jsonbuilder.flowelements.JsonBuilderElementBuilder;
 import org.junit.jupiter.api.Test;
+
+import java.lang.management.ManagementFactory;
+import java.lang.management.ThreadMXBean;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -57,15 +61,24 @@ public class JavaScriptMinifyPerformanceTests {
     /**
      * Renders of each element that are measured.
      */
-    private static final int MEASURED = 2000;
+    private static final int MEASURED = 10000;
+
+    /**
+     * Renders timed together, as some systems count CPU time in steps of
+     * several milliseconds.
+     */
+    private static final int BLOCK = 1000;
+
+    private static final ThreadMXBean THREADS =
+        ManagementFactory.getThreadMXBean();
 
     /**
      * How many times slower a minified render may be than one not
      * minified. Minifying is done once for each form of the template and
      * not for each request, so a minified render costs about the same as
      * one that is not minified, and a minifier run on every request is many
-     * times slower. The margin is wide so that timing on a busy machine
-     * does not decide the result.
+     * times slower. The times are the CPU time of this thread, which other
+     * work on the machine does not add to.
      */
     private static final double MAX_RATIO = 2.0;
 
@@ -78,6 +91,7 @@ public class JavaScriptMinifyPerformanceTests {
         try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
             .addFlowElement(new SequenceElementBuilder(loggerFactory).build())
             .addFlowElement(new JsonBuilderElementBuilder(loggerFactory).build())
+            .addFlowElement(new AcceptingElement("query.user-agent"))
             // Adds the JavaScript Builder's Element Data while the Flow Data
             // is processed, as it is read only afterwards. Both elements
             // below write that one instance.
@@ -87,9 +101,7 @@ public class JavaScriptMinifyPerformanceTests {
             data.addEvidence("query.user-agent", "iPhone");
             data.process();
 
-            long first = System.nanoTime();
-            minified.process(data);
-            long firstMinified = System.nanoTime() - first;
+            long firstMinified = time(minified, data, 1);
 
             for (int i = 0; i < WARM_UP; i++) {
                 minified.process(data);
@@ -98,15 +110,15 @@ public class JavaScriptMinifyPerformanceTests {
 
             long minifiedTime = 0;
             long asWrittenTime = 0;
-            for (int i = 0; i < MEASURED; i++) {
+            for (int i = 0; i < MEASURED / BLOCK; i++) {
                 // Each goes first in turn, so neither always follows the
                 // other.
                 if (i % 2 == 0) {
-                    minifiedTime += time(minified, data);
-                    asWrittenTime += time(asWritten, data);
+                    minifiedTime += time(minified, data, BLOCK);
+                    asWrittenTime += time(asWritten, data, BLOCK);
                 } else {
-                    asWrittenTime += time(asWritten, data);
-                    minifiedTime += time(minified, data);
+                    asWrittenTime += time(asWritten, data, BLOCK);
+                    minifiedTime += time(minified, data, BLOCK);
                 }
             }
 
@@ -135,10 +147,15 @@ public class JavaScriptMinifyPerformanceTests {
             .build();
     }
 
-    private static long time(JavaScriptBuilderElement element, FlowData data)
-        throws Exception {
-        long start = System.nanoTime();
-        element.process(data);
-        return System.nanoTime() - start;
+    /** The CPU time this thread takes for the renders, in nanoseconds. */
+    private static long time(
+        JavaScriptBuilderElement element,
+        FlowData data,
+        int renders) throws Exception {
+        long start = THREADS.getCurrentThreadCpuTime();
+        for (int i = 0; i < renders; i++) {
+            element.process(data);
+        }
+        return THREADS.getCurrentThreadCpuTime() - start;
     }
 }

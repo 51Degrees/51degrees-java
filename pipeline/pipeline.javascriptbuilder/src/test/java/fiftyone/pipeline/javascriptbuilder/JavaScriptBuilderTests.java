@@ -514,6 +514,8 @@ public class JavaScriptBuilderTests {
         Evidence evidenceObj = mock(Evidence.class);
         when(evidenceObj.asKeyMap()).thenReturn(evidence);
         when(flowData.getEvidence()).thenReturn(evidenceObj);
+        when(flowData.getEvidenceKeyFilter()).thenReturn(
+            new EvidenceKeyFilterWhitelist(new ArrayList<>(evidence.keySet())));
         when(flowData.tryGetEvidence(anyString(), any())).thenAnswer(
                 invocation -> {
                     TryGetResult<Object> getResult = new TryGetResult<>();
