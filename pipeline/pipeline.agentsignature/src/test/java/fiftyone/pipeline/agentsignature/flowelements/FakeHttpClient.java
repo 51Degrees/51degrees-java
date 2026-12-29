@@ -66,6 +66,8 @@ final class FakeHttpClient implements HttpClient {
         String finalUrl;
         /** How long the server takes to answer, in milliseconds. */
         long delayMillis;
+        /** What the server waits for before it answers. */
+        CountDownLatch until = new CountDownLatch(0);
 
         Answer(int status, String contentType, String body) {
             this.status = status;
@@ -81,6 +83,11 @@ final class FakeHttpClient implements HttpClient {
 
         Answer delayedBy(long millis) {
             delayMillis = millis;
+            return this;
+        }
+
+        Answer after(CountDownLatch latch) {
+            until = latch;
             return this;
         }
 
@@ -313,7 +320,8 @@ final class FakeHttpClient implements HttpClient {
                     new Answer(404, "text/plain", "") : found;
                 long end = System.nanoTime() +
                     TimeUnit.MILLISECONDS.toNanos(answer.delayMillis);
-                while (System.nanoTime() < end) {
+                while (System.nanoTime() < end ||
+                    answer.until.getCount() > 0) {
                     if (disconnected) {
                         throw new SocketException("Socket closed");
                     }

@@ -192,21 +192,26 @@ public class AgentSignatureElementBuilder {
     /**
      * Add the address of a registry of agent cards. Each call adds one.
      * <p>
-     * The registries are read once for the life of the process, on the
-     * first request that needs a card. A registry or card that cannot be
-     * fetched then is not tried again until the process restarts, unlike a
-     * key directory, which is fetched again and recovers on its own. A card
-     * is used as soon as it is read, and requests wait for one only in the
-     * first fetch timeout of the read. Of two cards that name the same keys,
-     * the first one read is used. The read ends one hour after it started. It
-     * also ends where a client given to setHttpClient does not stop at the
-     * time limit of a fetch, and where four host name lookups are still
-     * running. Only the agent card Properties are affected.
+     * A registry and each card it lists are kept for one hour from the end of
+     * their own fetch. The registry and its cards are then read again, once a
+     * signature arrives that names a key address, and one that could not be
+     * fetched is not tried again before that. Each registry and each card has
+     * a fetch timeout of its own, so one that is slow leaves the ones after it
+     * to be read. A card is used as soon as it is read. Until then the one
+     * that the read before gave is used, and requests with neither wait only
+     * in the first fetch timeout of the read. Of two cards that name the same
+     * keys, the first one listed is used, and the first registry added comes
+     * first. A later registry's card is used until an earlier registry has
+     * given its own. A read ends early where a client given to setHttpClient
+     * does not stop at the time limit of a fetch, and where four host name
+     * lookups are still running. Only the agent card Properties are affected.
+     * An address that was added before is not added again.
      * @param url the address, which must be HTTPS
      * @return this builder
      */
     public AgentSignatureElementBuilder setRegistry(String url) {
-        if (url != null && url.isEmpty() == false) {
+        if (url != null && url.isEmpty() == false &&
+            configuration.registries.contains(url) == false) {
             configuration.registries.add(url);
         }
         return this;
@@ -323,16 +328,6 @@ public class AgentSignatureElementBuilder {
     AgentSignatureElementBuilder setFetchTimeoutOf(
         ToLongFunction<String> millis) {
         configuration.fetchTimeoutOf = millis;
-        return this;
-    }
-
-    /**
-     * Lower the limit on the whole read of the registries, for the tests.
-     * @param millis the limit in milliseconds
-     * @return this builder
-     */
-    AgentSignatureElementBuilder setRegistryReadLimit(long millis) {
-        configuration.registryReadLimitMillis = millis;
         return this;
     }
 
