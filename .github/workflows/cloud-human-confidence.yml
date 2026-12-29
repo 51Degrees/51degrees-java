@@ -31,6 +31,7 @@ on:
     paths:
       - 'examples/device-detection/web/human-confidence/**'
       - '.github/workflows/cloud-human-confidence.yml'
+      - 'ci/maven.ps1'
 
 permissions:
   contents: read
@@ -81,7 +82,8 @@ jobs:
           # The example uses the Cloud Request Engine's Human Confidence
           # element, so it is built with -Pdev against this repository's
           # Pipeline packages, which -am builds first.
-          mvn -B --no-transfer-progress -Pdev `
+          . ./ci/maven.ps1
+          Invoke-Maven -B --no-transfer-progress -Pdev `
             -pl examples/device-detection/web/human-confidence -am test `
             '-Dtest=HumanConfidenceLiveTest' `
             '-Dsurefire.failIfNoSpecifiedTests=false'
