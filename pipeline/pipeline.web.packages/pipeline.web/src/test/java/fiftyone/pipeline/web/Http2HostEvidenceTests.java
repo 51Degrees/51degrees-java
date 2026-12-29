@@ -438,6 +438,23 @@ public class Http2HostEvidenceTests {
         };
     }
 
+    /** The Host header stands where a wrapper gives no request. */
+    @Test
+    public void WrapperWithNoRequest_TheHostHeaderStands() {
+        for (String protocol : new String[] {"HTTP/1.1", "HTTP/2.0"}) {
+            HttpServletRequest request = mock(HttpServletRequestWrapper.class);
+            when(request.getProtocol()).thenReturn(protocol);
+            when(request.getScheme()).thenReturn("http");
+            when(request.getHeader("Host")).thenReturn("a.example");
+            when(request.getHeaderNames()).thenReturn(
+                Collections.enumeration(Collections.singletonList("Host")));
+
+            assertEquals(protocol, "a.example",
+                SignatureHeaderEvidenceTests.collect(evidenceService, request)
+                    .get("header.host"));
+        }
+    }
+
     /**
      * The host that the server name and port give. A server name that is an
      * IPv6 address has brackets, also where the server gives none.
@@ -460,12 +477,15 @@ public class Http2HostEvidenceTests {
             {"", "80", "a.example", "a.example"},
             {null, "80", null, null},
             {"localhost", "80", null, null},
+            {"localhost", "443", null, null},
+            {"LOCALHOST", "80", null, "LOCALHOST"},
             {"localhost", "8080", null, "localhost:8080"},
         };
         for (String[] c : cases) {
             HttpServletRequest request = mock(HttpServletRequest.class);
             when(request.getProtocol()).thenReturn("HTTP/2.0");
-            when(request.getScheme()).thenReturn("http");
+            when(request.getScheme()).thenReturn(
+                "443".equals(c[1]) ? "https" : "http");
             when(request.getServerName()).thenReturn(c[0]);
             when(request.getServerPort()).thenReturn(Integer.valueOf(c[1]));
             when(request.getHeader("Host")).thenReturn(c[2]);
@@ -539,7 +559,7 @@ public class Http2HostEvidenceTests {
     /**
      * The same on Tomcat, where the host is the server name and port, and the
      * valve sets both from the headers it reads. A request that names no host
-     * has none.
+     * has none, as the default host of this Tomcat is localhost.
      */
     @Test
     public void Tomcat_TheServerNameIsTheHost() throws Exception {

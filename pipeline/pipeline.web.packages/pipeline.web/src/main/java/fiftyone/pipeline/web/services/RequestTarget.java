@@ -43,8 +43,9 @@ import java.util.regex.Pattern;
  * none, as RFC 9113 section 8.3.1 describes.
  * Where Jetty's ForwardedRequestCustomizer is added, it is the host and port
  * that Jetty takes from the headers a proxy adds, such as X-Forwarded-Host. On
- * any other server it is the server name and port that the server gives. A
- * request that names no host has none. The rest is about HTTP/1.1.
+ * any other server it is the server name and port that the server gives, where
+ * localhost on the default port of the scheme counts as no host, because Tomcat
+ * gives it for a request that names none. The rest is about HTTP/1.1.
  * <p>
  * The servlet API gives no target as sent. Its getServerName is no
  * substitute, because a server or a filter can also set it from its own
@@ -175,6 +176,9 @@ final class RequestTarget {
      */
     private static String http2Authority(HttpServletRequest request) {
         ServletRequest inner = unwrap(request);
+        if (inner == null) {
+            return null;
+        }
         int defaultPort = "https".equalsIgnoreCase(inner.getScheme()) ?
             HTTPS_PORT : HTTP_PORT;
         String authority = isJetty(inner) ?
@@ -222,7 +226,10 @@ final class RequestTarget {
         return host;
     }
 
-    /** The server's own request, inside any wrappers. */
+    /**
+     * The server's own request, inside any wrappers, or null where a wrapper
+     * gives none.
+     */
     private static ServletRequest unwrap(ServletRequest request) {
         ServletRequest inner = request;
         for (int i = 0;
@@ -265,7 +272,7 @@ final class RequestTarget {
 
     private static String jettyTarget(ServletRequest request) {
         ServletRequest inner = unwrap(request);
-        if (isJetty(inner) == false) {
+        if (inner == null || isJetty(inner) == false) {
             return null;
         }
         Method method = ORIGINAL_URI.get(inner.getClass());

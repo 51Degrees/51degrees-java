@@ -60,8 +60,9 @@ public interface WebRequestEvidenceServiceCore {
      * <p>
      * On Jetty the host of an HTTP/2 request is its :authority field, and the
      * Host header where there is none. On any other server it is the server
-     * name and port that the server gives. A request that names no host has
-     * none.
+     * name and port that the server gives, where localhost on the default port
+     * of the scheme counts as no host, because Tomcat gives it for a request
+     * that names none.
      * @param flowData to get the {@link FlowData#getEvidenceKeyFilter()} from
      *                 and add the evidence to
      * @param request the {@link HttpServletRequest} to get the evidence from
