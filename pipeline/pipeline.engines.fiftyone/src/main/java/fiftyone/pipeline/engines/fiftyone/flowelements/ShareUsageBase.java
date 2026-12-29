@@ -236,11 +236,12 @@ public abstract class ShareUsageBase
         60L * 60L * 1000L;
 
     /**
-     * The time in milliseconds, which decides when the invariant values are
-     * written again. Tests replace it, so that the hour passes without
-     * waiting for it.
+     * The time in milliseconds since a moment of its own, which decides when
+     * the invariant values are written again. It goes on at the same rate
+     * when the time of the system is set. Tests replace it, so that the hour
+     * passes without waiting for it.
      */
-    LongSupplier clock = System::currentTimeMillis;
+    LongSupplier clock = () -> TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
 
     /**
      * The process identifier, a version 4 UUID created when the element is
