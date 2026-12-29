@@ -68,7 +68,7 @@ public class FetchAndCacheTests {
     private static final String DIRECTORY =
         RequestSigner.SIGNATURE_AGENT_DIRECTORY_URL;
 
-    private static final String DIRECTORY_JSON =
+    static final String DIRECTORY_JSON =
         "{\"keys\":[" + RequestSigner.ED25519_PUBLIC_JWK + "]}";
 
     private static final long LIFETIME = Duration.ofHours(1).toMillis();
@@ -882,7 +882,8 @@ public class FetchAndCacheTests {
      * first in the registry, each taking two thirds of the limit, and the
      * card that describes the agent still comes after them. Each slow card
      * leaves 750 ms of its limit to spare, so a loaded machine still meets
-     * it, while the two together pass the limit.
+     * it, while the two together pass the limit. A request waits only in the
+     * first of these limits, so the card describes a later one.
      */
     @Test
     public void slowCardsDoNotKeepLaterCardsFromBeingFetched()
@@ -908,9 +909,14 @@ public class FetchAndCacheTests {
             directory(DIRECTORY_JSON));
         RequestSigner.Options options = new RequestSigner.Options();
         options.signatureAgent = "https://example.com";
-        IAgentSignatureData result = process(
-            pipeline(builder().setRegistry(registry).setFetchTimeout(2250)),
-            options);
+        Pipeline pipeline =
+            pipeline(builder().setRegistry(registry).setFetchTimeout(2250));
+        IAgentSignatureData result = process(pipeline, options);
+        for (int i = 0; i < 2000 &&
+            result.getAgentSignatureName().hasValue() == false; i++) {
+            Thread.sleep(10);
+            result = process(pipeline, options);
+        }
         assertOutcome(result, Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
         assertEquals("Example Bot", result.getAgentSignatureName().getValue());
     }
@@ -1128,7 +1134,7 @@ public class FetchAndCacheTests {
         assertTrue(warnings.get(0).contains(DIRECTORY), warnings.get(0));
     }
 
-    private static List<String> messages() {
+    static List<String> messages() {
         return java.util.Collections.synchronizedList(new ArrayList<String>());
     }
 
@@ -1136,7 +1142,7 @@ public class FetchAndCacheTests {
      * Loggers that keep the element's warnings and debug messages and drop
      * everything else.
      */
-    private static ILoggerFactory loggers(
+    static ILoggerFactory loggers(
         List<String> warnings,
         List<String> debug) {
         return loggers(warnings, debug, messages());
@@ -1506,13 +1512,19 @@ public class FetchAndCacheTests {
 
     /** Read the registries, as the first request that needs them does. */
     private void readRegistries() throws Exception {
-        java.lang.reflect.Method method =
-            AgentSignatureElement.class.getDeclaredMethod("loadCards");
-        method.setAccessible(true);
-        method.invoke(element);
+        readRegistries(element);
     }
 
-    private static List<String> containing(List<String> all, String text) {
+    static void readRegistries(AgentSignatureElement element)
+        throws Exception {
+        java.lang.reflect.Method method =
+            AgentSignatureElement.class.getDeclaredMethod(
+                "loadCards", RegistryRead.class);
+        method.setAccessible(true);
+        method.invoke(element, new RegistryRead(0));
+    }
+
+    static List<String> containing(List<String> all, String text) {
         List<String> found = new ArrayList<>();
         for (String message : all.toArray(new String[0])) {
             if (message.contains(text)) {
@@ -1629,6 +1641,56 @@ public class FetchAndCacheTests {
         }
     }
 
+    /**
+     * A registry the closed element did not reach has a debug line that gives
+     * the close as its reason. A card it did not reach has no line of its own
+     * and is in the count of its registry.
+     */
+    @Test
+    public void registryLeftUnreadByACloseSaysThatTheElementWasClosed()
+        throws Exception {
+        String next = "https://next.test/list";
+        String held = "https://held.test/card";
+        String after = addCard("after");
+        addRegistry(java.util.Arrays.asList(held, after));
+        http.stick(held, false);
+        List<String> warnings = messages();
+        List<String> debug = messages();
+        Pipeline pipeline = pipeline(builder(loggers(warnings, debug))
+            .setRegistry(REGISTRY)
+            .setRegistry(next)
+            .setFetchTimeout(30000));
+        Thread reader = new Thread(() -> {
+            try {
+                readRegistries();
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        reader.start();
+        for (int i = 0; i < 2000 && http.getStuckCount() == 0; i++) {
+            Thread.sleep(5);
+        }
+        try {
+            pipeline.close();
+            reader.interrupt();
+            reader.join(20000);
+        } finally {
+            http.release();
+        }
+        assertFalse(reader.isAlive());
+        assertEquals(1, containing(debug, "The agent card registry at '" +
+            next + "' could not be read because the element was closed " +
+            "before it was read.").size(), String.valueOf(debug));
+        assertEquals(1, containing(debug, "2 of the 2 agent cards").size(),
+            String.valueOf(debug));
+        assertEquals(0, containing(debug, after).size(),
+            String.valueOf(debug));
+        assertEquals(0, http.getRequestCount(after));
+        assertEquals(0, http.getRequestCount(next));
+        assertEquals(new ArrayList<String>(), new ArrayList<>(warnings));
+    }
+
     /** Wait until either list has a message that contains the text. */
     private static void awaitMessage(
         List<String> warnings,
@@ -1691,7 +1753,8 @@ public class FetchAndCacheTests {
     private java.util.concurrent.ExecutorService lookups() {
         try {
             java.lang.reflect.Field field =
-                AgentSignatureElement.class.getDeclaredField("resolver");
+                AgentSignatureElement.class.getDeclaredField(
+                    "registryLookups");
             field.setAccessible(true);
             return (java.util.concurrent.ExecutorService) field.get(element);
         } catch (ReflectiveOperationException e) {
@@ -2129,45 +2192,6 @@ public class FetchAndCacheTests {
                 containing(debug, "'" + test[2] + "'").size(),
                 name + " " + debug);
         }
-    }
-
-    /**
-     * A registry card whose client ignores the time limit has its warning at
-     * the limit, and the read of the registry goes on.
-     */
-    @Test
-    public void registryCardWhoseClientIgnoresTheTimeLimitIsWarnedOf()
-        throws Exception {
-        List<String> warnings = messages();
-        String stuck = "https://stuck.test/card";
-        addRegistry(java.util.Arrays.asList(stuck, addCard("good")));
-        http.stick(stuck, false);
-        pipeline(builder(loggers(warnings, messages()))
-            .setRegistry(REGISTRY)
-            .setFetchTimeout(300));
-        Thread reader = new Thread(() -> {
-            try {
-                readRegistries();
-            } catch (Exception e) {
-                throw new IllegalStateException(e);
-            }
-        });
-        reader.start();
-        reader.join(3000);
-        boolean ended = reader.isAlive() == false;
-        List<String> written = new ArrayList<>(
-            java.util.Arrays.asList(warnings.toArray(new String[0])));
-        http.release();
-        reader.join(5000);
-        assertTrue(ended, "the registry read should end at the time limit");
-        assertEquals(2, written.size(), String.valueOf(written));
-        assertTrue(written.get(0).contains("'" + stuck + "' could not be read " +
-            "because the fetch took longer than the time limit"),
-            written.get(0));
-        assertTrue(written.get(1).startsWith("1 of the 2 agent cards"),
-            written.get(1));
-        assertEquals(1, http.getRequestCount("https://good.test/card"));
-        assertEquals(written, new ArrayList<>(warnings));
     }
 
     /**

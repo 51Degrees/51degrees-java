@@ -96,11 +96,11 @@ final class FakeHttpClient implements HttpClient {
         new ConcurrentHashMap<>();
     private volatile CountDownLatch held = new CountDownLatch(0);
     private final CountDownLatch stuck = new CountDownLatch(1);
-    private volatile String stuckUrl;
+    /** The addresses held by stick, and whether it is their body. */
+    private final Map<String, Boolean> stuckUrls = new ConcurrentHashMap<>();
     private final AtomicInteger stuckRequests = new AtomicInteger();
     private volatile String failingUrl;
     private volatile Failure failure;
-    private volatile boolean stuckBody;
     private final Map<String, InetAddress[]> names = new ConcurrentHashMap<>();
     private final Map<String, AtomicInteger> lookups =
         new ConcurrentHashMap<>();
@@ -196,13 +196,12 @@ final class FakeHttpClient implements HttpClient {
     }
 
     /**
-     * Hold the response of one address, or its body, until
+     * Hold the response of an address, or its body, until
      * {@link #release()}, whether or not the connection is closed or the
      * thread interrupted, as a client that ignores its time limit does.
      */
     void stick(String url, boolean body) {
-        stuckUrl = url;
-        stuckBody = body;
+        stuckUrls.put(url, body);
     }
 
     /** A way in which a client an application supplied can fail. */
@@ -219,10 +218,11 @@ final class FakeHttpClient implements HttpClient {
     }
 
     private void waitWhileStuck(String url, boolean body) {
-        if (url.equals(stuckUrl) && body == stuckBody) {
+        boolean isStuck = Boolean.valueOf(body).equals(stuckUrls.get(url));
+        if (isStuck) {
             stuckRequests.incrementAndGet();
         }
-        while (url.equals(stuckUrl) && body == stuckBody) {
+        while (isStuck) {
             try {
                 stuck.await();
                 return;
@@ -298,7 +298,7 @@ final class FakeHttpClient implements HttpClient {
                 try {
                     // Wait as a slow server would, until released or until
                     // the fetcher gives up and disconnects.
-                    while (url.toString().equals(stuckUrl) == false &&
+                    while (stuckUrls.containsKey(url.toString()) == false &&
                         held.await(10, TimeUnit.MILLISECONDS) == false) {
                         if (disconnected) {
                             throw new SocketException("Socket closed");

@@ -238,7 +238,7 @@ final class DirectoryCache implements AutoCloseable {
             // nothing reaches the Pipeline. The entry is not remembered, so
             // the next request for this agent tries again.
             String reason = closed ?
-                "the element has been closed" :
+                Messages.ELEMENT_CLOSED :
                 "too many key directory fetches are running";
             fetcher.logNotFetched(url, shown, reason);
             CompletableFuture<DirectoryEntry> failed = new CompletableFuture<>();

@@ -35,7 +35,9 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.LongSupplier;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.ToLongFunction;
 
 /**
  * The settings the element runs with. The builder fills one in, checking
@@ -52,6 +54,12 @@ final class AgentSignatureConfiguration {
     long waitBudgetMillis = Constants.DEFAULT_WAIT_BUDGET_MILLIS;
     /** The time limit on one fetch, where zero fails at once. */
     long fetchTimeoutMillis = Constants.DEFAULT_FETCH_TIMEOUT_MILLIS;
+
+    /**
+     * The fetch timeout of a registry or a card by its address, for the tests,
+     * or null for the one above.
+     */
+    ToLongFunction<String> fetchTimeoutOf;
     long clockSkewMillis = Constants.DEFAULT_CLOCK_SKEW_MILLIS;
     /** The longest a signature may be valid for, where zero is no limit. */
     long maxLifetimeMillis = Constants.DEFAULT_MAX_LIFETIME_MILLIS;
@@ -66,19 +74,28 @@ final class AgentSignatureConfiguration {
     final List<String> registries = new ArrayList<>();
     int concurrency = Runtime.getRuntime().availableProcessors();
     /**
-     * The most key directory, agent card and registry fetches that run at
+     * The most key directory and agent card fetches for requests that run at
      * once, each on a thread of its own. A request that would start one
      * more reports Unverified with reason DirectoryUnavailable, as a
-     * request whose fetch fails does. The tests lower it.
+     * request whose fetch fails does. The read of the registries is not among
+     * them. The tests lower it.
      */
     int maximumFetches = MAXIMUM_FETCHES;
     /**
-     * The most host name lookups that run at once. A lookup can't be
-     * stopped, so the threads that wait on one are bounded as the fetches
-     * are.
+     * The most host name lookups for requests that run at once. A lookup
+     * can't be stopped, so the threads that wait on one are bounded as the
+     * fetches are.
      */
     int maximumLookups = MAXIMUM_LOOKUPS;
 
+    /**
+     * The most time the read of the registries and their cards takes in all,
+     * in milliseconds. The tests lower it.
+     */
+    long registryReadLimitMillis = REGISTRY_READ_LIMIT_MILLIS;
+
+    /** The default for {@link #registryReadLimitMillis}, one hour. */
+    static final long REGISTRY_READ_LIMIT_MILLIS = 60L * 60 * 1000;
     /** The default for {@link #maximumFetches}. */
     static final int MAXIMUM_FETCHES = 64;
     /** The default for {@link #maximumLookups}. */
@@ -100,6 +117,12 @@ final class AgentSignatureConfiguration {
      * name can be given any address.
      */
     DirectoryFetcher.HostResolver hostResolver = InetAddress::getAllByName;
+
+    /**
+     * Whether a fetch may connect to an address that a host name has. The
+     * tests replace it so that they can run a server.
+     */
+    Predicate<InetAddress> addressRule = AddressRule::isAllowed;
 
     /**
      * Refuse a period the element cannot work with, being a negative one

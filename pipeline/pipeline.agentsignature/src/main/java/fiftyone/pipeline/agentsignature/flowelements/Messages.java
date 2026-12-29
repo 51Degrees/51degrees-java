@@ -69,12 +69,19 @@ final class Messages {
         "status with the DirectoryUnavailable reason, because no agent's " +
         "keys can be fetched. Signature checking is effectively switched " +
         "off until this is fixed.";
+    /** The reason of a fetch that the closed element did not start. */
+    static final String ELEMENT_CLOSED = "the element has been closed";
     static final String LOG_CARD_FETCH_FAILED =
         "The agent card at '%s' could not be read because %s. The signature " +
         "status is unaffected.";
+    static final String LOG_CARD_IGNORED =
+        "The agent card at '%s' is ignored, because the agent card at '%s' " +
+        "names the same keys and was read first.";
     static final String LOG_REGISTRY_FETCH_FAILED =
         "The agent card registry at '%s' could not be read because %s. The " +
         "signature status is unaffected.";
+    static final String LOG_REGISTRY_READ_ENDED =
+        "The read of the registry at '%s' ended early because %s.";
     static final String LOG_REGISTRY_CARDS_NOT_READ =
         "%d of the %d agent cards in the registry at '%s' could not be read.";
     static final String LOG_MILLISECOND_KEY_TIMES =

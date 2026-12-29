@@ -217,11 +217,14 @@ final class DirectoryFetcher {
                 TimeUnit.MILLISECONDS.toNanos(Math.max(0, millis)));
         }
 
-        /** @return the milliseconds left, at least 1 */
+        /**
+         * The time left, rounded up, so that the deadline has passed once a
+         * wait of that length is over.
+         * @return the milliseconds left, at least 1
+         */
         long remainingMillis() {
-            long left = TimeUnit.NANOSECONDS.toMillis(
-                endNanos - System.nanoTime());
-            return Math.max(1, left);
+            long left = endNanos - System.nanoTime();
+            return left <= 0 ? 1 : (left - 1) / 1000000 + 1;
         }
 
         /** @return true once the time is up */
@@ -236,14 +239,18 @@ final class DirectoryFetcher {
      */
     private final class Response implements AutoCloseable {
         private final HttpURLConnection connection;
+        private final CheckedAddressSocketFactory sockets;
         private final ScheduledFuture<?> watchdog;
         private final int status;
         /** Whether the client was still reading the body as time ran out. */
         private boolean abandoned = false;
 
-        Response(HttpURLConnection connection, ScheduledFuture<?> watchdog)
-            throws IOException {
+        Response(
+            HttpURLConnection connection,
+            CheckedAddressSocketFactory sockets,
+            ScheduledFuture<?> watchdog) throws IOException {
             this.connection = connection;
+            this.sockets = sockets;
             this.watchdog = watchdog;
             this.status = connection.getResponseCode();
         }
@@ -363,6 +370,7 @@ final class DirectoryFetcher {
             // addresses it checked, and the body of a response that is not
             // used is not read.
             connection.disconnect();
+            sockets.forgetSockets();
         }
     }
 
@@ -754,8 +762,9 @@ final class DirectoryFetcher {
                 "the connection could not be held to a checked address");
         }
         HttpsURLConnection https = (HttpsURLConnection) connection;
-        https.setSSLSocketFactory(new CheckedAddressSocketFactory(
-            https.getSSLSocketFactory(), checked, deadline));
+        CheckedAddressSocketFactory sockets = new CheckedAddressSocketFactory(
+            https.getSSLSocketFactory(), checked, deadline);
+        https.setSSLSocketFactory(sockets);
         long remaining = deadline.remainingMillis();
         int limit = (int) Math.min(remaining, Integer.MAX_VALUE);
         connection.setConnectTimeout(limit);
@@ -765,16 +774,39 @@ final class DirectoryFetcher {
         connection.setRequestProperty("User-Agent", userAgent);
         ScheduledFuture<?> watchdog = remaining > 0 && timer != null ?
             timer.schedule(
-                connection::disconnect, remaining, TimeUnit.MILLISECONDS) :
+                () -> endAtLimit(connection, sockets),
+                remaining, TimeUnit.MILLISECONDS) :
             null;
         try {
-            return new Response(connection, watchdog);
+            return new Response(connection, sockets, watchdog);
         } catch (IOException | RuntimeException e) {
             if (watchdog != null) {
                 watchdog.cancel(false);
             }
             connection.disconnect();
+            sockets.forgetSockets();
             throw e;
+        }
+    }
+
+    /**
+     * End a connection whose time limit has passed. Its sockets are closed
+     * first, as closing the connection waits for a read that is still going
+     * on. The client can be one the application supplied, whose close may
+     * wait all the same, so both happen on a thread of their own and the
+     * timer goes on to the next fetch.
+     */
+    private void endAtLimit(
+        HttpURLConnection connection,
+        CheckedAddressSocketFactory sockets) {
+        Runnable end = () -> {
+            sockets.closeSockets();
+            connection.disconnect();
+        };
+        if (clientRequests == null) {
+            end.run();
+        } else if (clientRequests.start(end) == false) {
+            sockets.closeSockets();
         }
     }
 
@@ -831,7 +863,10 @@ final class DirectoryFetcher {
             lookup = resolver.submit(() -> hostResolver.resolve(host));
         } catch (RuntimeException | OutOfMemoryError e) {
             throw new NotStartedException(
-                "too many host names are being looked up", false);
+                resolver.isShutdown() ?
+                    Messages.ELEMENT_CLOSED :
+                    "too many host names are being looked up",
+                false);
         }
         try {
             InetAddress[] found = lookup.get(
@@ -1312,9 +1347,25 @@ final class DirectoryFetcher {
         }
     }
 
-    private void logRegistryFailure(String url, String reason) {
+    /**
+     * Log that a registry could not be read.
+     * @param url the registry address
+     * @param reason why it could not be read
+     */
+    void logRegistryFailure(String url, String reason) {
         logRegistry(String.format(
             Locale.ROOT, Messages.LOG_REGISTRY_FETCH_FAILED, url, reason));
+    }
+
+    /**
+     * Log why the read of a registry ended before every card it lists was
+     * fetched.
+     * @param url the registry address
+     * @param reason why it ended
+     */
+    void logReadEnded(String url, String reason) {
+        logRegistry(String.format(
+            Locale.ROOT, Messages.LOG_REGISTRY_READ_ENDED, url, reason));
     }
 
     /**

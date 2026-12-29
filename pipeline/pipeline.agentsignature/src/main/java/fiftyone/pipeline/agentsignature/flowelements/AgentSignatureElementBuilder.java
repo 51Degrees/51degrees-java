@@ -30,9 +30,12 @@ import fiftyone.pipeline.engines.services.HttpClient;
 import org.slf4j.ILoggerFactory;
 import org.slf4j.Logger;
 
+import java.net.InetAddress;
 import java.time.Instant;
 import java.util.function.LongSupplier;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.ToLongFunction;
 
 /**
  * Builds an {@link AgentSignatureElement}. Every period is in milliseconds
@@ -192,8 +195,13 @@ public class AgentSignatureElementBuilder {
      * The registries are read once for the life of the process, on the
      * first request that needs a card. A registry or card that cannot be
      * fetched then is not tried again until the process restarts, unlike a
-     * key directory, which is fetched again and recovers on its own. Only
-     * the agent card Properties are affected.
+     * key directory, which is fetched again and recovers on its own. A card
+     * is used as soon as it is read, and requests wait for one only in the
+     * first fetch timeout of the read. Of two cards that name the same keys,
+     * the first one read is used. The read ends one hour after it started. It
+     * also ends where a client given to setHttpClient does not stop at the
+     * time limit of a fetch, and where four host name lookups are still
+     * running. Only the agent card Properties are affected.
      * @param url the address, which must be HTTPS
      * @return this builder
      */
@@ -285,6 +293,28 @@ public class AgentSignatureElementBuilder {
     }
 
     /**
+     * Give a registry or a card a fetch timeout by its address, for the tests,
+     * so the one that is to run out can be short and the others long.
+     * @param millis gives the time limit in milliseconds for an address
+     * @return this builder
+     */
+    AgentSignatureElementBuilder setFetchTimeoutOf(
+        ToLongFunction<String> millis) {
+        configuration.fetchTimeoutOf = millis;
+        return this;
+    }
+
+    /**
+     * Lower the limit on the whole read of the registries, for the tests.
+     * @param millis the limit in milliseconds
+     * @return this builder
+     */
+    AgentSignatureElementBuilder setRegistryReadLimit(long millis) {
+        configuration.registryReadLimitMillis = millis;
+        return this;
+    }
+
+    /**
      * Replace the source of the current time, for the tests.
      * @param clock the clock
      * @return this builder
@@ -313,6 +343,16 @@ public class AgentSignatureElementBuilder {
     AgentSignatureElementBuilder setHostResolver(
         DirectoryFetcher.HostResolver resolver) {
         configuration.hostResolver = resolver;
+        return this;
+    }
+
+    /**
+     * Replace the rule for the addresses a host name may have, for the tests.
+     * @param rule whether an address may be connected to
+     * @return this builder
+     */
+    AgentSignatureElementBuilder setAddressRule(Predicate<InetAddress> rule) {
+        configuration.addressRule = rule;
         return this;
     }
 
