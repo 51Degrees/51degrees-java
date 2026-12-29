@@ -28,7 +28,6 @@ import fiftyone.pipeline.core.data.ElementPropertyMetaData;
 import fiftyone.pipeline.core.data.EvidenceKeyFilter;
 import fiftyone.pipeline.core.data.EvidenceKeyFilterWhitelist;
 import fiftyone.pipeline.core.data.FlowData;
-import fiftyone.pipeline.core.flowelements.ElementDataSharer;
 import fiftyone.pipeline.core.flowelements.FlowElementBase;
 import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.core.flowelements.PipelineBuilder;
@@ -69,8 +68,7 @@ public class CloudRequestEngineSharedCacheTests
 
     /** A Flow Element that writes into the device Element Data. */
     private static final class DeviceWriter
-        extends FlowElementBase<WriterData, ElementPropertyMetaData>
-        implements ElementDataSharer {
+        extends FlowElementBase<WriterData, ElementPropertyMetaData> {
 
         DeviceWriter() {
             super(LoggerFactory.getLogger(DeviceWriter.class),
@@ -78,13 +76,8 @@ public class CloudRequestEngineSharedCacheTests
         }
 
         @Override
-        public List<String> getSharedElementDataKeys() {
-            return Collections.singletonList("device");
-        }
-
-        @Override
         public String getElementDataKey() {
-            return "writer";
+            return "device";
         }
 
         @Override
