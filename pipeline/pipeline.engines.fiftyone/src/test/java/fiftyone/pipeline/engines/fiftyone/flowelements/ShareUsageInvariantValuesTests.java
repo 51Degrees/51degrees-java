@@ -44,7 +44,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.LongSupplier;
 import java.util.regex.Pattern;
 
 import static fiftyone.pipeline.core.Constants.EVIDENCE_CLIENTIP_KEY;
@@ -120,6 +122,8 @@ public class ShareUsageInvariantValuesTests {
         final Uploader uploader = new Uploader();
         final Pipeline pipeline;
         final AtomicLong now = new AtomicLong(1_000_000_000_000L);
+        /** The clock the element has where a test sets none. */
+        final LongSupplier ownClock;
 
         Sharing() throws Exception {
             Tracker tracker = new Tracker() {
@@ -144,6 +148,7 @@ public class ShareUsageInvariantValuesTests {
                 DEFAULT_SESSION_COOKIE_NAME,
                 tracker);
             element.dataUploader = uploader;
+            ownClock = element.clock;
             element.clock = now::get;
             // Package elements depend on whether the classes are loaded from
             // jars, so the test gives the element one package of its own.
@@ -187,6 +192,22 @@ public class ShareUsageInvariantValuesTests {
         void advance(long millis) {
             now.addAndGet(millis);
         }
+    }
+
+    /**
+     * The element's own clock is the one that setting the time of the system
+     * doesn't change.
+     */
+    @Test
+    public void theHourIsTimedByTheElapsedTime() throws Exception {
+        LongSupplier clock = new Sharing().ownClock;
+
+        long before = TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
+        long time = clock.getAsLong();
+        long after = TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
+
+        assertTrue(before <= time && time <= after,
+            time + " is not between " + before + " and " + after);
     }
 
     private static int count(Element device, String name) {
