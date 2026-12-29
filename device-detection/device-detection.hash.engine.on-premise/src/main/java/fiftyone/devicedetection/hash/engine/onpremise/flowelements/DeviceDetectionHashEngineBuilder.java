@@ -44,6 +44,7 @@ import org.slf4j.ILoggerFactory;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.function.Function;
 
@@ -365,6 +366,16 @@ public class DeviceDetectionHashEngineBuilder
     @Override
     protected Function<String, String> getProductReader() {
         return EngineHashSwig::getProductFromFile;
+    }
+
+    /**
+     * The published date of a data file, read from its header by the native
+     * library without loading the file.
+     */
+    @Override
+    protected Function<String, Date> getPublishedDateReader() {
+        return path -> DeviceDetectionHashEngine.publishedDate(
+            EngineHashSwig.getPublishedTimeFromFile(path));
     }
 
     @Override

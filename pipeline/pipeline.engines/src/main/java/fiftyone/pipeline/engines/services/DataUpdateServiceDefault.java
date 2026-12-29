@@ -279,9 +279,23 @@ public class DataUpdateServiceDefault implements DataUpdateService {
         // Kept until the check has ended, so that nothing onError throws can be
         // taken for a failure of the check itself.
         List<Exception> failures = new ArrayList<>();
-        AutoUpdateStatus result;
+        AutoUpdateStatus result = checkForUpdate(dataFile, true, failures);
+        failures.forEach(onError);
+        return result;
+    }
+
+    /**
+     * Run a check whose failures are kept for its caller and are not logged.
+     *
+     * @param failures given each failure. They are the suppressed ones of
+     *                 what the check throws, if it throws
+     */
+    private AutoUpdateStatus checkForUpdate(
+            Object state,
+            boolean manualUpdate,
+            List<Exception> failures) {
         try {
-            result = checkForUpdate(dataFile, true, (message, error) ->
+            return checkForUpdate(state, manualUpdate, (message, error) ->
                     failures.add(CHECK_FAILED.equals(message) &&
                             error instanceof Exception ?
                             (Exception) error :
@@ -290,8 +304,6 @@ public class DataUpdateServiceDefault implements DataUpdateService {
             failures.forEach(ex::addSuppressed);
             throw ex;
         }
-        failures.forEach(onError);
-        return result;
     }
 
     /**
@@ -309,8 +321,9 @@ public class DataUpdateServiceDefault implements DataUpdateService {
 
     /**
      * Private method that performs the following actions:
-     * 1. Checks for an update to the data file on disk.
-     * 2. Checks for an update using the update URL.
+     * 1. Checks for an update to the data file on disk. A programmatic check
+     *    does that only where there is no update URL.
+     * 2. Checks for an update using the update URL, if there is one.
      * 3. Refresh engine with new data if available.
      * 4. Schedule the next update check if needed.
      * 5. Report the check to the update callbacks, a check that failed with
@@ -361,6 +374,11 @@ public class DataUpdateServiceDefault implements DataUpdateService {
             Object state,
             boolean manualUpdate,
             Failures failures) {
+        if (state == null && manualUpdate) {
+            // The engine has no such data file, so there is nothing to
+            // check and nothing to report.
+            return AutoUpdateStatus.AUTO_UPDATE_NO_CONFIGURATION;
+        }
         AspectEngineDataFile dataFile =
                 state instanceof AspectEngineDataFileDefault ?
                         (AspectEngineDataFileDefault) state :
@@ -420,28 +438,20 @@ public class DataUpdateServiceDefault implements DataUpdateService {
         if (dataFile != null) {
             logger.info("Checking for update");
             logger.debug("CheckForUpdate {}", dataFile.getDataFilePath());
-            // Compare the data file with the temporary file the engine uses.
-            // A programmatic update always does, whether or not Automatic
-            // Update from File is enabled. The timer does only when no file
-            // system watcher exists to notice a new file. Before an engine
-            // exists, as at the update on start-up, no engine uses a
-            // temporary file, so the check goes on to the data update URL.
+            boolean hasUrl = dataFile.hasDataUpdateUrl();
+            // A programmatic update looks at the data file only where there is
+            // no data update URL to ask. The timer looks at it first, where
+            // no file system watcher exists to notice a new file. Before an
+            // engine exists, as at the update on start-up, no data is loaded,
+            // so the check goes on to the data update URL.
             if (dataFile.getEngine() != null &&
-                    (manualUpdate ||
-                    dataFile.getConfiguration().getWatchKey() == null) &&
                     dataFile.getDataFilePath() != null &&
-                    dataFile.getDataFilePath().isEmpty() == false &&
-                    dataFile.getTempDataFilePath() != null &&
-                    dataFile.getTempDataFilePath().isEmpty() == false) {
-                long fileModified = fileWrapperFactory.getLastModified(
-                        dataFile.getDataFilePath());
-                long tempFileModified = fileWrapperFactory.getLastModified(
-                        dataFile.getTempDataFilePath());
-
-                // A data file changed since the temp file the engine uses is
-                // loaded when its data is later than the data loaded.
-                if (fileModified > tempFileModified) {
-                    logger.debug("Specified file is newer than existing temp file");
+                    dataFile.getDataFilePath().isEmpty() == false) {
+                // A data file is loaded when its data is later than the data
+                // loaded.
+                if (manualUpdate ?
+                        hasUrl == false :
+                        changedSinceTempFile(dataFile)) {
                     AutoUpdateStatus compared = compareWithLoaded(
                             dataFile, dataFile.getDataFilePath(), false, failures);
                     newDataAvailable = compared ==
@@ -455,8 +465,7 @@ public class DataUpdateServiceDefault implements DataUpdateService {
             }
             if (newDataAvailable == false &&
                     result == AutoUpdateStatus.AUTO_UPDATE_IN_PROGRESS &&
-                    dataFile.getConfiguration().getDataUpdateUrl() != null &&
-                    dataFile.getConfiguration().getDataUpdateUrl().isEmpty() == false) {
+                    hasUrl) {
                 result = checkForUpdateFromUrl(dataFile, failures);
                 newDataAvailable =
                         result == AutoUpdateStatus.AUTO_UPDATE_IN_PROGRESS ||
@@ -519,6 +528,21 @@ public class DataUpdateServiceDefault implements DataUpdateService {
 
         }
         return result;
+    }
+
+    /**
+     * Whether the timer is to look at the data file, being one that no file
+     * system watcher watches and that changed since the temporary file the
+     * engine uses.
+     */
+    private boolean changedSinceTempFile(AspectEngineDataFileDefault dataFile) {
+        if (dataFile.getConfiguration().getWatchKey() != null ||
+                dataFile.getTempDataFilePath() == null ||
+                dataFile.getTempDataFilePath().isEmpty()) {
+            return false;
+        }
+        return fileWrapperFactory.getLastModified(dataFile.getDataFilePath()) >
+                fileWrapperFactory.getLastModified(dataFile.getTempDataFilePath());
     }
 
     /**
@@ -743,11 +767,30 @@ public class DataUpdateServiceDefault implements DataUpdateService {
         if (dataFile.getConfiguration().getUpdateOnStartup() && isFalse(alreadyRegistered)) {
             logger.info("Updating on start-up");
             logger.debug("Checking for Update on Startup {}", dataFile.getDataFilePath());
-            AutoUpdateStatus status = checkForUpdate(dataFile, false);
-            if (ObjectUtils.notEqual(status, AUTO_UPDATE_SUCCESS) &&
-                    Check.notFileExists(dataFile.getDataFilePath())){
-                throw new IllegalStateException("Update on start up failed and there is no " +
-                        "existing data file. Status was " + status);
+            List<Exception> failures = new ArrayList<>();
+            AutoUpdateStatus status = checkForUpdate(dataFile, false, failures);
+            Exception failure = failures.isEmpty() ?
+                    null : failures.get(failures.size() - 1);
+            if (ObjectUtils.notEqual(status, AUTO_UPDATE_SUCCESS)) {
+                if (Check.notFileExists(dataFile.getDataFilePath())) {
+                    // There is no data to start with, so the failure goes to
+                    // the caller and is not logged.
+                    throw new IllegalStateException("Update on start up failed and there is no " +
+                            "existing data file. Status was " + status, failure);
+                }
+                if (status != AutoUpdateStatus.AUTO_UPDATE_NOT_NEEDED) {
+                    IOException unopened =
+                            openFailure(dataFile.getDataFilePath());
+                    if (unopened == null) {
+                        logger.warn("Update on startup failed for " +
+                                dataFile.getIdentifier() + " with status " + status +
+                                ". The engine uses its local data", failure);
+                    } else {
+                        // Loading the file gives the caller its own error.
+                        logger.debug("'{}' cannot be opened",
+                                dataFile.getDataFilePath(), unopened);
+                    }
+                }
             }
         } else {
             final AspectEngineDataFileDefault aspectDataFile =
@@ -1383,33 +1426,70 @@ public class DataUpdateServiceDefault implements DataUpdateService {
      * Get the time to send as If-Modified-Since, being the published date of
      * the data the engine has loaded, or zero where that is not known, so the
      * header is not sent. Before there is an engine, as at the update on
-     * start-up, it is the last modified time of the data file on disk, so a
-     * restart does not download the same file again.
+     * start-up, it is the published date in the header of the data file on
+     * disk, so a restart does not download the same file again.
      */
     private long getIfModifiedSince(AspectEngineDataFile dataFile) {
         Date published = dataFile.getDataPublishedDateTime();
         if (published != null && published.getTime() > 0) {
             return published.getTime();
         }
-        String path = dataFile.getDataFilePath();
-        if (dataFile.getEngine() == null &&
-                path != null && path.isEmpty() == false) {
-            return fileWrapperFactory.getLastModified(path);
+        if (dataFile.getEngine() == null) {
+            published = localPublishedDate(dataFile);
+            if (published != null && published.getTime() > 0) {
+                return published.getTime();
+            }
         }
         return 0;
     }
 
     /**
+     * The published date in the header of the data file on disk, for use
+     * before there is an engine. It is null where there is no such file, or
+     * its date cannot be read.
+     */
+    private Date localPublishedDate(AspectEngineDataFile dataFile) {
+        String path = dataFile.getDataFilePath();
+        if (path == null || path.isEmpty() || new File(path).isFile() == false) {
+            return null;
+        }
+        try {
+            return publishedDateFromFile(dataFile, path);
+        } catch (RuntimeException ex) {
+            logger.debug("The header of '{}' cannot be read", path, ex);
+            return null;
+        }
+    }
+
+    /**
+     * The published date in the header of a file, read by the engine, or
+     * before there is one by the reader its builder gave the data file. It is
+     * null where there is no way to read one.
+     */
+    private static Date publishedDateFromFile(
+            AspectEngineDataFile dataFile,
+            String path) {
+        if (dataFile.getEngine() != null) {
+            return dataFile.getEngine().getPublishedDateFromFile(
+                    dataFile.getIdentifier(), path);
+        }
+        return dataFile instanceof AspectEngineDataFileDefault ?
+                ((AspectEngineDataFileDefault) dataFile)
+                        .readPublishedDateFromFile(path) :
+                null;
+    }
+
+    /**
      * Compare the published day in the header of a new data file with that
-     * of the data the engine has loaded. Only the day counts, taken in the
+     * of the data the engine has loaded, or before there is an engine with
+     * that of the data file on disk. Only the day counts, taken in the
      * default time zone, in which the engines give the start of the
      * published day. A header that cannot be read is tried again as a
      * refresh is, so a file that is still being written can be completed.
      * <p>
      * There is nothing to compare, so the file is to be loaded, when there is
-     * no engine yet, the engine gives no date for the file, or the data it
-     * has loaded has none. A file that cannot be opened is not loaded, as its
-     * date is not known.
+     * no date for the file, or none for the data to compare it with. A file
+     * that cannot be opened is not loaded, as its date is not known.
      *
      * @param dataFile the data file the file is for
      * @param path     the path of the file to read
@@ -1427,10 +1507,14 @@ public class DataUpdateServiceDefault implements DataUpdateService {
             String path,
             boolean watched,
             Failures failures) {
-        OnPremiseAspectEngine<? extends AspectData,
-                ? extends AspectPropertyMetaData> engine = dataFile.getEngine();
-        if (engine == null) {
-            return AutoUpdateStatus.AUTO_UPDATE_IN_PROGRESS;
+        if (dataFile.getEngine() == null &&
+                Check.notFileExists(dataFile.getDataFilePath()) == false) {
+            // A download does not replace a data file that cannot be opened.
+            IOException unopened = openFailure(dataFile.getDataFilePath());
+            if (unopened != null) {
+                addRefreshFailure(failures, dataFile, unopened, 1);
+                return AUTO_UPDATE_REFRESH_FAILED;
+            }
         }
         Date published = null;
         RuntimeException unreadable = null;
@@ -1448,8 +1532,7 @@ public class DataUpdateServiceDefault implements DataUpdateService {
             }
             tries++;
             try {
-                published = engine.getPublishedDateFromFile(
-                        dataFile.getIdentifier(), path);
+                published = publishedDateFromFile(dataFile, path);
                 unreadable = null;
             } catch (RuntimeException ex) {
                 unreadable = ex;
@@ -1458,14 +1541,13 @@ public class DataUpdateServiceDefault implements DataUpdateService {
             }
         } while (unreadable != null && tries < REFRESH_TRIES);
         if (unreadable != null) {
-            try {
-                fileWrapperFactory.build(path).checkReadable();
-            } catch (IOException ex) {
-                logger.debug("'{}' cannot be opened", path, ex);
+            IOException unopened = openFailure(path);
+            if (unopened != null) {
+                logger.debug("'{}' cannot be opened", path, unopened);
                 if (watched) {
                     return AutoUpdateStatus.AUTO_UPDATE_TIMEOUT;
                 }
-                addRefreshFailure(failures, dataFile, ex, tries);
+                addRefreshFailure(failures, dataFile, unopened, tries);
                 return AUTO_UPDATE_REFRESH_FAILED;
             }
             addCheckFailure(failures, "An error occurred when " +
@@ -1474,7 +1556,9 @@ public class DataUpdateServiceDefault implements DataUpdateService {
                     unreadable);
             return AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR;
         }
-        Date loaded = dataFile.getDataPublishedDateTime();
+        Date loaded = dataFile.getEngine() == null ?
+                localPublishedDate(dataFile) :
+                dataFile.getDataPublishedDateTime();
         if (published != null && loaded != null) {
             ZoneId zone = ZoneId.systemDefault();
             LocalDate publishedDay =
@@ -1491,6 +1575,18 @@ public class DataUpdateServiceDefault implements DataUpdateService {
             }
         }
         return AutoUpdateStatus.AUTO_UPDATE_IN_PROGRESS;
+    }
+
+    /**
+     * Why the file cannot be opened, or null where it can.
+     */
+    private IOException openFailure(String path) {
+        try {
+            fileWrapperFactory.build(path).checkReadable();
+            return null;
+        } catch (IOException ex) {
+            return ex;
+        }
     }
 
     /**
@@ -1625,7 +1721,9 @@ public class DataUpdateServiceDefault implements DataUpdateService {
      * every JDK from 7 upwards. See that method for the gory details.
      * <p>
      * A failure reading the download is thrown, for the caller to report.
-     * A failure writing {@code tempFile} is given to {@code failures} as the
+     * A whole download that does not decompress is given to {@code failures}
+     * as an error no other row covers, once its MD5 hash is checked. A
+     * failure writing {@code tempFile} is given to {@code failures} as the
      * specification's write error. With MD5 verification on, a response
      * with no Content-MD5 header is warned about and applied, and one whose
      * hash does not match is the Errors table's integrity row.
@@ -1640,7 +1738,9 @@ public class DataUpdateServiceDefault implements DataUpdateService {
         boolean verifyMd5 = dataFile.getConfiguration().getVerifyMd5();
         boolean decompress = dataFile.getConfiguration().getDecompressContent();
 
-        InputStream src = openResponseStream(connection);
+        ReadFailureRecorder response =
+                new ReadFailureRecorder(openResponseStream(connection));
+        InputStream src = response;
 
         MessageDigest md = null;
         if (verifyMd5) {
@@ -1652,21 +1752,36 @@ public class DataUpdateServiceDefault implements DataUpdateService {
             }
             src = new DigestInputStream(src, md);
         }
-        if (decompress) {
-            src = new GZIPInputStream(src);
-        }
 
-        ReadFailureRecorder body = new ReadFailureRecorder(src);
+        IOException notDecompressed = null;
+        ReadFailureRecorder body = null;
+        InputStream unzipped = null;
         try {
+            if (decompress) {
+                unzipped = new GZIPInputStream(src);
+            }
+            body = new ReadFailureRecorder(decompress ? unzipped : src);
             writeBodyTo(tempFile, body);
         } catch (IOException e) {
-            if (body.readFailed) {
+            if (response.readFailed) {
                 // The download failed, which the caller reports.
                 throw e;
             }
-            failures.add("An error occurred when writing to " +
-                    tempFile.getPath() + ". Error detail: " + e.getMessage(), e);
-            return AutoUpdateStatus.AUTO_UPDATE_ERR_READING_STREAM;
+            if (body != null && body.readFailed == false) {
+                failures.add("An error occurred when writing to " +
+                        tempFile.getPath() + ". Error detail: " + e.getMessage(), e);
+                return AutoUpdateStatus.AUTO_UPDATE_ERR_READING_STREAM;
+            }
+            notDecompressed = e;
+            if (verifyMd5) {
+                // The hash is of the whole response, so read the rest of it.
+                byte[] rest = new byte[8192];
+                while (src.read(rest) != -1) {
+                    continue;
+                }
+            }
+        } finally {
+            closeUnzipped(unzipped);
         }
 
         if (verifyMd5) {
@@ -1684,6 +1799,10 @@ public class DataUpdateServiceDefault implements DataUpdateService {
                         computed + "'.", null);
                 return AutoUpdateStatus.AUTO_UPDATE_ERR_MD5_VALIDATION_FAILED;
             }
+        }
+        if (notDecompressed != null) {
+            addUnhandledError(failures, dataFile, notDecompressed);
+            return AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR;
         }
         return AutoUpdateStatus.AUTO_UPDATE_IN_PROGRESS;
     }
@@ -1748,6 +1867,17 @@ public class DataUpdateServiceDefault implements DataUpdateService {
             } catch (IOException e) {
                 readFailed = true;
                 throw e;
+            }
+        }
+    }
+
+    /** Release what the decompression holds, once the response was read. */
+    private void closeUnzipped(InputStream unzipped) {
+        if (unzipped != null) {
+            try {
+                unzipped.close();
+            } catch (IOException e) {
+                logger.debug("The downloaded stream did not close", e);
             }
         }
     }

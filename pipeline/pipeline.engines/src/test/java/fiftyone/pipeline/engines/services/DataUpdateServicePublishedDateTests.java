@@ -46,6 +46,7 @@ import org.slf4j.LoggerFactory;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -59,6 +60,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.TimeZone;
@@ -270,13 +272,11 @@ public class DataUpdateServicePublishedDateTests {
 
     /**
      * A changed file whose header cannot be read is not loaded, after the
-     * same tries as a refresh has. The check does not go on to the update
-     * URL. A later file is loaded after it.
+     * same tries as a refresh has. A later file is loaded after it.
      */
     @Test
     public void ChangedFile_HeaderUnreadable_NotLoaded() throws Exception {
         configure(false);
-        file.getConfiguration().setDataUpdateUrl(UPDATE_URL);
         Path tempFile = directory.resolve("temp.dat");
         write(tempFile, LOADED, 0);
         file.setTempDataFilePath(tempFile.toString());
@@ -286,7 +286,6 @@ public class DataUpdateServicePublishedDateTests {
 
         assertNotLoadedAfterTries();
         assertReported(AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR);
-        verify(connection, never()).getResponseCode();
 
         write(dataFile, LOADED.plusDays(1), NEWER_BY_MILLIS);
         assertEquals(AutoUpdateStatus.AUTO_UPDATE_SUCCESS,
@@ -654,11 +653,13 @@ public class DataUpdateServicePublishedDateTests {
 
     /**
      * Update polling has no caller to pass the error to, so it is logged once
-     * and the next check is scheduled.
+     * and the next check is scheduled. The check does not go on to the update
+     * URL.
      */
     @Test
     public void PolledFile_HeaderUnreadable_Logged() throws Exception {
         configure(false);
+        file.getConfiguration().setDataUpdateUrl(UPDATE_URL);
         file.getConfiguration().setAutomaticUpdatesEnabled(true);
         Path tempFile = directory.resolve("temp.dat");
         write(tempFile, LOADED, 0);
@@ -676,7 +677,258 @@ public class DataUpdateServicePublishedDateTests {
         assertEquals("Error during check for data update",
             errors.get(0).getFormattedMessage());
         assertHeaderMessage(errors.get(0).getThrowableProxy().getMessage());
+        verify(connection, never()).getResponseCode();
         assertNotNull("The next check is scheduled", timer.get());
+    }
+
+    /**
+     * A programmatic check asks the update URL where there is one, whether or
+     * not automatic updates are on, and does not look at the data file.
+     */
+    @Test
+    public void ProgrammaticCheck_Url_AsksItAndNotTheFile() throws Exception {
+        assertAsksTheUrl(UPDATE_URL, null, null);
+    }
+
+    /**
+     * An application's own URL needs no license key.
+     */
+    @Test
+    public void ProgrammaticCheck_OwnUrlAndNoKey_AsksIt() throws Exception {
+        assertAsksTheUrl(UPDATE_URL, "http://localhost/other", null);
+    }
+
+    @Test
+    public void ProgrammaticCheck_UrlNeedingAKeyAndAKey_AsksIt()
+        throws Exception {
+        assertAsksTheUrl(UPDATE_URL, UPDATE_URL, "KEY");
+    }
+
+    private void assertAsksTheUrl(String url, String needingKey, String key)
+        throws Exception {
+        configure(false);
+        file.getConfiguration().setDataUpdateUrl(url);
+        file.getConfiguration().setDataUpdateLicenseKeys(
+            key == null ? null : Collections.singletonList(key));
+        file.setUrlNeedingLicenseKey(needingKey);
+        when(connection.getResponseCode())
+            .thenReturn(HttpURLConnection.HTTP_NOT_MODIFIED);
+        write(dataFile, LOADED.plusDays(1), NEWER_BY_MILLIS);
+
+        assertEquals(AutoUpdateStatus.AUTO_UPDATE_NOT_NEEDED,
+            service.checkForUpdate(engine));
+
+        verify(connection, times(1)).getResponseCode();
+        assertLoaded(LOADED, AutoUpdateStatus.AUTO_UPDATE_NOT_NEEDED);
+        assertReported(AutoUpdateStatus.AUTO_UPDATE_NOT_NEEDED);
+    }
+
+    /**
+     * The URL that needs a license key counts as none without one, so the
+     * check looks at the data file.
+     */
+    @Test
+    public void ProgrammaticCheck_UrlNeedingAKeyAndNoKey_ChecksTheFile()
+        throws Exception {
+        for (List<String> keys : Arrays.asList(
+            null, Collections.<String>emptyList(),
+            Collections.singletonList(""))) {
+            configure(false);
+            file.getConfiguration().setDataUpdateUrl(UPDATE_URL);
+            file.getConfiguration().setDataUpdateLicenseKeys(keys);
+            file.setUrlNeedingLicenseKey(UPDATE_URL);
+            file.setDataPublishedDateTime(date(LOADED));
+            write(dataFile, LOADED.plusDays(1), NEWER_BY_MILLIS);
+
+            assertEquals(AutoUpdateStatus.AUTO_UPDATE_SUCCESS,
+                service.checkForUpdate(engine));
+
+            assertEquals(date(LOADED.plusDays(1)),
+                file.getDataPublishedDateTime());
+        }
+        verify(connection, never()).getResponseCode();
+    }
+
+    /**
+     * With no temporary copy to compare it with, and whatever its
+     * modification time, a later data file is loaded.
+     */
+    @Test
+    public void ProgrammaticCheck_NoUrlAndNoTemporaryCopy_LaterFileLoaded()
+        throws Exception {
+        when(engine.getTempDataDirPath()).thenReturn(null);
+        configure(false);
+        write(dataFile, LOADED.plusDays(1), -NEWER_BY_MILLIS);
+
+        assertEquals(AutoUpdateStatus.AUTO_UPDATE_SUCCESS,
+            service.checkForUpdate(engine));
+
+        assertLoaded(LOADED.plusDays(1), AutoUpdateStatus.AUTO_UPDATE_SUCCESS);
+    }
+
+    /**
+     * An engine that gives no date for a file has nothing to compare, so each
+     * check loads the data file.
+     */
+    @Test
+    public void ProgrammaticCheck_NoUrlAndEngineGivesNoDate_LoadedEachTime()
+        throws Exception {
+        doReturn(null).when(engine)
+            .getPublishedDateFromFile(any(), anyString());
+        configure(false);
+
+        for (int i = 1; i <= 2; i++) {
+            assertEquals(AutoUpdateStatus.AUTO_UPDATE_SUCCESS,
+                service.checkForUpdate(engine));
+            verify(engine, times(i)).refreshData((String) any());
+        }
+    }
+
+    /**
+     * A check for a data file the engine does not have is not reported.
+     */
+    @Test
+    public void ProgrammaticCheck_NoSuchDataFile_NoConfiguration() {
+        assertEquals(AutoUpdateStatus.AUTO_UPDATE_NO_CONFIGURATION,
+            service.checkForUpdate(engine, "other"));
+        assertEquals(0, reportedCount());
+    }
+
+    @Test
+    public void StartUp_LaterDownload_ReplacesTheDataFile() throws Exception {
+        assertStartUp(LOADED.plusDays(1).toString(),
+            AutoUpdateStatus.AUTO_UPDATE_SUCCESS);
+        assertEquals(LOADED.plusDays(1), read(dataFile.toString()));
+    }
+
+    @Test
+    public void StartUp_SameOrEarlierDownload_LeavesTheDataFile()
+        throws Exception {
+        assertStartUp(LOADED.toString(),
+            AutoUpdateStatus.AUTO_UPDATE_NOT_NEEDED);
+        assertEquals(LOADED, read(dataFile.toString()));
+
+        file = startUpFile();
+        reported.clear();
+        assertStartUp(LOADED.minusDays(1).toString(),
+            AutoUpdateStatus.AUTO_UPDATE_NOT_NEEDED);
+        assertEquals(LOADED, read(dataFile.toString()));
+    }
+
+    @Test
+    public void StartUp_DownloadUnreadable_LeavesTheDataFile()
+        throws Exception {
+        assertStartUp(UNREADABLE, AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR);
+        assertEquals(LOADED, read(dataFile.toString()));
+    }
+
+    /**
+     * A data file whose header cannot be read gives nothing to compare with.
+     */
+    @Test
+    public void StartUp_DataFileUnreadable_DownloadReplacesIt()
+        throws Exception {
+        writeUnreadable(0);
+        assertStartUp(LOADED.minusDays(1).toString(),
+            AutoUpdateStatus.AUTO_UPDATE_SUCCESS);
+        assertEquals(LOADED.minusDays(1), read(dataFile.toString()));
+    }
+
+    /**
+     * A data file that cannot be opened is not replaced.
+     */
+    @Test
+    public void StartUp_DataFileCannotBeOpened_NotReplaced() throws Exception {
+        FileWrapper locked = mock(FileWrapper.class);
+        doThrow(new IOException("In use")).when(locked).checkReadable();
+        doReturn(locked).when(fileWrapperFactory).build(dataFile.toString());
+        assertStartUp(LOADED.plusDays(1).toString(),
+            AutoUpdateStatus.AUTO_UPDATE_REFRESH_FAILED);
+        assertEquals(LOADED, read(dataFile.toString()));
+    }
+
+    /**
+     * The warning that the engine uses its local data is not written where
+     * the data file cannot be opened, as the engine then fails to load it.
+     */
+    @Test
+    public void StartUp_DataFileCannotBeOpened_NoWarning() throws Exception {
+        file = startUpFile();
+        assertEquals(1, warningsOfFailedStartUp().size());
+
+        FileWrapper locked = mock(FileWrapper.class);
+        doThrow(new IOException("In use")).when(locked).checkReadable();
+        doReturn(locked).when(fileWrapperFactory).build(dataFile.toString());
+        file = startUpFile();
+        assertEquals(Collections.emptyList(), warningsOfFailedStartUp());
+    }
+
+    private List<String> warningsOfFailedStartUp() throws Exception {
+        reported.clear();
+        return eventsFrom(Level.WARN, () -> {
+            try {
+                assertStartUp(HttpURLConnection.HTTP_FORBIDDEN, "",
+                    AutoUpdateStatus.AUTO_UPDATE_ERR_403_FORBIDDEN);
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        }).stream().map(ILoggingEvent::getFormattedMessage)
+            .collect(Collectors.toList());
+    }
+
+    /**
+     * With no way to read a date before there is an engine, the download
+     * replaces the data file.
+     */
+    @Test
+    public void StartUp_NoReader_DownloadReplacesTheDataFile()
+        throws Exception {
+        file = startUpFile();
+        file.setPublishedDateReader(null);
+        assertStartUp(LOADED.minusDays(1).toString(),
+            AutoUpdateStatus.AUTO_UPDATE_SUCCESS);
+        assertEquals(LOADED.minusDays(1), read(dataFile.toString()));
+    }
+
+    /**
+     * Run the update on start-up, which comes before there is an engine, with
+     * a download that holds the text given.
+     */
+    private void assertStartUp(String download, AutoUpdateStatus expected)
+        throws Exception {
+        assertStartUp(HttpURLConnection.HTTP_OK, download, expected);
+    }
+
+    private void assertStartUp(
+        int response, String download, AutoUpdateStatus expected)
+        throws Exception {
+        if (file.getEngine() != null) {
+            file = startUpFile();
+        }
+        configure(false);
+        file.getConfiguration().setUpdateOnStartup(true);
+        file.getConfiguration().setDataUpdateUrl(UPDATE_URL);
+        when(connection.getResponseCode()).thenReturn(response);
+        when(connection.getInputStream()).thenReturn(new ByteArrayInputStream(
+            download.getBytes(StandardCharsets.UTF_8)));
+
+        service.registerDataFile(file);
+
+        assertReported(expected);
+    }
+
+    private AspectEngineDataFileDefault startUpFile() {
+        AspectEngineDataFileDefault result = new AspectEngineDataFileDefault();
+        result.setIdentifier("default");
+        result.setTempDataDirPath(directory.toString());
+        result.setPublishedDateReader(path -> {
+            try {
+                return date(read(path));
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        });
+        return result;
     }
 
     /**
@@ -942,6 +1194,10 @@ public class DataUpdateServicePublishedDateTests {
      * What the service logs at Error while the task runs.
      */
     private static List<ILoggingEvent> errorsFrom(Runnable task) {
+        return eventsFrom(Level.ERROR, task);
+    }
+
+    private static List<ILoggingEvent> eventsFrom(Level level, Runnable task) {
         Logger logger = (Logger) LoggerFactory.getLogger(
             DataUpdateServiceDefault.class);
         ListAppender<ILoggingEvent> appender = new ListAppender<>();
@@ -953,7 +1209,7 @@ public class DataUpdateServicePublishedDateTests {
             logger.detachAppender(appender);
         }
         return appender.list.stream()
-            .filter(event -> event.getLevel() == Level.ERROR)
+            .filter(event -> event.getLevel() == level)
             .collect(Collectors.toList());
     }
 

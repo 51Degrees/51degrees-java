@@ -40,9 +40,11 @@ import org.junit.Test;
 import org.slf4j.LoggerFactory;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.SequenceInputStream;
 import java.math.BigInteger;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -50,11 +52,14 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.Function;
+import java.util.zip.GZIPOutputStream;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
@@ -180,18 +185,48 @@ public class DataUpdateServiceLoggingTests {
     }
 
     @Test
-    public void IfModifiedSince_NoEngineYet_UsesFileLastModified()
+    public void IfModifiedSince_NoEngineYet_UsesTheDateInTheHeader()
         throws Exception {
+        java.util.Date published = new java.util.Date(1500000000000L);
+        assertStartUpSends(published.getTime(), path -> {
+            assertEquals(dataFile.getAbsolutePath(), path);
+            return published;
+        });
+    }
+
+    @Test
+    public void IfModifiedSince_NoEngineYetAndHeaderUnreadable_NotSent()
+        throws Exception {
+        assertStartUpSends(0, path -> {
+            throw new IllegalStateException("Not a data file");
+        });
+    }
+
+    @Test
+    public void IfModifiedSince_NoEngineYetAndDateBefore1970_NotSent()
+        throws Exception {
+        assertStartUpSends(0, path -> new java.util.Date(-1));
+    }
+
+    @Test
+    public void IfModifiedSince_NoEngineYetAndNoReader_NotSent()
+        throws Exception {
+        assertStartUpSends(0, null);
+    }
+
+    private void assertStartUpSends(
+        long expected,
+        Function<String, java.util.Date> reader) throws Exception {
         when(connection.getResponseCode())
             .thenReturn(HttpURLConnection.HTTP_NOT_MODIFIED);
-        AspectEngineDataFileDefault file = newDataFile(false, false, false);
+        AspectEngineDataFileDefault file = newDataFile(false, false, true);
         file.getConfiguration().setVerifyModifiedSince(true);
-        file.getConfiguration().setUpdateOnStartup(true);
         file.setEngine(null);
+        file.setPublishedDateReader(reader);
 
         dataUpdate.registerDataFile(file);
 
-        verify(connection).setIfModifiedSince(FILE_MODIFIED_MILLIS);
+        verify(connection).setIfModifiedSince(expected);
     }
 
     @Test
@@ -326,7 +361,7 @@ public class DataUpdateServiceLoggingTests {
     }
 
     @Test
-    public void ConnectFails_Automatic_LogsTheAccessError()
+    public void ConnectFails_StartUp_WarnsOnceWithTheAccessError()
         throws Exception {
         when(httpClient.connect(any(URL.class)))
             .thenThrow(new IOException("refused"));
@@ -334,7 +369,37 @@ public class DataUpdateServiceLoggingTests {
 
         dataUpdate.registerDataFile(file);
 
-        assertCheckFailed(accessFailure(UPDATE_URL), "refused");
+        assertTrue("Got " + logged(Level.ERROR), logged(Level.ERROR).isEmpty());
+        assertEquals(Collections.singletonList("Update on startup failed for " +
+            "default with status AUTO_UPDATE_HTTPS_ERR. The engine uses its " +
+            "local data"), logged(Level.WARN));
+        for (ILoggingEvent event : appender.list) {
+            if (event.getLevel() == Level.WARN) {
+                assertEquals(accessFailure(UPDATE_URL),
+                    event.getThrowableProxy().getMessage());
+            }
+        }
+    }
+
+    /**
+     * With no data file to start with, the failure goes to the caller and is
+     * not logged.
+     */
+    @Test
+    public void ConnectFails_StartUpWithNoDataFile_PassedToCaller()
+        throws Exception {
+        when(httpClient.connect(any(URL.class)))
+            .thenThrow(new IOException("refused"));
+        AspectEngineDataFileDefault file = newDataFile(false, true, true);
+        assertTrue(dataFile.delete());
+
+        IllegalStateException thrown = assertThrows(
+            IllegalStateException.class,
+            () -> dataUpdate.registerDataFile(file));
+
+        assertEquals(accessFailure(UPDATE_URL), thrown.getCause().getMessage());
+        assertTrue("Got " + logged(Level.ERROR), logged(Level.ERROR).isEmpty());
+        assertTrue("Got " + logged(Level.WARN), logged(Level.WARN).isEmpty());
     }
 
     @Test
@@ -342,9 +407,9 @@ public class DataUpdateServiceLoggingTests {
         throws Exception {
         when(httpClient.connect(any(URL.class)))
             .thenThrow(new IOException("refused"));
-        AspectEngineDataFileDefault file = newDataFile(false, false, true);
+        newDataFile(false, false, false);
 
-        dataUpdate.registerDataFile(file);
+        dataUpdate.checkForUpdate(engine);
 
         assertCheckFailed(accessFailure(UPDATE_URL), "refused");
     }
@@ -375,6 +440,107 @@ public class DataUpdateServiceLoggingTests {
             dataUpdate.checkForUpdate(engine));
 
         assertCheckFailed(accessFailure(UPDATE_URL), "Premature EOF");
+    }
+
+    /**
+     * As {@link #DownloadCutShort_LogsTheAccessError}, for a compressed
+     * download.
+     */
+    @Test
+    public void CompressedDownloadCutShort_LogsTheAccessError()
+        throws Exception {
+        byte[] body = gzip(new byte[] {1, 2, 3});
+        when(connection.getInputStream()).thenReturn(new SequenceInputStream(
+            new ByteArrayInputStream(body, 0, body.length - 4),
+            new InputStream() {
+                @Override
+                public int read() throws IOException {
+                    throw new IOException("Premature EOF");
+                }
+            }));
+
+        assertEquals(DataUpdateService.AutoUpdateStatus.AUTO_UPDATE_HTTPS_ERR,
+            checkCompressed(null));
+
+        assertCheckFailed(accessFailure(UPDATE_URL), "Premature EOF");
+    }
+
+    /**
+     * A whole download that does not decompress is an error that no other
+     * row of the table covers.
+     */
+    @Test
+    public void DownloadNotCompressed_LogsTheUnhandledError() throws Exception {
+        assertNotDecompressed(DOWNLOAD);
+    }
+
+    @Test
+    public void DownloadEmpty_LogsTheUnhandledError() throws Exception {
+        assertNotDecompressed(new byte[0]);
+    }
+
+    @Test
+    public void DownloadCorrupt_LogsTheUnhandledError() throws Exception {
+        byte[] body = gzip(new byte[] {1, 2, 3});
+        body[body.length - 5] ^= 1;
+        assertNotDecompressed(body);
+    }
+
+    /**
+     * The hash of the response is checked first, and it is the hash of all of
+     * the response, also of what follows the part that does not decompress.
+     */
+    @Test
+    public void DownloadCorrupt_HashChecked() throws Exception {
+        byte[] body = new byte[20000];
+        when(connection.getInputStream())
+            .thenReturn(new ByteArrayInputStream(body));
+        assertEquals(DataUpdateService.AutoUpdateStatus
+            .AUTO_UPDATE_ERR_MD5_VALIDATION_FAILED, checkCompressed("0"));
+
+        StringBuilder hash = new StringBuilder();
+        for (byte b : MessageDigest.getInstance("MD5").digest(body)) {
+            hash.append(String.format("%02x", b));
+        }
+        when(connection.getInputStream())
+            .thenReturn(new ByteArrayInputStream(body));
+        assertEquals(DataUpdateService.AutoUpdateStatus
+            .AUTO_UPDATE_UNKNOWN_ERROR, checkCompressed(hash.toString()));
+    }
+
+    private void assertNotDecompressed(byte[] body) throws Exception {
+        when(connection.getInputStream())
+            .thenReturn(new ByteArrayInputStream(body));
+
+        assertEquals(DataUpdateService.AutoUpdateStatus
+            .AUTO_UPDATE_UNKNOWN_ERROR, checkCompressed(null));
+
+        assertEquals(Collections.singletonList("An unhandled error occurred " +
+            "while checking for automatic updates for engine '" + engineType +
+            "'"), logged(Level.ERROR));
+    }
+
+    /**
+     * Check for an update whose response is to be decompressed.
+     * @param hash the response's Content-MD5 header, or null to check none
+     */
+    private DataUpdateService.AutoUpdateStatus checkCompressed(String hash)
+        throws Exception {
+        when(connection.getResponseCode())
+            .thenReturn(HttpURLConnection.HTTP_OK);
+        when(connection.getHeaderField("Content-MD5")).thenReturn(hash);
+        AspectEngineDataFileDefault file = newDataFile(false, false, false);
+        file.getConfiguration().setDecompressContent(true);
+        file.getConfiguration().setVerifyMd5(hash != null);
+        return dataUpdate.checkForUpdate(engine);
+    }
+
+    private static byte[] gzip(byte[] content) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (GZIPOutputStream out = new GZIPOutputStream(bytes)) {
+            out.write(content);
+        }
+        return bytes.toByteArray();
     }
 
     private void assertStatusFailed(int status, String message)

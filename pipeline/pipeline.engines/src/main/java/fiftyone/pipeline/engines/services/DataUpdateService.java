@@ -39,9 +39,12 @@ import java.util.function.Consumer;
 public interface DataUpdateService extends Closeable, PipelineService {
 
     /**
-     * Check for an available download of a new data file, or a local data file
-     * newer than the one currently in use. If either is the case, then the
-     * engine is updated with the new data.
+     * Check for a newer data file now, and update the engine with it if there
+     * is one. The data update URL is asked where one is set, whether or not
+     * automatic updates are on. The local data file is looked at only where no
+     * URL is set, or where the one set is the Distributor's and there is no
+     * license key. To load a file that your own code put in place, call the
+     * engine's refreshData.
      * The engine does not need to be registered with the service for this
      * method to be used.
      * An error that makes the check fail is logged. To be given it instead, use
@@ -52,14 +55,19 @@ public interface DataUpdateService extends Closeable, PipelineService {
      *                           If the engine has only one data file then this
      *                           parameter is ignored
      * @return {@link AutoUpdateStatus#AUTO_UPDATE_SUCCESS} if the data file was
-     * successfully updated
+     * successfully updated, and
+     * {@link AutoUpdateStatus#AUTO_UPDATE_NO_CONFIGURATION} if the engine has no
+     * such data file
      */
     AutoUpdateStatus checkForUpdate(OnPremiseAspectEngine<? extends AspectData, ? extends AspectPropertyMetaData> engine, String dataFileIdentifier);
 
     /**
-     * Check for an available download of a new data file, or a local data file
-     * newer than the one currently in use. If either is the case, then the
-     * engine is updated with the new data.
+     * Check for a newer data file now, and update the engine with it if there
+     * is one. The data update URL is asked where one is set, whether or not
+     * automatic updates are on. The local data file is looked at only where no
+     * URL is set, or where the one set is the Distributor's and there is no
+     * license key. To load a file that your own code put in place, call the
+     * engine's refreshData.
      * The engine does not need to be registered with the service for this
      * method to be used.
      * An error that makes the check fail is logged. To be given it instead, use
@@ -67,7 +75,9 @@ public interface DataUpdateService extends Closeable, PipelineService {
      *
      * @param engine {@link AspectEngine} to try updating
      * @return {@link AutoUpdateStatus#AUTO_UPDATE_SUCCESS} if the data file was
-     * successfully updated
+     * successfully updated, and
+     * {@link AutoUpdateStatus#AUTO_UPDATE_NO_CONFIGURATION} if the engine has no
+     * such data file
      */
     AutoUpdateStatus checkForUpdate(OnPremiseAspectEngine<? extends AspectData, ? extends AspectPropertyMetaData> engine);
 
@@ -86,7 +96,9 @@ public interface DataUpdateService extends Closeable, PipelineService {
      *                throws, onError isn't called, and the errors up to then are
      *                the suppressed ones of what it throws
      * @return {@link AutoUpdateStatus#AUTO_UPDATE_SUCCESS} if the data file was
-     * successfully updated
+     * successfully updated, and
+     * {@link AutoUpdateStatus#AUTO_UPDATE_NO_CONFIGURATION} if the engine has no
+     * such data file
      * @throws IllegalArgumentException if onError is null
      * @throws UnsupportedOperationException if this service has no such check
      */
@@ -164,7 +176,12 @@ public interface DataUpdateService extends Closeable, PipelineService {
         /** The data file checking for updates has no temporary file path. */
         AUTO_UPDATE_TEMP_PATH_NOT_SET,
         /** A check failed with an error that no other status covers. */
-        AUTO_UPDATE_UNKNOWN_ERROR
+        AUTO_UPDATE_UNKNOWN_ERROR,
+        /**
+         * The engine has no data file with the identifier given, or none at
+         * all. It is returned to the caller and not reported to the callbacks.
+         */
+        AUTO_UPDATE_NO_CONFIGURATION
     }
 
     /** The result of an update, passed to those told when it completes. */
