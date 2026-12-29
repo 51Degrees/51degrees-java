@@ -42,4 +42,16 @@ public interface EvidenceKeyFilter {
      * precedence. Null if the key is not in the white list
      */
     Integer order(String key);
+
+    /**
+     * The value that a {@link DataKey} made with this filter holds for a key
+     * it includes. It is the Evidence value itself, unless only a part of the
+     * value is used.
+     * @param key the Evidence key
+     * @param value the Evidence value
+     * @return the value for the data key
+     */
+    default Object getDataKeyValue(String key, Object value) {
+        return value;
+    }
 }

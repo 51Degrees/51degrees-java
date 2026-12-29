@@ -766,6 +766,83 @@ public class CloudRequestEngineTests extends CloudRequestEngineTestsBase {
     }
 
     /**
+     * The eight query keys, a Request-Method header, and the headers that
+     * hold credentials are left out even where the cloud service lists them.
+     * The same names from the request itself are sent.
+     */
+    @Test
+    public void process_ListedKeysThatAreNeverPassedOnAreLeftOut()
+        throws Exception {
+        Map<String, Object> evidence = new HashMap<>();
+        for (String key : Arrays.asList(
+            "query.signature", "query.signature-input",
+            "query.signature-agent", "query.host", "query.protocol",
+            "query.request-method", "query.request-path",
+            "query.request-query", "header.Request-Method",
+            "header.Authorization", "header.Proxy-Authorization")) {
+            evidence.put(key, "left-out");
+        }
+        acceptEvidence(evidence.keySet());
+        evidence.put("header.host", "example.com");
+        evidence.put("header.signature", "sig");
+        evidence.put("server.request-method", "POST");
+
+        assertEquals(
+            new HashSet<>(Arrays.asList(
+                "resource=resourcekey",
+                "host=example.com",
+                "signature=sig",
+                "request-method=POST")),
+            new HashSet<>(postedItems(null, evidence)));
+    }
+
+    /**
+     * The scheme of the connection and the three headers a proxy writes about
+     * it are sent only where the cloud service lists them.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    public void process_ConnectionKeysAreSentOnlyWhereListed(boolean listed)
+        throws Exception {
+        Map<String, Object> evidence = new HashMap<>();
+        evidence.put("server.request-scheme", "https");
+        evidence.put("header.Forwarded", "f");
+        evidence.put("header.X-Origin-Proto", "o");
+        evidence.put("header.X-Forwarded-Proto", "p");
+        acceptEvidence(listed ?
+            Arrays.asList("SERVER.request-scheme", "header.forwarded",
+                "header.x-origin-proto", "header.x-forwarded-proto") :
+            Arrays.asList("query.User-Agent"));
+
+        List<String> expected = new ArrayList<>(
+            Arrays.asList("resource=resourcekey"));
+        if (listed) {
+            expected.addAll(Arrays.asList("request-scheme=https",
+                "Forwarded=f", "X-Origin-Proto=o", "X-Forwarded-Proto=p"));
+        }
+        assertEquals(
+            new HashSet<>(expected),
+            new HashSet<>(postedItems(null, evidence)));
+    }
+
+    /**
+     * The Referer header is sent up to its first '?', whether or not the
+     * cloud service lists it.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"header.referer", "query.User-Agent"})
+    public void process_RefererIsSentWithoutItsQueryString(String listed)
+        throws Exception {
+        acceptEvidence(Arrays.asList(listed));
+        Map<String, Object> evidence = new HashMap<>();
+        evidence.put("header.Referer", "page?q=1?r=2");
+
+        assertEquals(
+            new HashSet<>(Arrays.asList("resource=resourcekey", "Referer=page")),
+            new HashSet<>(postedItems(null, evidence)));
+    }
+
+    /**
      * The request carries id.email and id.salt, as the whole key or after
      * a '.', only where a Flow Element in the Pipeline accepts the key.
      * Here no Flow Element accepts them, so none is sent.

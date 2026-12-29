@@ -22,6 +22,7 @@
 
 package fiftyone.pipeline.engines.flowelements;
 
+import fiftyone.pipeline.core.data.EvidenceKeyFilter;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.flowelements.FlowElement;
 import fiftyone.pipeline.engines.caching.FlowCache;
@@ -53,6 +54,16 @@ public interface AspectEngine<
      * @param cache the cache to use
      */
     void setCache(FlowCache cache);
+
+    /**
+     * The filter for the Evidence that makes the key of the results cache. It
+     * is the Evidence the engine accepts, unless the engine overrides this
+     * because some of that Evidence changes none of its results.
+     * @return the filter
+     */
+    default EvidenceKeyFilter getCacheKeyFilter() {
+        return getEvidenceKeyFilter();
+    }
 
     /**
      * Get the tier to which the current data source belongs.

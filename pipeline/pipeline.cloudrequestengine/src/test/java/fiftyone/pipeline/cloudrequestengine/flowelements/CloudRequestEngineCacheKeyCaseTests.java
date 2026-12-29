@@ -65,7 +65,9 @@ public class CloudRequestEngineCacheKeyCaseTests
      */
     private int requestsFor(String[]... requests) throws Exception {
         evidenceKeysResponse = new JSONArray(Arrays.asList(
-            "query.User-Agent", "query.kept", "query.dotted.name")).toString();
+            "query.User-Agent", "query.kept", "query.dotted.name",
+            "query.host", "header.host", "header.request-method",
+            "header.authorization", "header.referer")).toString();
         configureMockedClient();
         final List<String> answers = new ArrayList<>(Arrays.asList(
             "{'device':{'value':'1'}}",
@@ -141,6 +143,34 @@ public class CloudRequestEngineCacheKeyCaseTests
                 c.getURL().getPath().endsWith("evidencekeys") == false),
             any(),
             any());
+    }
+
+    /**
+     * Listed Evidence that the request leaves out is not in the cache key,
+     * because two requests that differ only in it send the same values.
+     */
+    @ParameterizedTest
+    @CsvSource({"query.host,1", "header.request-method,1",
+        "header.authorization,1", "header.host,2"})
+    public void listedKey_IsInTheCacheKeyOnlyWhereItIsSent(
+        String key, int requests) throws Exception {
+        assertEquals(requests, requestsFor(
+            new String[] { key, "one" },
+            new String[] { key, "two" }));
+    }
+
+    /**
+     * Only the part of the Referer that is sent is in the cache key.
+     */
+    @ParameterizedTest
+    @CsvSource({"https://example.com/a?one,https://example.com/a?two,1",
+        "https://example.com/a?one,https://example.com/a,1",
+        "https://example.com/a?one,https://example.com/b?one,2"})
+    public void referer_IsInTheCacheKeyWithoutItsQueryString(
+        String first, String second, int requests) throws Exception {
+        assertEquals(requests, requestsFor(
+            new String[] { "header.referer", first },
+            new String[] { "header.Referer", second }));
     }
 
     @Test

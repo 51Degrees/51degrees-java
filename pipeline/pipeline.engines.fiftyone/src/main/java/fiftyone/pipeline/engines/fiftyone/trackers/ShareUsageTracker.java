@@ -27,6 +27,7 @@ import fiftyone.pipeline.core.data.DataKeyBuilder;
 import fiftyone.pipeline.core.data.DataKeyBuilderDefault;
 import fiftyone.pipeline.core.data.EvidenceKeyFilter;
 import fiftyone.pipeline.core.data.FlowData;
+import fiftyone.pipeline.core.data.PassedOnEvidence;
 import fiftyone.pipeline.engines.configuration.CacheConfiguration;
 import fiftyone.pipeline.engines.fiftyone.data.EvidenceKeyFilterShareUsage;
 import fiftyone.pipeline.engines.fiftyone.data.ShareUsageEvidence;
@@ -122,7 +123,9 @@ public class ShareUsageTracker extends TrackerBase<Date> {
                 builder.add(
                     filter.order(entry.getKey()),
                     entry.getKey(),
-                    entry.getValue());
+                    PassedOnEvidence.valueOf(
+                        entry.getKey(),
+                        entry.getValue()));
             }
         }
         return builder.build();
