@@ -24,9 +24,14 @@ package fiftyone.pipeline.core.data;
 
 import org.junit.Test;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -95,5 +100,52 @@ public class EvidenceKeyFilterAggregatorTests {
         assertTrue(filter.include("KEY1"));
         assertTrue(filter.include("key2"));
         assertFalse(filter.include("KEY2"));
+    }
+
+    /** Accepts nothing, and gives the keys it is made with for Vary. */
+    private static EvidenceKeyFilter unlisted(String... keys) {
+        return new EvidenceKeyFilter() {
+            @Override
+            public boolean include(String key) {
+                return false;
+            }
+
+            @Override
+            public Integer order(String key) {
+                return null;
+            }
+
+            @Override
+            public List<String> getUnlistedVaryKeys() {
+                return Arrays.asList(keys);
+            }
+        };
+    }
+
+    /**
+     * The keys that a filter gives for Vary apart from its list are given by
+     * an aggregator of it, at any depth, each once in any letter case.
+     */
+    @Test
+    public void EvidenceKeyFilterAggregator_UnlistedVaryKeys() {
+        EvidenceKeyFilterAggregator inner = new EvidenceKeyFilterAggregator();
+        inner.addFilter(unlisted("header.b", "header.a"));
+        filter = new EvidenceKeyFilterAggregator();
+        filter.addFilter(new EvidenceKeyFilterWhitelist(
+            Arrays.asList("header.listed")));
+        assertEquals(
+            Collections.<String>emptyList(), filter.getUnlistedVaryKeys());
+
+        filter.addFilter(inner);
+        filter.addFilter(unlisted("HEADER.A", "header.c"));
+
+        List<String> keys = new ArrayList<>();
+        for (String key : filter.getUnlistedVaryKeys()) {
+            keys.add(key.toLowerCase(Locale.ROOT));
+        }
+        Collections.sort(keys);
+        assertEquals(
+            Arrays.asList("header.a", "header.b", "header.c"), keys);
+        assertFalse(filter.include("header.a"));
     }
 }

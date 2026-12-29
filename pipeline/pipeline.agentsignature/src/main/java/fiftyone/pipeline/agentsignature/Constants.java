@@ -160,6 +160,13 @@ public final class Constants {
     /** A covered component could not be rebuilt. */
     public static final String REASON_COMPONENT_UNAVAILABLE =
         "ComponentUnavailable";
+    /**
+     * The request had no signature headers, and its query string or form holds
+     * a signature that another server passed on. It was not checked, because
+     * forwarded Evidence is not trusted.
+     */
+    public static final String REASON_FORWARDED_NOT_TRUSTED =
+        "ForwardedNotTrusted";
     /** The key directory was still being fetched. */
     public static final String REASON_DIRECTORY_PENDING = "DirectoryPending";
     /** The key directory could not be fetched or read. */

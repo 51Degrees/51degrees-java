@@ -431,8 +431,8 @@ public class ElementVerificationTests {
 
     /**
      * A header value and the scheme are trimmed of spaces and tabs and of
-     * nothing else, so the base with any other character left on differs
-     * from the one signed.
+     * nothing else. The base with any other character left on a header differs
+     * from the one signed, and a scheme with one is not known.
      */
     @Test
     public void headerAndSchemeAreTrimmedOfSpacesAndTabsOnly()
@@ -458,9 +458,14 @@ public class ElementVerificationTests {
             Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
         for (String kept : new String[]{"\u000b", "\f", "\u001f"}) {
             evidence.put("header.protocol", "https" + kept);
+            evidence.put("server.request-scheme", "https");
             assertOutcome(process(pipeline, evidence),
                 Constants.STATUS_INVALID,
                 Constants.REASON_SIGNATURE_MISMATCH);
+            evidence.remove("server.request-scheme");
+            assertOutcome(process(pipeline, evidence),
+                Constants.STATUS_UNVERIFIED,
+                Constants.REASON_COMPONENT_UNAVAILABLE);
         }
     }
 
@@ -983,7 +988,8 @@ public class ElementVerificationTests {
         closeables.add(trusted);
         assertTrue(untrusted.getEvidenceKeyFilter().include("header.signature"));
         assertTrue(untrusted.getEvidenceKeyFilter().include("server.request-path"));
-        assertFalse(untrusted.getEvidenceKeyFilter().include("query.signature"));
+        assertFalse(untrusted.getEvidenceKeyFilter().include("query.signature-agent"));
+        assertFalse(untrusted.getEvidenceKeyFilter().include("query.request-path"));
         assertTrue(trusted.getEvidenceKeyFilter().include("query.signature"));
         assertTrue(trusted.getEvidenceKeyFilter().include("query.request-path"));
         assertFalse(trusted.getEvidenceKeyFilter().include("query.other"));

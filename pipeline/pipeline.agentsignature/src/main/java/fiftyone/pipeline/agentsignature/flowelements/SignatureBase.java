@@ -40,6 +40,10 @@ final class SignatureBase {
      */
     static final String SIGNATURE_PARAMS_NAME = "@signature-params";
 
+    private static final String HTTP_PORT = ":80";
+
+    private static final String HTTPS_PORT = ":443";
+
     private SignatureBase() {
     }
 
@@ -188,6 +192,15 @@ final class SignatureBase {
     }
 
     /**
+     * Lower the case of a value.
+     * @param value the value
+     * @return the value, or null when it holds a character outside ASCII
+     */
+    static String lower(String value) {
+        return isAscii(value) ? value.toLowerCase(Locale.ROOT) : null;
+    }
+
+    /**
      * Trim a value and lower its case. The characters are looked at first,
      * because lowering the case turns the Kelvin sign U+212A into a 'k'.
      * @param value the value as the request carried it
@@ -218,11 +231,12 @@ final class SignatureBase {
      * @param host the host and any port, from the request target where it is
      *             in absolute form, and otherwise from the Host header, or
      *             the one the web server gives for an HTTP/2 request
-     * @param scheme the scheme of the request, used only to decide which
-     *               port is the default one. May be null.
+     * @param scheme http or https, used only to decide which port is the
+     *               default one, or null where the scheme is not known
      * @return the authority, or null when there is no host, which a value
-     * of only spaces or one that starts with a colon is, or when it holds a
-     * character outside ASCII
+     * of only spaces or one that starts with a colon is, when it holds a
+     * character outside ASCII, or when the scheme is not known and the port
+     * is the default one of either
      */
     static String buildAuthority(String host, String scheme) {
         if (host == null || host.isEmpty()) {
@@ -233,7 +247,6 @@ final class SignatureBase {
             authority.charAt(0) == ':') {
             return null;
         }
-        String defaultPort = "http".equals(scheme) ? ":80" : ":443";
         // An IPv6 host is written in square brackets and may carry a port
         // after the closing bracket, so only look for the port separator
         // after that bracket.
@@ -241,6 +254,12 @@ final class SignatureBase {
         int separator = authority.indexOf(':', searchFrom < 0 ? 0 : searchFrom);
         if (separator >= 0) {
             String port = authority.substring(separator);
+            if (scheme == null &&
+                (port.equals(HTTP_PORT) || port.equals(HTTPS_PORT))) {
+                return null;
+            }
+            String defaultPort = RequestScheme.HTTP.equals(scheme) ?
+                HTTP_PORT : HTTPS_PORT;
             if (port.equals(":") || port.equals(defaultPort)) {
                 authority = authority.substring(0, separator);
             }

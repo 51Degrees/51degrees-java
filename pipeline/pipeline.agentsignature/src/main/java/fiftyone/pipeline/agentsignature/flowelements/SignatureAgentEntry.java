@@ -33,6 +33,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /**
  * One member of the 'Signature-Agent' header, being a URI that says where
@@ -124,11 +125,31 @@ final class SignatureAgentEntry {
      * @param header the header value
      * @param allowLegacyForm true when the bare quoted string form, which
      *                        carries no label, is accepted
+     * @return the members parsed, or null when the header could not be read
+     */
+    static List<SignatureAgentEntry> tryParse(
+        String header,
+        boolean allowLegacyForm) {
+        return tryParse(
+            header,
+            () -> StructuredFieldParser.tryParseDictionary(header),
+            allowLegacyForm);
+    }
+
+    /**
+     * Parse the 'Signature-Agent' header, where the caller may hold it parsed
+     * as a Dictionary already.
+     * @param header the header value
+     * @param parsed gives the header parsed as a Dictionary, or null where it
+     *               is not one
+     * @param allowLegacyForm true when the bare quoted string form, which
+     *                        carries no label, is accepted
      * @return the members parsed, or null when the header could not be
      * read, which the element reports as Malformed
      */
     static List<SignatureAgentEntry> tryParse(
         String header,
+        Supplier<SfDictionary> parsed,
         boolean allowLegacyForm) {
         if (header == null) {
             return null;
@@ -153,8 +174,7 @@ final class SignatureAgentEntry {
             return result;
         }
 
-        SfDictionary dictionary =
-            StructuredFieldParser.tryParseDictionary(header);
+        SfDictionary dictionary = parsed.get();
         if (dictionary == null) {
             return null;
         }

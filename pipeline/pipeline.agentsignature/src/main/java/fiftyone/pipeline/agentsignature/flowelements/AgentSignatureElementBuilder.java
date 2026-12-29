@@ -213,9 +213,12 @@ public class AgentSignatureElementBuilder {
     }
 
     /**
-     * Set whether a signature forwarded under the query. prefix is checked.
-     * Off by default. Turn it on only in a service that receives forwarded
-     * Evidence from another server and that no browser can reach.
+     * Set whether a signature forwarded under the query. prefix is checked,
+     * and whether the scheme that a gateway gives in Forwarded,
+     * X-Origin-Proto, or X-Forwarded-Proto counts. Off by default. Turn it on
+     * only in a service of your own that only your own servers can call. A
+     * public site behind a gateway uses {@link #setFixedScheme(String)}
+     * instead.
      * @param trust true to check forwarded signatures
      * @return this builder
      */
@@ -223,6 +226,25 @@ public class AgentSignatureElementBuilder {
     public AgentSignatureElementBuilder setTrustForwardedEvidence(
         boolean trust) {
         configuration.trustForwardedEvidence = trust;
+        return this;
+    }
+
+    /**
+     * Set the scheme that every request to the site is taken to have when its
+     * signature is checked, exactly http or https. With none set, which is
+     * the default, the scheme comes from the Evidence of each request. Set it
+     * to https for a site whose gateway takes HTTPS and calls it over HTTP.
+     * @param scheme http or https, or null for none
+     * @return this builder
+     */
+    public AgentSignatureElementBuilder setFixedScheme(String scheme) {
+        if (scheme != null &&
+            RequestScheme.HTTP.equals(scheme) == false &&
+            RequestScheme.HTTPS.equals(scheme) == false) {
+            throw new IllegalArgumentException(
+                Messages.EXCEPTION_FIXED_SCHEME);
+        }
+        configuration.fixedScheme = scheme;
         return this;
     }
 

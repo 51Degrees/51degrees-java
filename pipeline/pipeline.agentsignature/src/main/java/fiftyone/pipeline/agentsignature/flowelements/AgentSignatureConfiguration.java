@@ -67,6 +67,8 @@ final class AgentSignatureConfiguration {
         Constants.DEFAULT_ALLOW_LEGACY_SIGNATURE_AGENT;
     boolean trustForwardedEvidence =
         Constants.DEFAULT_TRUST_FORWARDED_EVIDENCE;
+    /** The scheme of every request, or null for the one its Evidence gives. */
+    String fixedScheme;
     boolean allowInlineDirectory = Constants.DEFAULT_ALLOW_INLINE_DIRECTORY;
     int maxResponseBytes = Constants.DEFAULT_MAX_RESPONSE_BYTES;
     /** A key directory to fetch once at start up, or null for none. */

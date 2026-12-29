@@ -26,6 +26,7 @@ import fiftyone.pipeline.core.data.Evidence;
 import fiftyone.pipeline.core.data.EvidenceKeyFilter;
 import fiftyone.pipeline.core.data.FlowData;
 
+import javax.servlet.ServletRequest;
 import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpSession;
@@ -50,8 +51,9 @@ public interface WebRequestEvidenceServiceCore {
      * Collect all the evidence needed from the request and add to the
      * {@link FlowData} instance.
      * <p>
-     * The three signature headers are read with getHeaders, so a wrapper that
-     * changes one of them has to override that method. Where the request
+     * The three signature headers, and Forwarded, X-Origin-Proto, and
+     * X-Forwarded-Proto, are read with getHeaders, so a wrapper that changes
+     * one of them has to override that method. Where the request
      * target is in absolute form, the host is the one it names, as RFC 9112
      * section 3.2.2 describes. On Jetty the target is read from Jetty's own
      * request, which is found inside any
@@ -63,6 +65,15 @@ public interface WebRequestEvidenceServiceCore {
      * name and port that the server gives, where localhost on the default port
      * of the scheme counts as no host, because Tomcat gives it for a request
      * that names none.
+     * <p>
+     * Where an element accepts server.request-scheme, it is the scheme of the
+     * connection, which no wrapper changes. It is https where the server gives
+     * the cipher suite and the key size that the servlet specification has it
+     * give for a secure connection, and http where it gives neither, as behind
+     * a gateway that calls the server over HTTP. That a Tomcat RemoteIpValve or
+     * a Jetty ForwardedRequestCustomizer reads https from a header changes
+     * nothing. With only one of the two it is empty, because the server does
+     * not tell.
      * @param flowData to get the {@link FlowData#getEvidenceKeyFilter()} from
      *                 and add the evidence to
      * @param request the {@link HttpServletRequest} to get the evidence from
@@ -89,16 +100,24 @@ public interface WebRequestEvidenceServiceCore {
 
         private static final String HOST_HEADER = "host";
 
+        private static final String CIPHER_SUITE_ATTRIBUTE =
+            "javax.servlet.request.cipher_suite";
+
+        private static final String KEY_SIZE_ATTRIBUTE =
+            "javax.servlet.request.key_size";
+
         /**
-         * The headers whose value is a structured field, which can be sent in
-         * more than one line and is read whole.
+         * The headers that can be sent in more than one line and are read
+         * whole, being the signature headers and those in which a gateway
+         * gives the scheme it was called with.
          */
-        private static final String[] SIGNATURE_HEADERS = {
-            "signature", "signature-input", "signature-agent"
+        private static final String[] JOINED_HEADERS = {
+            "signature", "signature-input", "signature-agent",
+            "forwarded", "x-origin-proto", "x-forwarded-proto"
         };
 
-        private static boolean isSignatureHeader(String name) {
-            for (String header : SIGNATURE_HEADERS) {
+        private static boolean isJoinedHeader(String name) {
+            for (String header : JOINED_HEADERS) {
                 if (header.equalsIgnoreCase(name)) {
                     return true;
                 }
@@ -145,6 +164,27 @@ public interface WebRequestEvidenceServiceCore {
             return c == ' ' || c == '\t';
         }
 
+        /**
+         * The scheme of the connection as the server gives it, or empty where
+         * it does not tell. What isSecure and getScheme give can come from a
+         * header or from the request target, so neither is asked. The servlet
+         * specification, under SSL Attributes, has a server give two values for
+         * a secure connection. The server's own request is asked for them, so
+         * a filter's wrapper changes nothing.
+         */
+        private static String connectionScheme(HttpServletRequest request) {
+            ServletRequest inner = RequestTarget.unwrap(request);
+            if (inner == null) {
+                return "";
+            }
+            boolean cipher = inner.getAttribute(CIPHER_SUITE_ATTRIBUTE) != null;
+            boolean size = inner.getAttribute(KEY_SIZE_ATTRIBUTE) != null;
+            if (cipher && size) {
+                return "https";
+            }
+            return cipher || size ? "" : "http";
+        }
+
         @Override
         public void addEvidenceFromRequest(
             FlowData flowData,
@@ -165,7 +205,7 @@ public interface WebRequestEvidenceServiceCore {
                         continue;
                     }
                     String headerValue;
-                    if (isSignatureHeader(headerName)) {
+                    if (isJoinedHeader(headerName)) {
                         headerValue = allLines(request, headerName);
                     } else {
                         headerValue = request.getHeader(headerName);
@@ -242,6 +282,16 @@ public interface WebRequestEvidenceServiceCore {
                 flowData,
                 EVIDENCE_REQUEST_QUERY,
                 query == null ? "" : query);
+
+            // Only where an element accepts it, so that nothing else, such as
+            // usage sharing, has a value it did not have before.
+            if (flowData.getEvidenceKeyFilter()
+                .include(EVIDENCE_REQUEST_SCHEME)) {
+                checkAndAdd(
+                    flowData,
+                    EVIDENCE_REQUEST_SCHEME,
+                    connectionScheme(request));
+            }
         }
 
         /**

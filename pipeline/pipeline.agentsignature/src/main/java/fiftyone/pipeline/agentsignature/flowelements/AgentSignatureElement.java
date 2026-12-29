@@ -137,6 +137,16 @@ public final class AgentSignatureElement
         FixedValue.none(Messages.NO_VALUE_DETAIL_ABSENT);
     private static final AspectPropertyValue<OffsetDateTime> ABSENT_TIME =
         FixedValue.none(Messages.NO_VALUE_DETAIL_ABSENT);
+    // The same for a request with a signature that was passed on.
+    private static final AspectPropertyValue<String> STATUS_UNVERIFIED =
+        FixedValue.of(Constants.STATUS_UNVERIFIED);
+    private static final AspectPropertyValue<String>
+        REASON_FORWARDED_NOT_TRUSTED =
+            FixedValue.of(Constants.REASON_FORWARDED_NOT_TRUSTED);
+    private static final AspectPropertyValue<String> FORWARDED_TEXT =
+        FixedValue.none(Messages.NO_VALUE_DETAIL_FORWARDED);
+    private static final AspectPropertyValue<OffsetDateTime> FORWARDED_TIME =
+        FixedValue.none(Messages.NO_VALUE_DETAIL_FORWARDED);
     private static final AspectPropertyValue<String> PURPOSE_NOT_READ =
         FixedValue.none(Messages.NO_VALUE_PURPOSE_NOT_READ);
     private static final AspectPropertyValue<String> PURPOSE_NOT_STATED =
@@ -168,6 +178,8 @@ public final class AgentSignatureElement
     private final EvidenceKeyFilter evidenceKeyFilter;
     private final List<ElementPropertyMetaData> properties;
     private final boolean trustForwardedEvidence;
+    /** The scheme of every request, or null. */
+    private final String fixedScheme;
     private final boolean allowLegacySignatureAgent;
     private final boolean allowInlineDirectory;
     private final long waitBudgetMillis;
@@ -214,6 +226,7 @@ public final class AgentSignatureElement
         AgentSignatureConfiguration configuration) {
         super(GuardedLogger.of(logger), dataFactory);
         trustForwardedEvidence = configuration.trustForwardedEvidence;
+        fixedScheme = configuration.fixedScheme;
         allowLegacySignatureAgent = configuration.allowLegacySignatureAgent;
         allowInlineDirectory = configuration.allowInlineDirectory;
         waitBudgetMillis = configuration.waitBudgetMillis;
@@ -230,7 +243,7 @@ public final class AgentSignatureElement
         pendingDirectoriesLogged = new WarnedKeys(configuration.nanoTime);
         registries = configuration.registriesToRead(this.logger);
         evidenceKeyFilter = new AgentSignatureEvidenceKeyFilter(
-            trustForwardedEvidence);
+            trustForwardedEvidence, fixedScheme != null);
 
         List<ElementPropertyMetaData> list = new ArrayList<>();
         list.add(text(Constants.PROPERTY_STATUS));
@@ -496,7 +509,14 @@ public final class AgentSignatureElement
         }
         AgentSignatureData elementData = (AgentSignatureData) added;
         if (hasSignature == false) {
-            applyAbsent(elementData);
+            if (wasPassedOn(data)) {
+                applyNoDetail(elementData, STATUS_UNVERIFIED,
+                    REASON_FORWARDED_NOT_TRUSTED, FORWARDED_TEXT,
+                    FORWARDED_TIME);
+            } else {
+                applyNoDetail(elementData, STATUS_ABSENT,
+                    REASON_NO_SIGNATURE, ABSENT_TEXT, ABSENT_TIME);
+            }
             return;
         }
 
@@ -539,6 +559,20 @@ public final class AgentSignatureElement
                 QUERY_SIGNATURE_KEY : HEADER_SIGNATURE_KEY) ||
             hasValue(data, fromQuery ?
                 QUERY_SIGNATURE_INPUT_KEY : HEADER_SIGNATURE_INPUT_KEY);
+    }
+
+    /**
+     * Whether another server passed on a Web Bot Auth signature that this
+     * element does not check. It is asked only where no signature was found to
+     * check. The tag is looked for as text and nothing is parsed. The input
+     * comes first, because an ordinary request does not have it.
+     * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/agent-signature-element.md#a-signature-that-was-passed-on">Specification</a>
+     */
+    private static boolean wasPassedOn(FlowData data) {
+        String input = getEvidence(data, QUERY_SIGNATURE_INPUT_KEY);
+        return input != null &&
+            input.contains(Constants.TAG_WEB_BOT_AUTH) &&
+            hasValue(data, QUERY_SIGNATURE_KEY);
     }
 
     private static boolean hasValue(FlowData data, String key) {
@@ -617,10 +651,16 @@ public final class AgentSignatureElement
         AgentSignatureOutcome outcome = new AgentSignatureOutcome();
         outcome.missingDetailMessage = Messages.NO_VALUE_DETAIL_NOT_SENT;
 
+        // Every signature of the request is checked with the one resolver, so
+        // each header is parsed once.
+        FlowDataComponentResolver components = new FlowDataComponentResolver(
+            data, source, fixedScheme, trustForwardedEvidence);
         SfDictionary input = signatureHeader == null || inputHeader == null ?
-            null : StructuredFieldParser.tryParseDictionary(inputHeader);
+            null : components.getDictionary(
+                Constants.EVIDENCE_SIGNATURE_INPUT_NAME, inputHeader);
         SfDictionary signature = input == null ?
-            null : StructuredFieldParser.tryParseDictionary(signatureHeader);
+            null : components.getDictionary(
+                Constants.EVIDENCE_SIGNATURE_NAME, signatureHeader);
         if (signature == null) {
             return fail(outcome, Constants.STATUS_INVALID,
                 Constants.REASON_MALFORMED, Messages.NO_VALUE_DETAIL_MALFORMED);
@@ -637,7 +677,10 @@ public final class AgentSignatureElement
             data, source, Constants.EVIDENCE_SIGNATURE_AGENT_NAME);
         if (agentValue != null) {
             agents = SignatureAgentEntry.tryParse(
-                agentValue, allowLegacySignatureAgent);
+                agentValue,
+                () -> components.getDictionary(
+                    Constants.EVIDENCE_SIGNATURE_AGENT_NAME, agentValue),
+                allowLegacySignatureAgent);
             if (agents == null) {
                 return fail(outcome, Constants.STATUS_INVALID,
                     Constants.REASON_MALFORMED,
@@ -668,7 +711,7 @@ public final class AgentSignatureElement
             attempt.missingDetailMessage = Messages.NO_VALUE_DETAIL_NOT_SENT;
             attempt.agent = outcome.agent;
             AgentSignatureOutcome result = evaluateCandidate(
-                data, source, possible, agents, attempt, waitEnd);
+                data, components, possible, agents, attempt, waitEnd);
             if (Constants.STATUS_VERIFIED.equals(result.status)) {
                 return withRegistryCard(result, data, waitEnd);
             }
@@ -691,7 +734,7 @@ public final class AgentSignatureElement
      */
     private AgentSignatureOutcome evaluateCandidate(
         FlowData data,
-        String source,
+        ComponentResolver components,
         SignatureCandidate candidate,
         List<SignatureAgentEntry> agents,
         AgentSignatureOutcome outcome,
@@ -775,7 +818,7 @@ public final class AgentSignatureElement
         String signatureBase = SignatureBase.tryBuild(
             candidate.getCoveredComponents(),
             candidate.getSignatureParams(),
-            new FlowDataComponentResolver(data, source),
+            components,
             tooLong);
         if (signatureBase == null && tooLong[0]) {
             return fail(outcome, Constants.STATUS_UNVERIFIED,
@@ -1233,15 +1276,24 @@ public final class AgentSignatureElement
         }
     }
 
-    private static void applyAbsent(AgentSignatureData elementData) {
-        elementData.setAgentSignature(STATUS_ABSENT);
-        elementData.setAgentSignatureReason(REASON_NO_SIGNATURE);
-        elementData.setAgentSignatureAgent(ABSENT_TEXT);
-        elementData.setAgentSignatureKeyId(ABSENT_TEXT);
-        elementData.setAgentSignatureAlgorithm(ABSENT_TEXT);
-        elementData.setAgentSignatureCreated(ABSENT_TIME);
-        elementData.setAgentSignatureExpires(ABSENT_TIME);
-        elementData.setAgentSignatureNonce(ABSENT_TEXT);
+    /**
+     * Write the values of a request whose signature was not looked at, all of
+     * which are made once.
+     */
+    private static void applyNoDetail(
+        AgentSignatureData elementData,
+        AspectPropertyValue<String> status,
+        AspectPropertyValue<String> reason,
+        AspectPropertyValue<String> text,
+        AspectPropertyValue<OffsetDateTime> time) {
+        elementData.setAgentSignature(status);
+        elementData.setAgentSignatureReason(reason);
+        elementData.setAgentSignatureAgent(text);
+        elementData.setAgentSignatureKeyId(text);
+        elementData.setAgentSignatureAlgorithm(text);
+        elementData.setAgentSignatureCreated(time);
+        elementData.setAgentSignatureExpires(time);
+        elementData.setAgentSignatureNonce(text);
         elementData.setAgentSignaturePurpose(PURPOSE_NOT_READ);
         elementData.setAgentSignatureName(NO_CARD);
         elementData.setAgentSignatureProductToken(NO_CARD);
@@ -1341,11 +1393,44 @@ public final class AgentSignatureElement
 
         private final FlowData data;
         private final String source;
+        private final String fixedScheme;
+        private final boolean trustForwarded;
         private final Map<String, SfDictionary> dictionaries = new HashMap<>();
+        /** The scheme, or null where it is not known, once it is settled. */
+        private String scheme;
+        private boolean schemeSettled = false;
 
-        FlowDataComponentResolver(FlowData data, String source) {
+        FlowDataComponentResolver(
+            FlowData data,
+            String source,
+            String fixedScheme,
+            boolean trustForwarded) {
             this.data = data;
             this.source = source;
+            this.fixedScheme = fixedScheme;
+            this.trustForwarded = trustForwarded;
+        }
+
+        /**
+         * The scheme of the request that the signature describes, settled once
+         * for '@scheme', the default port of '@authority', and the start of
+         * '@target-uri'. A forwarded signature has the scheme of
+         * query.protocol, because the rest describes the request to this
+         * server.
+         * @return http or https, or null where it is not known
+         */
+        private String getScheme() {
+            if (schemeSettled == false) {
+                scheme = EVIDENCE_QUERY_PREFIX.equals(source) ?
+                    RequestScheme.ofValue(
+                        getHeader(Constants.EVIDENCE_PROTOCOL_NAME)) :
+                    RequestScheme.ofRequest(
+                        key -> getEvidence(data, key),
+                        fixedScheme,
+                        trustForwarded);
+                schemeSettled = true;
+            }
+            return scheme;
         }
 
         @Override
@@ -1391,17 +1476,10 @@ public final class AgentSignatureElement
                     if (host == null) {
                         return null;
                     }
-                    String scheme = getHeader(Constants.EVIDENCE_PROTOCOL_NAME);
-                    return SignatureBase.buildAuthority(
-                        host,
-                        scheme == null ?
-                            null : SignatureBase.trimAndLower(scheme));
+                    return SignatureBase.buildAuthority(host, getScheme());
                 }
-                case "@scheme": {
-                    String protocol = getHeader(Constants.EVIDENCE_PROTOCOL_NAME);
-                    return protocol == null ?
-                        null : SignatureBase.trimAndLower(protocol);
-                }
+                case "@scheme":
+                    return getScheme();
                 case "@method": {
                     // RFC 9421 section 2.2.1 takes the method as the request
                     // carried it, with no change to its case.
@@ -1438,39 +1516,45 @@ public final class AgentSignatureElement
          * query value, and the far more common first case is what is built.
          */
         private String resolveTargetUri() {
-            String scheme = getHeader(Constants.EVIDENCE_PROTOCOL_NAME);
+            String known = getScheme();
             String host = getHeader(Constants.EVIDENCE_HOST_NAME);
             String path = getRequestLineValue(
                 Constants.EVIDENCE_REQUEST_PATH_NAME);
             String query = getRequestLineValue(
                 Constants.EVIDENCE_REQUEST_QUERY_NAME);
-            if (scheme == null || host == null || path == null || query == null) {
+            if (known == null || host == null || path == null || query == null) {
                 return null;
             }
-            String lower = SignatureBase.trimAndLower(scheme);
-            String authority = SignatureBase.buildAuthority(host, lower);
-            if (lower == null || authority == null) {
+            String authority = SignatureBase.buildAuthority(host, known);
+            if (authority == null) {
                 return null;
             }
-            return lower + "://" + authority +
+            return known + "://" + authority +
                 (path.isEmpty() ? "/" : path) +
                 (query.isEmpty() ? "" : "?" + query);
+        }
+
+        /**
+         * The header parsed as a Dictionary, once for the request, however
+         * many of its members the signatures cover.
+         * @param name the name of the header
+         * @param header its value
+         * @return the Dictionary, or null where the header is not one
+         */
+        SfDictionary getDictionary(String name, String header) {
+            String lower = name.toLowerCase(Locale.ROOT);
+            if (dictionaries.containsKey(lower) == false) {
+                dictionaries.put(
+                    lower, StructuredFieldParser.tryParseDictionary(header));
+            }
+            return dictionaries.get(lower);
         }
 
         private String resolveDictionaryMember(
             String name,
             String header,
             String label) {
-            // Each header is parsed once, however many of its members the
-            // signature covers.
-            String lower = name.toLowerCase(Locale.ROOT);
-            SfDictionary dictionary;
-            if (dictionaries.containsKey(lower)) {
-                dictionary = dictionaries.get(lower);
-            } else {
-                dictionary = StructuredFieldParser.tryParseDictionary(header);
-                dictionaries.put(lower, dictionary);
-            }
+            SfDictionary dictionary = getDictionary(name, header);
             if (dictionary == null) {
                 return null;
             }
