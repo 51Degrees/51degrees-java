@@ -33,6 +33,7 @@ import java.net.UnknownHostException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * Gives a value of the cloud engine's data as weighted values.
@@ -43,6 +44,14 @@ final class WeightedValues {
      * The weighting of the only value of a property, which has all of it.
      */
     private static final int FULL_RAW_WEIGHTING = 65535;
+
+    /** Four numbers from 0 to 255 with dots between them. */
+    private static final Pattern IPV4 = Pattern.compile(
+        "(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9]?[0-9])(?:\\.(?!$)|$)){4}");
+
+    /** Only what an IPv6 address is written with, and at least one colon. */
+    private static final Pattern IPV6 = Pattern.compile(
+        "[0-9a-fA-F]*:[0-9a-fA-F:.]*");
 
     private WeightedValues() {
     }
@@ -73,6 +82,9 @@ final class WeightedValues {
             }
             value = property.getValue();
         }
+        if (value == null) {
+            return result;
+        }
         List<IWeightedValue<?>> weighted = new ArrayList<>();
         for (Object item : isWeighted(value)
             ? (List<?>) value
@@ -94,7 +106,8 @@ final class WeightedValues {
 
     /**
      * Give a value as a type, from its text where it is of another type, as
-     * the cloud gives each weighted value as text.
+     * the cloud gives each weighted value as text. A list with no weightings
+     * is one value, so it is only given as a list.
      * @param type the type
      * @param value the value
      * @return the value as the type
@@ -103,16 +116,20 @@ final class WeightedValues {
         if (value == null || type.isInstance(value)) {
             return value;
         }
+        if (value instanceof List) {
+            throw new IllegalArgumentException(
+                "A list can't be given as " + type.getName());
+        }
         String text = textOf(value);
         if (type.equals(String.class)) {
             return text;
-        } else if (type.equals(Boolean.class)) {
-            return Boolean.valueOf(text);
-        } else if (type.equals(Double.class)) {
+        } else if (type.equals(Boolean.class) || type.equals(boolean.class)) {
+            return booleanOf(text);
+        } else if (type.equals(Double.class) || type.equals(double.class)) {
             return Double.valueOf(text);
-        } else if (type.equals(Float.class)) {
+        } else if (type.equals(Float.class) || type.equals(float.class)) {
             return Float.valueOf(text);
-        } else if (type.equals(Integer.class)) {
+        } else if (type.equals(Integer.class) || type.equals(int.class)) {
             return Integer.valueOf(text);
         } else if (type.equals(WktString.class)) {
             return new WktString(text);
@@ -132,9 +149,19 @@ final class WeightedValues {
         return value.toString();
     }
 
+    private static Boolean booleanOf(String text) {
+        if ("true".equalsIgnoreCase(text)) {
+            return Boolean.TRUE;
+        } else if ("false".equalsIgnoreCase(text)) {
+            return Boolean.FALSE;
+        }
+        throw new IllegalArgumentException("Not true or false: " + text);
+    }
+
     private static InetAddress addressOf(String text) {
-        // An address is only digits, dots, and colons, so no name is looked up.
-        if (text.matches("[0-9a-fA-F:.]*[.:][0-9a-fA-F:.]*") == false) {
+        // getByName reads both forms as addresses and never as names.
+        if (IPV4.matcher(text).matches() == false &&
+            IPV6.matcher(text).matches() == false) {
             throw new IllegalArgumentException("Not an IP address: " + text);
         }
         try {

@@ -30,6 +30,7 @@ import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.data.IWeightedValue;
 import fiftyone.pipeline.core.data.WeightedValue;
 import fiftyone.pipeline.core.data.WktString;
+import fiftyone.pipeline.core.data.types.JavaScript;
 import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.engines.data.AspectPropertyValue;
 import fiftyone.pipeline.engines.services.MissingPropertyService;
@@ -47,6 +48,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -248,7 +250,8 @@ public class IPIntelligenceCloudEngineTests {
             assertFalse(town.hasValue());
             assertEquals("no town", town.getNoValueMessage());
             for (Class<?> type : Arrays.asList(
-                    Integer.class, InetAddress.class, Map.class)) {
+                    Integer.class, Boolean.class, InetAddress.class,
+                    Map.class)) {
                 assertThrows(
                     type.getName(),
                     IllegalArgumentException.class,
@@ -259,6 +262,72 @@ public class IPIntelligenceCloudEngineTests {
                 () -> data.getValues(
                     "registeredname",
                     new Class<?>[] {List.class, String.class}));
+        }
+    }
+
+    /**
+     * A value is given as a type only where its text is one of that type, and
+     * a list with no weightings only as a list.
+     */
+    @Test
+    public void weightedRead_readsTheTextAsTheType() {
+        Map<String, Object> held = new HashMap<>();
+        IPIntelligenceDataCloud data = mock(IPIntelligenceDataCloud.class);
+        when(data.get(any(String.class))).thenAnswer(
+            call -> held.get(call.getArgument(0, String.class)));
+        when(data.getValues(any(), any())).thenCallRealMethod();
+
+        for (Object[] row : new Object[][] {
+            {"TRUE", boolean.class, true},
+            {"false", Boolean.class, false},
+            {7, int.class, 7},
+            {"7", double.class, 7.0},
+            {"7.5", float.class, 7.5f},
+            {new JavaScript("js"), String.class, "js"},
+            {Arrays.asList("a", "b"), List.class, Arrays.asList("a", "b")},
+        }) {
+            held.put("p", row[0]);
+            assertEquals(
+                Arrays.asList(new WeightedValue<>(65535, row[2])),
+                data.getValues("p", weighted((Class<?>) row[1])).getValue());
+        }
+        for (Object[] row : new Object[][] {
+            {"1", Boolean.class},
+            {7, Boolean.class},
+            {Arrays.asList("a", "b"), String.class},
+            {"bad.example", InetAddress.class},
+            {"bad.de", InetAddress.class},
+            {"1.2.3.400", InetAddress.class},
+            {"1.2.3", InetAddress.class},
+            {"1.2.3.4.", InetAddress.class},
+            {"12345", InetAddress.class},
+            {".:1", InetAddress.class},
+            {"1:2", InetAddress.class},
+        }) {
+            held.put("p", row[0]);
+            assertThrows(
+                row[0] + " as " + row[1],
+                IllegalArgumentException.class,
+                () -> data.getValues("p", weighted((Class<?>) row[1])));
+        }
+        held.put("p", null);
+        assertFalse(data.getValues("p", weighted(String.class)).hasValue());
+    }
+
+    /**
+     * An IPv6 address is read from its text.
+     */
+    @Test
+    public void weightedRead_givesAnIpv6Address() throws Exception {
+        try (IPIntelligenceCloudEngine engine = buildEngine(
+                new PropertyMetaData("range", "String", "cat", null))) {
+            IPIntelligenceDataCloud data = process(
+                engine, "{ 'ip': { 'range': '2001:db8::1' } }");
+            assertEquals(
+                Arrays.asList(new WeightedValue<>(
+                    65535, InetAddress.getByName("2001:db8:0:0:0:0:0:1"))),
+                data.getValues(
+                    "range", weighted(InetAddress.class)).getValue());
         }
     }
 
