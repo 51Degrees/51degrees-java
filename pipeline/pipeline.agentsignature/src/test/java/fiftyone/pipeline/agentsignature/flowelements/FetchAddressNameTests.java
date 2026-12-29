@@ -142,7 +142,7 @@ public class FetchAddressNameTests {
         return new DirectoryFetcher(
             http,
             LoggerFactory.getLogger(FetchAddressNameTests.class),
-            () -> NOW,
+            System::nanoTime,
             Constants.DEFAULT_MAX_RESPONSE_BYTES,
             null,
             null,
@@ -173,6 +173,13 @@ public class FetchAddressNameTests {
     public void nameThatResolvesToANat64AddressCarryingLoopbackIsNotFetched()
         throws Exception {
         http.resolveTo(HOST, "64:ff9b::7f00:1");
+        assertNameRefused();
+    }
+
+    @Test
+    public void nameThatResolvesToSiteLocalAddressesIsNotFetched()
+        throws Exception {
+        http.resolveTo(HOST, "fec0::1", "feff::1");
         assertNameRefused();
     }
 
@@ -243,7 +250,7 @@ public class FetchAddressNameTests {
             DirectoryFetcher fetcher = new DirectoryFetcher(
                 new HttpClientDefault(),
                 LoggerFactory.getLogger(FetchAddressNameTests.class),
-                () -> NOW,
+                System::nanoTime,
                 Constants.DEFAULT_MAX_RESPONSE_BYTES,
                 null,
                 null,
@@ -288,7 +295,7 @@ public class FetchAddressNameTests {
             DirectoryFetcher fetcher = new DirectoryFetcher(
                 new HttpClientDefault(),
                 LoggerFactory.getLogger(FetchAddressNameTests.class),
-                () -> NOW,
+                System::nanoTime,
                 Constants.DEFAULT_MAX_RESPONSE_BYTES,
                 null,
                 null,
@@ -331,7 +338,7 @@ public class FetchAddressNameTests {
             DirectoryFetcher fetcher = new DirectoryFetcher(
                 new HttpClientDefault(),
                 LoggerFactory.getLogger(FetchAddressNameTests.class),
-                () -> NOW,
+                System::nanoTime,
                 Constants.DEFAULT_MAX_RESPONSE_BYTES,
                 null,
                 null,
@@ -378,7 +385,7 @@ public class FetchAddressNameTests {
         DirectoryFetcher fetcher = new DirectoryFetcher(
             new HttpClientDefault(),
             LoggerFactory.getLogger(FetchAddressNameTests.class),
-            () -> NOW,
+            System::nanoTime,
             Constants.DEFAULT_MAX_RESPONSE_BYTES,
             null,
             null,
@@ -460,7 +467,7 @@ public class FetchAddressNameTests {
                 DirectoryFetcher fetcher = new DirectoryFetcher(
                     client,
                     LoggerFactory.getLogger(FetchAddressNameTests.class),
-                    () -> NOW,
+                    System::nanoTime,
                     Constants.DEFAULT_MAX_RESPONSE_BYTES,
                     null,
                     null,

@@ -306,4 +306,60 @@ public class SignatureBaseTests {
             (name, component) -> null, tooLong));
         assertTrue(tooLong[0]);
     }
+
+    /**
+     * The components are checked in the order they are listed, so where the
+     * component 'host' passes the limit and another is listed twice or is
+     * not a string, the one that comes first decides.
+     */
+    @ParameterizedTest(name = "{0} is too long: {1}")
+    @CsvSource(quoteCharacter = '\'', value = {
+        "(\"@method\" \"host\" \"@method\"), true",
+        "(\"host\" \"host\"), true",
+        "(\"@method\" \"@method\" \"host\"), false",
+        "(\"host\" 1), true",
+        "(\"host\" method), true",
+        "(1 \"host\"), false",
+        "(method \"host\"), false"
+    })
+    public void firstComponentThatFailsDecidesTheOutcome(
+        String list, boolean expected) {
+        SfDictionary input =
+            StructuredFieldParser.tryParseDictionary("sig1=" + list);
+        assertNotNull(input);
+        SfMember member = input.get("sig1");
+        final String large = new String(
+            new char[SignatureBase.MAXIMUM_BASE_BYTES]).replace('\0', 'a');
+        boolean[] tooLong = new boolean[1];
+        assertNull(SignatureBase.tryBuild(
+            member.getInnerList(),
+            StructuredFieldSerializer.serialize(member),
+            (name, component) -> "host".equals(name) ? large : "example.com",
+            tooLong));
+        assertEquals(expected, tooLong[0]);
+    }
+
+    /**
+     * A list that repeats an identifier gives no base, and only the values
+     * before the repeat are read.
+     */
+    @Test
+    public void noValueIsReadOnceAnIdentifierIsRepeated() {
+        SfDictionary input = StructuredFieldParser.tryParseDictionary(
+            "sig1=(\"@authority\" \"host\" \"@authority\" \"@method\")");
+        assertNotNull(input);
+        SfMember member = input.get("sig1");
+        final List<String> read = new ArrayList<>();
+        boolean[] tooLong = new boolean[1];
+        assertNull(SignatureBase.tryBuild(
+            member.getInnerList(),
+            StructuredFieldSerializer.serialize(member),
+            (name, component) -> {
+                read.add(name);
+                return "example.com";
+            },
+            tooLong));
+        assertFalse(tooLong[0]);
+        assertEquals(Arrays.asList("@authority", "host"), read);
+    }
 }

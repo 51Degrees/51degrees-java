@@ -31,6 +31,7 @@ import fiftyone.pipeline.core.data.ElementPropertyMetaData;
 import fiftyone.pipeline.core.data.ElementPropertyMetaDataDefault;
 import fiftyone.pipeline.core.data.EvidenceKeyFilter;
 import fiftyone.pipeline.core.data.FlowData;
+import fiftyone.pipeline.core.data.FlowError;
 import fiftyone.pipeline.core.data.TryGetResult;
 import fiftyone.pipeline.core.data.factories.ElementDataFactory;
 import fiftyone.pipeline.core.exceptions.PipelineConfigurationException;
@@ -261,7 +262,7 @@ public final class AgentSignatureElement
         fetcher = new DirectoryFetcher(
             httpClient,
             this.logger,
-            clock,
+            configuration.nanoTime,
             configuration.maxResponseBytes,
             timer,
             resolver,
@@ -272,7 +273,7 @@ public final class AgentSignatureElement
         registryFetcher = new DirectoryFetcher(
             httpClient,
             this.logger,
-            clock,
+            configuration.nanoTime,
             configuration.maxResponseBytes,
             timer,
             resolver,
@@ -282,7 +283,7 @@ public final class AgentSignatureElement
             clientRequests);
         cache = new DirectoryCache(
             fetcher,
-            clock,
+            configuration.nanoTime,
             configuration.cacheSize,
             configuration.cacheLifetimeMillis,
             configuration.negativeCacheLifetimeMillis,
@@ -295,7 +296,7 @@ public final class AgentSignatureElement
         startReachabilityCheck(new DirectoryFetcher(
             httpClient,
             null,
-            clock,
+            configuration.nanoTime,
             configuration.maxResponseBytes,
             timer,
             resolver,
@@ -1017,9 +1018,14 @@ public final class AgentSignatureElement
         }
 
         DirectoryCache.Result lookup =
-            cache.lookup(agent, data::isStopped, waitEnd);
+            cache.lookup(
+                agent,
+                () -> shown(agent.getKeyUrl() == null ?
+                    agent.getValue() : agent.getKeyUrl(), data),
+                data::isStopped,
+                waitEnd);
         if (lookup.getOutcome() == DirectoryCache.Outcome.PENDING) {
-            logDirectoryPending(agent.getKeyUrl());
+            logDirectoryPending(agent.getKeyUrl(), data);
             return fail(outcome, Constants.STATUS_TIMEOUT,
                 Constants.REASON_DIRECTORY_PENDING,
                 Messages.NO_VALUE_DETAIL_NOT_SENT);
@@ -1053,7 +1059,8 @@ public final class AgentSignatureElement
             key, candidate.getAlgorithm());
         outcome.algorithm = algorithm.getName();
         if (algorithm.isSupported() == false) {
-            reportUnsupportedAlgorithm(algorithm.getName(), candidate.getKeyId());
+            reportUnsupportedAlgorithm(
+                algorithm.getName(), candidate.getKeyId(), data);
             return fail(outcome, Constants.STATUS_UNVERIFIED,
                 Constants.REASON_UNSUPPORTED_ALGORITHM,
                 Messages.NO_VALUE_DETAIL_NOT_SENT);
@@ -1326,7 +1333,27 @@ public final class AgentSignatureElement
         return outcome;
     }
 
-    private void reportUnsupportedAlgorithm(String algorithm, String keyId) {
+    /**
+     * Text from the request as a log entry has it. Each element of the
+     * Pipeline is given it, and can change it, as with the text of an error.
+     * It is then made printable and cut to a length. What the element does
+     * uses the text as it was sent.
+     */
+    private String shown(String text, FlowData data) {
+        String shown;
+        try {
+            shown = errorMessage(
+                new FlowError.Default(new Exception(text), this), data);
+        } catch (RuntimeException e) {
+            shown = NOT_PRINTED;
+        }
+        return DirectoryFetcher.loggable(shown);
+    }
+
+    private void reportUnsupportedAlgorithm(
+        String algorithm,
+        String keyId,
+        FlowData data) {
         if (Constants.ALGORITHM_HMAC_SHA256.equals(algorithm) == false) {
             return;
         }
@@ -1340,17 +1367,17 @@ public final class AgentSignatureElement
             // agent, worth an operator's eye once an hour for each key.
             logger.warn(String.format(
                 Locale.ROOT, Messages.LOG_SHARED_SECRET_ALGORITHM,
-                algorithm, DirectoryFetcher.loggable(keyId)));
+                algorithm, shown(keyId, data)));
             return;
         }
         if (logger.isDebugEnabled()) {
             logger.debug(String.format(
                 Locale.ROOT, Messages.LOG_SHARED_SECRET_ALGORITHM,
-                algorithm, DirectoryFetcher.loggable(keyId)));
+                algorithm, shown(keyId, data)));
         }
     }
 
-    private void logDirectoryPending(String keyUrl) {
+    private void logDirectoryPending(String keyUrl, FlowData data) {
         // The first Timeout an hour for each directory is a warning, so a slow
         // or unreachable directory shows in production logs. Every one after
         // that is debug, because one line per request would drown the log.
@@ -1358,13 +1385,13 @@ public final class AgentSignatureElement
             pendingDirectoriesLogged.add(keyUrl)) {
             logger.warn(String.format(
                 Locale.ROOT, Messages.LOG_DIRECTORY_PENDING,
-                DirectoryFetcher.loggable(keyUrl), waitBudgetMillis));
+                shown(keyUrl, data), waitBudgetMillis));
             return;
         }
         if (logger.isDebugEnabled()) {
             logger.debug(String.format(
                 Locale.ROOT, Messages.LOG_DIRECTORY_PENDING,
-                DirectoryFetcher.loggable(keyUrl), waitBudgetMillis));
+                shown(keyUrl, data), waitBudgetMillis));
         }
     }
 

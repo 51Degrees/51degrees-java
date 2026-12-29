@@ -62,7 +62,7 @@ public class DidHttpException extends IOException {
 
     /**
      * The body the service answered with. Where {@link DidClient} made the
-     * request, the license key, sealed result and transaction it sent are
+     * request, the license key, sealed result, and transaction it sent are
      * each replaced in full by {@code [hidden]}.
      * @return the body, never null
      */

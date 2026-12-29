@@ -44,8 +44,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 /**
  * The addresses a key directory is fetched from. A fetch connects only to
  * an address the IANA IPv4 and IPv6 Special-Purpose Address Registries do
- * not mark as not globally reachable, and never to a multicast address. An
- * IPv6 address that carries an IPv4 address must pass for that IPv4
+ * not mark as not globally reachable, and never to a multicast or IPv6
+ * site-local address. An IPv6 address that carries an IPv4 address must pass for that IPv4
  * address too. The rule applies to an address written in the URI and to
  * each address a name gives. A request whose directory may not be fetched
  * reports Unverified with reason DirectoryUnavailable, no request is made,
@@ -132,7 +132,7 @@ public class FetchAddressTests {
         DirectoryEntry entry = new DirectoryFetcher(
             http,
             LoggerFactory.getLogger(FetchAddressTests.class),
-            () -> NOW,
+            System::nanoTime,
             Constants.DEFAULT_MAX_RESPONSE_BYTES,
             null,
             null).fetch(url, Constants.AGENT_TYPE_DIRECTORY, 5000);
@@ -217,6 +217,16 @@ public class FetchAddressTests {
     @Test
     public void ipv6LinkLocalIsNotFetched() throws Exception {
         assertRefused("https://[fe80::1]");
+    }
+
+    @Test
+    public void ipv6SiteLocalIsNotFetched() throws Exception {
+        assertRefused("https://[fec0::1]");
+    }
+
+    @Test
+    public void ipv6SiteLocalAtItsTopIsNotFetched() throws Exception {
+        assertRefused("https://[feff::1]");
     }
 
     @Test
@@ -323,7 +333,7 @@ public class FetchAddressTests {
             DirectoryEntry entry = new DirectoryFetcher(
                 new fiftyone.pipeline.engines.services.HttpClientDefault(),
                 LoggerFactory.getLogger(FetchAddressTests.class),
-                () -> NOW,
+                System::nanoTime,
                 Constants.DEFAULT_MAX_RESPONSE_BYTES,
                 null,
                 null).fetch(origin + Constants.DIRECTORY_PATH,

@@ -32,6 +32,7 @@ import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.core.flowelements.PipelineBuilder;
 import fiftyone.pipeline.engines.services.DataUploader;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.ILoggerFactory;
 import org.slf4j.LoggerFactory;
@@ -83,8 +84,8 @@ public class ShareUsageParameterTests {
     }
 
     /**
-     * Accepts query.user-agent and the form parameter query.used-form-field,
-     * so the Pipeline uses them.
+     * Accepts the keys it is given, or query.user-agent and the form
+     * parameter query.used-form-field, so the Pipeline uses them.
      */
     private static class Acceptor
         extends FlowElementBase<ElementData, ElementPropertyMetaData> {
@@ -93,9 +94,17 @@ public class ShareUsageParameterTests {
         protected Class<ElementData> getDataType() {
             return ElementData.class;
         }
+
+        private final List<String> keys;
+
         Acceptor() {
+            this("query.user-agent", "query.used-form-field");
+        }
+
+        Acceptor(String... keys) {
             super(LoggerFactory.getLogger(Acceptor.class),
                 (flowData, element) -> null);
+            this.keys = Arrays.asList(keys);
         }
 
         @Override
@@ -109,8 +118,7 @@ public class ShareUsageParameterTests {
 
         @Override
         public EvidenceKeyFilter getEvidenceKeyFilter() {
-            return new EvidenceKeyFilterWhitelist(
-                Arrays.asList("query.user-agent", "query.used-form-field"));
+            return new EvidenceKeyFilterWhitelist(keys);
         }
 
         @Override
@@ -245,5 +253,50 @@ public class ShareUsageParameterTests {
         String record = share(options);
 
         assertTrue(record.contains("form-accepted-value"), record);
+    }
+
+    /**
+     * A Flow Element before usage sharing accepts a sealed result, its page,
+     * and a campaign. Only the campaign is sent.
+     * @param shareAll whether all Evidence is shared
+     * @param inRequest whether the values are in the web request rather than
+     *                  the Evidence
+     */
+    @ParameterizedTest
+    @CsvSource({"false,false", "false,true", "true,false", "true,true"})
+    public void sealedResultAndItsPage_AcceptedByAnElement_NotSent(
+        boolean shareAll, boolean inRequest) throws Exception {
+        Map<String, Object> parameters = new HashMap<>();
+        parameters.put("query.humanconfidence", "sealed-value");
+        parameters.put("query.humanconfidencepage", "page-value");
+        parameters.put("query.campaign", "campaign-value");
+
+        Capture capture = new Capture();
+        ShareUsageBuilder builder = new ShareUsageBuilder(
+            loggerFactory,
+            capture);
+        builder.setMinimumEntriesPerMessage(1);
+        builder.setShareAllEvidence(shareAll);
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+                .addFlowElement(
+                    new Acceptor(parameters.keySet().toArray(new String[0])))
+                .addFlowElement(builder.build())
+                .setAutoCloseElements(true)
+                .build();
+                FlowData data = pipeline.createFlowData()) {
+            if (inRequest) {
+                data.addEvidence(WEB_REQUEST, parameters);
+            } else {
+                for (Map.Entry<String, Object> entry : parameters.entrySet()) {
+                    data.addEvidence(entry.getKey(), entry.getValue());
+                }
+            }
+            data.process();
+        }
+
+        String record = capture.text();
+        assertTrue(record.contains("campaign-value"), record);
+        assertFalse(record.contains("sealed-value"), record);
+        assertFalse(record.contains("page-value"), record);
     }
 }

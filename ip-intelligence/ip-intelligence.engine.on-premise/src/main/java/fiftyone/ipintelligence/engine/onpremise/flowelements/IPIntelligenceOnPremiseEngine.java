@@ -308,17 +308,39 @@ public class IPIntelligenceOnPremiseEngine
 
     @Override
     public java.util.Date getDataFilePublishedDate(String dataFileIdentifier) {
+        return publishedDate(callEngine(EngineBaseSwig::getPublishedTime));
+    }
+
+    /**
+     * {@inheritDoc}
+     * The date is read by the native code from the header of the file. No
+     * data is loaded, and the data this engine has loaded is not used.
+     * @throws RuntimeException if the file cannot be opened, is not a data
+     * file this engine reads, or has a published date that is empty or is not
+     * a day of the calendar
+     */
+    @Override
+    public java.util.Date getPublishedDateFromFile(
+        String dataFileIdentifier,
+        String filePath) {
+        return publishedDate(EngineIpiSwig.getPublishedTimeFromFile(filePath));
+    }
+
+    /**
+     * The published date as the start of that day in the local time zone,
+     * whatever the time of day it is read, so two dates read from the same
+     * data file are equal.
+     * @param value the published date from the native engine
+     * @return the published date
+     */
+    static java.util.Date publishedDate(Date value) {
         Calendar calendar = Calendar.getInstance();
-        Date value = callEngine(EngineBaseSwig::getPublishedTime);
+        calendar.clear();
         // java.util.Calendar month is 0 based where January = 0
         calendar.set(
             value.getYear(),
             value.getMonth() - 1,
             value.getDay());
-        calendar.set(Calendar.MILLISECOND, 0);
-        calendar.set(Calendar.SECOND, 0);
-        calendar.set(Calendar.MINUTE, 0);
-        calendar.set(Calendar.HOUR, 0);
         return calendar.getTime();
     }
 
@@ -334,7 +356,7 @@ public class IPIntelligenceOnPremiseEngine
         calendar.set(Calendar.MILLISECOND, 0);
         calendar.set(Calendar.SECOND, 0);
         calendar.set(Calendar.MINUTE, rand.nextInt(60));
-        calendar.set(Calendar.HOUR, 12);
+        calendar.set(Calendar.HOUR_OF_DAY, 12);
         return calendar.getTime();
     }
 

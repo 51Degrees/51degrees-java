@@ -84,13 +84,15 @@ final class AgentSignatureConfiguration {
     /** The default for {@link #maximumLookups}. */
     static final int MAXIMUM_LOOKUPS = 16;
     /**
-     * The source of the current time. The tests replace it so that
-     * signatures whose times are fixed can be checked whatever the date.
+     * The source of the current time, which created and expires are compared
+     * with. The tests replace it so that signatures whose times are fixed
+     * can be checked whatever the date.
      */
     Supplier<Instant> clock = Instant::now;
     /**
-     * The time that the keys warned of are remembered by, which setting the
-     * system clock does not change. The tests replace it.
+     * The time that the age of a key directory, a card, a failed fetch,
+     * and a key warned of is measured by, which setting the system clock does
+     * not change. The tests replace it.
      */
     LongSupplier nanoTime = System::nanoTime;
     /**

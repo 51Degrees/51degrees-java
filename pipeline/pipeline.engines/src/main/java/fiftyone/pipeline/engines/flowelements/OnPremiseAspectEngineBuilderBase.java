@@ -37,9 +37,11 @@ import java.io.IOException;
 import java.nio.file.*;
 import java.nio.file.attribute.PosixFilePermission;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 
 import static org.apache.commons.lang3.BooleanUtils.isFalse;
 
@@ -208,6 +210,13 @@ public abstract class OnPremiseAspectEngineBuilderBase<
                         builderName.substring(
                             0, builderName.length() - "Builder".length()) :
                         builderName);
+                ((AspectEngineDataFileDefault) dataFile)
+                    .setPublishedDateReader(getPublishedDateReader());
+                if (isLicenseKeyRequired(dataFileConfig)) {
+                    ((AspectEngineDataFileDefault) dataFile)
+                        .setUrlNeedingLicenseKey(
+                            dataFileConfig.getDataUpdateUrl());
+                }
             }
 
             if (dataFileConfig.getAutomaticUpdatesEnabled() ||
@@ -302,6 +311,17 @@ public abstract class OnPremiseAspectEngineBuilderBase<
      */
     protected boolean isLicenseKeyRequired(DataFileConfiguration dataFileConfig) {
         return false;
+    }
+
+    /**
+     * The function that reads the published date of a data file from its
+     * header without loading it, given the path of the file. The update on
+     * start-up uses it, as it runs before the engine is created. Engines
+     * whose native library can read the header override this.
+     * @return the function, or null if the date cannot be read
+     */
+    protected Function<String, Date> getPublishedDateReader() {
+        return null;
     }
 
     private static boolean hasLicenseKey(DataFileConfiguration dataFileConfig) {

@@ -49,7 +49,6 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
@@ -188,6 +187,10 @@ public final class DidClient {
 
     private final String resourceKey;
     private final String licenseKey;
+    /** Hides the License Key in an error. */
+    private final HiddenText hidden;
+    /** Hides both keys in the error for a redirect. */
+    private final HiddenText bothHidden;
     private final String endpoint;
     private final HttpTransport transport;
     private final Clock clock;
@@ -241,6 +244,8 @@ public final class DidClient {
     private DidClient(Builder builder) {
         this.resourceKey = builder.resourceKey;
         this.licenseKey = blankToNull(builder.licenseKey);
+        this.hidden = new HiddenText(licenseKey);
+        this.bothHidden = new HiddenText(licenseKey, resourceKey);
         this.endpoint = resolveEndpoint(builder.endpoint);
         this.transport =
             transportOrDefault(builder.transport, builder.executor);
@@ -464,14 +469,16 @@ public final class DidClient {
         if (since != null) {
             url += "?datetime=" + encode(since.toString());
         }
-        send("GET", url, null).whenComplete((response, failure) -> {
+        send("GET", url, null, bothHidden)
+                .whenComplete((response, failure) -> {
             List<SigningKey> answer = null;
-            Throwable error = unwrap(failure);
+            // What send fails with holds the error already.
+            Throwable error = failure;
             if (error == null) {
                 try {
-                    answer = readKeys(response, licenseKey);
+                    answer = readKeys(response, hidden);
                 } catch (DidHttpException unreadable) {
-                    error = unreadable;
+                    error = new CompletionException(unreadable);
                 }
             }
             List<SigningKey> merged = null;
@@ -490,7 +497,7 @@ public final class DidClient {
             if (error == null) {
                 promise.complete(merged);
             } else {
-                promise.completeExceptionally(new CompletionException(error));
+                promise.completeExceptionally(error);
             }
         });
         return promise;
@@ -498,26 +505,26 @@ public final class DidClient {
 
     /**
      * The key list a key endpoint answer carries. The License Key, where
-     * the client has one, is hidden in any error.
+     * the client has one, is hidden in it and in any error.
      */
     private static List<SigningKey> readKeys(
-            HttpTransport.Response response, String licence)
+            HttpTransport.Response response, HiddenText hidden)
             throws DidHttpException {
         if (response.getStatusCode() != 200) {
-            throw httpError("The public key list", response, licence);
+            throw httpError("The public key list", response, hidden);
         }
         try {
-            return parseKeys(response.getBody());
+            return parseKeys(hidden.hideInJson(response.getBody()));
         } catch (JSONException unreadable) {
             throw new DidHttpException(
                 "The public key list could not be read: "
-                + hide(unreadable.getMessage(), licence),
-                response.getStatusCode(), hide(response.getBody(), licence));
+                + hidden.hide(unreadable.getMessage()),
+                response.getStatusCode(), hidden.hide(response.getBody()));
         } catch (DateTimeException unreadable) {
             throw new DidHttpException(
                 "The public key list could not be read: "
-                + hide(unreadable.getMessage(), licence),
-                response.getStatusCode(), hide(response.getBody(), licence));
+                + hidden.hide(unreadable.getMessage()),
+                response.getStatusCode(), hidden.hide(response.getBody()));
         }
     }
 
@@ -962,18 +969,18 @@ public final class DidClient {
             // keep owid as a compatibility alias.
             String encoded = encode(fodId);
             final String licence = withLicence ? licenseKey : null;
-            final String hidden = licenseKey;
             CompletableFuture<HttpTransport.Response> sent;
             if (licence != null) {
                 String form = "resource=" + encode(resourceKey)
                     + "&51did=" + encoded + "&owid=" + encoded
                     + "&license=" + encode(licence);
                 sent = send("POST", endpoint + "id/verify",
-                    form.getBytes(StandardCharsets.UTF_8));
+                    form.getBytes(StandardCharsets.UTF_8), bothHidden);
             } else {
                 sent = send("GET", endpoint + "id/verify/"
                     + encode(resourceKey)
-                    + "?51did=" + encoded + "&owid=" + encoded, null);
+                    + "?51did=" + encoded + "&owid=" + encoded, null,
+                    bothHidden);
             }
             return sent.thenApply(response -> readVerify(response, hidden));
         } catch (RuntimeException refused) {
@@ -982,30 +989,45 @@ public final class DidClient {
     }
 
     /**
-     * The typed answer a verify endpoint answer carries, with the licence
-     * key the client holds, or null, hidden in any error.
+     * The typed answer a verify endpoint answer carries, with the license
+     * key the client holds, or null, hidden in it and in any error.
      */
     private static Verification readVerify(
-            HttpTransport.Response response, String licence) {
+            HttpTransport.Response response, HiddenText hidden) {
+        // The answer is read as it came, and the result is made from the
+        // body with the License Key hidden.
         JSONObject json = asObject(response.getBody());
+        String body = hidden.hideInJson(response.getBody());
+        JSONObject shown = json == null ? null : asObject(body);
         int status = response.getStatusCode();
         // Only a 200 can say valid. The cloud answers a signature that
         // fails with a 400 holding valid false, so a 400 holding valid is
         // invalid whatever valid says, and nothing else is read from it.
-        if (status == 200 && json != null && json.has("valid")) {
-            return Verification.parse(json, response.getBody());
+        if (status == 200 && shown != null && shown.has("valid")) {
+            try {
+                return Verification.parse(shown, body);
+            } catch (JSONException unreadable) {
+                // A valid that is not true or false.
+                String message = hidden.hide(unreadable.getMessage());
+                if (Objects.equals(message, unreadable.getMessage())) {
+                    throw unreadable;
+                }
+                JSONException error = new JSONException(message);
+                error.setStackTrace(unreadable.getStackTrace());
+                throw error;
+            }
         }
         if (status == 400 && json != null) {
             if (json.has("valid")) {
-                return Verification.invalid(response.getBody());
+                return Verification.invalid(body);
             }
             if (json.has("errors")) {
                 throw new IllegalArgumentException(
-                    hide(errorsText(json), licence));
+                    hidden.hide(errorsText(response.getBody())));
             }
         }
         throw new CompletionException(
-            httpError("Signature verification", response, licence));
+            httpError("Signature verification", response, hidden));
     }
 
     // ----- Redeem -----
@@ -1096,27 +1118,29 @@ public final class DidClient {
                 form.append("&license=").append(encode(licenseKey));
             }
             String url = endpoint + "id/redeem";
+            final HiddenText sentHidden =
+                new HiddenText(licenseKey, sealedResult, transaction);
             return send("POST", url,
-                form.toString().getBytes(StandardCharsets.UTF_8))
-                .thenApply(response ->
-                    readRedeem(response, sealedResult, transaction));
+                form.toString().getBytes(StandardCharsets.UTF_8),
+                new HiddenText(
+                    licenseKey, resourceKey, sealedResult, transaction))
+                .thenApply(response -> readRedeem(response, sentHidden));
         } catch (RuntimeException refused) {
             return failed(refused);
         }
     }
 
     /**
-     * The typed result a redeem answer carries. The request sent the
-     * License Key, the sealed result and the transaction, and the answer
-     * can name any of them, so each is hidden in any error.
+     * The typed result a redeem answer carries. The License Key, the sealed
+     * result, and the transaction the request sent are each hidden in any
+     * error, and in the null reason of the result. The License Key is hidden
+     * in all of the result.
      */
     private RedeemResult readRedeem(
-            HttpTransport.Response response,
-            String sealedResult,
-            String transaction) {
+            HttpTransport.Response response, HiddenText sentHidden) {
         return readRedeemAnswer(
             response,
-            new String[] { licenseKey, sealedResult, transaction },
+            sentHidden,
             endpoint,
             new RedeemReader<RedeemResult>() {
                 @Override
@@ -1140,7 +1164,9 @@ public final class DidClient {
          * @param statusCode the HTTP status, 200 or 503
          * @param json       the body as a JSON object, or null where it is
          *                   not one
-         * @param raw        the body as received
+         * @param raw        the body with the License Key hidden, and with
+         *                   the values the request sent hidden in its null
+         *                   reason
          * @return the typed result
          */
         T read(int statusCode, JSONObject json, String raw);
@@ -1154,30 +1180,34 @@ public final class DidClient {
      *
      * @param <T>          the typed result
      * @param response     the answer
-     * @param hidden      the License Key, sealed result and transaction
-     *                     the request sent
+     * @param hidden       hides the License Key, sealed result, and
+     *                     transaction the request sent
      * @param notSupported the API base a 404 names, or null
      * @param reader       reads the typed result
      * @return the typed result
      */
     static <T> T readRedeemAnswer(
             HttpTransport.Response response,
-            String[] hidden,
+            HiddenText hidden,
             String notSupported,
             RedeemReader<T> reader) {
         int status = response.getStatusCode();
-        JSONObject json = asObject(response.getBody());
         switch (status) {
             case 200:
             case 503:
-                // A reader reads nothing from a 503 body, and reads a 200
-                // body that is not a JSON object as unreadable, so neither
-                // fails the future.
-                return reader.read(status, json, response.getBody());
+                // A reader reads nothing from a 503 body, and reads a 200 body
+                // that is not a JSON object as unreadable, so neither fails
+                // the future. Outside a null reason only the License Key is
+                // hidden.
+                String body = hidden.hideInJson(response.getBody());
+                return reader.read(status, asObject(body), body);
             case 400:
+                JSONObject json = asObject(response.getBody());
                 if (json != null && json.has("errors")) {
+                    // The values are looked for together in the text as it
+                    // came.
                     throw new IllegalArgumentException(
-                        hide(errorsText(json), hidden));
+                        hidden.hide(errorsText(response.getBody())));
                 }
                 throw new CompletionException(
                     httpError("Redemption", response, hidden));
@@ -1185,7 +1215,7 @@ public final class DidClient {
                 if (notSupported != null) {
                     throw new CompletionException(
                         new DidNotSupportedException(notSupported,
-                            hide(response.getBody(), hidden)));
+                            hidden.hide(response.getBody())));
                 }
                 throw new CompletionException(
                     httpError("Redemption", response, hidden));
@@ -1198,8 +1228,8 @@ public final class DidClient {
     // ----- HTTP -----
 
     private CompletableFuture<HttpTransport.Response> send(
-            String method, String url, byte[] body) {
-        return send(transport, method, url, body, resourceKey, licenseKey);
+            String method, String url, byte[] body, HiddenText hidden) {
+        return send(transport, method, url, body, hidden);
     }
 
     /**
@@ -1207,19 +1237,21 @@ public final class DidClient {
      * Every failure arrives through the future. A redirect is a failure,
      * a {@link DidHttpException} that names the endpoint and the status,
      * and the client never follows it. See the 51Did specification,
-     * "Calls to the remote server".
+     * "Calls to the remote server". An error of the transport is passed on
+     * as it is, as the cause of a {@link CompletionException} whose message
+     * has the values hidden.
      *
      * @param transport the transport to send through
      * @param method    the HTTP method
      * @param url       the full URL
      * @param body      the form body, or null for none
-     * @param hidden    the keys and values the request carries, each
-     *                  hidden in full in the error for a redirect
+     * @param hidden    hides the keys and values the request carries in
+     *                  the messages of the errors made here
      * @return the answer
      */
     static CompletableFuture<HttpTransport.Response> send(
             HttpTransport transport, String method, String url, byte[] body,
-            final String... hidden) {
+            final HiddenText hidden) {
         Map<String, String> headers = new LinkedHashMap<String, String>();
         headers.put("User-Agent", USER_AGENT);
         headers.put("Accept", "application/json");
@@ -1232,17 +1264,22 @@ public final class DidClient {
                 new HttpTransport.Request(method, url, headers, body));
             if (sent == null) {
                 return failed(new IOException(
-                    "The transport answered no future for " + url + "."));
+                    hidden.hide(
+                        "The transport answered no future for " + url + ".")));
             }
             final String route = withoutQuery(url);
-            return sent.thenApply(response -> {
+            return sent.handle((response, failure) -> {
+                if (failure != null) {
+                    throw holder(failure, hidden);
+                }
                 int status = response.getStatusCode();
                 if (status >= 300 && status < 400) {
                     throw new CompletionException(new DidHttpException(
-                        hide(route + " answered with a redirect, HTTP "
-                            + status + ", which is not followed.", hidden),
+                        hidden.hide(route
+                            + " answered with a redirect, HTTP "
+                            + status + ", which is not followed."),
                         status,
-                        hide(response.getBody(), hidden)));
+                        hidden.hide(response.getBody())));
                 }
                 return response;
             });
@@ -1250,8 +1287,30 @@ public final class DidClient {
             // A transport that throws where it should have failed its
             // future is still reported through the future, so a caller has
             // one place to look.
-            return failed(broken);
+            return failed(holder(broken, hidden));
         }
+    }
+
+    /**
+     * The exception that holds an error of the transport, whose message is
+     * what the error says with the values hidden. Where the transport fails
+     * with a {@link CompletionException} that has a cause, as a stage after
+     * another future does, the error is that cause.
+     */
+    private static CompletionException holder(
+            Throwable failure, HiddenText hidden) {
+        Throwable error =
+            failure.getClass() == CompletionException.class
+                && failure.getCause() != null
+                ? failure.getCause()
+                : failure;
+        String text;
+        try {
+            text = hidden.hide(error.toString());
+        } catch (Throwable unreadable) {
+            text = error.getClass().getName();
+        }
+        return new CompletionException(text, error);
     }
 
     /**
@@ -1265,15 +1324,6 @@ public final class DidClient {
             ? cause
             : new CompletionException(cause));
         return answer;
-    }
-
-    /** The real failure behind a {@link CompletionException}, or null. */
-    private static Throwable unwrap(Throwable failure) {
-        if (failure instanceof CompletionException
-                && failure.getCause() != null) {
-            return failure.getCause();
-        }
-        return failure;
     }
 
     /**
@@ -1304,14 +1354,14 @@ public final class DidClient {
     }
 
     /**
-     * An error whose message summarises the body. Each value given, being
-     * the License Key, sealed result or transaction the request sent, is
+     * An error whose message summarises the body. Each value to hide, being
+     * the License Key, sealed result, or transaction the request sent, is
      * hidden in the body before the summary is cut short, and the error
      * carries the body with the values hidden.
      */
     private static DidHttpException httpError(
-            String what, HttpTransport.Response response, String... values) {
-        String body = hide(response.getBody(), values);
+            String what, HttpTransport.Response response, HiddenText hidden) {
+        String body = hidden.hide(response.getBody());
         String summary = body != null && body.length() > 200 ?
             body.substring(0, 200) :
             body;
@@ -1326,111 +1376,6 @@ public final class DidClient {
         return query < 0 ? url : url.substring(0, query);
     }
 
-    /** What replaces a License Key, sealed result or transaction. */
-    private static final String HIDDEN = "[hidden]";
-
-    /**
-     * The text with each value replaced in full by {@link #HIDDEN}. Each
-     * value is replaced as written, URL encoded as a form encodes it,
-     * percent encoded with a space as {@code %20}, each with upper and
-     * lower case escapes, and JSON escaped as org.json, Newtonsoft and
-     * System.Text.Json write it. All the forms of all the values are
-     * replaced longest first, so a value that holds another is replaced
-     * whole.
-     */
-    private static String hide(String text, String... values) {
-        if (text == null || values == null) {
-            return text;
-        }
-        List<String> forms = new ArrayList<String>();
-        for (String value : values) {
-            if (value == null || value.isEmpty()) {
-                continue;
-            }
-            for (String form : formsOf(value)) {
-                if (form.isEmpty() == false && forms.contains(form) == false) {
-                    forms.add(form);
-                }
-            }
-        }
-        Collections.sort(forms, new Comparator<String>() {
-            @Override
-            public int compare(String a, String b) {
-                return b.length() - a.length();
-            }
-        });
-        String result = text;
-        for (String form : forms) {
-            result = result.replace(form, HIDDEN);
-        }
-        return result;
-    }
-
-    /** The forms of one value that {@link #hide} replaces. */
-    private static List<String> formsOf(String value) {
-        List<String> forms = new ArrayList<String>();
-        forms.add(value);
-        String encoded = encode(value);
-        String percent = encoded.replace("+", "%20");
-        for (String form : new String[] { encoded, percent }) {
-            forms.add(form);
-            forms.add(lowerCaseEscapes(form));
-        }
-        String quoted = JSONObject.quote(value);
-        String json = quoted.substring(1, quoted.length() - 1);
-        forms.add(json);
-        forms.add(json.replace("/", "\\/"));
-        forms.add(jsonEscaped(value, true));
-        forms.add(jsonEscaped(value, false));
-        return forms;
-    }
-
-    /**
-     * The URL or percent encoded text with each escape in lower case, as
-     * some services write them.
-     */
-    private static String lowerCaseEscapes(String encoded) {
-        StringBuilder result = new StringBuilder(encoded.length());
-        for (int i = 0; i < encoded.length(); i++) {
-            char c = encoded.charAt(i);
-            result.append(c);
-            if (c == '%' && i + 2 < encoded.length()) {
-                result.append(Character.toLowerCase(encoded.charAt(i + 1)));
-                result.append(Character.toLowerCase(encoded.charAt(i + 2)));
-                i += 2;
-            }
-        }
-        return result.toString();
-    }
-
-    /** The characters System.Text.Json writes as they are by default. */
-    private static final String JSON_PLAIN =
-        " !#$%()*,-./:;=?@[]^_{|}~";
-
-    /**
-     * The text as System.Text.Json writes it by default. Each character
-     * other than an ASCII letter, a digit or one of {@link #JSON_PLAIN} is
-     * written as a backslash, the letter u and four hexadecimal digits, in
-     * upper or lower case.
-     */
-    private static String jsonEscaped(String value, boolean upperCase) {
-        StringBuilder result = new StringBuilder(value.length() * 6);
-        for (int i = 0; i < value.length(); i++) {
-            char c = value.charAt(i);
-            boolean plain = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
-                || (c >= '0' && c <= '9')
-                || JSON_PLAIN.indexOf(c) >= 0;
-            if (plain) {
-                result.append(c);
-            } else {
-                String hex = Integer.toHexString(0x10000 | c).substring(1);
-                result.append('\\').append('u').append(
-                    upperCase ? hex.toUpperCase(Locale.ROOT) : hex);
-            }
-        }
-        return result.toString();
-    }
-
     /** The body as a JSON object, or null when it is not one. */
     private static JSONObject asObject(String body) {
         try {
@@ -1440,8 +1385,13 @@ public final class DidClient {
         }
     }
 
-    /** The cloud's {@code errors} array as one message. */
-    private static String errorsText(JSONObject json) {
+    /**
+     * The cloud's {@code errors} array as one message, with each number as
+     * the cloud wrote it.
+     */
+    private static String errorsText(String body) {
+        JSONObject json =
+            new JSONObject(HiddenText.withNumbersAsText(body));
         JSONArray errors = json.optJSONArray("errors");
         if (errors == null) {
             return json.toString();
