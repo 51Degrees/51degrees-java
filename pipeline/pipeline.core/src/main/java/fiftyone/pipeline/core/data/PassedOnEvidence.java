@@ -35,7 +35,7 @@ import java.util.Set;
  * Cloud Request Engine, the Usage Sharing Element, and the JavaScript Builder
  * Element. A Flow Element that accepts one of the keys for its own use still
  * gets it. Keys are compared without regard to case.
- * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/advertize-accepted-evidence.md#passing-evidence-on">Specification</a>
+ * @see <a href="https://github.com/51Degrees/specifications/blob/4f84037bbbeaa2253681e3f3c0b913b42c244755/pipeline-specification/features/advertize-accepted-evidence.md#passing-evidence-on">Specification</a>
  */
 public final class PassedOnEvidence {
 

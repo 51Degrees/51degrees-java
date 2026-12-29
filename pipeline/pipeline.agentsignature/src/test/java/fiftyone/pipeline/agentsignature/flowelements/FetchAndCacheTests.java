@@ -1510,18 +1510,18 @@ public class FetchAndCacheTests {
         return card;
     }
 
-    /** Read the registries, as the first request that needs them does. */
+    /** Read each registry once more, on this thread. */
     private void readRegistries() throws Exception {
         readRegistries(element);
     }
 
     static void readRegistries(AgentSignatureElement element)
         throws Exception {
-        java.lang.reflect.Method method =
-            AgentSignatureElement.class.getDeclaredMethod(
-                "loadCards", RegistryRead.class);
-        method.setAccessible(true);
-        method.invoke(element, new RegistryRead(0));
+        RegistrySet registries = element.getRegistries();
+        for (RegistrySet.Registry registry : registries.getAll()) {
+            registry.reader.read(registries, new RegistrySet.Registry(
+                registry.url, registry.reader));
+        }
     }
 
     static List<String> containing(List<String> all, String text) {
@@ -1756,7 +1756,8 @@ public class FetchAndCacheTests {
                 AgentSignatureElement.class.getDeclaredField(
                     "registryLookups");
             field.setAccessible(true);
-            return (java.util.concurrent.ExecutorService) field.get(element);
+            return (java.util.concurrent.ExecutorService)
+                ((List<?>) field.get(element)).get(0);
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }

@@ -201,8 +201,12 @@ public class CardReadTests {
     @Test
     public void requestAfterTheFirstFetchTimeoutTakesWhatWasRead()
         throws Exception {
-        RegistryRead read = new RegistryRead(0);
-        read.add(AgentCard.tryParse(
+        RegistrySet read = new RegistrySet(System::nanoTime, 0);
+        RegistrySet.Registry registry =
+            new RegistrySet.Registry(REGISTRY, null);
+        read.add(registry);
+        read.startDue(any -> { });
+        read.add(registry, AgentCard.tryParse(
             "{\"client_id\":\"https://good.test/card\"," +
                 "\"jwks_uri\":\"https://good.test/keys\"}",
             "https://good.test/card"));
@@ -215,24 +219,22 @@ public class CardReadTests {
     }
 
     /**
-     * Of two cards that name the same keys, the first stands, by the order of
-     * the registries and their lines, so an agent has the same card while the
-     * read goes on and after it. The other has a debug message.
+     * Of two cards of a registry that name the same keys, the first stands, so
+     * an agent has the same card while the read goes on and after it. The
+     * other has a debug message.
      */
     @Test
     public void firstOfTwoCardsForTheSameKeysStands() throws Exception {
-        String second = "https://second.test/list";
         String first = "https://first.test/card";
         String same = "https://same.test/card";
         String later = "https://later.test/card";
         String last = "https://last.test/card";
-        list(REGISTRY, java.util.Arrays.asList(first, same));
-        list(second, java.util.Arrays.asList(later, last));
+        list(REGISTRY, java.util.Arrays.asList(first, same, later, last));
         for (String url : new String[]{first, same, later}) {
             http.add(url, card(url, keysOf(AGENT)));
         }
         http.add(last, card(last, keysOf(OTHER_AGENT)));
-        start(builder().setRegistry(second));
+        start(builder());
         assertEquals(first, verified(AGENT));
         // The last card is read after both of the others.
         assertEquals(last, verified(OTHER_AGENT));
@@ -247,34 +249,29 @@ public class CardReadTests {
     }
 
     /**
-     * A card that is listed again, in the same registry or in a later one, is
-     * fetched once and counts once, whether or not it could be read.
+     * A card that is listed again in a registry is fetched once and counts
+     * once, whether or not it could be read. A registry that is added again is
+     * read once.
      */
     @Test
     public void cardThatIsListedTwiceIsFetchedOnce() throws Exception {
-        String second = "https://second.test/list";
         String good = "https://good.test/card";
         String bad = "https://bad.test/card";
-        String gone = "https://gone.test/card";
         String last = "https://last.test/card";
-        list(REGISTRY, java.util.Arrays.asList(good, bad, good, bad));
-        list(second, java.util.Arrays.asList(bad, good, gone, last));
+        list(REGISTRY, java.util.Arrays.asList(good, bad, good, bad, last));
         http.add(good, card(good, keysOf(AGENT)));
         http.add(last, card(last, keysOf(OTHER_AGENT)));
         http.addStatus(bad, 404);
-        http.addStatus(gone, 404);
-        start(builder().setRegistry(second));
+        start(builder().setRegistry(REGISTRY));
         assertEquals(good, verified(AGENT));
         assertEquals(last, verified(OTHER_AGENT));
-        awaitWarnings(4);
-        for (String url : new String[]{good, bad, gone, last}) {
+        awaitWarnings(2);
+        for (String url : new String[]{REGISTRY, good, bad, last}) {
             assertEquals(1, http.getRequestCount(url), url);
         }
         String[] wanted = {
             "The agent card at '" + bad + "'",
-            "1 of the 2 agent cards in the registry at '" + REGISTRY + "'",
-            "The agent card at '" + gone + "'",
-            "1 of the 2 agent cards in the registry at '" + second + "'",
+            "1 of the 3 agent cards in the registry at '" + REGISTRY + "'",
         };
         for (int i = 0; i < wanted.length; i++) {
             assertTrue(warnings.get(i).contains(wanted[i]),
@@ -287,8 +284,7 @@ public class CardReadTests {
     /**
      * The read ends where the client does not return from a fetch, so a
      * registry with more cards like that than there are places for fetches
-     * leaves every place to the key directories. What was left has one
-     * message for each registry.
+     * leaves every place to the key directories and to the other registry.
      */
     @Test
     public void readEndsWhereTheClientDoesNotReturn() throws Exception {
@@ -301,13 +297,14 @@ public class CardReadTests {
             http.stick(url, false);
         }
         list(REGISTRY, cards);
-        list(second, java.util.Collections.singletonList(
-            "https://good.test/card"));
+        String good = "https://good.test/card";
+        list(second, java.util.Collections.singletonList(good));
+        http.add(good, card(good, keysOf(OTHER_AGENT)));
         start(shortFor(cards.get(0)).setRegistry(second));
         assertNull(verified(AGENT));
-        awaitWarnings(4);
+        awaitWarnings(3);
         assertEquals(1, http.getStuckCount());
-        assertNull(verified(OTHER_AGENT));
+        assertEquals(good, verified(OTHER_AGENT));
         assertTrue(warnings.get(0).contains("'" + cards.get(0) +
             "' could not be read because the fetch took longer than the " +
             "time limit"), warnings.get(0));
@@ -316,10 +313,6 @@ public class CardReadTests {
             warnings.get(1));
         assertTrue(warnings.get(2).startsWith(cards.size() + " of the " +
             cards.size() + " agent cards"), warnings.get(2));
-        assertTrue(warnings.get(3).contains("'" + second + "' could not be " +
-            "read because an earlier fetch was still running."),
-            warnings.get(3));
-        assertEquals(0, http.getRequestCount(second));
     }
 
     private void awaitWarnings(int count) throws InterruptedException {
@@ -398,16 +391,14 @@ public class CardReadTests {
             Thread.sleep(5);
         }
         assertEquals(1, http.getStuckCount());
-        assertEquals(0, http.getRequestCount(REGISTRY));
-        FetchAndCacheTests.readRegistries(element);
-        assertEquals(1, http.getRequestCount(good), String.valueOf(warnings));
+        await(good);
     }
 
     /**
      * A host name lookup can't be stopped, so the read goes on past one that
      * does not end, and past three. Where a fourth does not end either, the
-     * read ends, and a registry left unread has a message that says why. The
-     * signatures of agents are checked all the while.
+     * read ends, and another registry is read all the same. The signatures of
+     * agents are checked all the while.
      */
     @Test
     public void readEndsWhereFourLookupsDoNotReturn() throws Exception {
@@ -438,73 +429,31 @@ public class CardReadTests {
                 return http.resolve(host);
             }));
             try {
-                // The first registry's cards and then the second registry.
-                int count = stuck == 4 ? 7 : stuck + 1;
+                int count = stuck == 4 ? 6 : stuck + 1;
+                // The card of the second registry, and that of the first.
+                int read = stuck == 4 ? 1 : 2;
                 for (int i = 0; i < 2000 && (warnings.size() < count ||
-                    (stuck < 4 &&
-                        http.getRequestCount(second) == readBefore));
-                    i++) {
+                    http.getRequestCount(good) - before < read); i++) {
                     verified(i % 2 == 0 ? AGENT : OTHER_AGENT);
                     Thread.sleep(5);
                 }
                 assertEquals(count, warnings.size(), String.valueOf(warnings));
-                assertTrue(warnings.get(count - (stuck == 4 ? 2 : 1))
-                    .startsWith(
+                assertTrue(warnings.get(count - 1).startsWith(
                     (stuck == 4 ? 5 : stuck) + " of the " + (stuck + 1) +
                         " agent cards"), String.valueOf(warnings));
                 if (stuck == 4) {
                     assertEquals("The read of the registry at '" + REGISTRY +
                         "' ended early because earlier host name lookups " +
                         "were still running.", warnings.get(4));
-                    assertTrue(warnings.get(6).contains("'" + second +
-                        "' could not be read because earlier host name " +
-                        "lookups were still running."), warnings.get(6));
                 }
-                assertEquals(stuck == 4 ? 0 : 1,
-                    http.getRequestCount(good) - before);
-                assertEquals(stuck == 4 ? 0 : 1,
-                    http.getRequestCount(second) - readBefore);
-                assertEquals(stuck == 4 ? null : good, verified(AGENT));
+                assertEquals(read, http.getRequestCount(good) - before);
+                assertEquals(1, http.getRequestCount(second) - readBefore);
+                assertEquals(good, verified(AGENT));
             } finally {
                 end.countDown();
                 pipeline.close();
             }
         }
-    }
-
-    /**
-     * The whole read has one hour. Where that runs out, the read ends, each
-     * registry left unread says why, and the cards already read stay.
-     */
-    @Test
-    public void wholeReadHasALimit() throws Exception {
-        assertEquals(TimeUnit.HOURS.toMillis(1),
-            new AgentSignatureConfiguration().registryReadLimitMillis);
-        String second = "https://second.test/list";
-        String good = "https://good.test/card";
-        List<String> dead = deadCards(2);
-        List<String> cards = new ArrayList<>();
-        cards.add(good);
-        cards.addAll(dead);
-        list(REGISTRY, cards);
-        list(second, dead);
-        http.add(good, card(good, keysOf(AGENT)));
-        start(builder().setRegistry(second).setRegistryReadLimit(5000)
-            .setFetchTimeout(60000));
-        assertEquals(good, verified(AGENT));
-        awaitWarnings(4);
-        assertEquals("The read of the registry at '" + REGISTRY +
-            "' ended early because the time to read the registries " +
-            "ran out.",
-            warnings.get(1));
-        assertTrue(warnings.get(2).startsWith("2 of the 3 agent cards"),
-            warnings.get(2));
-        assertTrue(warnings.get(3).contains("'" + second + "' could not be " +
-            "read because the time to read the registries ran out."),
-            warnings.get(3));
-        assertEquals(0, http.getRequestCount(dead.get(1)));
-        assertEquals(0, http.getRequestCount(second));
-        assertEquals(good, verified(AGENT));
     }
 
     /**
@@ -534,22 +483,16 @@ public class CardReadTests {
      */
     @Test
     public void readThatEndsEarlySaysWhy() throws Exception {
-        // The number of cards, and whether the client returns.
-        for (int[] round : new int[][]{{3, 1}, {3, 0}, {1, 0}, {0, 0}}) {
-            int count = round[0];
-            boolean returns = round[1] == 1;
+        for (int count : new int[]{3, 1, 0}) {
             warnings.clear();
             List<String> cards = deadCards(count);
-            if (returns == false && count > 0) {
+            if (count > 0) {
                 cards.set(0, "https://stuck.test/card");
             }
-            if (returns == false) {
-                http.stick(count > 0 ? cards.get(0) : REGISTRY, false);
-            }
+            String stuck = count > 0 ? cards.get(0) : REGISTRY;
+            http.stick(stuck, false);
             list(REGISTRY, cards);
-            start(returns ?
-                builder().setRegistryReadLimit(2000).setFetchTimeout(60000) :
-                shortFor(count > 0 ? cards.get(0) : REGISTRY));
+            start(shortFor(stuck));
             FetchAndCacheTests.readRegistries(element);
             assertEquals(count > 0 ? 3 : 2, warnings.size(),
                 String.valueOf(warnings));
@@ -558,9 +501,8 @@ public class CardReadTests {
                 "The agent card registry at '" + REGISTRY) +
                 "' could not be read"), warnings.get(0));
             assertEquals("The read of the registry at '" + REGISTRY +
-                "' ended early because " + (returns ?
-                "the time to read the registries ran out." :
-                "an earlier fetch was still running."), warnings.get(1));
+                "' ended early because an earlier fetch was still running.",
+                warnings.get(1));
             if (count > 0) {
                 assertEquals(count + " of the " + count + " agent cards in " +
                     "the registry at '" + REGISTRY + "' could not be read.",

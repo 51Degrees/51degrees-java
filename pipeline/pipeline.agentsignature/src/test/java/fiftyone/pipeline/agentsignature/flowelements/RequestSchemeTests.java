@@ -61,7 +61,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
  * The order in which the scheme of a signed request is settled, the Evidence
  * the element accepts for it, and what the element answers for a signature that
  * another server passed on. Each case is a request with a real signature.
- * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/agent-signature-element.md#scheme-cases">Scheme cases</a>
+ * @see <a href="https://github.com/51Degrees/specifications/blob/4f84037bbbeaa2253681e3f3c0b913b42c244755/pipeline-specification/pipeline-elements/agent-signature-element.md#scheme-cases">Scheme cases</a>
  */
 public class RequestSchemeTests {
 
@@ -408,7 +408,7 @@ public class RequestSchemeTests {
      * The cases of a signature that was passed on, with forwarded Evidence not
      * trusted. The value of a POST form field and that of a parameter in the
      * address have the same Evidence key.
-     * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/agent-signature-element.md#a-signature-that-was-passed-on">Specification</a>
+     * @see <a href="https://github.com/51Degrees/specifications/blob/4f84037bbbeaa2253681e3f3c0b913b42c244755/pipeline-specification/pipeline-elements/agent-signature-element.md#a-signature-that-was-passed-on">Specification</a>
      */
     @Test
     public void signatureThatWasPassedOn() throws Exception {

@@ -57,7 +57,7 @@ import static fiftyone.pipeline.core.Constants.EVIDENCE_SEPERATOR;
  * headers a gateway gives a scheme in. The Vary header names the three where
  * forwarded Evidence is trusted.</li>
  * </ul>
- * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/agent-signature-element.md#accepted-evidence">Specification</a>
+ * @see <a href="https://github.com/51Degrees/specifications/blob/4f84037bbbeaa2253681e3f3c0b913b42c244755/pipeline-specification/pipeline-elements/agent-signature-element.md#accepted-evidence">Specification</a>
  */
 final class AgentSignatureEvidenceKeyFilter extends EvidenceKeyFilterWhitelist {
 
