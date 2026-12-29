@@ -118,6 +118,8 @@ repositories used to do for one package tree each.
   [tools](https://github.com/51Degrees/tools) repository writes into the two
   shared modules. It adds the `@return` tag to each getter's comment, and
   keeps the class comment the generator leaves out, so javadoc builds them.
+  A new getter is a default method in the interface, and one that is a
+  default stays one. Each getter in a base class checks its value's type.
   The Data File Change workflow runs it. Its Pester tests are
   [generate-accessors.Tests.ps1](generate-accessors.Tests.ps1).
 - Each package has its own version, tagged `<package>/<version>`, such as
