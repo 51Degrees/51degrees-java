@@ -206,7 +206,7 @@ organization secrets:
   [cloud-human-confidence.yml](../.github/workflows/cloud-human-confidence.yml)
   runs the Human Confidence example's live test of a key outside Bespoke
   with it, on the staging cloud, expecting the cloud to answer the source as
-  null and the example's answer to carry none.
+  null and the example to count an empty value as `Medium`.
 - `_51DEGREES_CLOUD_ENDPOINT`: an organization variable naming the cloud
   service the cloud tests and examples call, the API base including
   `/api/v4/`. They call the public service when it is not set.
@@ -220,7 +220,9 @@ two names that only CI uses and so have no `_51DEGREES_` prefix:
 - `RESOURCE_KEY_BESPOKE_STAGING`: an organization secret holding a Bespoke
   resource key the staging cloud resolves.
   [cloud-human-confidence.yml](../.github/workflows/cloud-human-confidence.yml)
-  runs the live test of the Bespoke key with it, expecting `Passive`.
+  runs the live test of the Bespoke key with it, expecting the cloud to
+  answer with a sealed result and the example, which has no license key
+  there, to count it as `Medium`.
 
 A cloud test with no key is skipped, naming the variable it reads.
 
