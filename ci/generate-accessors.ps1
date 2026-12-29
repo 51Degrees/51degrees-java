@@ -10,9 +10,9 @@ param (
 )
 $ErrorActionPreference = "Stop"
 
-# Dot-sourcing the script defines Add-AccessorReturnTag and
-# Copy-TypeComment without generating anything, which is how its tests use
-# them.
+# Dot-sourcing the script defines Add-AccessorReturnTag, Copy-TypeComment,
+# and Set-DefaultGetter without generating anything, which is how its tests
+# use them.
 
 function Add-AccessorReturnTag {
     # The generator documents each accessor without an @return tag, and
@@ -113,6 +113,65 @@ function Copy-TypeComment {
     (@($before) + $comment + @($lines[$i..($lines.Count - 1)])) -join $newLine
 }
 
+function Set-DefaultGetter {
+    # The generator writes every getter of an interface with no body, so a
+    # class of the user's own that implements the interface no longer
+    # compiles once a property is added. This writes a getter as a default
+    # method where the file being replaced has it as one, or doesn't have it.
+    # It reads the value the way the getters written by hand do.
+    param(
+        [Parameter(Mandatory)][AllowEmptyString()][string]$Text,
+        [Parameter(Mandatory)][AllowEmptyString()][string]$Previous
+    )
+
+    if ($Text -notmatch '(?m)^public\s+interface\s' -or -not $Previous) {
+        return $Text
+    }
+    $newLine = if ($Text.Contains("`r`n")) { "`r`n" } else { "`n" }
+    $before = [System.Collections.Generic.HashSet[string]]::new()
+    foreach ($match in [regex]::Matches($Previous,
+            '(?m)^\s*AspectPropertyValue<.+>\s+get(\w+)\(\)\s*;')) {
+        [void]$before.Add($match.Groups[1].Value)
+    }
+    $changed = $false
+    $lines = foreach ($line in $Text -split '\r?\n') {
+        $match = [regex]::Match($line,
+            '^(\s*)(AspectPropertyValue<(.+)>\s+get(\w+)\(\))\s*;\s*$')
+        if (-not $match.Success -or $before.Contains($match.Groups[4].Value)) {
+            $line
+            continue
+        }
+        $type = $match.Groups[3].Value
+        $method = 'checkedValue'
+        if ($type -match '^List<IWeightedValue<(\w+)>>$') {
+            $method = 'checkedWeightedList'
+            $type = $Matches[1]
+        } elseif ($type -match '^List<(\w+)>$') {
+            $method = 'checkedList'
+            $type = $Matches[1]
+        } elseif ($type -notmatch '^\w+$') {
+            throw "No default getter can be written for the type '$type'."
+        }
+        $pad = $match.Groups[1].Value
+        $key = $match.Groups[4].Value.ToLowerInvariant()
+        $changed = $true
+        "${pad}default $($match.Groups[2].Value) {"
+        "$pad`t// A default, so a class that implements this interface directly"
+        "$pad`t// still compiles without the getter."
+        "$pad`treturn AspectPropertyValues.$method("
+        "$pad`t`t`"$key`","
+        "$pad`t`tget(`"$key`"),"
+        "$pad`t`t$type.class);"
+        "$pad}"
+    }
+    $result = $lines -join $newLine
+    $import = 'import fiftyone.pipeline.engines.data.AspectPropertyValue'
+    if ($changed -and -not $result.Contains("${import}s;")) {
+        $result = $result.Replace("$import;", "$import;$newLine${import}s;")
+    }
+    $result
+}
+
 if ($MyInvocation.InvocationName -eq '.') {
     return
 }
@@ -138,6 +197,7 @@ foreach ($accessor in $Accessors) {
         }
         $text = Add-AccessorReturnTag -Text $text
         $text = Copy-TypeComment -Text $text -Previous $previous
+        $text = Set-DefaultGetter -Text $text -Previous $previous
         [System.IO.File]::WriteAllText($destination, $text, $utf8)
     }
 }

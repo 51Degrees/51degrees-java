@@ -157,3 +157,62 @@ Describe 'Copy-TypeComment' {
         Copy-TypeComment -Text $text -Previous '' | Should -Be $text
     }
 }
+
+Describe 'Set-DefaultGetter' {
+
+    BeforeAll {
+        # The interface as this repository has it, and as the generator
+        # writes it, which is with no body for any getter.
+        $script:Current = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot (
+            '../device-detection/device-detection.shared/src/main/java/' +
+            'fiftyone/devicedetection/shared/DeviceData.java')))
+        $script:Generated = [regex]::Replace($script:Current,
+            '(?s)default (AspectPropertyValue<[^\r\n]+\(\)) \{.*?\r?\n\t\}', '$1;').Replace(
+            "import fiftyone.pipeline.engines.data.AspectPropertyValues;`n", '').Replace(
+            "import fiftyone.pipeline.engines.data.AspectPropertyValues;`r`n", '')
+    }
+
+    It 'gives the interface as it was, from one with no bodies' {
+        $script:Generated | Should -Not -Match '(?m)^\s*default '
+        $script:Generated | Should -Not -Match 'AspectPropertyValues;'
+        Set-DefaultGetter -Text $script:Generated -Previous $script:Current |
+            Should -BeExactly $script:Current
+    }
+
+    It 'gives a new <Type> property a default getter' -ForEach @(
+        @{ Type = 'Boolean'; Method = 'checkedValue'; Element = 'Boolean' }
+        @{ Type = 'List<String>'; Method = 'checkedList'; Element = 'String' }
+        @{ Type = 'List<IWeightedValue<String>>'
+            Method = 'checkedWeightedList'; Element = 'String' }
+    ) {
+        $before = @(
+            'import fiftyone.pipeline.engines.data.AspectPropertyValue;'
+            'public interface DeviceData extends AspectData'
+            '{'
+            "`tAspectPropertyValue<String> getOld();")
+        $text = ($before + "`tAspectPropertyValue<$Type> getNewOne();" + '}') -join "`r`n"
+        $result = Set-DefaultGetter -Text $text -Previous (($before + '}') -join "`r`n")
+        $result | Should -BeExactly ((@(
+                $before[0]
+                'import fiftyone.pipeline.engines.data.AspectPropertyValues;'
+            ) + $before[1..3] + @(
+                "`tdefault AspectPropertyValue<$Type> getNewOne() {"
+                "`t`t// A default, so a class that implements this interface directly"
+                "`t`t// still compiles without the getter."
+                "`t`treturn AspectPropertyValues.$Method("
+                "`t`t`t`"newone`","
+                "`t`t`tget(`"newone`"),"
+                "`t`t`t$Element.class);"
+                "`t}"
+                '}')) -join "`r`n")
+    }
+
+    It 'leaves a class, and an interface that has no earlier file' {
+        $class = "public abstract class DeviceDataBase`n{`n" +
+            "`tpublic AspectPropertyValue<String> getNewOne() { return null; }`n}"
+        Set-DefaultGetter -Text $class -Previous "public abstract class DeviceDataBase`n{`n}" |
+            Should -BeExactly $class
+        Set-DefaultGetter -Text $script:Generated -Previous '' |
+            Should -BeExactly $script:Generated
+    }
+}
