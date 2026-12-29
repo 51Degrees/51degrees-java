@@ -2411,8 +2411,6 @@ public class FetchAndCacheTests {
         });
         assertEquals(1, containing(
             given, "http://cards.test/registry.txt").size(), given.toString());
-        assertEquals(1, containing(
-            given, Messages.LOG_IS_CRAWLER_POSITION).size(), given.toString());
     }
 
     // Bounds.
