@@ -1288,6 +1288,11 @@ public final class AgentSignatureElement
         /** The scheme, or null where it is not known, once it is settled. */
         private String scheme;
         private boolean schemeSettled = false;
+        /** Each covered header without the space around it, by its name. */
+        private final Map<String, String> trimmed = new HashMap<>();
+        /** The authority, or null where there is none, once it is settled. */
+        private String authority;
+        private boolean authoritySettled = false;
 
         FlowDataComponentResolver(
             FlowData data,
@@ -1322,6 +1327,21 @@ public final class AgentSignatureElement
             return scheme;
         }
 
+        /**
+         * The authority of the request that the signature describes, worked
+         * out once.
+         * @return the authority, or null where there is none
+         */
+        private String getAuthority() {
+            if (authoritySettled == false) {
+                String host = getHeader(Constants.EVIDENCE_HOST_NAME);
+                authority = host == null ?
+                    null : SignatureBase.buildAuthority(host, getScheme());
+                authoritySettled = true;
+            }
+            return authority;
+        }
+
         @Override
         public String tryResolve(String name, SfItem component) {
             if (name.isEmpty()) {
@@ -1352,7 +1372,9 @@ public final class AgentSignatureElement
                 return label == null ?
                     null : resolveDictionaryMember(name, header, label);
             }
-            return SignatureBase.trim(header);
+            return trimmed.computeIfAbsent(
+                name.toLowerCase(Locale.ROOT),
+                key -> SignatureBase.trim(header));
         }
 
         private String resolveDerived(String name, SfItem component) {
@@ -1360,13 +1382,8 @@ public final class AgentSignatureElement
                 return null;
             }
             switch (name) {
-                case "@authority": {
-                    String host = getHeader(Constants.EVIDENCE_HOST_NAME);
-                    if (host == null) {
-                        return null;
-                    }
-                    return SignatureBase.buildAuthority(host, getScheme());
-                }
+                case "@authority":
+                    return getAuthority();
                 case "@scheme":
                     return getScheme();
                 case "@method": {
@@ -1406,19 +1423,15 @@ public final class AgentSignatureElement
          */
         private String resolveTargetUri() {
             String known = getScheme();
-            String host = getHeader(Constants.EVIDENCE_HOST_NAME);
+            String owner = getAuthority();
             String path = getRequestLineValue(
                 Constants.EVIDENCE_REQUEST_PATH_NAME);
             String query = getRequestLineValue(
                 Constants.EVIDENCE_REQUEST_QUERY_NAME);
-            if (known == null || host == null || path == null || query == null) {
+            if (known == null || owner == null || path == null || query == null) {
                 return null;
             }
-            String authority = SignatureBase.buildAuthority(host, known);
-            if (authority == null) {
-                return null;
-            }
-            return known + "://" + authority +
+            return known + "://" + owner +
                 (path.isEmpty() ? "/" : path) +
                 (query.isEmpty() ? "" : "?" + query);
         }
