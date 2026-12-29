@@ -203,6 +203,12 @@ public class DataUpdateServiceLoggingTests {
     }
 
     @Test
+    public void IfModifiedSince_NoEngineYetAndDateBefore1970_NotSent()
+        throws Exception {
+        assertStartUpSends(0, path -> new java.util.Date(-1));
+    }
+
+    @Test
     public void IfModifiedSince_NoEngineYetAndNoReader_NotSent()
         throws Exception {
         assertStartUpSends(0, null);

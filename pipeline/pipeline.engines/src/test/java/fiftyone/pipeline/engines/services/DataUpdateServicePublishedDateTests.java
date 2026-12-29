@@ -767,6 +767,24 @@ public class DataUpdateServicePublishedDateTests {
     }
 
     /**
+     * An engine that gives no date for a file has nothing to compare, so each
+     * check loads the data file.
+     */
+    @Test
+    public void ProgrammaticCheck_NoUrlAndEngineGivesNoDate_LoadedEachTime()
+        throws Exception {
+        doReturn(null).when(engine)
+            .getPublishedDateFromFile(any(), anyString());
+        configure(false);
+
+        for (int i = 1; i <= 2; i++) {
+            assertEquals(AutoUpdateStatus.AUTO_UPDATE_SUCCESS,
+                service.checkForUpdate(engine));
+            verify(engine, times(i)).refreshData((String) any());
+        }
+    }
+
+    /**
      * A check for a data file the engine does not have is not reported.
      */
     @Test
@@ -830,6 +848,35 @@ public class DataUpdateServicePublishedDateTests {
     }
 
     /**
+     * The warning that the engine uses its local data is not written where
+     * the data file cannot be opened, as the engine then fails to load it.
+     */
+    @Test
+    public void StartUp_DataFileCannotBeOpened_NoWarning() throws Exception {
+        file = startUpFile();
+        assertEquals(1, warningsOfFailedStartUp().size());
+
+        FileWrapper locked = mock(FileWrapper.class);
+        doThrow(new IOException("In use")).when(locked).checkReadable();
+        doReturn(locked).when(fileWrapperFactory).build(dataFile.toString());
+        file = startUpFile();
+        assertEquals(Collections.emptyList(), warningsOfFailedStartUp());
+    }
+
+    private List<String> warningsOfFailedStartUp() throws Exception {
+        reported.clear();
+        return eventsFrom(Level.WARN, () -> {
+            try {
+                assertStartUp(HttpURLConnection.HTTP_FORBIDDEN, "",
+                    AutoUpdateStatus.AUTO_UPDATE_ERR_403_FORBIDDEN);
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        }).stream().map(ILoggingEvent::getFormattedMessage)
+            .collect(Collectors.toList());
+    }
+
+    /**
      * With no way to read a date before there is an engine, the download
      * replaces the data file.
      */
@@ -849,14 +896,19 @@ public class DataUpdateServicePublishedDateTests {
      */
     private void assertStartUp(String download, AutoUpdateStatus expected)
         throws Exception {
+        assertStartUp(HttpURLConnection.HTTP_OK, download, expected);
+    }
+
+    private void assertStartUp(
+        int response, String download, AutoUpdateStatus expected)
+        throws Exception {
         if (file.getEngine() != null) {
             file = startUpFile();
         }
         configure(false);
         file.getConfiguration().setUpdateOnStartup(true);
         file.getConfiguration().setDataUpdateUrl(UPDATE_URL);
-        when(connection.getResponseCode())
-            .thenReturn(HttpURLConnection.HTTP_OK);
+        when(connection.getResponseCode()).thenReturn(response);
         when(connection.getInputStream()).thenReturn(new ByteArrayInputStream(
             download.getBytes(StandardCharsets.UTF_8)));
 
@@ -1142,6 +1194,10 @@ public class DataUpdateServicePublishedDateTests {
      * What the service logs at Error while the task runs.
      */
     private static List<ILoggingEvent> errorsFrom(Runnable task) {
+        return eventsFrom(Level.ERROR, task);
+    }
+
+    private static List<ILoggingEvent> eventsFrom(Level level, Runnable task) {
         Logger logger = (Logger) LoggerFactory.getLogger(
             DataUpdateServiceDefault.class);
         ListAppender<ILoggingEvent> appender = new ListAppender<>();
@@ -1153,7 +1209,7 @@ public class DataUpdateServicePublishedDateTests {
             logger.detachAppender(appender);
         }
         return appender.list.stream()
-            .filter(event -> event.getLevel() == Level.ERROR)
+            .filter(event -> event.getLevel() == level)
             .collect(Collectors.toList());
     }
 

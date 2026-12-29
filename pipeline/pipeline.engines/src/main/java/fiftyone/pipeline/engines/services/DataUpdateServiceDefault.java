@@ -779,9 +779,17 @@ public class DataUpdateServiceDefault implements DataUpdateService {
                             "existing data file. Status was " + status, failure);
                 }
                 if (status != AutoUpdateStatus.AUTO_UPDATE_NOT_NEEDED) {
-                    logger.warn("Update on startup failed for " +
-                            dataFile.getIdentifier() + " with status " + status +
-                            ". The engine uses its local data", failure);
+                    IOException unopened =
+                            openFailure(dataFile.getDataFilePath());
+                    if (unopened == null) {
+                        logger.warn("Update on startup failed for " +
+                                dataFile.getIdentifier() + " with status " + status +
+                                ". The engine uses its local data", failure);
+                    } else {
+                        // Loading the file gives the caller its own error.
+                        logger.debug("'{}' cannot be opened",
+                                dataFile.getDataFilePath(), unopened);
+                    }
                 }
             }
         } else {
@@ -1428,7 +1436,7 @@ public class DataUpdateServiceDefault implements DataUpdateService {
         }
         if (dataFile.getEngine() == null) {
             published = localPublishedDate(dataFile);
-            if (published != null) {
+            if (published != null && published.getTime() > 0) {
                 return published.getTime();
             }
         }
@@ -1502,11 +1510,9 @@ public class DataUpdateServiceDefault implements DataUpdateService {
         if (dataFile.getEngine() == null &&
                 Check.notFileExists(dataFile.getDataFilePath()) == false) {
             // A download does not replace a data file that cannot be opened.
-            try {
-                fileWrapperFactory.build(dataFile.getDataFilePath())
-                        .checkReadable();
-            } catch (IOException ex) {
-                addRefreshFailure(failures, dataFile, ex, 1);
+            IOException unopened = openFailure(dataFile.getDataFilePath());
+            if (unopened != null) {
+                addRefreshFailure(failures, dataFile, unopened, 1);
                 return AUTO_UPDATE_REFRESH_FAILED;
             }
         }
@@ -1535,14 +1541,13 @@ public class DataUpdateServiceDefault implements DataUpdateService {
             }
         } while (unreadable != null && tries < REFRESH_TRIES);
         if (unreadable != null) {
-            try {
-                fileWrapperFactory.build(path).checkReadable();
-            } catch (IOException ex) {
-                logger.debug("'{}' cannot be opened", path, ex);
+            IOException unopened = openFailure(path);
+            if (unopened != null) {
+                logger.debug("'{}' cannot be opened", path, unopened);
                 if (watched) {
                     return AutoUpdateStatus.AUTO_UPDATE_TIMEOUT;
                 }
-                addRefreshFailure(failures, dataFile, ex, tries);
+                addRefreshFailure(failures, dataFile, unopened, tries);
                 return AUTO_UPDATE_REFRESH_FAILED;
             }
             addCheckFailure(failures, "An error occurred when " +
@@ -1570,6 +1575,18 @@ public class DataUpdateServiceDefault implements DataUpdateService {
             }
         }
         return AutoUpdateStatus.AUTO_UPDATE_IN_PROGRESS;
+    }
+
+    /**
+     * Why the file cannot be opened, or null where it can.
+     */
+    private IOException openFailure(String path) {
+        try {
+            fileWrapperFactory.build(path).checkReadable();
+            return null;
+        } catch (IOException ex) {
+            return ex;
+        }
     }
 
     /**
@@ -1738,9 +1755,12 @@ public class DataUpdateServiceDefault implements DataUpdateService {
 
         IOException notDecompressed = null;
         ReadFailureRecorder body = null;
+        InputStream unzipped = null;
         try {
-            body = new ReadFailureRecorder(
-                    decompress ? new GZIPInputStream(src) : src);
+            if (decompress) {
+                unzipped = new GZIPInputStream(src);
+            }
+            body = new ReadFailureRecorder(decompress ? unzipped : src);
             writeBodyTo(tempFile, body);
         } catch (IOException e) {
             if (response.readFailed) {
@@ -1760,6 +1780,8 @@ public class DataUpdateServiceDefault implements DataUpdateService {
                     continue;
                 }
             }
+        } finally {
+            closeUnzipped(unzipped);
         }
 
         if (verifyMd5) {
@@ -1845,6 +1867,17 @@ public class DataUpdateServiceDefault implements DataUpdateService {
             } catch (IOException e) {
                 readFailed = true;
                 throw e;
+            }
+        }
+    }
+
+    /** Release what the decompression holds, once the response was read. */
+    private void closeUnzipped(InputStream unzipped) {
+        if (unzipped != null) {
+            try {
+                unzipped.close();
+            } catch (IOException e) {
+                logger.debug("The downloaded stream did not close", e);
             }
         }
     }
