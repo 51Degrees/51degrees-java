@@ -59,7 +59,7 @@ final class RegistryReader {
     private static final String LOOKUPS_RUNNING =
         "earlier host name lookups were still running";
 
-    private final DirectoryFetcher fetcher;
+    final DirectoryFetcher fetcher;
     private final ClientRequests requests;
     private final ThreadPoolExecutor lookups;
     private final ToLongFunction<String> fetchTimeoutOf;
@@ -148,7 +148,8 @@ final class RegistryReader {
         } catch (RuntimeException exception) {
             // A registry that cannot be read costs a request nothing more
             // than the card Properties.
-            fetcher.logRegistryFailure(registry.url, exception.getMessage());
+            fetcher.logRegistryFailure(
+                registry.url, exception.getClass().getSimpleName());
         }
     }
 
@@ -166,8 +167,8 @@ final class RegistryReader {
             logger.debug(String.format(
                 Locale.ROOT,
                 Messages.LOG_CARD_IGNORED,
-                DirectoryFetcher.loggable(card.getClientId()),
-                DirectoryFetcher.loggable(first.getClientId())));
+                DirectoryFetcher.loggableAddress(card.getClientId()),
+                DirectoryFetcher.loggableAddress(first.getClientId())));
         }
     }
 

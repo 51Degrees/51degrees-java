@@ -1567,6 +1567,101 @@ public class FetchAndCacheTests {
     }
 
     /**
+     * An address is shown without its user information, query, and fragment.
+     * One that is no address, and has an '@', is shown with no more than its
+     * scheme.
+     */
+    @Test
+    public void shownAddressHasNoUserInformationQueryOrFragment() {
+        for (String[] row : new String[][]{
+            {"https://name:word@registry.test:8443/a%20b?k=v#p",
+                "https://registry.test:8443/a%20b"},
+            {"https://registry.test/@list?mail=a@b",
+                "https://registry.test/@list"},
+            {"https://a@corp.test:wo?rd@registry.test/list",
+                "https://..."},
+            {"https://name:wo/rd?s@registry.test/list",
+                "https://..."},
+            {"https://name:wo#rd@registry.test/list",
+                "https://..."},
+            {"name:word@registry.test/list",
+                "..."},
+            {"a@b://registry.test/list",
+                "..."},
+            {"a:b@c://registry.test/list",
+                "..."},
+            {"registry.test/list?k=v&back=https://a@b.test",
+                "..."},
+            {"ftp://name:12/3@registry.test/list",
+                "ftp://..."},
+            {"registry.test/list?k=v",
+                "registry.test/list"},
+            {null, ""}}) {
+            assertEquals(
+                row[1], AgentSignatureConfiguration.shownAddress(row[0]));
+        }
+    }
+
+    /**
+     * Each line about a registry or a card it lists gives its address without
+     * the query and the fragment, and an error of the client by its type. The
+     * whole address is what is counted, so two cards that differ only in the
+     * query are each warned of.
+     */
+    @Test
+    public void linesOfARegistryGiveAddressesWithoutTheQuery()
+        throws Exception {
+        List<String> warnings = messages();
+        List<String> debug = messages();
+        String registry = REGISTRY + "?list=one";
+        String bad = "https://bad.test/card";
+        String fails = "https://fails.test/card?version=1";
+        String first = "https://first.test/card";
+        String second = "https://second.test/card";
+        http.add(registry, new FakeHttpClient.Answer(
+            200, "text/plain", String.join("\n", bad + "?version=1",
+                bad + "?version=2", fails, first + "?version=1",
+                second + "?version=2")));
+        for (String card : new String[]{
+            first + "?version=1", second + "?version=2"}) {
+            http.add(card, new FakeHttpClient.Answer(
+                200, Constants.JSON_MEDIA_TYPE,
+                "{\"client_id\":\"" + card + "\"," +
+                    "\"jwks_uri\":\"https://keys.test/keys\"}"));
+        }
+        http.fail(fails, FakeHttpClient.Failure.RESPONSE_THROWS);
+        pipeline(builder(loggers(warnings, debug)).setRegistry(registry));
+        readRegistries();
+        http.fail(registry, FakeHttpClient.Failure.RESPONSE_THROWS);
+        readRegistries();
+        RegistrySet.Registry read = element.getRegistries().getAll().get(0);
+        read.reader.fetcher.logReadEnded(registry, "of a reason");
+
+        assertEquals(2, containing(warnings, "The agent card at '" + bad +
+            "' could not be read because the response status was 404.").size(),
+            String.valueOf(warnings));
+        for (String line : new String[]{
+            "The agent card at 'https://fails.test/card' could not be read " +
+                "because NullPointerException.",
+            "3 of the 5 agent cards in the registry at '" + REGISTRY +
+                "' could not be read.",
+            "The agent card registry at '" + REGISTRY + "' could not be " +
+                "read because NullPointerException.",
+            "The read of the registry at '" + REGISTRY + "' ended early " +
+                "because of a reason."}) {
+            assertEquals(1, containing(warnings, line).size(),
+                line + " in " + warnings);
+        }
+        assertEquals(1, containing(debug, "The agent card at '" + second +
+            "' is ignored, because the agent card at '" + first +
+            "' names the same keys").size(), String.valueOf(debug));
+        for (String part : new String[]{"version=", "list="}) {
+            assertEquals(new ArrayList<String>(), containing(warnings, part));
+            assertEquals(new ArrayList<String>(), containing(debug, part));
+        }
+    }
+
+    /**
      * Closing the element stops the fetches running, and each is logged at
      * debug level, because a shutdown says nothing about the address.
      */
@@ -2209,7 +2304,7 @@ public class FetchAndCacheTests {
         addRegistry(java.util.Collections.singletonList(bad));
         http.add(second, new FakeHttpClient.Answer(200, "text/plain", good));
         for (FakeHttpClient.Failure failure : FakeHttpClient.Failure.values()) {
-            String cause = causeOf(failure);
+            String cause = typedCauseOf(failure);
             for (String failing : new String[]{REGISTRY, bad}) {
                 String name = failure + " for " + failing;
                 List<String> warnings = messages();
@@ -2254,6 +2349,13 @@ public class FetchAndCacheTests {
         }
     }
 
+    /** The cause where an error the client wrote is given by its type. */
+    private static String typedCauseOf(FakeHttpClient.Failure failure) {
+        String cause = causeOf(failure);
+        return cause.equals("the client failed") ?
+            "NullPointerException" : cause;
+    }
+
     /**
      * A client that fails in any way on a key directory, an agent card, or
      * the keys a card names has one warning with that address, and the
@@ -2284,9 +2386,7 @@ public class FetchAndCacheTests {
                     Constants.STATUS_UNVERIFIED,
                     Constants.REASON_DIRECTORY_UNAVAILABLE);
                 assertEquals(1, warnings.size(), name + " " + warnings);
-                // An error the client wrote is given by its type.
-                String cause = causeOf(failure).equals("the client failed") ?
-                    "NullPointerException" : causeOf(failure);
+                String cause = typedCauseOf(failure);
                 assertTrue(warnings.get(0).contains("'" + shown(test) +
                     "' could not be read because " + cause + "."),
                     name + " " + warnings);
