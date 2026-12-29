@@ -101,6 +101,30 @@ public class TranslationEngineConfigurationTests {
         }
     }
 
+    /**
+     * An Element accepts only the Evidence that can change its results.
+     *
+     * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/advertize-accepted-evidence.md">Specification</a>
+     */
+    @Test
+    public void acceptsNoEvidenceWithAFixedLanguage() throws Exception {
+        for (String fixed : new String[] {null, "fr_FR"}) {
+            TranslationEngineBuilder builder =
+                prepared().setSourceElementDataKey("source");
+            if (fixed != null) {
+                builder.setFixedLanguage(fixed);
+            }
+            try (TranslationEngine engine = builder.build()) {
+                for (String key : new String[] {"query.translation",
+                    "query.accept-language", "Header.Accept-Language"}) {
+                    assertEquals(fixed == null,
+                        engine.getEvidenceKeyFilter().include(key),
+                        key + " with the fixed language " + fixed);
+                }
+            }
+        }
+    }
+
     @Test
     public void preparedBuilder_ConfigurationSetsTheOptionsAndTranslates()
             throws Exception {
