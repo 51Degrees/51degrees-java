@@ -177,6 +177,13 @@ public class FetchAddressNameTests {
     }
 
     @Test
+    public void nameThatResolvesToSiteLocalAddressesIsNotFetched()
+        throws Exception {
+        http.resolveTo(HOST, "fec0::1", "feff::1");
+        assertNameRefused();
+    }
+
+    @Test
     public void nameWhoseAddressesAllFailIsNotFetched() throws Exception {
         http.resolveTo(HOST, "fd00::1", "198.18.0.1", "ff02::1");
         assertNameRefused();
