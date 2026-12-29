@@ -173,7 +173,9 @@ final class AgentSignatureConfiguration {
         }
         try {
             URI uri = new URI(url);
-            if (uri.isAbsolute() && uri.getHost() != null) {
+            if (uri.getHost() != null &&
+                ("http".equalsIgnoreCase(uri.getScheme()) ||
+                    "https".equalsIgnoreCase(uri.getScheme()))) {
                 return uri.getScheme() + "://" + uri.getHost() +
                     (uri.getPort() < 0 ? "" : ":" + uri.getPort()) +
                     (uri.getRawPath() == null ? "" : uri.getRawPath());
@@ -181,20 +183,18 @@ final class AgentSignatureConfiguration {
         } catch (URISyntaxException e) {
             // Cut as text below.
         }
-        // Text that is not an address is cut the same way, at the last '@'
-        // of the authority and at the first '?' or '#'.
+        // Text that is not an address, and has an '@', gives no more than its
+        // scheme. Any other is cut at the first '?' or '#'.
+        if (url.indexOf('@') >= 0) {
+            int scheme = url.indexOf("://");
+            return scheme > 0 && url.substring(0, scheme)
+                .matches("[A-Za-z][A-Za-z0-9+.-]*") ?
+                url.substring(0, scheme) + "://..." : "...";
+        }
         int query = url.indexOf('?');
         int fragment = url.indexOf('#');
         int end = query < 0 ? fragment :
             fragment < 0 ? query : Math.min(query, fragment);
-        String shown = end < 0 ? url : url.substring(0, end);
-        int authority = shown.indexOf("://");
-        int start = authority < 0 ? 0 : authority + 3;
-        int path = shown.indexOf('/', start);
-        int at = shown.lastIndexOf('@', path < 0 ? shown.length() - 1 : path);
-        if (at >= start) {
-            shown = shown.substring(0, start) + shown.substring(at + 1);
-        }
-        return shown;
+        return end < 0 ? url : url.substring(0, end);
     }
 }

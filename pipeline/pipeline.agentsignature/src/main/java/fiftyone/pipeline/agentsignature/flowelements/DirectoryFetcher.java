@@ -464,20 +464,21 @@ final class DirectoryFetcher {
     }
 
     /**
-     * Fetch one agent card.
+     * Fetch one agent card a registry lists.
      * @param url the card address
      * @param deadline when the fetch must finish
      * @return the card, or null when it could not be read
      */
     AgentCard fetchCard(String url, Deadline deadline) {
+        String shown = loggableAddress(url);
         try {
-            return fetchCardOrNotStarted(url, null, deadline);
+            return fetchCardOrNotStarted(url, shown, deadline);
         } catch (RefusedAddressException | FetchTimeoutException exception) {
-            logFailure(Messages.LOG_CARD_FETCH_FAILED, url, null, null,
+            logFailure(Messages.LOG_CARD_FETCH_FAILED, url, shown, null,
                 exception.getMessage());
             return null;
         } catch (NotStartedException exception) {
-            logFailure(Messages.LOG_CARD_FETCH_FAILED, url, null,
+            logFailure(Messages.LOG_CARD_FETCH_FAILED, url, shown,
                 exception.timedOut ? Constants.AGENT_TYPE_CIMD : null,
                 exception.getMessage());
             return null;
@@ -556,7 +557,8 @@ final class DirectoryFetcher {
             }
             return parseRegistry(new String(bytes, StandardCharsets.UTF_8));
         } catch (IOException | RuntimeException exception) {
-            logRegistryFailure(url, describe(exception, null, deadline));
+            logRegistryFailure(
+                url, describe(exception, loggableAddress(url), deadline));
             return new ArrayList<>();
         }
     }
@@ -1330,6 +1332,14 @@ final class DirectoryFetcher {
         return result.toString();
     }
 
+    /**
+     * The address of a registry, or of an agent card it lists, as the log
+     * carries it, which is without its query and fragment.
+     */
+    static String loggableAddress(String url) {
+        return loggable(AgentSignatureConfiguration.shownAddress(url));
+    }
+
     private static boolean isPrintable(int character) {
         switch (Character.getType(character)) {
             case Character.CONTROL:
@@ -1354,7 +1364,8 @@ final class DirectoryFetcher {
      */
     void logRegistryFailure(String url, String reason) {
         logRegistry(String.format(
-            Locale.ROOT, Messages.LOG_REGISTRY_FETCH_FAILED, url, reason));
+            Locale.ROOT, Messages.LOG_REGISTRY_FETCH_FAILED,
+            loggableAddress(url), reason));
     }
 
     /**
@@ -1365,7 +1376,8 @@ final class DirectoryFetcher {
      */
     void logReadEnded(String url, String reason) {
         logRegistry(String.format(
-            Locale.ROOT, Messages.LOG_REGISTRY_READ_ENDED, url, reason));
+            Locale.ROOT, Messages.LOG_REGISTRY_READ_ENDED,
+            loggableAddress(url), reason));
     }
 
     /**
@@ -1378,7 +1390,7 @@ final class DirectoryFetcher {
     void logCardsNotRead(String url, int notRead, int listed) {
         logRegistry(String.format(
             Locale.ROOT, Messages.LOG_REGISTRY_CARDS_NOT_READ,
-            notRead, listed, url));
+            notRead, listed, loggableAddress(url)));
     }
 
     /**
@@ -1463,8 +1475,9 @@ final class DirectoryFetcher {
     }
 
     /**
-     * Why a fetch failed. Where it was made for a request, an error the
-     * element didn't write the message of is given by its type.
+     * Why a fetch failed. Where the log shows the address in a form of its
+     * own, an error the element didn't write the message of is given by its
+     * type.
      */
     private static String describe(
         Exception exception,
