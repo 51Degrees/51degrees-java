@@ -166,7 +166,7 @@ public class DataUpdateServiceLoggingTests {
     }
 
     @Test
-    public void IfModifiedSince_NoPublishedDate_UsesFileLastModified()
+    public void IfModifiedSince_NoPublishedDate_NotSent()
         throws Exception {
         when(connection.getResponseCode())
             .thenReturn(HttpURLConnection.HTTP_NOT_MODIFIED);
@@ -174,6 +174,22 @@ public class DataUpdateServiceLoggingTests {
         file.getConfiguration().setVerifyModifiedSince(true);
 
         dataUpdate.checkForUpdate(engine);
+
+        // HttpURLConnection sends no header for a time of zero.
+        verify(connection).setIfModifiedSince(0);
+    }
+
+    @Test
+    public void IfModifiedSince_NoEngineYet_UsesFileLastModified()
+        throws Exception {
+        when(connection.getResponseCode())
+            .thenReturn(HttpURLConnection.HTTP_NOT_MODIFIED);
+        AspectEngineDataFileDefault file = newDataFile(false, false, false);
+        file.getConfiguration().setVerifyModifiedSince(true);
+        file.getConfiguration().setUpdateOnStartup(true);
+        file.setEngine(null);
+
+        dataUpdate.registerDataFile(file);
 
         verify(connection).setIfModifiedSince(FILE_MODIFIED_MILLIS);
     }
@@ -198,6 +214,8 @@ public class DataUpdateServiceLoggingTests {
             .thenReturn(HttpURLConnection.HTTP_NOT_MODIFIED);
         AspectEngineDataFileDefault file = newDataFile(false, false, false);
         file.getConfiguration().setVerifyModifiedSince(true);
+        file.setDataPublishedDateTime(
+            new java.util.Date(FILE_MODIFIED_MILLIS));
 
         dataUpdate.checkForUpdate(engine);
 
@@ -631,6 +649,8 @@ public class DataUpdateServiceLoggingTests {
             .thenReturn(HttpURLConnection.HTTP_NOT_MODIFIED);
         AspectEngineDataFileDefault file = newKeyedDataFile(false);
         file.getConfiguration().setVerifyModifiedSince(true);
+        file.setDataPublishedDateTime(
+            new java.util.Date(FILE_MODIFIED_MILLIS));
 
         dataUpdate.checkForUpdate(engine);
 

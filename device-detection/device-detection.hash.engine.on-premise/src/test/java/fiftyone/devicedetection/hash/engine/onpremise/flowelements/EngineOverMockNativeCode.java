@@ -33,6 +33,7 @@ import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Map;
+import java.util.Random;
 import java.util.TreeMap;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
@@ -79,8 +80,9 @@ class EngineOverMockNativeCode {
         // The property indexes are fixed, as they are after the first load.
         set("propertyIndexes", Collections.emptyMap());
         set("propertyIndexesFixed", true);
-        // The mock skips field initializers, so the lock is set here.
+        // The mock skips field initializers, so these are set here.
         set("nativeObjects", new ReentrantReadWriteLock());
+        set("rand", new Random());
         setKeys();
     }
 
