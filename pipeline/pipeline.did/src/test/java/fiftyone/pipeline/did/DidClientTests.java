@@ -74,7 +74,7 @@ public class DidClientTests {
     private static final String ENDPOINT = "https://example.test/api/v4/";
     private static final String TEST_LICENCE = "TESTKEYNOTREALABCDEFGHIJ1234";
     private static final String TEST_LICENCE_LAST_FOUR = "1234";
-    /** What replaces a licence key, sealed result or transaction. */
+    /** What replaces a License Key, sealed result or transaction. */
     private static final String HIDDEN = "[hidden]";
     private static final Instant WEEK1 = Instant.parse("2026-08-03T00:00:00Z");
     private static final Instant WEEK2 = WEEK1.plus(Duration.ofDays(7));
@@ -1465,7 +1465,7 @@ public class DidClientTests {
     }
 
     /**
-     * The service answers a refused licence key with a body that names it.
+     * The service answers a refused License Key with a body that names it.
      * The error message replaces the whole key, its last 4 characters
      * included.
      */
@@ -1516,9 +1516,9 @@ public class DidClientTests {
         assertTrue(error.getMessage(), error.getMessage().endsWith(HIDDEN));
     }
 
-    // ----- No licence key, sealed result or transaction in an error -----
+    // ----- No License Key, sealed result or transaction in an error -----
 
-    /** A licence key, long and unlike any word in a message. */
+    /** A License Key, long and unlike any word in a message. */
     private static final String LONG_LICENCE =
         "LkQ7zX2wP9vR4jT6mN8bY3cH5gF1dS0aEu";
     /**
@@ -1618,7 +1618,7 @@ public class DidClientTests {
     /**
      * Verify and the detailed verify, answered 400, 401, 404 and 500 by a
      * cloud that repeats all three values, give an error with no 4
-     * characters in a row of the licence key, the only one of the three a
+     * characters in a row of the License Key, the only one of the three a
      * verify sends.
      */
     @Test
@@ -1638,7 +1638,7 @@ public class DidClientTests {
     /**
      * The public key list answered 400, 401, 404 and 500, or with a body
      * that cannot be read, by a cloud that repeats all three values gives
-     * an error with no 4 characters in a row of the licence key.
+     * an error with no 4 characters in a row of the License Key.
      */
     @Test
     public void publicKeys_ErrorsHoldNoPartOfTheKey() throws Exception {
@@ -1652,7 +1652,7 @@ public class DidClientTests {
     /**
      * Fails where the error, its causes, the body it carries or the text
      * of the error and its stack trace hold 4 characters in a row of any
-     * of the licence key, the sealed result and the transaction, in any
+     * of the License Key, the sealed result and the transaction, in any
      * of the forms {@link #echoingBody()} writes them.
      */
     private static void assertHoldsNoPart(int status, Throwable error) {
@@ -3070,9 +3070,9 @@ public class DidClientTests {
     }
 
     /**
-     * A client with a licence key sends it on the detailed call, in the
+     * A client with a License Key sends it on the detailed call, in the
      * form body of a POST so it never reaches a URL. The boolean verify
-     * call stays the open GET with no licence key.
+     * call stays the open GET with no License Key.
      */
     @Test
     public void verifyDetailed_SendsTheLicenceKeyInTheFormBody()
@@ -3105,7 +3105,7 @@ public class DidClientTests {
         assertFalse(plain.getUrl().contains(TEST_LICENCE));
     }
 
-    /** A client without a licence key makes the same GET verify makes. */
+    /** A client without a License Key makes the same GET verify makes. */
     @Test
     public void verifyDetailed_WithoutLicenceKeySendsTheOpenGet()
             throws Exception {
@@ -3127,7 +3127,7 @@ public class DidClientTests {
         assertNull(request.getBody());
     }
 
-    /** The licence key the detailed call sent is hidden in its errors. */
+    /** The License Key the detailed call sent is hidden in its errors. */
     @Test
     public void verifyDetailed_HidesTheLicenceKeyInErrors() {
         DidClient licensed = licensedClient();

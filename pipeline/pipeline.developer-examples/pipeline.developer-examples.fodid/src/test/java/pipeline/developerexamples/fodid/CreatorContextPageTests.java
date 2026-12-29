@@ -297,7 +297,7 @@ public class CreatorContextPageTests {
     }
 
     /**
-     * The licence key lives on the server, so the sealed result goes
+     * The License Key lives on the server, so the sealed result goes
      * there and the verdict comes back from there.
      */
     @Test

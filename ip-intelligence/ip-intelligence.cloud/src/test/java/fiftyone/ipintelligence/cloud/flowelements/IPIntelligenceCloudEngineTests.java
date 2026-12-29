@@ -38,6 +38,8 @@ import org.junit.Test;
 import org.slf4j.ILoggerFactory;
 import org.slf4j.LoggerFactory;
 
+import java.net.Inet4Address;
+import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -269,7 +271,7 @@ public class IPIntelligenceCloudEngineTests {
      * a list with no weightings only as a list.
      */
     @Test
-    public void weightedRead_readsTheTextAsTheType() {
+    public void weightedRead_readsTheTextAsTheType() throws Exception {
         Map<String, Object> held = new HashMap<>();
         IPIntelligenceDataCloud data = new IPIntelligenceDataCloudInternal(
             loggerFactory.getLogger(
@@ -291,6 +293,10 @@ public class IPIntelligenceCloudEngineTests {
             {"7.5", float.class, 7.5f},
             {new JavaScript("js"), String.class, "js"},
             {Arrays.asList("a", "b"), List.class, Arrays.asList("a", "b")},
+            {"192.0.2.1", Inet4Address.class,
+                InetAddress.getByName("192.0.2.1")},
+            {"2001:db8::1", Inet6Address.class,
+                InetAddress.getByName("2001:db8::1")},
         }) {
             held.put("p", row[0]);
             assertEquals(
@@ -309,6 +315,8 @@ public class IPIntelligenceCloudEngineTests {
             {"12345", InetAddress.class},
             {".:1", InetAddress.class},
             {"1:2", InetAddress.class},
+            {"2001:db8::1", Inet4Address.class},
+            {"192.0.2.1", Inet6Address.class},
         }) {
             held.put("p", row[0]);
             assertThrows(

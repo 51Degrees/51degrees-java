@@ -607,6 +607,8 @@ public class Http2HostEvidenceTests {
                     port, fields("http", null, null, null)));
                 assertEquals("localhost:81", sendHttp2(
                     port, fields("http", "localhost:81", null, null)));
+                assertEquals("null", sendHttp2(
+                    port, fields("http", "localhost", null, null)));
                 if (proxied) {
                     assertEquals(new ArrayList<>(), tomcatForwardedHosts(port));
                 }

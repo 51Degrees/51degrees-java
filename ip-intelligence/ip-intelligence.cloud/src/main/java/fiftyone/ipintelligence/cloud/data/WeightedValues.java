@@ -134,7 +134,7 @@ final class WeightedValues {
         } else if (type.equals(WktString.class)) {
             return new WktString(text);
         } else if (InetAddress.class.isAssignableFrom(type)) {
-            return addressOf(text);
+            return addressOf(type, text);
         }
         throw new IllegalArgumentException(
             "Unsupported value type: " + type.getName());
@@ -158,14 +158,19 @@ final class WeightedValues {
         throw new IllegalArgumentException("Not true or false: " + text);
     }
 
-    private static InetAddress addressOf(String text) {
+    private static InetAddress addressOf(Class<?> type, String text) {
         // getByName reads both forms as addresses and never as names.
         if (IPV4.matcher(text).matches() == false &&
             IPV6.matcher(text).matches() == false) {
             throw new IllegalArgumentException("Not an IP address: " + text);
         }
         try {
-            return InetAddress.getByName(text);
+            InetAddress address = InetAddress.getByName(text);
+            if (type.isInstance(address) == false) {
+                throw new IllegalArgumentException(
+                    text + " can't be given as " + type.getName());
+            }
+            return address;
         } catch (UnknownHostException e) {
             throw new IllegalArgumentException("Not an IP address: " + text, e);
         }

@@ -265,7 +265,7 @@ final class FakeHttpClient implements HttpClient {
     public HttpURLConnection connect(URL url) {
         if (fails(url, Failure.CONNECT_THROWS)) {
             throw new NullPointerException(
-                    "the client failed at " + url);
+                "the client failed at " + url);
         }
         return fails(url, Failure.NO_CONNECTION) ? null : new Connection(url);
     }
@@ -392,7 +392,7 @@ final class FakeHttpClient implements HttpClient {
             waitWhileStuck(url.toString(), false);
             if (fails(url, Failure.RESPONSE_THROWS)) {
                 throw new NullPointerException(
-                    "the client failed at " + url);
+                "the client failed at " + url);
             }
             return answer().status;
         }

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- 51Did creator context demo page.
      Served by the small server beside this file, which injects the
-     three placeholders and holds the licence key server side. This
+     three placeholders and holds the License Key server side. This
      page is identical in every language folder.
 
      Styling follows the 51Degrees example pattern. The built
@@ -78,7 +78,7 @@
     <span class="b-text--code">demo@51did.example</span>) so it is the
     same on every device the same email appears on, and the random pair
     is created fresh. Global identifiers are shared across customers,
-    licensed ones are scoped to the licence key. The rest of this page
+    licensed ones are scoped to the License Key. The rest of this page
     carries the licensed probabilistic identifier through
     verification.</p>
     <table class="c-eg-table">
@@ -407,11 +407,11 @@
           tr.appendChild(testCell);
         });
         reveal("ids");
-        // The licensed identifier where the account holds licence keys,
+        // The licensed identifier where the account holds License Keys,
         // otherwise the global one. Both carry the creator context, which
         // is what this page goes on to check, and they differ only in
         // whether the match key is scoped to one licence or shared across
-        // customers. An account with no licence keys returns no licensed
+        // customers. An account with no License Keys returns no licensed
         // identifier at all, and without this the page would carry a null
         // through verification and report a failure that was really just
         // the account it was run against.
@@ -459,7 +459,7 @@
         // learns neither answer until its own server has redeemed it.
         // A page could otherwise report whatever it liked.
         show("s-signature", "sealed in the encrypted result", NONE);
-        // 3. Redeem on OUR server, which adds the licence key the
+        // 3. Redeem on OUR server, which adds the License Key the
         // browser never sees and the transaction value it keeps for this
         // session, so the page does not send it.
         return fetch("/redeem?51did=" + owid

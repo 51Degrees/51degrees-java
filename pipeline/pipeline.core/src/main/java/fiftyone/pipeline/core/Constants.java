@@ -64,9 +64,10 @@ public class Constants {
 
     /**
      * Evidence key of the scheme of the connection the request came over, http
-     * or https in lower case. It never comes from a header or from the request
-     * target. The value is empty where the server cannot tell, and the key is
-     * missing where there was no connection.
+     * or https in lower case. It is what the server says of the connection, and
+     * no header or request target is read for it here. The value is empty where
+     * the server cannot tell, and the key is missing where there was no
+     * connection.
      * @see <a href="https://github.com/51Degrees/specifications/blob/4f84037bbbeaa2253681e3f3c0b913b42c244755/pipeline-specification/features/web-integration.md#populating-evidence">Specification</a>
      */
     public static final String EVIDENCE_REQUEST_SCHEME = EVIDENCE_SERVER_PREFIX + EVIDENCE_SEPERATOR + "request-scheme";

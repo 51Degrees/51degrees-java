@@ -1603,6 +1603,22 @@ public class FetchAndCacheTests {
     }
 
     /**
+     * The line about a registry that is ignored writes its address as every
+     * other line does, with an escape for a character that does not print.
+     */
+    @Test
+    public void ignoredRegistryIsWrittenAsOtherAddressesAre()
+        throws Exception {
+        List<String> warnings = messages();
+        pipeline(builder(loggers(warnings, messages()))
+            .setRegistry("http://registry.test/a\tb?k=v"));
+
+        assertEquals(1, containing(warnings, "The agent card registry at " +
+            "'http://registry.test/a\\x09b' is ignored.").size(),
+            String.valueOf(warnings));
+    }
+
+    /**
      * Each line about a registry or a card it lists gives its address without
      * the query and the fragment, and an error of the client by its type. The
      * whole address is what is counted, so two cards that differ only in the
