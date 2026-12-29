@@ -58,14 +58,11 @@ import static org.junit.Assert.assertEquals;
 
 /**
  * A desktop Chrome request that carries a Web Bot Auth signature, with on-
- * premise device data whose results say IsCrawler is false. The Agent
- * Signature Element sets IsCrawler to true, and every reader after it gets
- * true: Human Confidence, which reads the stored string of a boolean, gives
- * Low, and the JSON output says "iscrawler": true. A request without a
- * signature keeps the results' false and Human Confidence High.
- * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L220-L331">Setting IsCrawler</a>
+ * premise device data whose results say IsCrawler is false. Every reader
+ * after the Agent Signature Element gets the results' value: the typed
+ * getter, the stored string, Human Confidence, and the JSON output.
  */
-public class AgentSignatureIsCrawlerTests {
+public class AgentSignatureDeviceDataTests {
 
     private static final ILoggerFactory LOGGERS =
         LoggerFactory.getILoggerFactory();
@@ -78,8 +75,7 @@ public class AgentSignatureIsCrawlerTests {
     /**
      * A Web Bot Auth signature made with the Ed25519 test key of RFC 9421
      * Appendix B.1.4 that expired ten seconds after it was made, in 2025.
-     * Its outcome is Invalid, with no key directory fetched, and it still
-     * says the request came from an agent.
+     * Its outcome is Invalid, with no key directory fetched.
      */
     private static final String SIGNATURE =
         "sig1=:lBMda5/Ul7rS0FShapFPMa/1jXFukSXVAkxGytHCgWfyw1NLExnsU2HKKh+" +
@@ -122,27 +118,19 @@ public class AgentSignatureIsCrawlerTests {
     }
 
     @Test
-    public void SignedRequest_IsCrawlerTrueEverywhere() throws Exception {
+    public void SignedRequest_KeepsTheResults() throws Exception {
         FlowData result = process(true);
         assertEquals("Invalid", text(result.get("agent-signature")
             .get("AgentSignature")));
-        DeviceDataBaseOnPremise device =
-            (DeviceDataBaseOnPremise) result.get("device");
-        assertEquals(true, device.getIsCrawler().getValue());
-        assertEquals("True",
-            device.getStoredValueAsString("IsCrawler").getValue());
-        assertEquals("Low", text(result.get("derived")
-            .get("HumanConfidence")));
-        JSONObject json = json(result);
-        assertEquals(true,
-            json.getJSONObject("device").get("iscrawler"));
-        assertEquals("Low",
-            json.getJSONObject("derived").get("humanconfidence"));
+        assertResults(result);
     }
 
     @Test
     public void UnsignedRequest_KeepsTheResults() throws Exception {
-        FlowData result = process(false);
+        assertResults(process(false));
+    }
+
+    private static void assertResults(FlowData result) {
         DeviceDataBaseOnPremise device =
             (DeviceDataBaseOnPremise) result.get("device");
         assertEquals(false, device.getIsCrawler().getValue());
@@ -153,6 +141,8 @@ public class AgentSignatureIsCrawlerTests {
         JSONObject json = json(result);
         assertEquals(false,
             json.getJSONObject("device").get("iscrawler"));
+        assertEquals("High",
+            json.getJSONObject("derived").get("humanconfidence"));
     }
 
     private FlowData process(boolean signed) throws Exception {

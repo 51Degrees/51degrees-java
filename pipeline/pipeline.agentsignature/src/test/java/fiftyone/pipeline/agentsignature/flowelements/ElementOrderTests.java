@@ -42,13 +42,10 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * The element sets IsCrawler in Device Detection's Element Data, so where
- * Device Detection comes after it, building the Pipeline writes one
- * warning, and the Pipeline is still built. Where Device Detection comes
- * before it, or there is none, nothing is written.
- * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L308-L331">Specification</a>
+ * The element builds and logs no warning wherever it is in the Pipeline,
+ * before Device Detection, beside it in a parallel group, or after it.
  */
-public class PlacementWarningTests {
+public class ElementOrderTests {
 
     /** The warnings the element wrote. */
     private final List<String> warnings =
@@ -119,72 +116,26 @@ public class PlacementWarningTests {
     }
 
     @Test
-    public void deviceDetectionAfterTheElementWritesOneWarning()
-        throws Exception {
-        assertEquals(1, warningsOnBuilding(element(), device()));
-        assertEquals(Messages.LOG_IS_CRAWLER_POSITION, warnings.get(0));
-    }
-
-    @Test
-    public void deviceDetectionBeforeTheElementWritesNoWarning()
-        throws Exception {
-        assertEquals(0, warningsOnBuilding(device(), element()));
-    }
-
-    @Test
-    public void groupAfterTheElementBuildsWithNoWarning() throws Exception {
-        assertEquals(0, warningsOnBuilding(device(), element(),
-            new Object[]{other("one"), other("two")}));
-    }
-
-    @Test
-    public void deviceDetectionInALaterGroupWritesOneWarning()
-        throws Exception {
-        assertEquals(1, warningsOnBuilding(element(),
+    public void beforeDeviceDetectionWritesNoWarning() throws Exception {
+        assertEquals(0, warningsOnBuilding(element(), device()));
+        assertEquals(0, warningsOnBuilding(
+            new Object[]{element(), other("ip")}, device()));
+        assertEquals(0, warningsOnBuilding(element(),
             new Object[]{device(), other("ip")}));
     }
 
     @Test
-    public void elementBesideDeviceDetectionInAGroupWritesOneWarning()
-        throws Exception {
-        assertEquals(1, warningsOnBuilding(
+    public void besideDeviceDetectionWritesNoWarning() throws Exception {
+        assertEquals(0, warningsOnBuilding(
             new Object[]{device(), element()}, other("after")));
-        assertEquals(Messages.LOG_IS_CRAWLER_BESIDE, warnings.get(0));
     }
 
     @Test
-    public void elementInAGroupWithoutDeviceDetectionWritesNoWarning()
-        throws Exception {
+    public void afterDeviceDetectionWritesNoWarning() throws Exception {
+        assertEquals(0, warningsOnBuilding(device(), element()));
         assertEquals(0, warningsOnBuilding(
             device(), new Object[]{element(), other("ip")}));
-    }
-
-    @Test
-    public void elementInAGroupBeforeDeviceDetectionWritesOneWarning()
-        throws Exception {
-        assertEquals(1, warningsOnBuilding(
-            new Object[]{element(), other("ip")}, device()));
-        assertEquals(Messages.LOG_IS_CRAWLER_POSITION, warnings.get(0));
-    }
-
-    @Test
-    public void deviceDetectionInAnEarlierGroupWritesNoWarning()
-        throws Exception {
         assertEquals(0, warningsOnBuilding(
             new Object[]{device(), other("ip")}, element()));
-    }
-
-    @Test
-    public void anUnrelatedGroupKeepsTheWarning() throws Exception {
-        assertEquals(1, warningsOnBuilding(element(), device(),
-            new Object[]{other("one"), other("two")}));
-        warnings.clear();
-        assertEquals(1, warningsOnBuilding(
-            new Object[]{other("one"), other("two")}, element(), device()));
-    }
-
-    @Test
-    public void noDeviceDetectionWritesNoWarning() throws Exception {
-        assertEquals(0, warningsOnBuilding(element()));
     }
 }
