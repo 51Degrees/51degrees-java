@@ -52,27 +52,20 @@ import static org.junit.Assume.assumeTrue;
 
 /**
  * Runs the example against the staging cloud service that
- * CLOUD_STAGING_ENDPOINT names, and asks its /passive path as the page does.
+ * CLOUD_STAGING_ENDPOINT names, as a browser with no License Key on the
+ * server would.
  * <p>
- * Each test reads its own key. A call that presents a Resource Key alone,
- * a server's call included, is the browser route, so the cloud answers
- * HumanConfidence as a sealed result. The route decides the sealing and
- * never the source, so a source given beside it is Passive or Active. The
- * Bespoke key in RESOURCE_KEY_BESPOKE_STAGING, which the staging cloud
- * resolves, has products that offer HumanConfidence, so its answer carries
- * a sealed result. The example's passive step reads the two Properties, so
- * it shows no level, says why, and shows the source as the cloud gives it. The key in
+ * Each test reads its own key. A call that presents a Resource Key alone
+ * is the browser route, so the cloud answers HumanConfidence as a sealed
+ * result. The Bespoke key in RESOURCE_KEY_BESPOKE_STAGING has products
+ * that offer HumanConfidence, so its answer carries a sealed result. The
+ * example has no License Key in these tests, so it never sends the sealed
+ * result to hc/redeem and counts the visitor as Medium. The key in
  * _51DEGREES_RESOURCE_KEY_BASIC has products that don't offer
  * HumanConfidenceSource, so the cloud answers the source as null, with the
- * reason, and the example's answer carries no source. The example is given the key the
- * test checks, as a person running it would set it in
- * _51DEGREES_RESOURCE_KEY. A test is skipped when its key or
- * CLOUD_STAGING_ENDPOINT isn't set, naming the variable, and fails when the
- * answer lacks what it checks. The Bespoke test first fails, naming the
- * variable and the property, when the service's list of the key's
- * properties doesn't include HumanConfidence, then when the service, asked
- * for HumanConfidence with the key, doesn't answer it as a sealed result.
- * Keys and sealed results are never printed.
+ * reason. A test is skipped when its key or CLOUD_STAGING_ENDPOINT isn't
+ * set, naming the variable, and fails when the answer lacks what it
+ * checks. Keys and sealed results are never printed.
  */
 public class HumanConfidenceLiveTest {
 
@@ -89,6 +82,10 @@ public class HumanConfidenceLiveTest {
     private static final String ENDPOINT = "CLOUD_STAGING_ENDPOINT";
 
     private static final String SOURCE = "humanconfidencesource";
+
+    /** The properties the test asks the cloud for. */
+    private static final String VALUES =
+            "derived.humanconfidence,derived.humanconfidencesource";
 
     private static final String HUMAN_CONFIDENCE = "humanconfidence";
 
@@ -143,43 +140,33 @@ public class HumanConfidenceLiveTest {
                         + BESPOKE_KEY + ": " + said,
                 served.has(SOURCE) == false || served.isNull(SOURCE)
                         || SOURCES.contains(served.opt(SOURCE)));
-        JSONObject answer = passive(key);
+        JSONObject answer = checked(key, (String) value);
         String text = shown(answer, key);
 
-        assertFalse("The example's passive call failed: " + text,
-                answer.has("error"));
-        // This request carries no sealed result to redeem, so the
-        // sealed result the cloud answered is not redeemed. HumanConfidence
-        // is Medium and the source has no value, with a reason.
-        assertEquals("The example's passive step gave a level other than "
-                        + "Medium for a sealed result: " + text,
+        // With no License Key the example can't redeem, so the sealed
+        // result counts as Medium and the server sends a challenge.
+        assertEquals("The example gave a level other than Medium without "
+                        + "a License Key: " + text,
                 "Medium", answer.opt("humanConfidence"));
-        assertFalse("The example showed a source for a sealed result: "
-                        + text,
-                answer.has("source"));
-        assertTrue("The example says why it shows no source: " + text,
-                answer.opt("sourceReason") instanceof String);
+        assertEquals("Send a challenge.", answer.opt("decision"));
     }
 
     @Test
-    public void basicKeysPassiveAnswerCarriesNoSource() throws IOException {
+    public void basicKeysSourceIsNullAndAnEmptyValueIsMedium() throws IOException {
         String key = key(BASIC_KEY);
         JSONObject served = served(key);
-        JSONObject answer = passive(key);
+        JSONObject answer = checked(key, "");
         String text = redact(answer.toString(), key);
 
-        assertFalse("The example's passive call failed: " + text,
-                answer.has("error"));
         // A cloud that serves the source answers it for this key as null,
-        // with the reason. A cloud that does not serve it leaves it out.
+        // with the reason.
         String said = shown(served, key);
         assertTrue("The service answers this key's source as null: " + said,
                 served.has(SOURCE) && served.isNull(SOURCE));
         assertTrue("The service says why the source is null: " + said,
                 served.opt(SOURCE_REASON) instanceof String);
-        assertFalse("This key's answer carries no source: " + text
-                        + ". The service says: " + said,
-                answer.has("source"));
+        // An empty value is never sent, and counts as Medium.
+        assertEquals(text, "Medium", answer.opt("humanConfidence"));
     }
 
     @Test
@@ -312,10 +299,37 @@ public class HumanConfidenceLiveTest {
         return missing;
     }
 
-    /** Starts the example with the key and asks it for /passive. */
-    private JSONObject passive(String key) throws IOException {
+    /**
+     * Starts the example with the key and no License Key, loads its page as
+     * a browser does, and posts the value to /human-check.
+     */
+    private JSONObject checked(String key, String sealed) throws IOException {
         example = new HumanConfidence(api(), key, null);
-        return passive(example.start(0));
+        String base = "http://127.0.0.1:" + example.start(0) + "/";
+        HttpURLConnection page = (HttpURLConnection) new URL(base)
+                .openConnection();
+        page.setRequestProperty("User-Agent", USER_AGENT);
+        assertEquals(200, page.getResponseCode());
+        String html = read(page.getInputStream());
+        assertTrue("The page loads the script with the session's "
+                        + "transaction.",
+                html.contains(key + ".js?transaction="));
+        String cookie = page.getHeaderField("Set-Cookie").split(";", 2)[0];
+        HttpURLConnection check = (HttpURLConnection)
+                new URL(base + "human-check").openConnection();
+        check.setConnectTimeout(TIMEOUT_MS);
+        check.setReadTimeout(TIMEOUT_MS);
+        check.setRequestMethod("POST");
+        check.setDoOutput(true);
+        check.setRequestProperty("Cookie", cookie);
+        check.setRequestProperty("Content-Type",
+                "application/x-www-form-urlencoded");
+        try (OutputStream out = check.getOutputStream()) {
+            out.write(("humanconfidence=" + encode(sealed))
+                    .getBytes(StandardCharsets.UTF_8));
+        }
+        assertEquals(200, check.getResponseCode());
+        return new JSONObject(read(check.getInputStream()));
     }
 
     /**
@@ -337,7 +351,7 @@ public class HumanConfidenceLiveTest {
      */
     private static JSONObject served(String key) throws IOException {
         String form = "user-agent=" + encode(USER_AGENT)
-                + "&values=" + encode(HumanConfidence.PASSIVE_VALUES);
+                + "&values=" + encode(VALUES);
         HttpURLConnection connection = (HttpURLConnection)
                 new URL(api() + key + ".json").openConnection();
         connection.setConnectTimeout(TIMEOUT_MS);
@@ -366,18 +380,6 @@ public class HumanConfidenceLiveTest {
             }
         }
         return served;
-    }
-
-    /** The example's answer to a browser's GET of /passive. */
-    private static JSONObject passive(int port) throws IOException {
-        HttpURLConnection connection = (HttpURLConnection)
-                new URL("http://127.0.0.1:" + port + "/passive")
-                        .openConnection();
-        connection.setConnectTimeout(TIMEOUT_MS);
-        connection.setReadTimeout(TIMEOUT_MS);
-        connection.setRequestProperty("User-Agent", USER_AGENT);
-        assertEquals(200, connection.getResponseCode());
-        return new JSONObject(read(connection.getInputStream()));
     }
 
     private static String encode(String text) {
