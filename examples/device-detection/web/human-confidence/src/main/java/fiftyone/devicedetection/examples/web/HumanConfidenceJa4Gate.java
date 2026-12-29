@@ -59,6 +59,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -66,7 +67,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -296,8 +296,17 @@ public class HumanConfidenceJa4Gate {
         }
     }
 
-    // Each session is kept on the server, under a random id in its cookie.
-    static final Map<String, Session> SESSIONS = new ConcurrentHashMap<>();
+    // Each session is kept on the server, under a random id in its cookie. At
+    // most this many are kept, and the oldest goes first.
+    static final int MAX_SESSIONS = 10000;
+    static final Map<String, Session> SESSIONS = Collections.synchronizedMap(
+            new LinkedHashMap<String, Session>() {
+                @Override
+                protected boolean removeEldestEntry(
+                        Map.Entry<String, Session> eldest) {
+                    return size() > MAX_SESSIONS;
+                }
+            });
     static final Pattern SESSION_ID =
             Pattern.compile("(?:^|;\\s*)sid=([0-9a-f]{64})");
     static final SecureRandom RANDOM = new SecureRandom();
@@ -311,8 +320,9 @@ public class HumanConfidenceJa4Gate {
     static Session sessionOf(HttpExchange exchange) {
         String cookie = exchange.getRequestHeaders().getFirst("Cookie");
         Matcher id = SESSION_ID.matcher(cookie == null ? "" : cookie);
-        if (id.find() && SESSIONS.containsKey(id.group(1))) {
-            return SESSIONS.get(id.group(1));
+        Session known = id.find() ? SESSIONS.get(id.group(1)) : null;
+        if (known != null) {
+            return known;
         }
         byte[] bytes = new byte[32];
         RANDOM.nextBytes(bytes);

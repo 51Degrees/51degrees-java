@@ -79,9 +79,8 @@ jobs:
             'surefire-reports/' +
             'TEST-fiftyone.devicedetection.examples.web.HumanConfidenceLiveTest.xml'
           Remove-Item $report -ErrorAction SilentlyContinue
-          # The example uses the Cloud Request Engine's Human Confidence
-          # element, so it is built with -Pdev against this repository's
-          # Pipeline packages, which -am builds first.
+          # -Pdev builds the example against this repository's Pipeline
+          # packages, which -am builds first.
           . ./ci/maven.ps1
           Invoke-Maven -B --no-transfer-progress -Pdev `
             -pl examples/device-detection/web/human-confidence -am test `

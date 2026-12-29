@@ -22,6 +22,10 @@
 
 package fiftyone.devicedetection.examples.web;
 
+import com.sun.net.httpserver.Headers;
+import com.sun.net.httpserver.HttpContext;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpPrincipal;
 import com.sun.net.httpserver.HttpServer;
 import org.json.JSONObject;
 import org.junit.After;
@@ -53,7 +57,9 @@ import java.util.regex.Pattern;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -635,6 +641,144 @@ public class HumanConfidenceGatesTest {
             throws Exception {
         gateSendsNothingToGa4(true, "&ga_client_id="
                 + HumanConfidenceGate.encode("x\"><script>"));
+    }
+
+    /** A request with a cookie, or none, and the headers of its response. */
+    private static final class Exchange extends HttpExchange {
+        private final Headers request = new Headers();
+        private final Headers response = new Headers();
+
+        Exchange(String cookie) {
+            if (cookie != null) {
+                request.set("Cookie", cookie);
+            }
+        }
+
+        @Override
+        public Headers getRequestHeaders() {
+            return request;
+        }
+
+        @Override
+        public Headers getResponseHeaders() {
+            return response;
+        }
+
+        @Override
+        public URI getRequestURI() {
+            return URI.create("/");
+        }
+
+        @Override
+        public String getRequestMethod() {
+            return "GET";
+        }
+
+        @Override
+        public HttpContext getHttpContext() {
+            return null;
+        }
+
+        @Override
+        public void close() {
+            // Nothing is open.
+        }
+
+        @Override
+        public InputStream getRequestBody() {
+            return null;
+        }
+
+        @Override
+        public OutputStream getResponseBody() {
+            return null;
+        }
+
+        @Override
+        public void sendResponseHeaders(int status, long length) {
+            // Nothing is sent.
+        }
+
+        @Override
+        public InetSocketAddress getRemoteAddress() {
+            return null;
+        }
+
+        @Override
+        public int getResponseCode() {
+            return -1;
+        }
+
+        @Override
+        public InetSocketAddress getLocalAddress() {
+            return null;
+        }
+
+        @Override
+        public String getProtocol() {
+            return "HTTP/1.1";
+        }
+
+        @Override
+        public Object getAttribute(String name) {
+            return null;
+        }
+
+        @Override
+        public void setAttribute(String name, Object value) {
+            // No attributes are kept.
+        }
+
+        @Override
+        public void setStreams(InputStream in, OutputStream out) {
+            // No streams are used.
+        }
+
+        @Override
+        public HttpPrincipal getPrincipal() {
+            return null;
+        }
+    }
+
+    /**
+     * A new session takes the place of the oldest one once 10,000 are kept,
+     * and every session is kept until then.
+     * @param sessionOf gives the session of a request
+     */
+    static void keepsSessionsUpToTheLimit(
+            Function<HttpExchange, Object> sessionOf) {
+        Exchange first = new Exchange(null);
+        Object oldest = sessionOf.apply(first);
+        String cookie = first.getResponseHeaders().getFirst("Set-Cookie")
+                .split(";")[0];
+        for (int i = 1; i < 10000; i++) {
+            sessionOf.apply(new Exchange(null));
+        }
+        assertSame("The oldest session is kept until the limit.", oldest,
+                sessionOf.apply(new Exchange(cookie)));
+        Exchange last = new Exchange(null);
+        Object newest = sessionOf.apply(last);
+        assertSame("The newest session is kept.", newest,
+                sessionOf.apply(new Exchange(last.getResponseHeaders()
+                        .getFirst("Set-Cookie").split(";")[0])));
+        assertNotSame("The oldest session made room.", oldest,
+                sessionOf.apply(new Exchange(cookie)));
+    }
+
+    @Test
+    public void gate_NewSession_TakesThePlaceOfTheOldest() {
+        keepsSessionsUpToTheLimit(HumanConfidenceGate::sessionOf);
+    }
+
+    @Test
+    public void ja4_NewSession_TakesThePlaceOfTheOldest() {
+        keepsSessionsUpToTheLimit(HumanConfidenceJa4Gate::sessionOf);
+    }
+
+    @Test
+    public void example_NewSession_TakesThePlaceOfTheOldest() {
+        keepsSessionsUpToTheLimit(new HumanConfidence(
+                "http://127.0.0.1/", RESOURCE, LICENSE)::session);
     }
 
     // The JA4 gate.
