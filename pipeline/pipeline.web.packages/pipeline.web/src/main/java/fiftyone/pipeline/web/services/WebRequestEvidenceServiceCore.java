@@ -58,9 +58,10 @@ public interface WebRequestEvidenceServiceCore {
      * {@link javax.servlet.ServletRequestWrapper} and not inside a request
      * object of another kind.
      * <p>
-     * On Jetty 9.4 the host of an HTTP/2 request is its :authority field, and
-     * the Host header where there is none. On any other server it is the server
-     * name and port that the server gives.
+     * On Jetty the host of an HTTP/2 request is its :authority field, and the
+     * Host header where there is none. On any other server it is the server
+     * name and port that the server gives. A request that names no host has
+     * none.
      * @param flowData to get the {@link FlowData#getEvidenceKeyFilter()} from
      *                 and add the evidence to
      * @param request the {@link HttpServletRequest} to get the evidence from

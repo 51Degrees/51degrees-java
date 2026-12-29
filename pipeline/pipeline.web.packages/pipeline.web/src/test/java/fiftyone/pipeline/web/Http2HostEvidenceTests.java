@@ -138,6 +138,20 @@ public class Http2HostEvidenceTests {
     };
 
     /**
+     * The scheme, the :authority field, the values of X-Forwarded-Proto,
+     * X-Forwarded-Host, and X-Forwarded-Port, and the host expected on Tomcat
+     * where its valve reads those three.
+     */
+    private static final String[][] TOMCAT_FORWARDED = {
+        {"http", "a.example", null, "c.example", null, "c.example"},
+        {"http", "a.example:81", null, "c.example", null, "c.example:81"},
+        {"http", "a.example", null, "c.example:82", null, "c.example"},
+        {"http", "a.example", null, null, "82", "a.example"},
+        {"http", "a.example", "https", "c.example", "8443", "c.example:8443"},
+        {"http", "a.example", "https", null, "443", "a.example"},
+    };
+
+    /**
      * The :authority field, the Host header, the host a signature is made
      * for, the status expected on Jetty, and the status expected on Tomcat.
      */
@@ -151,6 +165,12 @@ public class Http2HostEvidenceTests {
         {"a.example", "b.example", "b.example", "Invalid", REFUSED},
         {null, "b.example", "b.example", "Verified", "Verified"},
         {null, "b.example:81", "b.example:81", "Verified", "Verified"},
+        {null, null, "localhost", "Unverified", "Unverified"},
+    };
+
+    /** The case of the same form where a proxy adds the scheme. */
+    private static final String[][] FORWARDED_SIGNED = {
+        {"a.example", null, "a.example", "Verified", "Verified"},
     };
 
     private static final ILoggerFactory LOGGERS =
@@ -252,7 +272,11 @@ public class Http2HostEvidenceTests {
      * Sends each signed request, and gives those whose signature has another
      * status than the one expected.
      */
-    private List<String> statuses(int port, int expected) throws Exception {
+    private List<String> statuses(
+        int port,
+        int expected,
+        String[][] cases,
+        String forwarded) throws Exception {
         List<String> differences = new ArrayList<>();
         try (Pipeline pipeline = new PipelineBuilder(LOGGERS)
             .addFlowElement(new AgentSignatureElementBuilder(LOGGERS)
@@ -260,9 +284,9 @@ public class Http2HostEvidenceTests {
                 .build())
             .setAutoCloseElements(true)
             .build()) {
-            for (String[] c : SIGNED) {
+            for (String[] c : cases) {
                 List<String[]> fields = new ArrayList<>(
-                    Arrays.asList(fields("http", c[0], c[1], null)));
+                    Arrays.asList(fields("http", c[0], c[1], forwarded)));
                 fields.addAll(Arrays.asList(SignedFields.over("http", c[2])));
                 String status = sendHttp2(
                     port, fields.toArray(new String[0][]));
@@ -281,6 +305,29 @@ public class Http2HostEvidenceTests {
                     differences.add(":authority " + c[0] + " Host " + c[1] +
                         " signed for " + c[2] + " gave " + status);
                 }
+            }
+        }
+        return differences;
+    }
+
+    /**
+     * Sends each case that Tomcat's valve reads, and gives those with another
+     * host than the one expected.
+     */
+    private List<String> tomcatForwardedHosts(int port) throws Exception {
+        List<String> differences = new ArrayList<>();
+        for (String[] c : TOMCAT_FORWARDED) {
+            List<String[]> fields = new ArrayList<>(
+                Arrays.asList(fields(c[0], c[1], null, c[2])));
+            if (c[3] != null) {
+                fields.add(new String[] {"x-forwarded-host", c[3]});
+            }
+            if (c[4] != null) {
+                fields.add(new String[] {"x-forwarded-port", c[4]});
+            }
+            String host = sendHttp2(port, fields.toArray(new String[0][]));
+            if (host.equals(c[5]) == false) {
+                differences.add(Arrays.toString(c) + " gave " + host);
             }
         }
         return differences;
@@ -412,6 +459,8 @@ public class Http2HostEvidenceTests {
             {null, "80", "a.example", "a.example"},
             {"", "80", "a.example", "a.example"},
             {null, "80", null, null},
+            {"localhost", "80", null, null},
+            {"localhost", "8080", null, "localhost:8080"},
         };
         for (String[] c : cases) {
             HttpServletRequest request = mock(HttpServletRequest.class);
@@ -474,7 +523,8 @@ public class Http2HostEvidenceTests {
                         new ArrayList<>(),
                         hosts(port, 3, CASES, forwarded));
                 }
-                assertEquals(new ArrayList<>(), statuses(port, 3));
+                assertEquals(
+                    new ArrayList<>(), statuses(port, 3, SIGNED, null));
                 assertEquals(new ArrayList<>(),
                     forwardedHosts(port, proxied));
 
@@ -487,11 +537,12 @@ public class Http2HostEvidenceTests {
     }
 
     /**
-     * The same on Tomcat, where the host is the server name and port. A
-     * request that names no host has the name of Tomcat's default host.
+     * The same on Tomcat, where the host is the server name and port, and the
+     * valve sets both from the headers it reads. A request that names no host
+     * has none.
      */
     @Test
-    public void Tomcat_TheAuthorityIsTheHost() throws Exception {
+    public void Tomcat_TheServerNameIsTheHost() throws Exception {
         for (boolean proxied : new boolean[] {false, true}) {
             String base = folder.newFolder().getPath();
             Tomcat tomcat = new Tomcat();
@@ -528,9 +579,17 @@ public class Http2HostEvidenceTests {
                             DEFAULT_PORT_CASES : CASES,
                         forwarded));
                 }
-                assertEquals(new ArrayList<>(), statuses(port, 4));
-                assertEquals("localhost", sendHttp2(
+                assertEquals(
+                    new ArrayList<>(), statuses(port, 4, SIGNED, null));
+                assertEquals(new ArrayList<>(),
+                    statuses(port, 4, FORWARDED_SIGNED, "http"));
+                assertEquals("null", sendHttp2(
                     port, fields("http", null, null, null)));
+                assertEquals("localhost:81", sendHttp2(
+                    port, fields("http", "localhost:81", null, null)));
+                if (proxied) {
+                    assertEquals(new ArrayList<>(), tomcatForwardedHosts(port));
+                }
             } finally {
                 tomcat.stop();
                 tomcat.destroy();

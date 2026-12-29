@@ -38,12 +38,13 @@ import java.util.regex.Pattern;
  * {@code GET http://example.com:8080/page HTTP/1.1}, or the :authority field
  * of an HTTP/2 request.
  * <p>
- * On Jetty 9.4 the host of an HTTP/2 request is the :authority field, and
- * the Host header where there is none, as RFC 9113 section 8.3.1 describes.
+ * On Jetty, which is known by the name of its request class, the host of an
+ * HTTP/2 request is the :authority field, and the Host header where there is
+ * none, as RFC 9113 section 8.3.1 describes.
  * Where Jetty's ForwardedRequestCustomizer is added, it is the host and port
  * that Jetty takes from the headers a proxy adds, such as X-Forwarded-Host. On
- * any other server it is the server name and port that the server gives. The
- * rest is about HTTP/1.1.
+ * any other server it is the server name and port that the server gives. A
+ * request that names no host has none. The rest is about HTTP/1.1.
  * <p>
  * The servlet API gives no target as sent. Its getServerName is no
  * substitute, because a server or a filter can also set it from its own
@@ -114,6 +115,9 @@ final class RequestTarget {
     private static final Pattern ABSOLUTE = Pattern.compile(
         "^([A-Za-z][A-Za-z0-9+.-]*):(?://([^/?#]*))?");
 
+    /** The name of Tomcat's default host, unless it is configured. */
+    private static final String UNNAMED_HOST = "localhost";
+
     private static final int HTTP_PORT = 80;
 
     private static final int HTTPS_PORT = 443;
@@ -171,9 +175,6 @@ final class RequestTarget {
      */
     private static String http2Authority(HttpServletRequest request) {
         ServletRequest inner = unwrap(request);
-        if (inner == null) {
-            return null;
-        }
         int defaultPort = "https".equalsIgnoreCase(inner.getScheme()) ?
             HTTPS_PORT : HTTP_PORT;
         String authority = isJetty(inner) ?
@@ -189,7 +190,9 @@ final class RequestTarget {
 
     /**
      * The server name and port that the server gives. It gives the default
-     * port whether or not it was sent, so that port is left out.
+     * port whether or not it was sent, so that port is left out. The name
+     * localhost on that port is what Tomcat gives where a request names no host,
+     * so it counts as none.
      */
     private static String serverAuthority(
         ServletRequest inner,
@@ -203,7 +206,10 @@ final class RequestTarget {
             name = "[" + name + "]";
         }
         int port = inner.getServerPort();
-        return port > 0 && port != defaultPort ? name + ":" + port : name;
+        if (port > 0 && port != defaultPort) {
+            return name + ":" + port;
+        }
+        return UNNAMED_HOST.equals(name) ? null : name;
     }
 
     /** A host without a port that is empty or the default one. */
@@ -259,7 +265,7 @@ final class RequestTarget {
 
     private static String jettyTarget(ServletRequest request) {
         ServletRequest inner = unwrap(request);
-        if (inner == null || isJetty(inner) == false) {
+        if (isJetty(inner) == false) {
             return null;
         }
         Method method = ORIGINAL_URI.get(inner.getClass());
