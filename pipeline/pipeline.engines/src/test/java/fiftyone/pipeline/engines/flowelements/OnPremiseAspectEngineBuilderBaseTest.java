@@ -26,6 +26,7 @@ import fiftyone.pipeline.engines.Constants;
 import fiftyone.pipeline.engines.configuration.DataFileConfiguration;
 import fiftyone.pipeline.engines.configuration.DataFileConfigurationDefault;
 import fiftyone.pipeline.engines.data.AspectEngineDataFile;
+import fiftyone.pipeline.engines.data.AspectEngineDataFileDefault;
 import fiftyone.pipeline.engines.services.DataUpdateService;
 import fiftyone.pipeline.engines.services.DataUpdateServiceDefault;
 import fiftyone.pipeline.engines.services.HttpClient;
@@ -43,12 +44,15 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.attribute.PosixFilePermission;
 import java.util.Collections;
+import java.util.Date;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ScheduledFuture;
+import java.util.function.Function;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -163,6 +167,52 @@ public class OnPremiseAspectEngineBuilderBaseTest {
     }
 
     /**
+     * The data update service is told which URL serves nothing without a
+     * license key, and how to read a published date before there is an engine.
+     */
+    @Test
+    public void DataFile_KnowsItsUrlAndDateReader() throws Exception {
+        for (boolean keyRequired : new boolean[] {true, false}) {
+            TestBuilder builder = new TestBuilder(
+                mock(DataUpdateService.class), keyRequired);
+            DataFileConfigurationDefault config =
+                new DataFileConfigurationDefault();
+            config.setIdentifier("Updated");
+            config.setAutomaticUpdatesEnabled(false);
+            config.setUpdateOnStartup(false);
+            config.setFileSystemWatcherEnabled(false);
+            config.setDataUpdateUrl("http://localhost/data");
+            builder.addDataFile(config);
+
+            builder.buildEngine();
+
+            AspectEngineDataFileDefault file =
+                (AspectEngineDataFileDefault) builder.dataFiles.get(0);
+            assertEquals(keyRequired == false, file.hasDataUpdateUrl());
+            assertEquals(TestBuilder.PUBLISHED,
+                file.readPublishedDateFromFile("data.dat"));
+            config.setDataUpdateLicenseKeys(Collections.singletonList("KEY"));
+            assertTrue(file.hasDataUpdateUrl());
+            config.setDataUpdateUrl("");
+            assertFalse(file.hasDataUpdateUrl());
+        }
+    }
+
+    /**
+     * Where the native library cannot be loaded, the published date of a data
+     * file is not known, and nothing is thrown.
+     */
+    @Test
+    public void DataFile_NativeLibraryNotLoaded_NoPublishedDate() {
+        AspectEngineDataFileDefault file = new AspectEngineDataFileDefault();
+        file.setPublishedDateReader(path -> {
+            throw new UnsatisfiedLinkError("library");
+        });
+
+        assertNull(file.readPublishedDateFromFile("data.dat"));
+    }
+
+    /**
      * The file system watcher runs on its own setting and needs no license
      * key. An engine whose update source needs a key it does not have is
      * built with automatic updates and the update on start-up off, and its
@@ -252,6 +302,8 @@ public class OnPremiseAspectEngineBuilderBaseTest {
     private static class TestBuilder extends OnPremiseAspectEngineBuilderBase<
         TestBuilder,
         OnPremiseAspectEngine<?, ?>> {
+        private static final Date PUBLISHED = new Date(1500000000000L);
+
         private final boolean licenseKeyRequired;
 
         TestBuilder(
@@ -282,6 +334,11 @@ public class OnPremiseAspectEngineBuilderBaseTest {
         protected boolean isLicenseKeyRequired(
             DataFileConfiguration dataFileConfig) {
             return licenseKeyRequired;
+        }
+
+        @Override
+        protected Function<String, Date> getPublishedDateReader() {
+            return path -> PUBLISHED;
         }
     }
 }

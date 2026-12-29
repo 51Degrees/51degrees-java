@@ -62,6 +62,13 @@ repositories used to do for one package tree each.
   of cxx. No test job downloads a data file, so a file added to the data
   repository needs an entry in common-ci's `steps/fetch-assets.ps1` before CI
   can use it.
+- [.mvn/maven.config](../.mvn/maven.config) has Maven try a download six times.
+  Each try waits up to 60 seconds for an answer. After a 429, or an answer
+  that says the server is down, the next try is 30 seconds later. It uses the
+  wagon transport, which tries again after a timeout, where Maven's default
+  one doesn't. Where Maven Central can't be reached at all, each file takes
+  about six minutes to fail. `maxBackoffSeconds` is 0 because wagon's own wait
+  after a 429 gives Maven an empty file first.
 - [run-fresh-clone-example.ps1](run-fresh-clone-example.ps1) runs a
   product's console example jar from the repository root for
   [examples-fresh-clone.yml](../.github/workflows/examples-fresh-clone.yml).
@@ -106,6 +113,15 @@ repositories used to do for one package tree each.
   API, Device Detection and IP Intelligence and writes one results file per
   configuration. The Device Detection and IP Intelligence metrics are prefixed
   with the product, as both use the same names.
+- [generate-accessors.ps1](generate-accessors.ps1) copies the typed
+  property accessors that the generator in the
+  [tools](https://github.com/51Degrees/tools) repository writes into the two
+  shared modules. It adds the `@return` tag to each getter's comment, and
+  keeps the class comment the generator leaves out, so javadoc builds them.
+  A new getter is a default method in the interface, and one that is a
+  default stays one. Each getter in a base class checks its value's type.
+  The Data File Change workflow runs it. Its Pester tests are
+  [generate-accessors.Tests.ps1](generate-accessors.Tests.ps1).
 - Each package has its own version, tagged `<package>/<version>`, such as
   `pipeline.core/4.5.131`. A publish releases a package when a file under its
   folders changed since its last tag, and every package that depends on it,

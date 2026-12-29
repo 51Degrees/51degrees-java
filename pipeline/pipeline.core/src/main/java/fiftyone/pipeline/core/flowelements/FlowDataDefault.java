@@ -191,8 +191,33 @@ class FlowDataDefault implements FlowData {
                     error.getFlowElement().getClass().getSimpleName() +
                     "-" + error.getFlowElement().hashCode();
             }
-            logger.error(message, error.getThrowable());
+            String text = logText(error);
+            if (text == null) {
+                logger.error(message, error.getThrowable());
+            } else {
+                logger.error(message + ": " + text);
+            }
         }
+    }
+
+    /**
+     * The text to log for an error, as every element of the Pipeline leaves
+     * it, whichever of them recorded the error.
+     * @param error the error
+     * @return the text, or null to log the error itself, where it can be
+     * printed and no element gives a text
+     */
+    private String logText(FlowError error) {
+        if (error.getThrowable() == null) {
+            return null;
+        }
+        String text = FlowElementBase.printed(error.getThrowable());
+        if (text != null) {
+            return FlowElementBase.shownBy(text, error, this);
+        }
+        String shown = FlowElementBase.shownBy(
+            FlowElementBase.NOT_PRINTED, error, this);
+        return shown == null ? FlowElementBase.NOT_PRINTED : shown;
     }
 
     @Override
@@ -489,7 +514,30 @@ class FlowDataDefault implements FlowData {
                 "This instance has not yet been processed.");
         }
         Map<String, String> map = new HashMap<>();
-        for (FlowElement<?, ?> element : pipeline.getFlowElements()) {
+        addWhere(pipeline.getFlowElements(), matcher, map);
+        return map;
+    }
+
+    /**
+     * Add the values of the matching properties of the elements given. A
+     * parallel group has no Element Data key or properties of its own, so
+     * its members are looked at instead.
+     * @param elements the elements to look at
+     * @param matcher the matcher that picks the properties
+     * @param map the map to add the values to
+     */
+    private void addWhere(
+        List<FlowElement<?, ?>> elements,
+        PropertyMatcher matcher,
+        Map<String, String> map) {
+        for (FlowElement<?, ?> element : elements) {
+            if (element instanceof ParallelElements) {
+                addWhere(
+                    ((ParallelElements) element).getFlowElements(),
+                    matcher,
+                    map);
+                continue;
+            }
             // An element that did not run, for example because an earlier
             // one stopped processing, has no data, and a property may have
             // no value. Neither is the caller's mistake, so both are left
@@ -517,7 +565,6 @@ class FlowDataDefault implements FlowData {
                 }
             }
         }
-        return map;
     }
 
     @Override

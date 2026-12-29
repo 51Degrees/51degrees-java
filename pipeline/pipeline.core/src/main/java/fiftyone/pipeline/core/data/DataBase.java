@@ -73,9 +73,7 @@ public abstract class DataBase implements Data {
             if (logger.isDebugEnabled()) {
                 logger.debug(
                     "Data '" + getClass().getName() + "'-'" + hashCode() + "' " +
-                        "overwriting existing value for '" + key + "' " +
-                        "(old value '" + asTruncatedString(data.get(key)) + "', " +
-                        "new value '" + asTruncatedString(value) + "').");
+                        "overwriting existing value for '" + key + "'.");
             }
         }
         data.put(key, value);
@@ -129,19 +127,5 @@ public abstract class DataBase implements Data {
             result = type.cast(data.get(key));
         }
         return result;
-    }
-
-    /**
-     * Get the string representation of the specified object, truncated to 50
-     * characters
-     * @param value to get the string of
-     * @return value as string truncated to 50 characters
-     */
-    private String asTruncatedString(Object value) {
-        String str = value == null ? "NULL" : value.toString();
-        if (str.length() > 50) {
-            str = str.substring(0, 47) + "...";
-        }
-        return str;
     }
 }

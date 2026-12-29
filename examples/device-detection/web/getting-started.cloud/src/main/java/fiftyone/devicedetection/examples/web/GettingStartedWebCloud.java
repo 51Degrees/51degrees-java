@@ -59,7 +59,7 @@ import static fiftyone.pipeline.util.FileFinder.getFilePath;
 public class GettingStartedWebCloud extends HttpServlet {
     /**
      * This example's tag in the links it writes when it has no resource
-     * key.
+     * key, and in those at the end of its page.
      */
     private static final String EXAMPLE_TAG =
         "web-getting-started.cloud-src-main-java-fiftyone-devicedetection-examples-web-gettingstartedwebcloud.java";
@@ -142,7 +142,7 @@ public class GettingStartedWebCloud extends HttpServlet {
             doStaticText(out, resourceBase + "/WEB-INF/html/apple-detection.html");
             doEvidence(out, request, flowData);
             doResponseHeaders(out, response);
-            doHtmlPostamble(out, flowData);
+            doHtmlPostamble(out, flowData, EXAMPLE_TAG);
         }
     }
 

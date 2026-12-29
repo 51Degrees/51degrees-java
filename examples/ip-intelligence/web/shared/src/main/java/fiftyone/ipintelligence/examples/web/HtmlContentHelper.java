@@ -23,6 +23,7 @@
 package fiftyone.ipintelligence.examples.web;
 
 import fiftyone.ipintelligence.engine.onpremise.flowelements.IPIntelligenceOnPremiseEngine;
+import fiftyone.ipintelligence.examples.shared.FindOutMore;
 import fiftyone.pipeline.core.data.FlowData;
 
 import java.time.Instant;
@@ -30,6 +31,12 @@ import java.time.temporal.ChronoUnit;
 import java.util.Date;
 
 public class HtmlContentHelper {
+
+    /**
+     * The tag of the link on a page whose example does not give its own.
+     */
+    private static final String EXAMPLE_TAG =
+            "web-shared-src-main-java-fiftyone-ipintelligence-examples-web-htmlcontenthelper.java";
 
     /**
      * The number of days after which an on-premise data file is considered old
@@ -80,8 +87,8 @@ public class HtmlContentHelper {
                 "A more recent data file may be needed for the most accurate IP " +
                 "intelligence results. The latest Lite data file is downloaded by the " +
                 "scripts in the <a href=\"https://github.com/51Degrees/data\">data " +
-                "repository on GitHub</a>. <a href=\"https://51degrees.com/contact-us?utm_source=code&utm_medium=example&utm_campaign=51degrees-java&utm_content=web-shared-src-main-java-fiftyone-ipintelligence-examples-web-htmlcontenthelper.java&utm_term=data-file-age-warning\">Contact us</a> " +
-                "about the Enterprise data file, which includes automatic daily updates.\n" +
+                "repository on GitHub</a>. The Enterprise data file includes " +
+                "automatic daily updates.\n" +
                 "</div>";
     }
 
@@ -94,19 +101,38 @@ public class HtmlContentHelper {
      *
      * @param variant which message wording to use
      * @param show    whether the banner should be rendered at all
+     * @param example the example's tag, which the banner's link carries
      * @return the banner markup, or an empty string when {@code show} is false
      */
-    public static String getContactMessage(ContactMessageVariant variant, boolean show) {
+    public static String getContactMessage(ContactMessageVariant variant,
+                                           boolean show,
+                                           String example) {
         if (show == false) {
             return "";
         }
         String text = variant == ContactMessageVariant.CLOUD
-                ? "Want to try on-premise? <a href=\"https://51degrees.com/contact-us?utm_source=code&utm_medium=example&utm_campaign=51degrees-java&utm_content=web-shared-src-main-java-fiftyone-ipintelligence-examples-web-htmlcontenthelper.java&utm_term=contact-us\">Contact us</a> to discuss requirements."
-                : "Need more on-premise properties and features? <a href=\"https://51degrees.com/contact-us?utm_source=code&utm_medium=example&utm_campaign=51degrees-java&utm_content=web-shared-src-main-java-fiftyone-ipintelligence-examples-web-htmlcontenthelper.java&utm_term=contact-us\">Contact us</a> to explore the options.";
+                ? "Want to try on-premise? Contact us to discuss requirements."
+                : "Need more on-premise properties and features? Contact us to explore the options.";
         // language=html
         return "<div class=\"c-eg-message\">\n" +
                 "  <p class=\"c-eg-message__text\">" + text + "</p>\n" +
-                "  <a class=\"b-btn c-eg-message__cta\" href=\"https://51degrees.com/contact-us?utm_source=code&utm_medium=example&utm_campaign=51degrees-java&utm_content=web-shared-src-main-java-fiftyone-ipintelligence-examples-web-htmlcontenthelper.java&utm_term=contact-us\">Contact us</a>\n" +
+                "  <a class=\"b-btn c-eg-message__cta\" href=\"" +
+                FindOutMore.link("contact-us", example, "contact-us") +
+                "\">Contact us</a>\n" +
                 "</div>";
+    }
+
+    /**
+     * As {@link #getContactMessage(ContactMessageVariant, boolean, String)},
+     * with the link tagged with this helper's file.
+     *
+     * @param variant which message wording to use
+     * @param show    whether the banner should be rendered at all
+     * @return the banner markup, or an empty string when {@code show} is false
+     * @deprecated give the example's tag
+     */
+    @Deprecated
+    public static String getContactMessage(ContactMessageVariant variant, boolean show) {
+        return getContactMessage(variant, show, EXAMPLE_TAG);
     }
 }

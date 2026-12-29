@@ -64,12 +64,6 @@ public class DataFileHelper {
     private static final String WINDOWS_POWERSHELL = "powershell";
 
     /**
-     * Where to ask about the Enterprise data file when the data file in use
-     * is old or cannot be found.
-     */
-    private static final String CONTACT_US = "https://51degrees.com/contact-us?utm_source=code&utm_medium=example&utm_campaign=51degrees-java&utm_content=shared-src-main-java-fiftyone-devicedetection-examples-shared-datafilehelper.java&utm_term=data-file";
-
-    /**
      * Shown in place of a value for a property that the data file in use
      * does not have. Every property the examples ask for is in the
      * Enterprise data file.
@@ -158,9 +152,8 @@ public static class DatafileInfo {
             logger.info("Run get-data-files.ps1 -Update or " +
                     "get-data-files.sh -u in cxx/data, which is the data " +
                     "repository https://github.com/51Degrees/data, to get " +
-                    "the latest 'Lite' data file. Contact us about the " +
-                    "Enterprise data file, which includes automatic daily " +
-                    "updates, at " + CONTACT_US);
+                    "the latest 'Lite' data file. The Enterprise data " +
+                    "file includes automatic daily updates.");
         }
     }
 
@@ -187,9 +180,8 @@ public static class DatafileInfo {
         logger.info("The free 'Lite' data file and the evidence files " +
                 "are downloaded by get-data-files.ps1 or get-data-files.sh " +
                 "in cxx/data, which is the data repository " +
-                "https://github.com/51Degrees/data. Contact us about the " +
-                "Enterprise data file, which includes automatic daily " +
-                "updates, at " + CONTACT_US);
+                "https://github.com/51Degrees/data. The Enterprise data " +
+                "file includes automatic daily updates.");
     }
 
     /**

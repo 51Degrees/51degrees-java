@@ -27,6 +27,19 @@ BeforeAll {
         "[ERROR] `tCould not find artifact com.51degrees:pipeline.core:jar:0.0.0-none in central (https://repo.maven.apache.org/maven2)"
         '[ERROR] -> [Help 1]'
     )
+    # What it printed in runs 50393716829 and 51127228415. The goal fails on one
+    # line, and the next names the file, with no reason in the second.
+    $script:Collect = @(
+        '[ERROR] Failed to execute goal on project pipeline.device-detection: Could not collect dependencies for project com.51degrees:pipeline.device-detection:pom:4.5.127-SNAPSHOT'
+        '[ERROR] Failed to read artifact descriptor for org.snakeyaml:snakeyaml-engine:jar:2.7'
+        "[ERROR] `tCaused by: The following artifacts could not be resolved: org.snakeyaml:snakeyaml-engine:pom:2.7 (absent): Could not transfer artifact org.snakeyaml:snakeyaml-engine:pom:2.7 from/to central (https://repo.maven.apache.org/maven2): Read timed out"
+        '[ERROR] -> [Help 1]'
+    )
+    $script:PluginGoal = @(
+        '[ERROR] Failed to execute goal org.apache.maven.plugins:maven-javadoc-plugin:3.4.1:jar (attach-javadocs) on project pipeline: Execution attach-javadocs of goal org.apache.maven.plugins:maven-javadoc-plugin:3.4.1:jar failed: Plugin org.apache.maven.plugins:maven-javadoc-plugin:3.4.1 or one of its dependencies could not be resolved:'
+        "[ERROR] `tFailed to read artifact descriptor for org.apache.maven:maven-archiver:jar:3.6.0"
+        '[ERROR] -> [Help 1]'
+    )
     $script:Compile = '[ERROR] COMPILATION ERROR : '
     $script:Test = '[ERROR] Failed to execute goal org.example:surefire:test (default-test) on project a: There are test failures.'
 
@@ -70,6 +83,7 @@ Describe 'Invoke-Maven' {
 
     It 'runs again on what Maven prints: <Name>' -ForEach @(
         @{ Name = 'Plugin' }, @{ Name = 'Extension' }, @{ Name = 'Dependency' }
+        @{ Name = 'Collect' }, @{ Name = 'PluginGoal' }
     ) {
         $Answers = (Get-Variable $Name -ValueOnly), $null
         Invoke-Maven test 6> $null | Out-Null
@@ -90,6 +104,7 @@ Describe 'Invoke-Maven' {
         @{ Name = 'failed test'; Lines = 'Test' }
         @{ Name = 'failed test in a build that also could not fetch a file'; Lines = 'Test', 'Missing' }
         @{ Name = 'failed test in a build that also misses a package'; Lines = 'Test', 'Dependency' }
+        @{ Name = 'failed test in a build that also misses a plugin'; Lines = 'Test', 'PluginGoal' }
     ) {
         $Answers = , @($Lines | ForEach-Object { Get-Variable $_ -ValueOnly })
         $output = Invoke-Maven test 6>&1 | Out-String -Width 500

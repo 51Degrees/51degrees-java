@@ -30,7 +30,9 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Paths;
 import java.util.Date;
+import java.util.List;
 import java.util.concurrent.ScheduledFuture;
+import java.util.function.Function;
 
 /**
  * Default implementation of the {@link AspectEngineDataFile} interface.
@@ -46,6 +48,8 @@ public class AspectEngineDataFileDefault implements AspectEngineDataFile {
     private DataUpdateService dataUpdateService = null;
     private String tempDataDirPath;
     private String engineTypeName;
+    private Function<String, Date> publishedDateReader;
+    private String urlNeedingLicenseKey;
 
     @Override
     public String getIdentifier() {
@@ -128,6 +132,62 @@ public class AspectEngineDataFileDefault implements AspectEngineDataFile {
     @Override
     public boolean getAutomaticUpdatesEnabled() {
         return configuration.getAutomaticUpdatesEnabled();
+    }
+
+    /**
+     * Set the function that reads the published date of a data file from its
+     * header without loading it, given the path of the file. The data update
+     * service uses it until there is an engine, as at the update on start-up.
+     * @param publishedDateReader the function, or null for none
+     */
+    public void setPublishedDateReader(
+        Function<String, Date> publishedDateReader) {
+        this.publishedDateReader = publishedDateReader;
+    }
+
+    /**
+     * Read the published date from the header of a file.
+     * @param path the path of the file
+     * @return the date, or null if there is no function to read it, or the
+     * native library it needs cannot be loaded
+     * @throws RuntimeException if the header cannot be read
+     */
+    public Date readPublishedDateFromFile(String path) {
+        Function<String, Date> reader = publishedDateReader;
+        if (reader == null) {
+            return null;
+        }
+        try {
+            return reader.apply(path);
+        } catch (LinkageError e) {
+            return null;
+        }
+    }
+
+    /**
+     * Set the data update URL that serves nothing without a license key.
+     * @param url the URL, or null for none
+     */
+    public void setUrlNeedingLicenseKey(String url) {
+        this.urlNeedingLicenseKey = url;
+    }
+
+    /**
+     * Whether there is a data update URL to ask. The one that needs a license
+     * key counts only with a key.
+     * @return true if there is one
+     */
+    public boolean hasDataUpdateUrl() {
+        String url = configuration.getDataUpdateUrl();
+        if (url == null || url.isEmpty()) {
+            return false;
+        }
+        if (url.equals(urlNeedingLicenseKey) == false) {
+            return true;
+        }
+        List<String> keys = configuration.getDataUpdateLicenseKeys();
+        return keys != null && keys.stream()
+            .anyMatch(key -> key != null && key.isEmpty() == false);
     }
 
     private Date updateAvailableTime;

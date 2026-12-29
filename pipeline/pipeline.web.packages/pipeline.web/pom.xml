@@ -53,6 +53,14 @@
             <type>test-jar</type>
             <scope>test</scope>
         </dependency>
+        <!-- The client-side caching tests run the Cloud Request Engine in
+             front of the builders. -->
+        <dependency>
+            <groupId>${project.groupId}</groupId>
+            <artifactId>pipeline.cloudrequestengine</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>junit</groupId>
             <artifactId>junit</artifactId>

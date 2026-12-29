@@ -158,7 +158,12 @@ class PipelineDefault implements PipelineInternal {
         this.autoDisposeElements = autoDisposeElements;
         this.suppressProcessExceptions = suppressProcessExceptions;
 
-        addElementsByType(flowElements);
+        try {
+            addElementsByType(flowElements);
+        } catch (RuntimeException e) {
+            removeFromElements(flowElements);
+            throw e;
+        }
 
         isConcurrent = false;
         for (FlowElement<?, ?> element : this.flowElements) {
@@ -295,6 +300,23 @@ class PipelineDefault implements PipelineInternal {
             }
         }
 
+    }
+
+    /**
+     * Take this Pipeline out of the elements, and the members of their
+     * groups, after a Flow Element refused to be added to it.
+     * @param elements the {@link FlowElement}s to take it out of
+     */
+    private void removeFromElements(List<FlowElement<?, ?>> elements) {
+        for (FlowElement<?, ?> element : elements) {
+            if (element instanceof FlowElementBase) {
+                ((FlowElementBase<?, ?>) element).removePipeline(this);
+            }
+            if (element instanceof ParallelElements) {
+                removeFromElements(
+                    ((ParallelElements) element).getFlowElements());
+            }
+        }
     }
 
     /**
@@ -509,14 +531,7 @@ class PipelineDefault implements PipelineInternal {
         }
         else {
             List<ElementPropertyMetaData> properties = new ArrayList<>();
-            for (FlowElement<?, ?> element : flowElements) {
-                for (Object property : element.getProperties()) {
-                    if (((ElementPropertyMetaData) property).getName()
-                        .equalsIgnoreCase(propertyName)) {
-                        properties.add((ElementPropertyMetaData) property);
-                    }
-                }
-            }
+            addPropertiesByName(flowElements, propertyName, properties);
             if (properties.size() > 1) {
                 String message = "Multiple matches for property '" +
                     propertyName + "'. Flow elements that populate this " +
@@ -536,5 +551,34 @@ class PipelineDefault implements PipelineInternal {
         }
 
         return result;
+    }
+
+    /**
+     * Add the properties with the name given that the elements given
+     * populate. A parallel group has no properties of its own, so its
+     * members are looked at instead.
+     * @param elements the elements to look at
+     * @param propertyName the name of the property, in any letter case
+     * @param properties the list to add the properties to
+     */
+    private static void addPropertiesByName(
+        List<FlowElement<?, ?>> elements,
+        String propertyName,
+        List<ElementPropertyMetaData> properties) {
+        for (FlowElement<?, ?> element : elements) {
+            if (element instanceof ParallelElements) {
+                addPropertiesByName(
+                    ((ParallelElements) element).getFlowElements(),
+                    propertyName,
+                    properties);
+            } else {
+                for (ElementPropertyMetaData property :
+                    element.getProperties()) {
+                    if (property.getName().equalsIgnoreCase(propertyName)) {
+                        properties.add(property);
+                    }
+                }
+            }
+        }
     }
 }

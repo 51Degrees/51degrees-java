@@ -41,6 +41,7 @@ import fiftyone.pipeline.jsonbuilder.flowelements.JsonBuilderElement;
 import fiftyone.pipeline.jsonbuilder.flowelements.JsonBuilderElementBuilder;
 
 import java.util.*;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 import org.json.JSONArray;
@@ -167,6 +168,57 @@ public class JsonBuilderTests {
             Collections.singletonList(IllegalStateException.class.getName()),
             errors.toList(),
             json);
+    }
+
+    /**
+     * Each element of the Pipeline can change the message written for an
+     * error, whichever element recorded it, and the error stays as it is. An
+     * element that fails leaves the message as it came.
+     */
+    @Test
+    public void JsonBuilder_Errors_ElementChangesTheMessage()
+        throws Exception {
+        Exception error = new IllegalStateException("one two");
+        FlowElement<?, ?> element = mock(FlowElement.class);
+        flowErrors.add(new FlowError.Default(error, element));
+        flowErrors.add(new FlowError.Default(
+            new Exception() {
+                @Override
+                public String getMessage() {
+                    throw new IllegalStateException();
+                }
+            },
+            element));
+        List<FlowElement<?, ?>> elements = Arrays.asList(
+            changing(text -> text.replace("one", "1")),
+            changing(text -> {
+                throw new IllegalStateException();
+            }),
+            changing(text -> null),
+            changing(text -> text.replace("two", "2")));
+        when(pipeline.getFlowElements()).thenReturn(elements);
+
+        String json = testIteration(1);
+
+        assertEquals(
+            Arrays.asList("1 2", "The error could not be printed."),
+            new JSONObject(json).getJSONArray("errors").toList(),
+            json);
+        assertEquals("one two", error.getMessage());
+    }
+
+    /** An element that changes the text of an error. */
+    private static FlowElement<?, ?> changing(UnaryOperator<String> change) {
+        return new SequenceElement(mock(Logger.class)) {
+            @Override
+            protected String errorLogText(
+                String text,
+                FlowData data,
+                Throwable error,
+                FlowElement<?, ?> element) {
+                return change.apply(text);
+            }
+        };
     }
 
     /**

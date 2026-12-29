@@ -312,6 +312,36 @@ public class HumanConfidenceElement
     }
 
     /**
+     * The text of a log entry about an error in the Flow Data, with every
+     * sealed result, transaction, and challenge in the Evidence left out,
+     * whichever element recorded the error. In a Pipeline with a Cloud
+     * Request Engine, that engine does this.
+     * @param text the text of the error
+     * @param data the Flow Data the error is recorded in
+     * @param error the error
+     * @param element the element that recorded the error
+     * @return the text, a fixed one where the values can't be left out, or
+     * null where the Cloud Request Engine gives it
+     */
+    @Override
+    protected String errorLogText(
+        String text,
+        FlowData data,
+        Throwable error,
+        FlowElement<?, ?> element) {
+        try {
+            if (CloudRequestEngineDefault.requestEngines(data).isEmpty()) {
+                return new HiddenText(null)
+                    .and(CloudRequestEngineDefault.valuesToHide(data))
+                    .hide(text);
+            }
+            return null;
+        } catch (Throwable e) {
+            return NOT_PRINTED;
+        }
+    }
+
+    /**
      * Whether an element before this one wrote HumanConfidence as a sealed
      * result: text that is not blank and is none of High, Medium or Low in
      * any letter case.
@@ -603,7 +633,12 @@ public class HumanConfidenceElement
         pending.add(failure);
         for (int i = 0; i < pending.size() && i < 32; i++) {
             Throwable current = pending.get(i);
-            String message = current.getMessage();
+            String message;
+            try {
+                message = current.getMessage();
+            } catch (RuntimeException e) {
+                message = null;
+            }
             if (message != null && message.toLowerCase(Locale.ROOT)
                 .contains(HUMAN_CONFIDENCE.toLowerCase(Locale.ROOT))) {
                 return true;

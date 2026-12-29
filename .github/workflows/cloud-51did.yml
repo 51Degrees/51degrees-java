@@ -55,7 +55,9 @@ env:
 jobs:
   cloud-51did:
     name: Cloud 51Did
-    runs-on: ubuntu-latest
+    # This image has Java 8 on it. ubuntu-latest is 26.04, which does not, so
+    # setup-java downloads it there, and the job fails when Adoptium is down.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:

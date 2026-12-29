@@ -1,4 +1,4 @@
-# 51Degrees Pipeline
+# 51Degrees Pipeline for Java
 
 ![51Degrees](https://raw.githubusercontent.com/51Degrees/51degrees-java/main/.github/images/logo-160.png "Data rewards the curious") **Java Pipeline**
 
@@ -29,6 +29,7 @@ but additional caution should be applied.
 - pipeline.engines.fiftyone - Functionality that is specific to 51Degrees engines.
 - pipeline.cloudrequestengine - An engine that is used to retrieve data from 51Degrees' cloud API.
 - pipeline.derivedproperty - The Derived Property Element, which produces new properties from the properties other elements produce, following rules written in a script. Every Derived Property Element in a Pipeline writes into the same Element Data, so two of them must not be members of the same parallel group.
+- pipeline.agentsignature - The Agent Signature Element, which checks the Web Bot Auth signature an automated agent sends with its request against the key the agent publishes, and sets IsCrawler to true in Device Detection's Element Data for a request that carries one, whether or not it verifies. Add it after Device Detection and outside any parallel group. The agent card registries it is given are read once for the life of the process, so a registry or card that cannot be fetched then is not tried again until the process restarts.
 
 ## Installation
 
@@ -149,6 +150,32 @@ public String get(ModelMap model, HttpServletRequest request) {
     return "example";
 }
 ```
+
+### Errors and log entries
+
+An error of an `HttpClient` you give the Cloud Request Engine is in the Flow
+Data's errors as it is, as the same object. The JSON Builder writes its message
+for a page with the same text left out as in a log entry.
+
+The log entry for an error is text where the Pipeline has a Cloud Request
+Engine. The License Key of each such engine, the sealed Human Confidence
+result, and the transaction are left out of it, whichever element recorded the
+error. The transaction is the one kept for the request's page, whether or not
+it is sent, and any in the Evidence. The reason a Property has no value has the
+same values left out. Where another value overlaps a License Key, the key alone
+is replaced. With a `HumanConfidenceElement` and no Cloud Request Engine, the
+entry is text too, with each sealed result and transaction in the Evidence left
+out.
+
+A request with a value named `humanconfidence`, `transaction`, or `challenge`,
+under any prefix, is not cached. It is neither served from the results cache nor
+stored in it. A blank value isn't counted. The same goes for a request with the
+page id of a transaction the engine keeps.
+
+An element of your own can change that text, and the message for a page, by
+overriding `errorLogText` of `FlowElementBase`. Every element of the Pipeline
+that extends it is given the text in turn, and one that throws leaves it as it
+was.
 
 ## Tests
 

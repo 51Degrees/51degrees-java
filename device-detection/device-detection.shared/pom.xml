@@ -25,6 +25,27 @@
             <groupId>junit</groupId>
             <artifactId>junit</artifactId>
         </dependency>
+        <!-- The Web Bot Auth test runs the Agent Signature Element, the
+             Human Confidence script and the JSON builder over on-premise
+             device data. -->
+        <dependency>
+            <groupId>${project.groupId}</groupId>
+            <artifactId>pipeline.agentsignature</artifactId>
+            <version>${pipeline.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>${project.groupId}</groupId>
+            <artifactId>pipeline.derivedproperty</artifactId>
+            <version>${pipeline.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>${project.groupId}</groupId>
+            <artifactId>pipeline.jsonbuilder</artifactId>
+            <version>${pipeline.version}</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>

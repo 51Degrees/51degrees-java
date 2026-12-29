@@ -65,7 +65,10 @@ public interface FlowElement<
     void process(FlowData data) throws Exception;
 
     /**
-     * Called when this element is added to a pipeline.
+     * Called when this element is added to a pipeline. An element that can't
+     * work in the pipeline throws a
+     * {@link fiftyone.pipeline.core.exceptions.PipelineConfigurationException},
+     * and the pipeline then fails to build.
      * @param pipeline the pipeline that the element has been added to
      */
     void addPipeline(Pipeline pipeline);

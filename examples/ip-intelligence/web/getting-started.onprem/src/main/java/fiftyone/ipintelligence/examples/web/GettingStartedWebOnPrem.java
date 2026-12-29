@@ -249,7 +249,8 @@ public class GettingStartedWebOnPrem extends HttpServlet {
             // Enterprise data file when running on a free data file.
             .replace("${CONTACT_MESSAGE}", HtmlContentHelper.getContactMessage(
                 HtmlContentHelper.ContactMessageVariant.ON_PREMISE,
-                DataFileHelper.isFreeDataFile(ipiEngine)));
+                DataFileHelper.isFreeDataFile(ipiEngine),
+                EXAMPLE_TAG));
     }
 
     /**
