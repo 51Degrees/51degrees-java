@@ -10,9 +10,8 @@ param (
 )
 $ErrorActionPreference = "Stop"
 
-# Dot-sourcing the script defines Add-AccessorReturnTag and
-# Copy-TypeComment without generating anything, which is how its tests use
-# them.
+# Dot-sourcing the script defines its functions without generating anything,
+# which is how its tests use them.
 
 function Add-AccessorReturnTag {
     # The generator documents each accessor without an @return tag, and
@@ -113,6 +112,111 @@ function Copy-TypeComment {
     (@($before) + $comment + @($lines[$i..($lines.Count - 1)])) -join $newLine
 }
 
+function Set-CheckedGetter {
+    # The generator writes each getter of a base class as an unchecked
+    # getAs. This writes it as the call that checks the value's type, and
+    # takes away the annotation that is then not needed.
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Text)
+
+    $getter = [regex]('(?m)^[ \t]*@SuppressWarnings\("unchecked"\)\r?\n' +
+        '((?:[ \t]*@\w+[^\r\n]*\r?\n)*' +
+        '[ \t]*public AspectPropertyValue<[^\r\n]+> get\w+\(\) \{ return )' +
+        'getAs\(("[^"\r\n]+"), AspectPropertyValue\.class, ' +
+        '(List\.class, )?(IWeightedValue\.class, )?(\w+\.class)\); \}')
+    $getter.Replace($Text, {
+        param($match)
+        $method = if ($match.Groups[4].Success) {
+            'getWeightedList'
+        } elseif ($match.Groups[3].Success) {
+            'getList'
+        } else {
+            'getValue'
+        }
+        "$($match.Groups[1].Value)$method(" +
+            "$($match.Groups[2].Value), $($match.Groups[5].Value)); }"
+    })
+}
+
+function Get-GetterKey {
+    # Gives the key each getter of a base class reads, by the name after
+    # "get". The key is the property's name, which can hold characters a
+    # getter's name can't, such as the hyphen of SetHeaderBrowserAccept-CH.
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Text)
+
+    $keys = [System.Collections.Generic.Dictionary[string, string]]::new()
+    foreach ($match in [regex]::Matches($Text,
+            '\bget(\w+)\(\) \{ return get\w+\("([^"\r\n]+)"')) {
+        $keys[$match.Groups[1].Value] = $match.Groups[2].Value
+    }
+    # The comma keeps an empty dictionary from being given as nothing.
+    , $keys
+}
+
+function Set-DefaultGetter {
+    # The generator writes every getter of an interface with no body, so a
+    # class of the user's own that implements the interface no longer
+    # compiles once a property is added. This writes a getter as a default
+    # method where the file being replaced has it as one, or doesn't have it.
+    # It reads the value the way the getters written by hand do, with the key
+    # the base class reads it by, which Get-GetterKey gives.
+    param(
+        [Parameter(Mandatory)][AllowEmptyString()][string]$Text,
+        [Parameter(Mandatory)][AllowEmptyString()][string]$Previous,
+        [Parameter(Mandatory)][AllowEmptyCollection()]
+        [System.Collections.Generic.Dictionary[string, string]]$Keys
+    )
+
+    if ($Text -notmatch '(?m)^public\s+interface\s' -or -not $Previous) {
+        return $Text
+    }
+    $newLine = if ($Text.Contains("`r`n")) { "`r`n" } else { "`n" }
+    $before = [System.Collections.Generic.HashSet[string]]::new()
+    foreach ($match in [regex]::Matches($Previous,
+            '(?m)^\s*AspectPropertyValue<.+>\s+get(\w+)\(\)\s*;')) {
+        [void]$before.Add($match.Groups[1].Value)
+    }
+    $changed = $false
+    $lines = foreach ($line in $Text -split '\r?\n') {
+        $match = [regex]::Match($line,
+            '^(\s*)(AspectPropertyValue<(.+)>\s+get(\w+)\(\))\s*;\s*$')
+        if (-not $match.Success -or $before.Contains($match.Groups[4].Value)) {
+            $line
+            continue
+        }
+        $type = $match.Groups[3].Value
+        $method = 'checkedValue'
+        if ($type -match '^List<IWeightedValue<(\w+)>>$') {
+            $method = 'checkedWeightedList'
+            $type = $Matches[1]
+        } elseif ($type -match '^List<(\w+)>$') {
+            $method = 'checkedList'
+            $type = $Matches[1]
+        } elseif ($type -notmatch '^\w+$') {
+            throw "No default getter can be written for the type '$type'."
+        }
+        $pad = $match.Groups[1].Value
+        $key = $Keys[$match.Groups[4].Value]
+        if (-not $key) {
+            throw "The base class has no getter for '$($match.Groups[4].Value)'."
+        }
+        $changed = $true
+        "${pad}default $($match.Groups[2].Value) {"
+        "$pad`t// A default, so a class that implements this interface directly"
+        "$pad`t// still compiles without the getter."
+        "$pad`treturn AspectPropertyValues.$method("
+        "$pad`t`t`"$key`","
+        "$pad`t`tget(`"$key`"),"
+        "$pad`t`t$type.class);"
+        "$pad}"
+    }
+    $result = $lines -join $newLine
+    $import = 'import fiftyone.pipeline.engines.data.AspectPropertyValue'
+    if ($changed -and -not $result.Contains("${import}s;")) {
+        $result = $result.Replace("$import;", "$import;$newLine${import}s;")
+    }
+    $result
+}
+
 if ($MyInvocation.InvocationName -eq '.') {
     return
 }
@@ -122,13 +226,23 @@ if ($MyInvocation.InvocationName -eq '.') {
 $repoPath = "$PSScriptRoot/.."
 $utf8 = [System.Text.UTF8Encoding]::new($false)
 
-foreach ($accessor in $Accessors) {
+# Every file is worked out before any is written, so a run that fails leaves
+# them all as they were.
+$results = foreach ($accessor in $Accessors) {
     Write-Host "Generating the $($accessor.DataType) accessors"
-    ./tools/ci/generate-accessors.ps1 -DataType:$($accessor.DataType)
+    ./tools/ci/generate-accessors.ps1 -DataType:$($accessor.DataType) | Out-Host
+
+    $texts = [ordered]@{}
+    $keys = [System.Collections.Generic.Dictionary[string, string]]::new()
+    foreach ($file in $accessor.Files) {
+        $texts[$file] = [System.IO.File]::ReadAllText(
+            (Resolve-Path "tools/Java/$file").Path)
+        foreach ($entry in (Get-GetterKey -Text $texts[$file]).GetEnumerator()) {
+            $keys[$entry.Key] = $entry.Value
+        }
+    }
 
     foreach ($file in $accessor.Files) {
-        $text = [System.IO.File]::ReadAllText(
-            (Resolve-Path "tools/Java/$file").Path)
         $destination = [System.IO.Path]::GetFullPath(
             (Join-Path $repoPath $accessor.Destination $file))
         $previous = if (Test-Path $destination) {
@@ -136,8 +250,13 @@ foreach ($accessor in $Accessors) {
         } else {
             ''
         }
-        $text = Add-AccessorReturnTag -Text $text
+        $text = Add-AccessorReturnTag -Text $texts[$file]
         $text = Copy-TypeComment -Text $text -Previous $previous
-        [System.IO.File]::WriteAllText($destination, $text, $utf8)
+        $text = Set-CheckedGetter -Text $text
+        $text = Set-DefaultGetter -Text $text -Previous $previous -Keys $keys
+        @{ Path = $destination; Text = $text }
     }
+}
+foreach ($result in $results) {
+    [System.IO.File]::WriteAllText($result.Path, $result.Text, $utf8)
 }

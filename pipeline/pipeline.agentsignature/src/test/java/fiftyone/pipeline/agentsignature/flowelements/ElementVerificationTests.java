@@ -431,8 +431,8 @@ public class ElementVerificationTests {
 
     /**
      * A header value and the scheme are trimmed of spaces and tabs and of
-     * nothing else, so the base with any other character left on differs
-     * from the one signed.
+     * nothing else. The base with any other character left on a header differs
+     * from the one signed, and a scheme with one is not known.
      */
     @Test
     public void headerAndSchemeAreTrimmedOfSpacesAndTabsOnly()
@@ -458,9 +458,14 @@ public class ElementVerificationTests {
             Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
         for (String kept : new String[]{"\u000b", "\f", "\u001f"}) {
             evidence.put("header.protocol", "https" + kept);
+            evidence.put("server.request-scheme", "https");
             assertOutcome(process(pipeline, evidence),
                 Constants.STATUS_INVALID,
                 Constants.REASON_SIGNATURE_MISMATCH);
+            evidence.remove("server.request-scheme");
+            assertOutcome(process(pipeline, evidence),
+                Constants.STATUS_UNVERIFIED,
+                Constants.REASON_COMPONENT_UNAVAILABLE);
         }
     }
 
@@ -512,6 +517,46 @@ public class ElementVerificationTests {
         FlowData data = process(pipeline(builder()), evidence);
         assertOutcome(data, Constants.STATUS_UNVERIFIED,
             Constants.REASON_COMPONENT_UNAVAILABLE);
+    }
+
+    /**
+     * An empty port after the host is left out of '@authority' and
+     * '@target-uri', as the default one is. The host Evidence keeps it.
+     */
+    @Test
+    public void emptyPortIsLeftOutOfTheAuthorityAndTheTargetUri()
+        throws Exception {
+        serveKey();
+        Pipeline pipeline = pipeline(builder());
+        String agent = "agent1=\"" + RequestSigner.SIGNATURE_AGENT_ORIGIN +
+            "\"";
+        for (String scheme : new String[]{"http", "https"}) {
+            for (String authority : new String[]{"example.com", "[::1]"}) {
+                String params = "(\"@authority\" \"@target-uri\" " +
+                    "\"signature-agent\");created=" + RequestSigner.CREATED +
+                    ";expires=" + RequestSigner.EXPIRES + ";keyid=\"" +
+                    RequestSigner.ED25519_THUMBPRINT +
+                    "\";tag=\"web-bot-auth\"";
+                Map<String, Object> evidence = new LinkedHashMap<>();
+                evidence.put("header.host", authority + ":");
+                evidence.put("header.protocol", scheme);
+                evidence.put("server.request-path", "/p");
+                evidence.put("server.request-query", "");
+                evidence.put("header.signature-agent", agent);
+                evidence.put("header.signature-input", "sig1=" + params);
+                evidence.put("header.signature", "sig1=:" +
+                    RequestSigner.signBase(
+                        "\"@authority\": " + authority +
+                        "\n\"@target-uri\": " + scheme + "://" + authority +
+                        "/p\n\"signature-agent\": " + agent +
+                        "\n\"@signature-params\": " + params) + ":");
+                FlowData data = process(pipeline, evidence);
+                assertOutcome(data,
+                    Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+                assertEquals(authority + ":",
+                    data.getEvidence().get("header.host"));
+            }
+        }
     }
 
     /**
@@ -943,7 +988,8 @@ public class ElementVerificationTests {
         closeables.add(trusted);
         assertTrue(untrusted.getEvidenceKeyFilter().include("header.signature"));
         assertTrue(untrusted.getEvidenceKeyFilter().include("server.request-path"));
-        assertFalse(untrusted.getEvidenceKeyFilter().include("query.signature"));
+        assertFalse(untrusted.getEvidenceKeyFilter().include("query.signature-agent"));
+        assertFalse(untrusted.getEvidenceKeyFilter().include("query.request-path"));
         assertTrue(trusted.getEvidenceKeyFilter().include("query.signature"));
         assertTrue(trusted.getEvidenceKeyFilter().include("query.request-path"));
         assertFalse(trusted.getEvidenceKeyFilter().include("query.other"));

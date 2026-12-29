@@ -24,7 +24,7 @@ package fiftyone.pipeline.cloudrequestengine.flowelements;
 
 /**
  * Where the tests that call the live 51Degrees cloud service read their
- * resource key and licence key from, and what they say when there is
+ * resource key and License Key from, and what they say when there is
  * none.
  * <p>
  * Every name is tried as an environment variable first and then as a

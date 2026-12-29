@@ -48,15 +48,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 public class SignatureBaseTests {
 
     /**
-     * The host is lower cased and only the default port for the scheme is
-     * removed, and a port inside the brackets of an IPv6 host is never
-     * taken for the port.
+     * The host is lower cased and only an empty port and the default port for
+     * the scheme are removed, and a port inside the brackets of an IPv6 host
+     * is never taken for the port.
      */
     @ParameterizedTest(name = "{0} over {1} is {2}")
     @CsvSource({
         "Example.COM, https, example.com",
         "example.com:443, https, example.com",
-        "example.com:443, , example.com",
         "example.com:80, http, example.com",
         "example.com:443, http, example.com:443",
         "example.com:80, https, example.com:80",
@@ -64,6 +63,10 @@ public class SignatureBaseTests {
         "'  example.com  ', https, example.com",
         "[::1]:443, https, [::1]",
         "[::1], https, [::1]",
+        "example.com:, https, example.com",
+        "example.com:, http, example.com",
+        "[::1]:, https, [::1]",
+        "[::1]:, http, [::1]",
         "[2001:db8::1]:8080, https, [2001:db8::1]:8080",
     })
     public void authorityFollowsTheRules(
@@ -71,6 +74,22 @@ public class SignatureBaseTests {
         String scheme,
         String expected) {
         assertEquals(expected, SignatureBase.buildAuthority(host, scheme));
+    }
+
+    /**
+     * Where the scheme is not known, neither port is the default one, so a host
+     * with port 80 or 443 gives no authority.
+     */
+    @Test
+    public void unknownSchemeAssumesNoDefaultPort() {
+        for (String host : new String[]{"example.com", "[::1]"}) {
+            assertEquals(host, SignatureBase.buildAuthority(host, null));
+            assertEquals(host, SignatureBase.buildAuthority(host + ":", null));
+            assertEquals(host + ":8080",
+                SignatureBase.buildAuthority(host + ":8080", null));
+            assertNull(SignatureBase.buildAuthority(host + ":80", null));
+            assertNull(SignatureBase.buildAuthority(host + ":443", null));
+        }
     }
 
     /**
@@ -301,5 +320,61 @@ public class SignatureBaseTests {
             new ArrayList<SfItem>(), parameters,
             (name, component) -> null, tooLong));
         assertTrue(tooLong[0]);
+    }
+
+    /**
+     * The components are checked in the order they are listed, so where the
+     * component 'host' passes the limit and another is listed twice or is
+     * not a string, the one that comes first decides.
+     */
+    @ParameterizedTest(name = "{0} is too long: {1}")
+    @CsvSource(quoteCharacter = '\'', value = {
+        "(\"@method\" \"host\" \"@method\"), true",
+        "(\"host\" \"host\"), true",
+        "(\"@method\" \"@method\" \"host\"), false",
+        "(\"host\" 1), true",
+        "(\"host\" method), true",
+        "(1 \"host\"), false",
+        "(method \"host\"), false"
+    })
+    public void firstComponentThatFailsDecidesTheOutcome(
+        String list, boolean expected) {
+        SfDictionary input =
+            StructuredFieldParser.tryParseDictionary("sig1=" + list);
+        assertNotNull(input);
+        SfMember member = input.get("sig1");
+        final String large = new String(
+            new char[SignatureBase.MAXIMUM_BASE_BYTES]).replace('\0', 'a');
+        boolean[] tooLong = new boolean[1];
+        assertNull(SignatureBase.tryBuild(
+            member.getInnerList(),
+            StructuredFieldSerializer.serialize(member),
+            (name, component) -> "host".equals(name) ? large : "example.com",
+            tooLong));
+        assertEquals(expected, tooLong[0]);
+    }
+
+    /**
+     * A list that repeats an identifier gives no base, and only the values
+     * before the repeat are read.
+     */
+    @Test
+    public void noValueIsReadOnceAnIdentifierIsRepeated() {
+        SfDictionary input = StructuredFieldParser.tryParseDictionary(
+            "sig1=(\"@authority\" \"host\" \"@authority\" \"@method\")");
+        assertNotNull(input);
+        SfMember member = input.get("sig1");
+        final List<String> read = new ArrayList<>();
+        boolean[] tooLong = new boolean[1];
+        assertNull(SignatureBase.tryBuild(
+            member.getInnerList(),
+            StructuredFieldSerializer.serialize(member),
+            (name, component) -> {
+                read.add(name);
+                return "example.com";
+            },
+            tooLong));
+        assertFalse(tooLong[0]);
+        assertEquals(Arrays.asList("@authority", "host"), read);
     }
 }

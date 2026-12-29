@@ -36,11 +36,13 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The wait for what the HTTP client does, where the thread that waits is
- * interrupted, as closing the element does.
+ * interrupted or the client's threads are stopped, as closing the element
+ * does.
  */
 public class ClientRequestsTests {
 
@@ -96,6 +98,19 @@ public class ClientRequestsTests {
             thrown.get().getMessage());
         assertEquals(Collections.singletonList("response"),
             new ArrayList<>(late));
+    }
+
+    /** Once its threads are stopped, a call gives the close as its reason. */
+    @Test
+    public void callAfterTheThreadsStopSaysThatTheElementWasClosed() {
+        ExecutorService threads = Executors.newCachedThreadPool();
+        threads.shutdownNow();
+        IOException thrown = assertThrows(IOException.class, () ->
+            new ClientRequests(threads, 1).within(
+                () -> "response",
+                late -> { },
+                DirectoryFetcher.Deadline.in(30000)));
+        assertEquals("the element has been closed", thrown.getMessage());
     }
 
     /**

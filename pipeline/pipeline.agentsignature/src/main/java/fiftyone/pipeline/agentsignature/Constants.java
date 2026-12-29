@@ -46,7 +46,7 @@ public final class Constants {
     /** The name of the Signature-Agent header, with no prefix. */
     public static final String EVIDENCE_SIGNATURE_AGENT_NAME =
         "signature-agent";
-    /** The name of the Host header, with no prefix. */
+    /** The name of the host, with no prefix. */
     public static final String EVIDENCE_HOST_NAME = "host";
     /** The name of the protocol, with no prefix. */
     public static final String EVIDENCE_PROTOCOL_NAME = "protocol";
@@ -70,7 +70,11 @@ public final class Constants {
     public static final String EVIDENCE_SIGNATURE_AGENT_KEY =
         EVIDENCE_HTTPHEADER_PREFIX + EVIDENCE_SEPERATOR +
         EVIDENCE_SIGNATURE_AGENT_NAME;
-    /** The Evidence key of the Host header. */
+    /**
+     * The Evidence key of the host. It is the one in a request target in
+     * absolute form, or in the Host header. For an HTTP/2 request it is the
+     * one the web server gives.
+     */
     public static final String EVIDENCE_HOST_KEY =
         EVIDENCE_HTTPHEADER_PREFIX + EVIDENCE_SEPERATOR + EVIDENCE_HOST_NAME;
     /** The Evidence key of the request method. */
@@ -156,6 +160,13 @@ public final class Constants {
     /** A covered component could not be rebuilt. */
     public static final String REASON_COMPONENT_UNAVAILABLE =
         "ComponentUnavailable";
+    /**
+     * The request had no signature headers, and its query string or form holds
+     * a signature that another server passed on. It was not checked, because
+     * forwarded Evidence is not trusted.
+     */
+    public static final String REASON_FORWARDED_NOT_TRUSTED =
+        "ForwardedNotTrusted";
     /** The key directory was still being fetched. */
     public static final String REASON_DIRECTORY_PENDING = "DirectoryPending";
     /** The key directory could not be fetched or read. */
@@ -186,10 +197,6 @@ public final class Constants {
 
     /** The tag a Web Bot Auth signature carries. */
     public static final String TAG_WEB_BOT_AUTH = "web-bot-auth";
-    /** The Element Data key of Device Detection. */
-    public static final String DEVICE_ELEMENT_DATA_KEY = "device";
-    /** The Device Detection Property the element sets. */
-    public static final String PROPERTY_IS_CRAWLER = "IsCrawler";
     /** The tag a signed key directory response carries. */
     public static final String TAG_DIRECTORY =
         "http-message-signatures-directory";

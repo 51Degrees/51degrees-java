@@ -26,8 +26,6 @@ import fiftyone.caching.LruPutCache;
 import fiftyone.caching.PutCache;
 
 import java.io.IOException;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -36,6 +34,8 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -71,7 +71,11 @@ final class DirectoryCache implements AutoCloseable {
 
     private final PutCache<String, DirectorySlot> cache;
     private final DirectoryFetcher fetcher;
-    private final Supplier<Instant> clock;
+    /**
+     * Gives the time that the age of an entry is measured by, which setting
+     * the system clock does not change.
+     */
+    private final LongSupplier nanoTime;
     private final long lifetimeMillis;
     private final long negativeLifetimeMillis;
     private final long fetchTimeoutMillis;
@@ -82,7 +86,7 @@ final class DirectoryCache implements AutoCloseable {
     /**
      * Construct a cache.
      * @param fetcher the fetcher to obtain keys with
-     * @param clock the source of the current time, which the tests replace
+     * @param nanoTime gives System.nanoTime, which the tests replace
      * @param size the number of directories to hold
      * @param lifetimeMillis how long a fetched directory is reused for
      * @param negativeLifetimeMillis how long a failed fetch is remembered
@@ -95,7 +99,7 @@ final class DirectoryCache implements AutoCloseable {
      */
     DirectoryCache(
         DirectoryFetcher fetcher,
-        Supplier<Instant> clock,
+        LongSupplier nanoTime,
         int size,
         long lifetimeMillis,
         long negativeLifetimeMillis,
@@ -103,7 +107,7 @@ final class DirectoryCache implements AutoCloseable {
         int concurrency,
         ExecutorService executor) {
         this.fetcher = fetcher;
-        this.clock = clock;
+        this.nanoTime = nanoTime;
         this.lifetimeMillis = lifetimeMillis;
         this.negativeLifetimeMillis = negativeLifetimeMillis;
         this.fetchTimeoutMillis = fetchTimeoutMillis;
@@ -153,6 +157,9 @@ final class DirectoryCache implements AutoCloseable {
     /**
      * Obtain the keys the given Signature-Agent member leads to.
      * @param agent the Signature-Agent member
+     * @param shown gives the member's address as the log has it, worked out
+     *              with the request's Flow Data on the request's own thread.
+     *              Only a log entry uses it
      * @param stopped true once the request that is waiting has been
      *                abandoned
      * @param waitEnd the System.nanoTime at which the request's wait
@@ -162,6 +169,7 @@ final class DirectoryCache implements AutoCloseable {
      */
     Result lookup(
         SignatureAgentEntry agent,
+        Supplier<String> shown,
         BooleanSupplier stopped,
         long waitEnd) {
         if (agent.getInlineDirectory() != null) {
@@ -169,10 +177,10 @@ final class DirectoryCache implements AutoCloseable {
             // there is nothing to fetch and nothing to cache.
             return new Result(
                 Outcome.RESOLVED,
-                fetcher.readInline(agent.getValue(), agent.getInlineDirectory()));
+                fetcher.readInline(shown, agent.getInlineDirectory()));
         }
         DirectorySlot slot = getSlot(agent.getKeyUrl(), agent.getType());
-        DirectoryEntry entry = slot.resolve(stopped, waitEnd);
+        DirectoryEntry entry = slot.resolve(shown, stopped, waitEnd);
         return entry == null ?
             new Result(Outcome.PENDING, null) :
             new Result(Outcome.RESOLVED, entry);
@@ -196,7 +204,8 @@ final class DirectoryCache implements AutoCloseable {
             if (slot != null) {
                 return slot;
             }
-            cache.put(key, new DirectorySlot(() -> start(url, type)));
+            cache.put(key, new DirectorySlot(
+                shown -> start(url, type, shown)));
             slot = cache.get(key);
             if (slot != null) {
                 return slot;
@@ -204,47 +213,51 @@ final class DirectoryCache implements AutoCloseable {
         }
         // Under this much pressure the entry cannot be kept at all, so this
         // request gets a slot of its own, whose fetch serves only it.
-        return new DirectorySlot(() -> start(url, type));
+        return new DirectorySlot(shown -> start(url, type, shown));
     }
 
     /**
      * Count the fetch and run it on the executor, so that the request
      * thread that asked for it only waits.
+     * @param shown the address as the log has it for the request that
+     *              starts the fetch
      */
-    private CompletableFuture<DirectoryEntry> start(String url, String type) {
+    private CompletableFuture<DirectoryEntry> start(
+        String url,
+        String type,
+        String shown) {
         CompletableFuture<DirectoryEntry> started;
         try {
             started = CompletableFuture.supplyAsync(
-                () -> load(url, type), executor);
+                () -> load(url, type, shown), executor);
         } catch (RuntimeException | OutOfMemoryError e) {
             // The executor refuses a fetch once as many are running as it
             // allows, or once the element is closed, and a thread that
             // can't be started throws an error. Either way the request
             // reports Unverified, as one whose fetch fails does, and
-            // nothing reaches the Pipeline. The entry is dated at the start
-            // of 1970, so it counts as old at once and is not remembered:
+            // nothing reaches the Pipeline. The entry is not remembered, so
             // the next request for this agent tries again.
             String reason = closed ?
-                "the element has been closed" :
+                Messages.ELEMENT_CLOSED :
                 "too many key directory fetches are running";
-            fetcher.logNotFetched(url, reason);
+            fetcher.logNotFetched(url, shown, reason);
             CompletableFuture<DirectoryEntry> failed = new CompletableFuture<>();
-            failed.complete(DirectoryEntry.failed(Instant.EPOCH, reason));
+            failed.complete(DirectoryEntry.notRemembered(reason));
             return failed;
         }
         fetchCount.incrementAndGet();
         return started;
     }
 
-    private DirectoryEntry load(String url, String type) {
+    private DirectoryEntry load(String url, String type, String shown) {
         try {
-            return fetcher.fetch(url, type, fetchTimeoutMillis);
+            return fetcher.fetch(url, type, shown, fetchTimeoutMillis);
         } catch (RuntimeException exception) {
             // The catch is deliberately broad. Whatever goes wrong becomes
             // an entry saying the directory could not be obtained, which
             // reads as Unverified rather than as evidence against the
             // agent, and nothing an agent sends throws into the Pipeline.
-            return DirectoryEntry.failed(clock.get(),
+            return DirectoryEntry.failed(nanoTime.getAsLong(),
                 exception.getMessage() == null ?
                     exception.getClass().getSimpleName() :
                     exception.getMessage());
@@ -260,26 +273,14 @@ final class DirectoryCache implements AutoCloseable {
     }
 
     /**
-     * The milliseconds from one time to another, held to the range of a
-     * long.
-     */
-    private static long millisBetween(Instant from, Instant to) {
-        try {
-            return Duration.between(from, to).toMillis();
-        } catch (ArithmeticException e) {
-            return from.isBefore(to) ? Long.MAX_VALUE : Long.MIN_VALUE;
-        }
-    }
-
-    /**
      * A fetch that is started the first time it is asked for, and only
      * once, however many threads ask.
      */
     private static final class LazyFetch {
-        private final Supplier<CompletableFuture<DirectoryEntry>> loader;
+        private final Function<String, CompletableFuture<DirectoryEntry>> loader;
         private volatile CompletableFuture<DirectoryEntry> value;
 
-        LazyFetch(Supplier<CompletableFuture<DirectoryEntry>> loader) {
+        LazyFetch(Function<String, CompletableFuture<DirectoryEntry>> loader) {
             this.loader = loader;
         }
 
@@ -287,20 +288,35 @@ final class DirectoryCache implements AutoCloseable {
             return value != null;
         }
 
-        CompletableFuture<DirectoryEntry> get() {
-            CompletableFuture<DirectoryEntry> result = value;
-            if (result == null) {
-                // The loader only hands the fetch to the executor, so the
-                // lock is never held across a network call.
-                synchronized (this) {
-                    result = value;
-                    if (result == null) {
-                        result = loader.get();
-                        value = result;
-                    }
-                }
+        /**
+         * Start the fetch where none has.
+         * @param shown gives the address as the log has it, asked for only
+         *              where the fetch hasn't started
+         * @return true where this call started it
+         */
+        boolean start(Supplier<String> shown) {
+            if (value != null) {
+                return false;
             }
-            return result;
+            String address = shown.get();
+            // The loader only hands the fetch to the executor, so the lock
+            // is never held across a network call.
+            synchronized (this) {
+                if (value != null) {
+                    return false;
+                }
+                value = loader.apply(address);
+                return true;
+            }
+        }
+
+        /**
+         * @param shown as for start
+         * @return the fetch, started where it hadn't been
+         */
+        CompletableFuture<DirectoryEntry> get(Supplier<String> shown) {
+            start(shown);
+            return value;
         }
     }
 
@@ -309,11 +325,11 @@ final class DirectoryCache implements AutoCloseable {
      * running or has finished.
      */
     private final class DirectorySlot {
-        private final Supplier<CompletableFuture<DirectoryEntry>> loader;
+        private final Function<String, CompletableFuture<DirectoryEntry>> loader;
         private final AtomicReference<LazyFetch> current;
         private volatile DirectoryEntry lastSuccess;
 
-        DirectorySlot(Supplier<CompletableFuture<DirectoryEntry>> loader) {
+        DirectorySlot(Function<String, CompletableFuture<DirectoryEntry>> loader) {
             this.loader = loader;
             this.current = new AtomicReference<>(new LazyFetch(loader));
         }
@@ -324,26 +340,32 @@ final class DirectoryCache implements AutoCloseable {
          * @return the entry, or null when the fetch had not finished within
          * the wait budget
          */
-        DirectoryEntry resolve(BooleanSupplier stopped, long waitEnd) {
+        DirectoryEntry resolve(
+            Supplier<String> shown,
+            BooleanSupplier stopped,
+            long waitEnd) {
             LazyFetch lazy = current.get();
             if (lazy.isStarted() == false && stopped.getAsBoolean()) {
                 // The request has already been abandoned, so starting a
                 // fetch for it would be work nobody is waiting for.
                 return null;
             }
-            CompletableFuture<DirectoryEntry> task = lazy.get();
-            if (task.isDone() == false) {
-                return waitFor(lazy, stopped, waitEnd);
+            boolean started = lazy.start(shown);
+            CompletableFuture<DirectoryEntry> task = lazy.get(shown);
+            if (started || task.isDone() == false) {
+                // The request that starts a fetch answers from it, whatever
+                // its age.
+                return waitFor(lazy, shown, stopped, waitEnd);
             }
             DirectoryEntry entry = readResult(task);
             remember(entry);
             long limit = entry.isSuccess() ?
                 shorter(lifetimeMillis, entry.getMaxAgeMillis()) :
                 negativeLifetimeMillis;
-            if (millisBetween(entry.getFetchedAt(), clock.get()) < limit) {
+            if (entry.isYoungerThan(limit, nanoTime.getAsLong())) {
                 return answer(entry);
             }
-            startRefresh(lazy);
+            startRefresh(lazy, shown);
             if (entry.isSuccess() && stillUsable(entry)) {
                 // Answer from what is already known while the fresh copy
                 // is fetched, for up to two lifetimes from that fetch. The
@@ -355,11 +377,12 @@ final class DirectoryCache implements AutoCloseable {
             if (stillUsable(known)) {
                 return known;
             }
-            return waitFor(current.get(), stopped, waitEnd);
+            return waitFor(current.get(), shown, stopped, waitEnd);
         }
 
         private DirectoryEntry waitFor(
             LazyFetch lazy,
+            Supplier<String> shown,
             BooleanSupplier stopped,
             long waitEnd) {
             // A set of keys already held answers at once, without waiting.
@@ -369,7 +392,7 @@ final class DirectoryCache implements AutoCloseable {
             if (stillUsable(known)) {
                 return known;
             }
-            CompletableFuture<DirectoryEntry> task = lazy.get();
+            CompletableFuture<DirectoryEntry> task = lazy.get(shown);
             boolean completed = false;
             try {
                 while (true) {
@@ -412,10 +435,9 @@ final class DirectoryCache implements AutoCloseable {
         /**
          * Read the result of a fetch that has finished. The loader turns
          * every failure it can see into an entry, so a failed task means
-         * something threw where nothing was expected to. An entry dated at
-         * the start of 1970 counts as old at once, so the next request
-         * starts a fresh fetch rather than being held to the negative
-         * lifetime.
+         * something threw where nothing was expected to. That failure is
+         * not remembered, so the next request starts a fresh fetch rather
+         * than being held to the negative lifetime.
          */
         private DirectoryEntry readResult(CompletableFuture<DirectoryEntry> task) {
             try {
@@ -426,8 +448,8 @@ final class DirectoryCache implements AutoCloseable {
             } catch (RuntimeException e) {
                 // Fall through to the failure below.
             }
-            return DirectoryEntry.failed(
-                Instant.EPOCH, "the fetch did not complete");
+            return DirectoryEntry.notRemembered(
+                "the fetch did not complete");
         }
 
         /**
@@ -442,7 +464,7 @@ final class DirectoryCache implements AutoCloseable {
             }
             long twice = lifetimeMillis > Long.MAX_VALUE / 2 ?
                 Long.MAX_VALUE : lifetimeMillis * 2;
-            return millisBetween(known.getFetchedAt(), clock.get()) < twice;
+            return known.isYoungerThan(twice, nanoTime.getAsLong());
         }
 
         private void remember(DirectoryEntry entry) {
@@ -459,11 +481,13 @@ final class DirectoryCache implements AutoCloseable {
             return stillUsable(known) ? known : entry;
         }
 
-        private void startRefresh(LazyFetch observed) {
+        private void startRefresh(
+            LazyFetch observed,
+            Supplier<String> shown) {
             current.compareAndSet(observed, new LazyFetch(loader));
             // Whichever thread won the exchange, the current fetch is the
             // one to start, and starting one already running does nothing.
-            current.get().get();
+            current.get().get(shown);
         }
     }
 

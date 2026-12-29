@@ -40,6 +40,10 @@ final class SignatureBase {
      */
     static final String SIGNATURE_PARAMS_NAME = "@signature-params";
 
+    private static final String HTTP_PORT = ":80";
+
+    private static final String HTTPS_PORT = ":443";
+
     private SignatureBase() {
     }
 
@@ -96,14 +100,13 @@ final class SignatureBase {
 
     /**
      * Build the signature base, as {@link #tryBuild(List, String,
-     * ComponentResolver)} does, saying where it fails for its length. Every
-     * identifier is checked before any value is read. The length of the
-     * base is then added up, starting from the '@signature-params'
-     * line and adding each line as its value is read, and the base is built
-     * only where the total stays within {@link #MAXIMUM_BASE_BYTES}. The
-     * total is compared once a value has been read, so a first component
-     * that can't be rebuilt is reported as that. Once the total passes the
-     * limit no further value is read.
+     * ComponentResolver)} does, saying where it fails for its length. The
+     * components are taken in the order they are listed, in one pass. A
+     * component that is not a string, is listed twice, or can't be rebuilt
+     * gives no base. The length of its line is then added to a total that
+     * starts from the '@signature-params' line, and the first component to
+     * take the total past {@link #MAXIMUM_BASE_BYTES} stops the pass, so
+     * nothing after it is looked at.
      * @param components the covered components
      * @param signatureParams the signature parameters
      * @param resolver the source of the component values
@@ -118,27 +121,26 @@ final class SignatureBase {
         ComponentResolver resolver,
         boolean[] tooLong) {
         tooLong[0] = false;
-        for (SfItem component : components) {
+        String paramsLine =
+            "\"" + SIGNATURE_PARAMS_NAME + "\": " + signatureParams;
+        long length = paramsLine.length();
+        Set<String> seen = new HashSet<>();
+        String[] identifiers = new String[components.size()];
+        String[] values = new String[components.size()];
+        for (int i = 0; i < components.size(); i++) {
+            SfItem component = components.get(i);
             // RFC 9421 section 2.1 requires every component identifier to
             // be a string.
             if ((component.getValue() instanceof String) == false) {
                 return null;
             }
-        }
-        if (repeatsAnIdentifier(components)) {
-            return null;
-        }
-        String paramsLine =
-            "\"" + SIGNATURE_PARAMS_NAME + "\": " + signatureParams;
-        long length = paramsLine.length();
-        // RFC 9421 section 2.5 writes each component identifier in its
-        // strict serialization, so the line starts the way a compliant
-        // signer wrote it whatever legal spelling the header used.
-        String[] identifiers = new String[components.size()];
-        String[] values = new String[components.size()];
-        for (int i = 0; i < components.size(); i++) {
-            SfItem component = components.get(i);
+            // RFC 9421 section 2.5 writes each component identifier in its
+            // strict serialization, so the line starts the way a compliant
+            // signer wrote it whatever legal spelling the header used.
             identifiers[i] = StructuredFieldSerializer.serialize(component);
+            if (seen.add(identifiers[i]) == false) {
+                return null;
+            }
             values[i] = resolver.tryResolve(
                 (String) component.getValue(), component);
             // The base is ASCII, so a value holding any other character
@@ -190,6 +192,15 @@ final class SignatureBase {
     }
 
     /**
+     * Lower the case of a value.
+     * @param value the value
+     * @return the value, or null when it holds a character outside ASCII
+     */
+    static String lower(String value) {
+        return isAscii(value) ? value.toLowerCase(Locale.ROOT) : null;
+    }
+
+    /**
      * Trim a value and lower its case. The characters are looked at first,
      * because lowering the case turns the Kelvin sign U+212A into a 'k'.
      * @param value the value as the request carried it
@@ -213,15 +224,19 @@ final class SignatureBase {
     }
 
     /**
-     * Build the '@authority' derived component from the value of the Host
-     * header, as RFC 9421 section 2.2.3 describes. The host is lower cased
-     * and a port that is the default for the scheme is removed.
-     * @param host the value of the Host header
-     * @param scheme the scheme of the request, used only to decide which
-     *               port is the default one. May be null.
+     * Build the '@authority' derived component from the host of the request,
+     * as RFC 9421 section 2.2.3 describes. The host is lower cased, and a port
+     * that is empty or the default for the scheme is removed, as RFC 3986
+     * section 6.2.3 and RFC 9110 section 4.2.3 describe.
+     * @param host the host and any port, from the request target where it is
+     *             in absolute form, and otherwise from the Host header, or
+     *             the one the web server gives for an HTTP/2 request
+     * @param scheme http or https, used only to decide which port is the
+     *               default one, or null where the scheme is not known
      * @return the authority, or null when there is no host, which a value
-     * of only spaces or one that starts with a colon is, or when it holds a
-     * character outside ASCII
+     * of only spaces or one that starts with a colon is, when it holds a
+     * character outside ASCII, or when the scheme is not known and the port
+     * is the default one of either
      */
     static String buildAuthority(String host, String scheme) {
         if (host == null || host.isEmpty()) {
@@ -232,15 +247,22 @@ final class SignatureBase {
             authority.charAt(0) == ':') {
             return null;
         }
-        String defaultPort = "http".equals(scheme) ? ":80" : ":443";
         // An IPv6 host is written in square brackets and may carry a port
         // after the closing bracket, so only look for the port separator
         // after that bracket.
         int searchFrom = authority.lastIndexOf(']');
         int separator = authority.indexOf(':', searchFrom < 0 ? 0 : searchFrom);
-        if (separator >= 0 &&
-            authority.substring(separator).equals(defaultPort)) {
-            authority = authority.substring(0, separator);
+        if (separator >= 0) {
+            String port = authority.substring(separator);
+            if (scheme == null &&
+                (port.equals(HTTP_PORT) || port.equals(HTTPS_PORT))) {
+                return null;
+            }
+            String defaultPort = RequestScheme.HTTP.equals(scheme) ?
+                HTTP_PORT : HTTPS_PORT;
+            if (port.equals(":") || port.equals(defaultPort)) {
+                authority = authority.substring(0, separator);
+            }
         }
         return authority;
     }

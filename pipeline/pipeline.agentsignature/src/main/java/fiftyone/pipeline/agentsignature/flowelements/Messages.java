@@ -34,6 +34,9 @@ final class Messages {
 
     static final String NO_VALUE_DETAIL_ABSENT =
         "No signature headers were present in the request";
+    static final String NO_VALUE_DETAIL_FORWARDED =
+        "The signature was not in the request headers, so this element did " +
+        "not check it.";
     static final String NO_VALUE_DETAIL_NOT_SENT =
         "The signature did not carry this information";
     static final String NO_VALUE_DETAIL_MALFORMED =
@@ -69,12 +72,19 @@ final class Messages {
         "status with the DirectoryUnavailable reason, because no agent's " +
         "keys can be fetched. Signature checking is effectively switched " +
         "off until this is fixed.";
+    /** The reason of a fetch that the closed element did not start. */
+    static final String ELEMENT_CLOSED = "the element has been closed";
     static final String LOG_CARD_FETCH_FAILED =
         "The agent card at '%s' could not be read because %s. The signature " +
         "status is unaffected.";
+    static final String LOG_CARD_IGNORED =
+        "The agent card at '%s' is ignored, because the agent card at '%s' " +
+        "names the same keys and was read first.";
     static final String LOG_REGISTRY_FETCH_FAILED =
         "The agent card registry at '%s' could not be read because %s. The " +
         "signature status is unaffected.";
+    static final String LOG_REGISTRY_READ_ENDED =
+        "The read of the registry at '%s' ended early because %s.";
     static final String LOG_REGISTRY_CARDS_NOT_READ =
         "%d of the %d agent cards in the registry at '%s' could not be read.";
     static final String LOG_MILLISECOND_KEY_TIMES =
@@ -95,29 +105,10 @@ final class Messages {
         "registry only at an HTTPS address that carries no user " +
         "information and is not written as an IP address the element " +
         "may not fetch. The signature status is unaffected.";
-    static final String EXCEPTION_DEVICE_CACHE =
-        "The engine '%s' has a results cache, and the agent signature " +
-        "element writes IsCrawler into its Element Data, so each request " +
-        "needs an instance of its own. Remove the results cache from that " +
-        "engine.";
-    static final String EXCEPTION_ENGINES_RELEASE =
-        "The agent signature element could not check whether the engine " +
-        "'%s' has a results cache, because the pipeline.engines in use is " +
-        "older than the one the element was built with. Use the " +
-        "pipeline.engines version that pipeline.agentsignature depends on.";
-    static final String LOG_IS_CRAWLER_POSITION =
-        "The agent signature element sets IsCrawler in Device Detection's " +
-        "data, so it has to come after Device Detection and outside any " +
-        "parallel group. In this Pipeline Device Detection comes after it, " +
-        "so a signed request keeps the IsCrawler value Device Detection " +
-        "gives it.";
-    static final String LOG_IS_CRAWLER_BESIDE =
-        "The agent signature element sets IsCrawler in Device Detection's " +
-        "data, so it has to come after Device Detection and outside any " +
-        "parallel group. In this Pipeline it is in a parallel group with " +
-        "Device Detection, so the two write the same data at the same time.";
     static final String EXCEPTION_PERIOD_OUT_OF_RANGE =
         "The period must not be negative and must not be longer than %s.";
+    static final String EXCEPTION_FIXED_SCHEME =
+        "The fixed scheme must be 'http' or 'https', in lower case.";
     static final String EXCEPTION_CACHE_SIZE_TOO_SMALL =
         "The cache must be allowed to hold at least one key directory.";
     static final String EXCEPTION_MAX_RESPONSE_BYTES_TOO_SMALL =

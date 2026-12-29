@@ -20,27 +20,39 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
-package fiftyone.pipeline.core.flowelements;
+package fiftyone.common.wrappers.io;
 
-import java.util.List;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+import java.io.File;
+import java.io.IOException;
+
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
 /**
- * Implemented by a {@link FlowElement} that writes into the Element Data of
- * other Flow Elements, such as an element that sets a Property in Device
- * Detection's results. A Pipeline refuses to build where an engine with a
- * results cache provides the Element Data under one of these keys, because
- * a cached instance is given to more than one request.
- * @see <a href="https://github.com/51Degrees/specifications/blob/7597e33/pipeline-specification/features/caching.md?plain=1#L132-L146">Caching</a>
- * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/features/thread-safety.md?plain=1#L143-L173">Thread safety</a>
+ * Checking that a file can be read leaves it closed, and fails for a file
+ * that is not there.
  */
-public interface ElementDataSharer {
+public class FileWrapperDefaultTests {
 
-    /**
-     * The keys of the Element Data of other Flow Elements that this Flow
-     * Element writes into, such as "device". They are read when the
-     * Pipeline is built, and again each time an engine with a results cache
-     * processes, so a change is seen.
-     * @return the keys, never null
-     */
-    List<String> getSharedElementDataKeys();
+    @Rule
+    public TemporaryFolder folder = new TemporaryFolder();
+
+    @Test
+    public void CheckReadable_File_CanBeDeletedAfter() throws IOException {
+        File file = folder.newFile();
+        new FileWrapperDefault(file.getPath()).checkReadable();
+        // Windows does not delete a file that is still open or mapped.
+        assertTrue(file.delete());
+    }
+
+    @Test
+    public void CheckReadable_MissingFile_Throws() {
+        String path = new File(folder.getRoot(), "none.dat").getPath();
+        assertThrows(IOException.class,
+            () -> new FileWrapperDefault(path).checkReadable());
+    }
 }

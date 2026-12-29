@@ -27,6 +27,7 @@ import fiftyone.pipeline.core.data.ElementData;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.flowelements.FlowElement;
 import fiftyone.pipeline.engines.caching.FlowCache;
+import fiftyone.pipeline.engines.caching.FlowCacheDefault;
 
 import java.io.IOException;
 import java.util.Arrays;
@@ -49,7 +50,8 @@ import java.util.function.Predicate;
  * The Cloud Request Engine's results cache, which neither serves nor stores
  * the answer to a request carrying a session id, a sequence, a JA4 or HTTP/2
  * settings, because the cloud's answer to such a request is made for one
- * visitor.
+ * visitor, or a value whose name the cloud lists, or starts 51D_, and whose
+ * key the engine does not accept.
  * <p>
  * A page iteration carries the session id and the sequence, and the
  * iteration carrying the browser test answers has to reach the cloud, which
@@ -89,6 +91,8 @@ class PageIterationAwareCache implements FlowCache {
 
     private final Predicate<String> servable;
 
+    private final Predicate<String> skipsCacheFor;
+
     /**
      * Runs the stores of answers whose request has finished.
      */
@@ -125,18 +129,25 @@ class PageIterationAwareCache implements FlowCache {
      * @param inner the cache
      * @param servable whether a finished request's JSON response, null if
      *                 the request failed, may be served, and so stored
+     * @param skipsCacheFor true for an Evidence key the cache leaves a
+     *                      request alone for
      */
     PageIterationAwareCache(
         FlowCache inner,
-        Predicate<String> servable) {
+        Predicate<String> servable,
+        Predicate<String> skipsCacheFor) {
         if (inner == null) {
             throw new IllegalArgumentException("inner");
         }
         if (servable == null) {
             throw new IllegalArgumentException("servable");
         }
+        if (skipsCacheFor == null) {
+            throw new IllegalArgumentException("skipsCacheFor");
+        }
         this.inner = inner;
         this.servable = servable;
+        this.skipsCacheFor = skipsCacheFor;
     }
 
     @Override
@@ -158,7 +169,7 @@ class PageIterationAwareCache implements FlowCache {
      */
     @Override
     public ElementData get(FlowData key) {
-        if (isUncached(key)) {
+        if (skipsCache(key)) {
             return null;
         }
         if (pending.isEmpty() == false) {
@@ -194,7 +205,7 @@ class PageIterationAwareCache implements FlowCache {
      */
     @Override
     public void put(FlowData key, ElementData value) {
-        if (isUncached(key)) {
+        if (skipsCache(key)) {
             return;
         }
         if (value instanceof CloudRequestDataInternal == false) {
@@ -218,15 +229,18 @@ class PageIterationAwareCache implements FlowCache {
     }
 
     /**
-     * The key a request is stored under, made with the Flow Element's
-     * Evidence filter as the cache makes it, or from all the Evidence if
-     * the cache has no Flow Element.
+     * The key that tells a lookup which store to wait for, made with the
+     * Flow Element's cache key filter, or from all the Evidence if the cache
+     * has no Flow Element. The cache makes the key it stores under itself,
+     * and where the Flow Element shares its Element Data key, that one has
+     * more in it. A lookup then waits for a store it has no use for, and
+     * never misses one it has.
      */
     private Object storeKey(FlowData data) {
         FlowElement<?, ?> element = inner.getFlowElement();
         return element == null ?
             new HashMap<>(data.getEvidence().asKeyMap()) :
-            data.generateKey(element.getEvidenceKeyFilter());
+            data.generateKey(FlowCacheDefault.keyFilterOf(element));
     }
 
     /**
@@ -299,6 +313,17 @@ class PageIterationAwareCache implements FlowCache {
     public void close() throws IOException {
         stores.shutdown();
         inner.close();
+    }
+
+    /**
+     * Whether the cache leaves the request alone, because {@link #isUncached}
+     * says so or because of one of its Evidence keys.
+     * @param data the request
+     * @return true if the request always goes to the cloud
+     */
+    private boolean skipsCache(FlowData data) {
+        return isUncached(data) || (data != null && data.getEvidence()
+            .asKeyMap().keySet().stream().anyMatch(skipsCacheFor));
     }
 
     /**

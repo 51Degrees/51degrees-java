@@ -161,7 +161,8 @@ public abstract class CloudAspectEngineBase<TData extends AspectData>
     /**
      * Used to access the CloudRequestEngine that will be making HTTP
      * requests on behalf of this engine. Created on first use, unless set
-     * with {@link #setRequestEngine(RequestEngineAccessor)}.
+     * with
+     * {@link #setRequestEngine(CloudAspectEngineBase.RequestEngineAccessor)}.
      * @return A RequestEngineAccessor.
      */
     protected RequestEngineAccessor getRequestEngine() {

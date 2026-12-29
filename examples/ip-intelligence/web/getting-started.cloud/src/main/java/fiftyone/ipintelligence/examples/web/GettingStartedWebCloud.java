@@ -226,6 +226,11 @@ public class GettingStartedWebCloud extends HttpServlet {
             .replace("${AREAS_JS}", escapeForJs(asWktStringProperty(tryGet(ipiData::getAreas))))
             .replace("${ACCURACY_RADIUS}", asIntegerProperty(tryGet(ipiData::getAccuracyRadiusMin)))
             .replace("${TIME_ZONE_OFFSET}", asIntegerProperty(tryGet(ipiData::getTimeZoneOffset)))
+            // The example cannot tell whether its Resource Key is free, so the
+            // page always says where to contact us.
+            .replace("${CONTACT_MESSAGE}", HtmlContentHelper.getContactMessage(
+                HtmlContentHelper.ContactMessageVariant.CLOUD, true,
+                EXAMPLE_TAG))
             .replace("${FIND_OUT_MORE}", FindOutMore.html(EXAMPLE_TAG,
                     FindOutMore.CLOUD_REPOSITORIES))
             .replace("${EVIDENCE_ROWS}", buildEvidenceRows(flowData));

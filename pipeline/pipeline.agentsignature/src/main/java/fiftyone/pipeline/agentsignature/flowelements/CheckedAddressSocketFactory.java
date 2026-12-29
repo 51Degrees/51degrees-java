@@ -49,12 +49,20 @@ import java.util.List;
  * URL, with no change to the client. A connection made through a proxy
  * goes to the proxy instead, so the element's own client opens its
  * connections with no proxy.
+ * <p>
+ * It also remembers the sockets TLS runs over, a proxy's among them, so that
+ * a fetch can be ended at its time limit. Java's own TLS socket waits, when it
+ * is closed, for a read that another thread is in. The socket under it does
+ * not, and the read ends.
  */
 final class CheckedAddressSocketFactory extends SSLSocketFactory {
 
     private final SSLSocketFactory tls;
     private final List<InetAddress> addresses;
     private final DirectoryFetcher.Deadline deadline;
+    /** The sockets under TLS, and the lock for both of these fields. */
+    private final List<Socket> sockets = new ArrayList<>();
+    private boolean ended = false;
 
     /**
      * Construct a factory for one fetch.
@@ -76,14 +84,68 @@ final class CheckedAddressSocketFactory extends SSLSocketFactory {
         return addresses;
     }
 
+    /**
+     * End the connection by closing the sockets under TLS. It is given no
+     * other socket after that.
+     */
+    void closeSockets() {
+        List<Socket> open;
+        synchronized (sockets) {
+            ended = true;
+            open = new ArrayList<>(sockets);
+            sockets.clear();
+        }
+        for (Socket socket : open) {
+            close(socket);
+        }
+    }
+
+    /** Forget the sockets of a connection that has been closed. */
+    void forgetSockets() {
+        synchronized (sockets) {
+            sockets.clear();
+        }
+    }
+
+    /** @return how many sockets are remembered */
+    int getSocketCount() {
+        synchronized (sockets) {
+            return sockets.size();
+        }
+    }
+
+    private static void close(Socket socket) {
+        try {
+            socket.close();
+        } catch (IOException e) {
+            // Nothing more can be done with it.
+        }
+    }
+
+    private Socket remember(Socket socket) throws SocketTimeoutException {
+        synchronized (sockets) {
+            if (ended == false) {
+                sockets.add(socket);
+                return socket;
+            }
+        }
+        close(socket);
+        throw new SocketTimeoutException(
+            "the fetch took longer than the time limit");
+    }
+
     @Override
-    public Socket createSocket() {
-        return new CheckedSocket();
+    public Socket createSocket() throws IOException {
+        return remember(new CheckedSocket());
     }
 
     @Override
     public Socket createSocket(Socket socket, String host, int port,
         boolean autoClose) throws IOException {
+        if (socket instanceof CheckedSocket == false) {
+            // The socket of a proxy, which was not made here.
+            remember(socket);
+        }
         return tls.createSocket(socket, host, port, autoClose);
     }
 
@@ -120,7 +182,7 @@ final class CheckedAddressSocketFactory extends SSLSocketFactory {
     }
 
     private Socket layer(String host, int port) throws IOException {
-        CheckedSocket socket = new CheckedSocket();
+        Socket socket = createSocket();
         socket.connect(InetSocketAddress.createUnresolved(host, port),
             (int) Math.min(deadline.remainingMillis(), Integer.MAX_VALUE));
         return tls.createSocket(socket, host, port, true);

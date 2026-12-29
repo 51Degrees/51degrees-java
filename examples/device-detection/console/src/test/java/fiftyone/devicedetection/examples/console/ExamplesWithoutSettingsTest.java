@@ -32,6 +32,7 @@ import org.junit.Test;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
 
@@ -78,6 +79,7 @@ public class ExamplesWithoutSettingsTest {
         }
         String output = buffer.toString("UTF-8");
         out.println(output);
+        assertContactOnce(output);
         assertFindOutMore(output);
         return output;
     }
@@ -85,6 +87,22 @@ public class ExamplesWithoutSettingsTest {
     private static void assertContains(String output, String expected) {
         assertTrue("The output should contain '" + expected + "'",
                 output.contains(expected));
+    }
+
+    /**
+     * Checks that the output links to the contact page once, with the tag of
+     * an example's file.
+     */
+    private static void assertContactOnce(String output) {
+        int link = output.indexOf(CONTACT_US);
+        assertTrue("The output should link to the contact page", link >= 0);
+        assertEquals("The output should link to the contact page once",
+                link, output.lastIndexOf(CONTACT_US));
+        assertTrue("The link should have the example's tag",
+                output.startsWith(FindOutMore.link("contact-us",
+                        "console-src-main-java-fiftyone-devicedetection" +
+                                "-examples-console-").split("&utm_term")[0],
+                        link));
     }
 
     /**

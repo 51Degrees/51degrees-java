@@ -42,7 +42,6 @@ import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -54,6 +53,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.LongSupplier;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -70,7 +70,8 @@ final class DirectoryFetcher {
 
     private final HttpClient httpClient;
     private final Logger logger;
-    private final Supplier<Instant> clock;
+    /** Gives the time that the age of an entry is measured from. */
+    private final LongSupplier nanoTime;
     private final int maxResponseBytes;
     private final ScheduledExecutorService timer;
     private final ExecutorService resolver;
@@ -101,7 +102,7 @@ final class DirectoryFetcher {
      * Construct a fetcher.
      * @param httpClient the client to open connections with
      * @param logger the logger, or null
-     * @param clock the source of the current time, which the tests replace
+     * @param nanoTime gives System.nanoTime, which the tests replace
      * @param maxResponseBytes the number of bytes read from a response
      *                         before it is abandoned
      * @param timer closes a connection whose time limit has passed, as a
@@ -114,11 +115,11 @@ final class DirectoryFetcher {
     DirectoryFetcher(
         HttpClient httpClient,
         Logger logger,
-        Supplier<Instant> clock,
+        LongSupplier nanoTime,
         int maxResponseBytes,
         ScheduledExecutorService timer,
         ExecutorService resolver) {
-        this(httpClient, logger, clock, maxResponseBytes, timer, resolver,
+        this(httpClient, logger, nanoTime, maxResponseBytes, timer, resolver,
             InetAddress::getAllByName, AddressRule::isAllowed);
     }
 
@@ -131,14 +132,14 @@ final class DirectoryFetcher {
     DirectoryFetcher(
         HttpClient httpClient,
         Logger logger,
-        Supplier<Instant> clock,
+        LongSupplier nanoTime,
         int maxResponseBytes,
         ScheduledExecutorService timer,
         ExecutorService resolver,
         HostResolver hostResolver,
         Predicate<InetAddress> addressRule) {
-        this(httpClient, logger, clock, maxResponseBytes, timer, resolver,
-            hostResolver, addressRule, new WarnedKeys(System::nanoTime));
+        this(httpClient, logger, nanoTime, maxResponseBytes, timer, resolver,
+            hostResolver, addressRule, new WarnedKeys(nanoTime));
     }
 
     /**
@@ -149,14 +150,14 @@ final class DirectoryFetcher {
     DirectoryFetcher(
         HttpClient httpClient,
         Logger logger,
-        Supplier<Instant> clock,
+        LongSupplier nanoTime,
         int maxResponseBytes,
         ScheduledExecutorService timer,
         ExecutorService resolver,
         HostResolver hostResolver,
         Predicate<InetAddress> addressRule,
         WarnedKeys failuresLogged) {
-        this(httpClient, logger, clock, maxResponseBytes, timer, resolver,
+        this(httpClient, logger, nanoTime, maxResponseBytes, timer, resolver,
             hostResolver, addressRule, failuresLogged, null);
     }
 
@@ -169,7 +170,7 @@ final class DirectoryFetcher {
     DirectoryFetcher(
         HttpClient httpClient,
         Logger logger,
-        Supplier<Instant> clock,
+        LongSupplier nanoTime,
         int maxResponseBytes,
         ScheduledExecutorService timer,
         ExecutorService resolver,
@@ -183,7 +184,7 @@ final class DirectoryFetcher {
         this.addressRule = addressRule;
         this.httpClient = httpClient;
         this.logger = logger;
-        this.clock = clock;
+        this.nanoTime = nanoTime;
         this.maxResponseBytes = maxResponseBytes;
         this.timer = timer;
         this.resolver = resolver;
@@ -216,11 +217,14 @@ final class DirectoryFetcher {
                 TimeUnit.MILLISECONDS.toNanos(Math.max(0, millis)));
         }
 
-        /** @return the milliseconds left, at least 1 */
+        /**
+         * The time left, rounded up, so that the deadline has passed once a
+         * wait of that length is over.
+         * @return the milliseconds left, at least 1
+         */
         long remainingMillis() {
-            long left = TimeUnit.NANOSECONDS.toMillis(
-                endNanos - System.nanoTime());
-            return Math.max(1, left);
+            long left = endNanos - System.nanoTime();
+            return left <= 0 ? 1 : (left - 1) / 1000000 + 1;
         }
 
         /** @return true once the time is up */
@@ -235,14 +239,18 @@ final class DirectoryFetcher {
      */
     private final class Response implements AutoCloseable {
         private final HttpURLConnection connection;
+        private final CheckedAddressSocketFactory sockets;
         private final ScheduledFuture<?> watchdog;
         private final int status;
         /** Whether the client was still reading the body as time ran out. */
         private boolean abandoned = false;
 
-        Response(HttpURLConnection connection, ScheduledFuture<?> watchdog)
-            throws IOException {
+        Response(
+            HttpURLConnection connection,
+            CheckedAddressSocketFactory sockets,
+            ScheduledFuture<?> watchdog) throws IOException {
             this.connection = connection;
+            this.sockets = sockets;
             this.watchdog = watchdog;
             this.status = connection.getResponseCode();
         }
@@ -321,7 +329,7 @@ final class DirectoryFetcher {
             }
             try (InputStream stream = connection.getInputStream()) {
                 if (stream == null) {
-                    throw new IOException("the response had no body");
+                    throw new FetchException("the response had no body");
                 }
                 ByteArrayOutputStream held = new ByteArrayOutputStream();
                 byte[] buffer = new byte[8192];
@@ -362,6 +370,7 @@ final class DirectoryFetcher {
             // addresses it checked, and the body of a response that is not
             // used is not read.
             connection.disconnect();
+            sockets.forgetSockets();
         }
     }
 
@@ -374,7 +383,26 @@ final class DirectoryFetcher {
      * @return the keys, or an entry describing why they could not be had
      */
     DirectoryEntry fetch(String url, String type, long timeoutMillis) {
-        return fetch(url, type, null, Deadline.in(timeoutMillis));
+        return fetch(url, type, null, timeoutMillis);
+    }
+
+    /**
+     * Obtain the keys the given address leads to, for a request.
+     * @param url the key address that the Signature-Agent member resolved to
+     * @param type the member type, which decides what the address leads to
+     * @param shown the address as the log has it, worked out with the
+     *              request's Flow Data. Null where the address is a
+     *              configured one, which is logged as it is
+     * @param timeoutMillis the time limit on the whole fetch, where zero
+     *                      fails at once
+     * @return the keys, or an entry describing why they could not be had
+     */
+    DirectoryEntry fetch(
+        String url,
+        String type,
+        String shown,
+        long timeoutMillis) {
+        return fetch(url, type, shown, null, Deadline.in(timeoutMillis));
     }
 
     /**
@@ -385,66 +413,72 @@ final class DirectoryFetcher {
     private DirectoryEntry fetch(
         String url,
         String type,
+        String shown,
         AgentCard card,
         Deadline deadline) {
         try {
             if (isSafeUrl(url) == false) {
-                return notFetched(url, REFUSED);
+                return notFetched(url, shown, REFUSED);
             }
             if (Constants.AGENT_TYPE_CIMD.equals(type)) {
-                return fetchCardAndKeys(url, deadline);
+                return fetchCardAndKeys(url, shown, deadline);
             }
-            return fetchDirectory(url, type, card, deadline);
+            return fetchDirectory(url, type, shown, card, deadline);
         } catch (RefusedAddressException exception) {
-            return notFetched(url, REFUSED);
+            return notFetched(url, shown, REFUSED);
         } catch (FetchTimeoutException exception) {
-            return notFetched(url, exception.getMessage());
+            return notFetched(url, shown, exception.getMessage());
         } catch (NotStartedException exception) {
             // The fetch was never made, because a bound on the threads was
-            // full or a host name lookup didn't finish in time. The entry
-            // is dated at the start of 1970, as a fetch the cache refused
-            // is, so it counts as old at once and is not remembered. The
-            // agent's next request tries again.
-            logFailure(Messages.LOG_DIRECTORY_FETCH_FAILED, url,
+            // full or a host name lookup didn't finish in time. It is not
+            // remembered, so the agent's next request tries again, as it
+            // does after a fetch the cache refused.
+            logFailure(Messages.LOG_DIRECTORY_FETCH_FAILED, url, shown,
                 exception.timedOut ? type : null, exception.getMessage());
-            return DirectoryEntry.failed(Instant.EPOCH, exception.getMessage());
+            return DirectoryEntry.notRemembered(exception.getMessage());
         } catch (IOException | RuntimeException exception) {
-            return failed(url, type, describe(exception, deadline));
+            return failed(
+                url, shown, type, describe(exception, shown, deadline));
         }
     }
 
     /**
      * Read a key directory that was carried inline in a data: URI, so that
      * no request is made at all.
-     * @param url the data: URI, used only in the failure message
+     * @param shown the data: URI as the log has it
      * @param content the bytes the URI carried
      * @return the keys, or a failure entry
      */
-    DirectoryEntry readInline(String url, byte[] content) {
+    DirectoryEntry readInline(Supplier<String> shown, byte[] content) {
         String json = new String(content, StandardCharsets.UTF_8);
         KeyDirectory directory = KeyDirectory.tryParse(json);
         if (directory == null) {
-            return notFetched(url, "the directory could not be read");
+            return notFetched(
+                null, shown.get(), "the directory could not be read");
         }
-        reportMillisecondTimes(url, directory);
-        return DirectoryEntry.succeeded(directory, null, clock.get(), null);
+        if (directory.timesWereInMilliseconds()) {
+            reportMillisecondTimes(null, shown.get(), directory);
+        }
+        return DirectoryEntry.succeeded(
+            directory, null, nanoTime.getAsLong(), null);
     }
 
     /**
-     * Fetch one agent card.
+     * Fetch one agent card a registry lists.
      * @param url the card address
      * @param deadline when the fetch must finish
      * @return the card, or null when it could not be read
      */
     AgentCard fetchCard(String url, Deadline deadline) {
+        String shown = loggableAddress(url);
         try {
-            return fetchCardOrNotStarted(url, deadline);
+            return fetchCardOrNotStarted(url, shown, deadline);
         } catch (RefusedAddressException | FetchTimeoutException exception) {
-            logFailure(Messages.LOG_CARD_FETCH_FAILED, url, null,
+            logFailure(Messages.LOG_CARD_FETCH_FAILED, url, shown, null,
                 exception.getMessage());
             return null;
         } catch (NotStartedException exception) {
-            logFailure(Messages.LOG_CARD_FETCH_FAILED, url,
+            logFailure(Messages.LOG_CARD_FETCH_FAILED, url, shown,
                 exception.timedOut ? Constants.AGENT_TYPE_CIMD : null,
                 exception.getMessage());
             return null;
@@ -456,13 +490,16 @@ final class DirectoryFetcher {
      * except that a fetch never made or refused is thrown rather than read
      * as a card that can't be read.
      */
-    private AgentCard fetchCardOrNotStarted(String url, Deadline deadline)
+    private AgentCard fetchCardOrNotStarted(
+        String url,
+        String shown,
+        Deadline deadline)
         throws NotStartedException, RefusedAddressException,
         FetchTimeoutException {
         try (Response response = send(
             url, Constants.JSON_MEDIA_TYPE, deadline)) {
             if (response.getStatus() != HttpURLConnection.HTTP_OK) {
-                logCardFailure(url, "the response status was " +
+                logCardFailure(url, shown, "the response status was " +
                     response.getStatus());
                 return null;
             }
@@ -470,18 +507,18 @@ final class DirectoryFetcher {
             // 200, so a card reached through a redirect is not the card
             // that was asked for.
             if (wasRedirected(response, url)) {
-                logCardFailure(url, "the request was redirected");
+                logCardFailure(url, shown, "the request was redirected");
                 return null;
             }
             byte[] bytes = response.readBody(deadline);
             if (bytes == null) {
-                logCardFailure(url, "the card was too long to read");
+                logCardFailure(url, shown, "the card was too long to read");
                 return null;
             }
             AgentCard card = AgentCard.tryParse(
                 new String(bytes, StandardCharsets.UTF_8), url);
             if (card == null) {
-                logCardFailure(url, "the card could not be read");
+                logCardFailure(url, shown, "the card could not be read");
                 return null;
             }
             return card;
@@ -489,7 +526,7 @@ final class DirectoryFetcher {
             FetchTimeoutException exception) {
             throw exception;
         } catch (IOException | RuntimeException exception) {
-            logCardFailure(url, describe(exception, deadline));
+            logCardFailure(url, shown, describe(exception, shown, deadline));
             return null;
         }
     }
@@ -520,7 +557,8 @@ final class DirectoryFetcher {
             }
             return parseRegistry(new String(bytes, StandardCharsets.UTF_8));
         } catch (IOException | RuntimeException exception) {
-            logRegistryFailure(url, describe(exception, deadline));
+            logRegistryFailure(
+                url, describe(exception, loggableAddress(url), deadline));
             return new ArrayList<>();
         }
     }
@@ -558,40 +596,51 @@ final class DirectoryFetcher {
         return result;
     }
 
-    private DirectoryEntry fetchCardAndKeys(String url, Deadline deadline)
-        throws IOException {
-        AgentCard card = fetchCardOrNotStarted(url, deadline);
+    private DirectoryEntry fetchCardAndKeys(
+        String url,
+        String shown,
+        Deadline deadline) throws IOException {
+        AgentCard card = fetchCardOrNotStarted(url, shown, deadline);
         if (card == null) {
-            return failed(url, Constants.AGENT_TYPE_CIMD,
+            return failed(url, shown, Constants.AGENT_TYPE_CIMD,
                 "the agent card could not be read");
         }
         if (card.getJwks() != null) {
             return DirectoryEntry.succeeded(
-                card.getJwks(), card, clock.get(), null);
+                card.getJwks(), card, nanoTime.getAsLong(), null);
         }
         if (card.getJwksUri() == null || card.getJwksUri().isEmpty()) {
-            return failed(url, Constants.AGENT_TYPE_CIMD,
+            return failed(url, shown, Constants.AGENT_TYPE_CIMD,
                 "the agent card names no keys");
         }
         // The card was fetched because of a header the sender wrote, so the
         // address it names is checked in the same way as the header's own.
         if (isSafeUrl(card.getJwksUri()) == false) {
-            return notFetched(url, "the agent card names an address that may " +
-                "not be fetched");
+            return notFetched(url, shown, "the agent card names an address " +
+                "that may not be fetched");
         }
+        // Where the card is a request's, the log has the card's address.
         return fetch(
-            card.getJwksUri(), Constants.AGENT_TYPE_JWKS_URI, card, deadline);
+            card.getJwksUri(),
+            Constants.AGENT_TYPE_JWKS_URI,
+            shown == null ? null : KEYS_OF_CARD + shown,
+            card,
+            deadline);
     }
+
+    /** Comes before a card's address in the log, for the keys it names. */
+    static final String KEYS_OF_CARD = "the jwks_uri of ";
 
     private DirectoryEntry fetchDirectory(
         String url,
         String type,
+        String shown,
         AgentCard card,
         Deadline deadline) throws IOException {
         try (Response response = send(
             url, Constants.DIRECTORY_MEDIA_TYPE, deadline)) {
             if (response.getStatus() != HttpURLConnection.HTTP_OK) {
-                return failed(url, type, "the response status was " +
+                return failed(url, shown, type, "the response status was " +
                     response.getStatus());
             }
             // The well known path is what ties a key set to a domain, so a
@@ -599,36 +648,40 @@ final class DirectoryFetcher {
             // that was asked for. The protocol draft says a verifier must
             // not follow a redirect here.
             if (wasRedirected(response, url)) {
-                return failed(url, type, "the request was redirected");
+                return failed(url, shown, type, "the request was redirected");
             }
             String mediaType = response.getMediaType();
             if (isAcceptableMediaType(mediaType, type) == false) {
-                return failed(url, type, "the media type was '" +
-                    (mediaType == null ? "absent" : loggable(mediaType)) +
-                    "'");
+                return failed(url, shown, type,
+                    mediaType == null || shown == null ?
+                        "the media type was '" + (mediaType == null ?
+                            "absent" : loggable(mediaType)) + "'" :
+                        "the media type was not one of a key directory");
             }
             byte[] body = response.readBody(deadline);
             if (body == null) {
-                return failed(url, type, "the document was too long to read");
+                return failed(
+                    url, shown, type, "the document was too long to read");
             }
             KeyDirectory directory = KeyDirectory.tryParse(
                 new String(body, StandardCharsets.UTF_8));
             if (directory == null) {
-                return failed(url, type, "the directory could not be read");
+                return failed(
+                    url, shown, type, "the directory could not be read");
             }
-            reportMillisecondTimes(url, directory);
+            reportMillisecondTimes(url, shown, directory);
             String failure = verifyResponseSignature(
                 url,
                 response::getHeader,
                 body,
                 directory);
             if (failure != null) {
-                return failed(url, type, failure);
+                return failed(url, shown, type, failure);
             }
             return DirectoryEntry.succeeded(
                 directory,
                 card,
-                clock.get(),
+                nanoTime.getAsLong(),
                 maxAgeMillis(response.getHeader("cache-control")));
         }
     }
@@ -703,16 +756,17 @@ final class DirectoryFetcher {
         Deadline deadline) throws IOException {
         HttpURLConnection connection = httpClient.connect(address);
         if (connection == null) {
-            throw new IOException("the HTTP client gave no connection");
+            throw new FetchException("the HTTP client gave no connection");
         }
         if (connection instanceof HttpsURLConnection == false) {
             connection.disconnect();
-            throw new IOException(
+            throw new FetchException(
                 "the connection could not be held to a checked address");
         }
         HttpsURLConnection https = (HttpsURLConnection) connection;
-        https.setSSLSocketFactory(new CheckedAddressSocketFactory(
-            https.getSSLSocketFactory(), checked, deadline));
+        CheckedAddressSocketFactory sockets = new CheckedAddressSocketFactory(
+            https.getSSLSocketFactory(), checked, deadline);
+        https.setSSLSocketFactory(sockets);
         long remaining = deadline.remainingMillis();
         int limit = (int) Math.min(remaining, Integer.MAX_VALUE);
         connection.setConnectTimeout(limit);
@@ -722,16 +776,39 @@ final class DirectoryFetcher {
         connection.setRequestProperty("User-Agent", userAgent);
         ScheduledFuture<?> watchdog = remaining > 0 && timer != null ?
             timer.schedule(
-                connection::disconnect, remaining, TimeUnit.MILLISECONDS) :
+                () -> endAtLimit(connection, sockets),
+                remaining, TimeUnit.MILLISECONDS) :
             null;
         try {
-            return new Response(connection, watchdog);
+            return new Response(connection, sockets, watchdog);
         } catch (IOException | RuntimeException e) {
             if (watchdog != null) {
                 watchdog.cancel(false);
             }
             connection.disconnect();
+            sockets.forgetSockets();
             throw e;
+        }
+    }
+
+    /**
+     * End a connection whose time limit has passed. Its sockets are closed
+     * first, as closing the connection waits for a read that is still going
+     * on. The client can be one the application supplied, whose close may
+     * wait all the same, so both happen on a thread of their own and the
+     * timer goes on to the next fetch.
+     */
+    private void endAtLimit(
+        HttpURLConnection connection,
+        CheckedAddressSocketFactory sockets) {
+        Runnable end = () -> {
+            sockets.closeSockets();
+            connection.disconnect();
+        };
+        if (clientRequests == null) {
+            end.run();
+        } else if (clientRequests.start(end) == false) {
+            sockets.closeSockets();
         }
     }
 
@@ -788,7 +865,10 @@ final class DirectoryFetcher {
             lookup = resolver.submit(() -> hostResolver.resolve(host));
         } catch (RuntimeException | OutOfMemoryError e) {
             throw new NotStartedException(
-                "too many host names are being looked up", false);
+                resolver.isShutdown() ?
+                    Messages.ELEMENT_CLOSED :
+                    "too many host names are being looked up",
+                false);
         }
         try {
             InetAddress[] found = lookup.get(
@@ -806,7 +886,7 @@ final class DirectoryFetcher {
             throw new UnknownHostException(host);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new IOException("the fetch was interrupted");
+            throw new FetchException("the fetch was interrupted");
         }
     }
 
@@ -1130,9 +1210,14 @@ final class DirectoryFetcher {
         closed = true;
     }
 
-    private DirectoryEntry failed(String url, String type, String reason) {
-        logFailure(Messages.LOG_DIRECTORY_FETCH_FAILED, url, type, reason);
-        return DirectoryEntry.failed(clock.get(), reason);
+    private DirectoryEntry failed(
+        String url,
+        String shown,
+        String type,
+        String reason) {
+        logFailure(
+            Messages.LOG_DIRECTORY_FETCH_FAILED, url, shown, type, reason);
+        return DirectoryEntry.failed(nanoTime.getAsLong(), reason);
     }
 
     /**
@@ -1141,20 +1226,24 @@ final class DirectoryFetcher {
      * left for it, or for an agent card whose keys are at an address the
      * element refuses.
      */
-    private DirectoryEntry notFetched(String url, String reason) {
-        logNotFetched(url, reason);
-        return DirectoryEntry.failed(clock.get(), reason);
+    private DirectoryEntry notFetched(
+        String url,
+        String shown,
+        String reason) {
+        logNotFetched(url, shown, reason);
+        return DirectoryEntry.failed(nanoTime.getAsLong(), reason);
     }
 
     /**
      * Log at debug level that no fetch was tried for an address.
      */
-    void logNotFetched(String url, String reason) {
-        logFailure(Messages.LOG_DIRECTORY_FETCH_FAILED, url, null, reason);
+    void logNotFetched(String url, String shown, String reason) {
+        logFailure(
+            Messages.LOG_DIRECTORY_FETCH_FAILED, url, shown, null, reason);
     }
 
-    private void logCardFailure(String url, String reason) {
-        logFailure(Messages.LOG_CARD_FETCH_FAILED, url,
+    private void logCardFailure(String url, String shown, String reason) {
+        logFailure(Messages.LOG_CARD_FETCH_FAILED, url, shown,
             Constants.AGENT_TYPE_CIMD, reason);
     }
 
@@ -1174,18 +1263,21 @@ final class DirectoryFetcher {
      * was tried for, and one after the element is closed, neither of which
      * counts towards the limit. They are forgotten every
      * {@link AgentSignatureElement#WARNED_RESET_MINUTES}.
+     * @param url the address, which is what the first failure is told by
+     * @param shown the address as the log has it, or null to log the address
      * @param type what the address was fetched as, or null where no fetch
      *             was tried
      */
     private void logFailure(
         String message,
         String url,
+        String shown,
         String type,
         String reason) {
         if (logger == null) {
             return;
         }
-        String address = loggable(url);
+        String address = shown == null ? loggable(url) : shown;
         if (type != null && closed == false && logger.isWarnEnabled() &&
             failuresLogged.add(documentKey(type, url))) {
             logger.warn(String.format(
@@ -1240,6 +1332,14 @@ final class DirectoryFetcher {
         return result.toString();
     }
 
+    /**
+     * The address of a registry, or of an agent card it lists, as the log
+     * carries it, which is without its query and fragment.
+     */
+    static String loggableAddress(String url) {
+        return loggable(AgentSignatureConfiguration.shownAddress(url));
+    }
+
     private static boolean isPrintable(int character) {
         switch (Character.getType(character)) {
             case Character.CONTROL:
@@ -1257,9 +1357,27 @@ final class DirectoryFetcher {
         }
     }
 
-    private void logRegistryFailure(String url, String reason) {
+    /**
+     * Log that a registry could not be read.
+     * @param url the registry address
+     * @param reason why it could not be read
+     */
+    void logRegistryFailure(String url, String reason) {
         logRegistry(String.format(
-            Locale.ROOT, Messages.LOG_REGISTRY_FETCH_FAILED, url, reason));
+            Locale.ROOT, Messages.LOG_REGISTRY_FETCH_FAILED,
+            loggableAddress(url), reason));
+    }
+
+    /**
+     * Log why the read of a registry ended before every card it lists was
+     * fetched.
+     * @param url the registry address
+     * @param reason why it ended
+     */
+    void logReadEnded(String url, String reason) {
+        logRegistry(String.format(
+            Locale.ROOT, Messages.LOG_REGISTRY_READ_ENDED,
+            loggableAddress(url), reason));
     }
 
     /**
@@ -1272,7 +1390,7 @@ final class DirectoryFetcher {
     void logCardsNotRead(String url, int notRead, int listed) {
         logRegistry(String.format(
             Locale.ROOT, Messages.LOG_REGISTRY_CARDS_NOT_READ,
-            notRead, listed, url));
+            notRead, listed, loggableAddress(url)));
     }
 
     /**
@@ -1290,13 +1408,28 @@ final class DirectoryFetcher {
         }
     }
 
-    private void reportMillisecondTimes(String url, KeyDirectory directory) {
+    private void reportMillisecondTimes(
+        String url,
+        String shown,
+        KeyDirectory directory) {
         if (directory.timesWereInMilliseconds() &&
             logger != null &&
             logger.isDebugEnabled()) {
             logger.debug(String.format(
                 Locale.ROOT, Messages.LOG_MILLISECOND_KEY_TIMES,
-                loggable(url)));
+                shown == null ? loggable(url) : shown));
+        }
+    }
+
+    /**
+     * Thrown where a fetch fails for a reason the element gives in words of
+     * its own.
+     */
+    static class FetchException extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        FetchException(String message) {
+            super(message);
         }
     }
 
@@ -1304,7 +1437,7 @@ final class DirectoryFetcher {
      * Thrown where a fetch is never made, because a bound on the threads it
      * needs is full or its host name lookup didn't finish in time.
      */
-    static final class NotStartedException extends IOException {
+    static final class NotStartedException extends FetchException {
         private static final long serialVersionUID = 1L;
 
         /** Whether the lookup was tried and ran out of time. */
@@ -1322,7 +1455,7 @@ final class DirectoryFetcher {
     /**
      * Thrown where no address the host gives may be connected to.
      */
-    static final class RefusedAddressException extends IOException {
+    static final class RefusedAddressException extends FetchException {
         private static final long serialVersionUID = 1L;
 
         RefusedAddressException() {
@@ -1333,7 +1466,7 @@ final class DirectoryFetcher {
     /**
      * Thrown where a fetch has run out of time before a request is made.
      */
-    static final class FetchTimeoutException extends IOException {
+    static final class FetchTimeoutException extends FetchException {
         private static final long serialVersionUID = 1L;
 
         FetchTimeoutException() {
@@ -1341,11 +1474,20 @@ final class DirectoryFetcher {
         }
     }
 
-    private static String describe(Exception exception, Deadline deadline) {
+    /**
+     * Why a fetch failed. Where the log shows the address in a form of its
+     * own, an error the element didn't write the message of is given by its
+     * type.
+     */
+    private static String describe(
+        Exception exception,
+        String shown,
+        Deadline deadline) {
         if (deadline.passed()) {
             return "the fetch took longer than the time limit";
         }
-        return exception.getMessage() == null ?
+        return exception.getMessage() == null ||
+            (shown != null && exception instanceof FetchException == false) ?
             exception.getClass().getSimpleName() :
             loggable(exception.getMessage());
     }

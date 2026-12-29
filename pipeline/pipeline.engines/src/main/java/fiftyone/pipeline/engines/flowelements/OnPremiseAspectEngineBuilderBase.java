@@ -37,9 +37,11 @@ import java.io.IOException;
 import java.nio.file.*;
 import java.nio.file.attribute.PosixFilePermission;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 
 import static org.apache.commons.lang3.BooleanUtils.isFalse;
 
@@ -99,7 +101,31 @@ public abstract class OnPremiseAspectEngineBuilderBase<
 
         // create an empty temp directory as a sub-directory of the system temp directory if it
         // does not exist already
-        createAndVerifyTempDir(Paths.get(tempDir));
+        createDefaultTempDir(Paths.get(tempDir));
+    }
+
+    /**
+     * Create the default folder, or one with the user's name after it where
+     * the default can't be read and written, as when another user of the
+     * machine made it.
+     *
+     * @param defaultPath the default folder
+     * @throws IllegalStateException if neither folder can be used
+     */
+    private void createDefaultTempDir(Path defaultPath) {
+        try {
+            createAndVerifyTempDir(defaultPath);
+        } catch (IllegalStateException e) {
+            String user = System.getProperty("user.name", "")
+                .replaceAll("[^A-Za-z0-9._-]", "_");
+            try {
+                createAndVerifyTempDir(
+                    Paths.get(defaultPath + "-" + user));
+            } catch (IllegalStateException second) {
+                e.addSuppressed(second);
+                throw e;
+            }
+        }
     }
 
     /**
@@ -167,7 +193,9 @@ public abstract class OnPremiseAspectEngineBuilderBase<
      * Set the temporary path to use when the engine needs to create
      * temporary files. (e.g. when downloading data updates)
      * <p>
-     * By default, this is set to System.getProperty(java.io.tmpdir)+"/fiftyone.tempfiles"
+     * By default, this is set to System.getProperty(java.io.tmpdir)+"/fiftyone.tempfiles".
+     * Where that folder can't be read and written, because another user of the
+     * machine made it, the default has a hyphen and the user's name after it.
      * @param dirPath the full path to the temporary directory
      * @return this engine builder instance
      */
@@ -208,6 +236,13 @@ public abstract class OnPremiseAspectEngineBuilderBase<
                         builderName.substring(
                             0, builderName.length() - "Builder".length()) :
                         builderName);
+                ((AspectEngineDataFileDefault) dataFile)
+                    .setPublishedDateReader(getPublishedDateReader());
+                if (isLicenseKeyRequired(dataFileConfig)) {
+                    ((AspectEngineDataFileDefault) dataFile)
+                        .setUrlNeedingLicenseKey(
+                            dataFileConfig.getDataUpdateUrl());
+                }
             }
 
             if (dataFileConfig.getAutomaticUpdatesEnabled() ||
@@ -302,6 +337,17 @@ public abstract class OnPremiseAspectEngineBuilderBase<
      */
     protected boolean isLicenseKeyRequired(DataFileConfiguration dataFileConfig) {
         return false;
+    }
+
+    /**
+     * The function that reads the published date of a data file from its
+     * header without loading it, given the path of the file. The update on
+     * start-up uses it, as it runs before the engine is created. Engines
+     * whose native library can read the header override this.
+     * @return the function, or null if the date cannot be read
+     */
+    protected Function<String, Date> getPublishedDateReader() {
+        return null;
     }
 
     private static boolean hasLicenseKey(DataFileConfiguration dataFileConfig) {

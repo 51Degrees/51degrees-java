@@ -42,6 +42,7 @@ import org.slf4j.Logger;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -93,6 +94,9 @@ public class TranslationEngineBase<T extends ITranslationData>
     private static final Pattern LOCALE_PATTERN =
         Pattern.compile("[a-z]{2}_[A-Z]{2}");
 
+    private static final Pattern LANGUAGE_TAG_PATTERN =
+        Pattern.compile("[A-Za-z]{2,3}([_-][A-Za-z0-9]+)*");
+
     /**
      * Translator with no translations configured. Used to populate the output
      * properties (with pass-through or no-value content) when there is no
@@ -123,9 +127,13 @@ public class TranslationEngineBase<T extends ITranslationData>
      * @param translations the translations to execute, as pairs of source
      *                     and destination property names
      * @param sources the YAML translation sources, keyed on file name
-     * @param fixedLanguage fixed language to translate to. If set, the engine
-     *                     always translates to this language; otherwise the
-     *                     language is taken from the evidence
+     * @param fixedLanguage fixed language to translate to, being a locale such
+     *                     as "fr_FR", or a language such as "fr", which means
+     *                     the first locale of it in alphabetical order that
+     *                     has a source. If set, the evidence is never used, and
+     *                     a language with no source is a missing translation.
+     *                     If null or blank, the language is taken from the
+     *                     evidence
      * @param behavior the behaviour when a translation is missing for a value
      * @param dataType the concrete element data type, used for the typed data
      *                key
@@ -160,11 +168,14 @@ public class TranslationEngineBase<T extends ITranslationData>
         this.sourceElementDataKey = sourceElementDataKey.trim();
         this.behavior = behavior;
         this.emptyTranslator = new Translator(behavior);
-        this.fixedLanguage =
-            fixedLanguage != null ? validateLocale(fixedLanguage) : null;
+        this.fixedLanguage = fixedLanguageOf(fixedLanguage);
         this.languages = parseSources(sources, behavior);
+        // An Element accepts only the Evidence that can change its results,
+        // which none can with a fixed language.
         this.evidenceKeyFilter = new EvidenceKeyFilterWhitelist(
-            EVIDENCE_KEYS, String.CASE_INSENSITIVE_ORDER);
+            this.fixedLanguage == null ?
+                EVIDENCE_KEYS : Collections.<String>emptyList(),
+            String.CASE_INSENSITIVE_ORDER);
         this.translationProperties = new ArrayList<>(translations);
     }
 
@@ -239,7 +250,10 @@ public class TranslationEngineBase<T extends ITranslationData>
             return;
         }
 
-        Translator translator = languages.getTranslator(language);
+        // A fixed language is one language, not an Accept-Language value.
+        String locale = fixedLanguage == null ?
+            language : languages.fixedLocale(language);
+        Translator translator = languages.getTranslator(locale);
         if (translator == null) {
             if (behavior == MissingTranslationBehavior.FLOW_ERROR) {
                 data.addError(new NoSuchElementException("There was no " +
@@ -284,6 +298,23 @@ public class TranslationEngineBase<T extends ITranslationData>
                 }
             }
         }
+    }
+
+    /**
+     * The fixed language to use, or null where the text given is blank. A
+     * language tag, such as "fr" or "zh_Hans_CN", is used as it is. Any other
+     * text, such as "fr_FR.UTF-8", gives the locale found in it, if any.
+     */
+    private static String fixedLanguageOf(String text) {
+        if (text == null || text.trim().isEmpty()) {
+            return null;
+        }
+        String trimmed = text.trim();
+        if (LANGUAGE_TAG_PATTERN.matcher(trimmed).matches()) {
+            return trimmed;
+        }
+        String locale = validateLocale(trimmed);
+        return locale == null ? trimmed : locale;
     }
 
     /**

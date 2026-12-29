@@ -431,15 +431,16 @@ public class UpdateDataFile {
                 } else if (status.equals(
                         DataUpdateService.AutoUpdateStatus.AUTO_UPDATE_SUCCESS)) {
 
-                    logger.info("Modifying downloaded file to trigger reload ... please wait for that" +
+                    logger.info("Modifying downloaded file to trigger a check ... please wait for that" +
                             " to complete");
                     File file = new File(dataFilename).getAbsoluteFile();
                      // wait for the dataUpdateService to notify us that it has updated
                     completionListener.setComplete(false);
                     synchronized (completionListener) {
-                        // it's the same file but changing the file metadata will trigger reload,
-                        // demonstrating that if you download a new file and replace the
-                        // existing one, then it will be loaded
+                        // Changing the time of the file makes the watcher check it, as
+                        // replacing it with a new one does. It is loaded only when it was
+                        // published later than the data in use. This is the same file, so
+                        // the status is AUTO_UPDATE_NOT_NEEDED.
                         if (file.setLastModified(System.currentTimeMillis() + 1_000_000) == false) {
                             throw new IllegalStateException("Could not modify file time, abandoning " +
                                     "example");

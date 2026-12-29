@@ -36,34 +36,13 @@
 
     <properties>
         <org.json.version>20231013</org.json.version>
-        <!-- The published Cloud Request Engine of the same release as
-             device-detection.version. A publish tests the examples with the
-             version it built, without changing this file. -->
-        <pipeline.cloudrequestengine.version>4.6.2</pipeline.cloudrequestengine.version>
     </properties>
-
-    <!-- With -Pdev the example uses this repository's Cloud Request Engine,
-         as it does the other packages, so that every pipeline package it
-         loads comes from the same build. -->
-    <profiles>
-        <profile>
-            <id>dev</id>
-            <properties>
-                <pipeline.cloudrequestengine.version>${project.version}</pipeline.cloudrequestengine.version>
-            </properties>
-        </profile>
-    </profiles>
 
     <dependencies>
         <dependency>
             <groupId>org.json</groupId>
             <artifactId>json</artifactId>
             <version>${org.json.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>${project.groupId}</groupId>
-            <artifactId>pipeline.cloudrequestengine</artifactId>
-            <version>${pipeline.cloudrequestengine.version}</version>
         </dependency>
         <!-- The examples' shared helpers, for the message without a
              Resource Key and the Find out more section. -->

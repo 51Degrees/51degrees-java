@@ -97,6 +97,8 @@ final class RequestSigner {
         long created = CREATED;
         long expires = EXPIRES;
         boolean coverAuthority = true;
+        /** Components covered after the authority, each a name and a value. */
+        String[][] derived = {};
         String keyId = ED25519_THUMBPRINT;
         String algorithm = "ed25519";
         String tag = "web-bot-auth";
@@ -141,6 +143,10 @@ final class RequestSigner {
         if (options.coverAuthority) {
             components.add(new String[]{
                 "\"@authority\"", options.host.toLowerCase(Locale.ROOT)});
+        }
+        for (String[] component : options.derived) {
+            components.add(new String[]{
+                "\"" + component[0] + "\"", component[1]});
         }
         String agentHeader = null;
         if (options.signatureAgent != null) {

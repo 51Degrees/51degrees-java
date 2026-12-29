@@ -43,6 +43,7 @@ import java.util.function.Consumer;
 final class ClientRequests {
 
     private final ExecutorService threads;
+    private final int maximum;
     private final Semaphore places;
 
     /**
@@ -51,7 +52,22 @@ final class ClientRequests {
      */
     ClientRequests(ExecutorService threads, int maximum) {
         this.threads = threads;
-        this.places = new Semaphore(Math.max(1, maximum));
+        this.maximum = Math.max(1, maximum);
+        this.places = new Semaphore(this.maximum);
+    }
+
+    /**
+     * Wait for the client to return from every call.
+     * @param millis how long to wait at most
+     * @return false where it had not returned from one by then
+     */
+    boolean awaitReturn(long millis) throws InterruptedException {
+        if (places.tryAcquire(
+            maximum, millis, TimeUnit.MILLISECONDS) == false) {
+            return false;
+        }
+        places.release(maximum);
+        return true;
     }
 
     /**
@@ -63,7 +79,7 @@ final class ClientRequests {
      * @return what the call returned
      * @throws AbandonedException where the call hadn't returned in time
      * @throws DirectoryFetcher.NotStartedException where as many requests as
-     * may run at once are running
+     * may run at once are running, or the element has been closed
      * @throws IOException where the call threw it
      */
     <T> T within(
@@ -114,6 +130,20 @@ final class ClientRequests {
         }
     }
 
+    /**
+     * Run a task on a thread of its own, with no place among the requests,
+     * and don't wait for it.
+     * @return false where no thread could be started
+     */
+    boolean start(Runnable task) {
+        try {
+            threads.submit(task);
+            return true;
+        } catch (RuntimeException | OutOfMemoryError e) {
+            return false;
+        }
+    }
+
     private <T> void run(
         Callable<T> call,
         Consumer<T> late,
@@ -145,13 +175,17 @@ final class ClientRequests {
         }
     }
 
-    private static IOException notStarted() {
+    private IOException notStarted() {
         return new DirectoryFetcher.NotStartedException(
-            "too many key directory fetches are running", false);
+            threads.isShutdown() ?
+                Messages.ELEMENT_CLOSED :
+                "too many key directory fetches are running",
+            false);
     }
 
     /** Thrown where the wait for the client ended before it returned. */
-    static final class AbandonedException extends IOException {
+    static final class AbandonedException
+        extends DirectoryFetcher.FetchException {
         private static final long serialVersionUID = 1L;
 
         AbandonedException(String message) {

@@ -30,9 +30,12 @@ import fiftyone.pipeline.engines.services.HttpClient;
 import org.slf4j.ILoggerFactory;
 import org.slf4j.Logger;
 
+import java.net.InetAddress;
 import java.time.Instant;
 import java.util.function.LongSupplier;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.ToLongFunction;
 
 /**
  * Builds an {@link AgentSignatureElement}. Every period is in milliseconds
@@ -42,11 +45,6 @@ import java.util.function.Supplier;
  * A configuration file names this builder as {@code AgentSignatureElement}
  * and can set every option except the HTTP client, which cannot be written
  * as text.
- * <p>
- * The element sets IsCrawler in Device Detection's Element Data for a
- * request that carries a Web Bot Auth signature, so it is meant to be
- * added to the Pipeline after Device Detection and outside any parallel
- * group.
  * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L797-L823">Specification</a>
  */
 @ElementBuilder
@@ -194,25 +192,38 @@ public class AgentSignatureElementBuilder {
     /**
      * Add the address of a registry of agent cards. Each call adds one.
      * <p>
-     * The registries are read once for the life of the process, on the
-     * first request that needs a card. A registry or card that cannot be
-     * fetched then is not tried again until the process restarts, unlike a
-     * key directory, which is fetched again and recovers on its own. Only
-     * the agent card Properties are affected.
+     * A registry and each card it lists are kept for one hour from the end of
+     * their own fetch. The registry and its cards are then read again, once a
+     * signature arrives that names a key address, and one that could not be
+     * fetched is not tried again before that. Each registry and each card has
+     * a fetch timeout of its own, so one that is slow leaves the ones after it
+     * to be read. A card is used as soon as it is read. Until then the one
+     * that the read before gave is used, and requests with neither wait only
+     * in the first fetch timeout of the read. Of two cards that name the same
+     * keys, the first one listed is used, and the first registry added comes
+     * first. A later registry's card is used until an earlier registry has
+     * given its own. A read ends early where a client given to setHttpClient
+     * does not stop at the time limit of a fetch, and where four host name
+     * lookups are still running. Only the agent card Properties are affected.
+     * An address that was added before is not added again.
      * @param url the address, which must be HTTPS
      * @return this builder
      */
     public AgentSignatureElementBuilder setRegistry(String url) {
-        if (url != null && url.isEmpty() == false) {
+        if (url != null && url.isEmpty() == false &&
+            configuration.registries.contains(url) == false) {
             configuration.registries.add(url);
         }
         return this;
     }
 
     /**
-     * Set whether a signature forwarded under the query. prefix is checked.
-     * Off by default. Turn it on only in a service that receives forwarded
-     * Evidence from another server and that no browser can reach.
+     * Set whether a signature forwarded under the query. prefix is checked,
+     * and whether the scheme that a gateway gives in Forwarded,
+     * X-Origin-Proto, or X-Forwarded-Proto counts. Off by default. Turn it on
+     * only in a service of your own that only your own servers can call. A
+     * public site behind a gateway uses {@link #setFixedScheme(String)}
+     * instead.
      * @param trust true to check forwarded signatures
      * @return this builder
      */
@@ -220,6 +231,25 @@ public class AgentSignatureElementBuilder {
     public AgentSignatureElementBuilder setTrustForwardedEvidence(
         boolean trust) {
         configuration.trustForwardedEvidence = trust;
+        return this;
+    }
+
+    /**
+     * Set the scheme that every request to the site is taken to have when its
+     * signature is checked, exactly http or https. With none set, which is
+     * the default, the scheme comes from the Evidence of each request. Set it
+     * to https for a site whose gateway takes HTTPS and calls it over HTTP.
+     * @param scheme http or https, or null for none
+     * @return this builder
+     */
+    public AgentSignatureElementBuilder setFixedScheme(String scheme) {
+        if (scheme != null &&
+            RequestScheme.HTTP.equals(scheme) == false &&
+            RequestScheme.HTTPS.equals(scheme) == false) {
+            throw new IllegalArgumentException(
+                Messages.EXCEPTION_FIXED_SCHEME);
+        }
+        configuration.fixedScheme = scheme;
         return this;
     }
 
@@ -290,6 +320,18 @@ public class AgentSignatureElementBuilder {
     }
 
     /**
+     * Give a registry or a card a fetch timeout by its address, for the tests,
+     * so the one that is to run out can be short and the others long.
+     * @param millis gives the time limit in milliseconds for an address
+     * @return this builder
+     */
+    AgentSignatureElementBuilder setFetchTimeoutOf(
+        ToLongFunction<String> millis) {
+        configuration.fetchTimeoutOf = millis;
+        return this;
+    }
+
+    /**
      * Replace the source of the current time, for the tests.
      * @param clock the clock
      * @return this builder
@@ -300,7 +342,8 @@ public class AgentSignatureElementBuilder {
     }
 
     /**
-     * Replace System.nanoTime for the keys warned of, for the tests.
+     * Replace System.nanoTime for the age of a key directory, a card, a
+     * failed fetch, and a key warned of, for the tests.
      * @param nanoTime gives a time in nanoseconds
      * @return this builder
      */
@@ -317,6 +360,16 @@ public class AgentSignatureElementBuilder {
     AgentSignatureElementBuilder setHostResolver(
         DirectoryFetcher.HostResolver resolver) {
         configuration.hostResolver = resolver;
+        return this;
+    }
+
+    /**
+     * Replace the rule for the addresses a host name may have, for the tests.
+     * @param rule whether an address may be connected to
+     * @return this builder
+     */
+    AgentSignatureElementBuilder setAddressRule(Predicate<InetAddress> rule) {
+        configuration.addressRule = rule;
         return this;
     }
 

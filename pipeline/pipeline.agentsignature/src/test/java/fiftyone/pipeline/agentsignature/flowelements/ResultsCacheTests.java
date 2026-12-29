@@ -22,11 +22,12 @@
 
 package fiftyone.pipeline.agentsignature.flowelements;
 
+import fiftyone.pipeline.agentsignature.Constants;
+import fiftyone.pipeline.agentsignature.data.IAgentSignatureData;
 import fiftyone.pipeline.core.data.ElementData;
 import fiftyone.pipeline.core.data.EvidenceKeyFilter;
 import fiftyone.pipeline.core.data.EvidenceKeyFilterWhitelist;
 import fiftyone.pipeline.core.data.FlowData;
-import fiftyone.pipeline.core.exceptions.PipelineConfigurationException;
 import fiftyone.pipeline.core.flowelements.FlowElement;
 import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.core.flowelements.PipelineBuilder;
@@ -42,7 +43,6 @@ import fiftyone.pipeline.engines.flowelements.AspectEngine;
 import fiftyone.pipeline.engines.flowelements.AspectEngineBase;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.junit.jupiter.api.Test;
 import org.slf4j.ILoggerFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,19 +53,12 @@ import java.util.Collections;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 /**
- * The element writes IsCrawler into the device Element Data, so a Pipeline
- * that holds it refuses a results cache on an engine under the device key,
- * set before the Pipeline is built or after, alone or in a parallel group.
- * Each request then keeps its own device Element Data, and a request with
- * no signature reads the engine's own IsCrawler. The element refuses the
- * cache itself, so an engine that makes no check of its own is refused
- * too.
- * @see <a href="https://github.com/51Degrees/specifications/blob/7597e33/pipeline-specification/features/caching.md?plain=1#L132-L146">Caching</a>
+ * An engine under the device key can have a results cache in a Pipeline that
+ * holds the element. Requests that differ only in their signature are given
+ * the same device Element Data, with the values the engine gave.
  */
 public class ResultsCacheTests {
 
@@ -98,6 +91,8 @@ public class ResultsCacheTests {
         extends AspectEngineBase<DeviceData, AspectPropertyMetaData> {
 
         private List<AspectPropertyMetaData> properties;
+        /** How many requests the engine processed itself. */
+        int processed;
 
         DeviceEngine() {
             super(LoggerFactory.getLogger(DeviceEngine.class),
@@ -141,6 +136,7 @@ public class ResultsCacheTests {
 
         @Override
         protected void processEngine(FlowData data, DeviceData device) {
+            processed++;
             device.put("IsCrawler", new AspectPropertyValueDefault<>(false));
         }
 
@@ -150,29 +146,6 @@ public class ResultsCacheTests {
 
         @Override
         protected void unmanagedResourcesCleanup() {
-        }
-    }
-
-    /**
-     * A {@link DeviceEngine} whose addPipeline does not call the base, so
-     * the engine makes no check of its own when it is added.
-     */
-    public static final class OwnAddPipeline extends DeviceEngine {
-        @Override
-        public void addPipeline(Pipeline pipeline) {
-        }
-    }
-
-    /**
-     * A {@link DeviceEngine} that answers hasResultsCache as an engine
-     * built with an older pipeline.engines does, where the method does not
-     * exist. Declaring the method is also what a subclass written before
-     * it existed may have done.
-     */
-    public static final class OlderEngines extends DeviceEngine {
-        @Override
-        public boolean hasResultsCache() {
-            throw new NoSuchMethodError("hasResultsCache");
         }
     }
 
@@ -200,113 +173,74 @@ public class ResultsCacheTests {
             .build();
     }
 
-    /** IsCrawler and the device Element Data of one request. */
+    /** What one request read. */
     private static final class Result {
-        final Object isCrawler;
+        final String status;
+        final String keyId;
         final ElementData device;
+        final Object isCrawler;
 
-        Result(Object isCrawler, ElementData device) {
-            this.isCrawler = isCrawler;
-            this.device = device;
+        Result(FlowData data) {
+            IAgentSignatureData signature = data.get(IAgentSignatureData.class);
+            status = signature.getAgentSignature().getValue();
+            keyId = signature.getAgentSignatureKeyId().hasValue() ?
+                signature.getAgentSignatureKeyId().getValue() : null;
+            device = data.get("device");
+            isCrawler = ((AspectPropertyValue<?>)
+                device.get("IsCrawler")).getValue();
         }
     }
 
     /**
-     * Process a request with the same User-Agent each time, with or without
-     * a Web Bot Auth signature. The signature has expired, so it is Invalid
-     * and no key directory is fetched, and it is still a Web Bot Auth
-     * signature.
+     * Process the request of a desktop Chrome browser, with a signature
+     * under the key id, or none where it is null. The signature has expired,
+     * so no key directory is fetched.
      */
-    private static Result process(Pipeline pipeline, boolean signed)
+    private static Result process(Pipeline pipeline, String keyId)
         throws Exception {
         try (FlowData data = pipeline.createFlowData()) {
             data.addEvidence("header.user-agent", DESKTOP_CHROME);
             data.addEvidence("header.host", "example.com");
             data.addEvidence("header.protocol", "https");
-            if (signed) {
+            if (keyId != null) {
                 RequestSigner.Options options = new RequestSigner.Options();
                 options.expires = options.created + 10;
                 RequestSigner.Signed signature = RequestSigner.sign(options);
                 data.addEvidence("header.signature", signature.signature);
                 data.addEvidence("header.signature-input",
-                    signature.signatureInput);
+                    signature.signatureInput.replace(
+                        RequestSigner.ED25519_THUMBPRINT, keyId));
                 data.addEvidence("header.signature-agent",
                     signature.signatureAgent);
             }
             data.process();
-            ElementData device = data.get("device");
-            AspectPropertyValue<?> value =
-                (AspectPropertyValue<?>) device.get("IsCrawler");
-            return new Result(value.getValue(), device);
+            return new Result(data);
         }
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    public void cacheSetBeforeBuild_IsRefusedByBuild(boolean parallel)
+    @ValueSource(strings = {
+        "signed first", "unsigned first", "in a parallel group"})
+    public void requestsShareTheCachedDeviceData(String name)
         throws Exception {
         DeviceEngine engine = new DeviceEngine();
         engine.setCache(cache());
-        PipelineConfigurationException e = assertThrows(
-            PipelineConfigurationException.class,
-            () -> build(engine, parallel).close());
-        assertTrue(e.getMessage().contains("'device'"), e.getMessage());
-        assertEquals(0, engine.getPipelines().size(),
-            "The engine kept the Pipeline that did not build.");
-    }
-
-    @Test
-    public void engineFromAnOlderEnginesRelease_IsRefusedByTheElement()
-        throws Exception {
-        PipelineConfigurationException e = assertThrows(
-            PipelineConfigurationException.class,
-            () -> build(new OlderEngines(), false).close());
-        assertTrue(e.getMessage().contains("'device'"), e.getMessage());
-        assertTrue(e.getMessage().contains("older than"), e.getMessage());
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    public void engineWithNoCheckOfItsOwn_IsRefusedByTheElement(
-        boolean parallel) throws Exception {
-        DeviceEngine engine = new OwnAddPipeline();
-        engine.setCache(cache());
-        PipelineConfigurationException e = assertThrows(
-            PipelineConfigurationException.class,
-            () -> build(engine, parallel).close());
-        assertTrue(e.getMessage().contains("'device'"), e.getMessage());
-        assertTrue(e.getMessage().contains("agent signature element"),
-            e.getMessage());
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    public void cacheSetAfterBuild_IsRefusedAndEachRequestKeepsItsOwnData(
-        boolean parallel) throws Exception {
-        DeviceEngine engine = new DeviceEngine();
-        try (Pipeline pipeline = build(engine, parallel)) {
-            PipelineConfigurationException e = assertThrows(
-                PipelineConfigurationException.class,
-                () -> engine.setCache(cache()));
-            assertTrue(e.getMessage().contains("'device'"), e.getMessage());
-            Result signed = process(pipeline, true);
-            Result unsigned = process(pipeline, false);
-            assertEquals(true, signed.isCrawler);
-            assertEquals(false, unsigned.isCrawler,
-                "The request with no signature did not read the engine's " +
-                    "own IsCrawler.");
-            assertNotSame(signed.device, unsigned.device);
-        }
-    }
-
-    @Test
-    public void noCache_EachRequestKeepsItsOwnData() throws Exception {
-        try (Pipeline pipeline = build(new DeviceEngine(), false)) {
-            Result signed = process(pipeline, true);
-            Result unsigned = process(pipeline, false);
-            assertEquals(true, signed.isCrawler);
-            assertEquals(false, unsigned.isCrawler);
-            assertNotSame(signed.device, unsigned.device);
+        String[] keyIds = "unsigned first".equals(name) ?
+            new String[] {null, "one", "two"} :
+            new String[] {"one", "two", null};
+        try (Pipeline pipeline =
+            build(engine, "in a parallel group".equals(name))) {
+            ElementData first = null;
+            for (String keyId : keyIds) {
+                Result result = process(pipeline, keyId);
+                first = first == null ? result.device : first;
+                assertEquals(keyId == null ? Constants.STATUS_ABSENT :
+                    Constants.STATUS_INVALID, result.status);
+                assertEquals(keyId, result.keyId);
+                assertSame(first, result.device);
+                assertEquals(false, result.isCrawler);
+            }
+            assertEquals(1, engine.processed);
         }
     }
 }

@@ -30,6 +30,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 import java.io.IOException;
+import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -73,7 +74,7 @@ public class DidClientTests {
     private static final String ENDPOINT = "https://example.test/api/v4/";
     private static final String TEST_LICENCE = "TESTKEYNOTREALABCDEFGHIJ1234";
     private static final String TEST_LICENCE_LAST_FOUR = "1234";
-    /** What replaces a licence key, sealed result or transaction. */
+    /** What replaces a License Key, sealed result or transaction. */
     private static final String HIDDEN = "[hidden]";
     private static final Instant WEEK1 = Instant.parse("2026-08-03T00:00:00Z");
     private static final Instant WEEK2 = WEEK1.plus(Duration.ofDays(7));
@@ -1464,7 +1465,7 @@ public class DidClientTests {
     }
 
     /**
-     * The service answers a refused licence key with a body that names it.
+     * The service answers a refused License Key with a body that names it.
      * The error message replaces the whole key, its last 4 characters
      * included.
      */
@@ -1515,9 +1516,9 @@ public class DidClientTests {
         assertTrue(error.getMessage(), error.getMessage().endsWith(HIDDEN));
     }
 
-    // ----- No licence key, sealed result or transaction in an error -----
+    // ----- No License Key, sealed result or transaction in an error -----
 
-    /** A licence key, long and unlike any word in a message. */
+    /** A License Key, long and unlike any word in a message. */
     private static final String LONG_LICENCE =
         "LkQ7zX2wP9vR4jT6mN8bY3cH5gF1dS0aEu";
     /**
@@ -1617,7 +1618,7 @@ public class DidClientTests {
     /**
      * Verify and the detailed verify, answered 400, 401, 404 and 500 by a
      * cloud that repeats all three values, give an error with no 4
-     * characters in a row of the licence key, the only one of the three a
+     * characters in a row of the License Key, the only one of the three a
      * verify sends.
      */
     @Test
@@ -1637,7 +1638,7 @@ public class DidClientTests {
     /**
      * The public key list answered 400, 401, 404 and 500, or with a body
      * that cannot be read, by a cloud that repeats all three values gives
-     * an error with no 4 characters in a row of the licence key.
+     * an error with no 4 characters in a row of the License Key.
      */
     @Test
     public void publicKeys_ErrorsHoldNoPartOfTheKey() throws Exception {
@@ -1651,7 +1652,7 @@ public class DidClientTests {
     /**
      * Fails where the error, its causes, the body it carries or the text
      * of the error and its stack trace hold 4 characters in a row of any
-     * of the licence key, the sealed result and the transaction, in any
+     * of the License Key, the sealed result and the transaction, in any
      * of the forms {@link #echoingBody()} writes them.
      */
     private static void assertHoldsNoPart(int status, Throwable error) {
@@ -1678,6 +1679,992 @@ public class DidClientTests {
                         text.contains(part));
                 }
             }
+        }
+    }
+
+    /** A made-up key setting that holds two keys, one with a symbol. */
+    private static final String TWO_KEYS = "SECRET+KEY123|OTHER KEY456";
+
+    /** The ways to write either of {@link #TWO_KEYS}. */
+    private static final String[] WRITTEN = {
+        "SECRET+KEY123",
+        "secret+key123",
+        "SECRET\\u002BKEY123",
+        "secret\\u002bkey123",
+        "SECRET%2BKEY123",
+        "secret%2bkey123",
+        "other key456",
+        "OTHER+KEY456",
+        "OTHER%20KEY456",
+        "secret+key123|other key456",
+        "SECRET%2BKEY123%7COTHER+KEY456" };
+
+    /**
+     * Each error leaves out each key of a setting that holds several, in
+     * any letter case, as written or escaped.
+     */
+    @Test
+    public void errors_HideEachKeyInAnyLetterCase() {
+        DidClient twoKeys = DidClient.builder("resource")
+            .licenseKey(TWO_KEYS)
+            .endpoint(ENDPOINT)
+            .transport(transport)
+            .clock(clock)
+            .build();
+        for (String sent : WRITTEN) {
+            String errors = "{\"errors\":[\"Refused " + sent + ".\"]}";
+            String detail = "{\"detail\":\"Refused " + sent + ".\"}";
+            for (int status : new int[] { 302, 400, 404, 500 }) {
+                for (String body : new String[] { errors, detail }) {
+                    transport.queue(status, body);
+                    assertKeysHidden(failure(Throwable.class,
+                        twoKeys.redeem(validDid, "sealed", "abc")));
+                    transport.queue(status, body);
+                    assertKeysHidden(failure(Throwable.class,
+                        twoKeys.verifyDetailed(validDid)));
+                    transport.queue(status, body);
+                    assertKeysHidden(failure(Throwable.class,
+                        twoKeys.publicKeys()));
+                }
+            }
+            // An answer whose valid is neither true nor false.
+            transport.queue(200, "{\"valid\":\"" + sent + "\"}");
+            assertKeysHidden(failure(Throwable.class,
+                twoKeys.verifyDetailed(validDid)));
+        }
+    }
+
+    /** A sealed result is hidden, and so is the key beside it. */
+    @Test
+    public void redeem_SealedResultAndKeyAreHidden() {
+        String almost = repeat("a", 4000);
+        for (String sealed : new String[] {
+                repeat("Ab1.", 500),
+                // One that matches in part.
+                repeat("a", 1000) + "+" + repeat("a", 1000) }) {
+            transport.queue(400, "{\"errors\":[\"Refused " + sealed
+                + " and " + TEST_LICENCE + " " + almost + "\"]}");
+
+            IllegalArgumentException error = failure(
+                IllegalArgumentException.class,
+                licensedClient().redeem(validDid, sealed, "abc"));
+
+            assertEquals(
+                "Refused [hidden] and [hidden] " + almost,
+                error.getMessage());
+        }
+    }
+
+    /**
+     * Sealed results that match in part, each with a text that comes after it.
+     */
+    static String[][] partMatches() {
+        return new String[][] {
+            { repeat("a", 100) + "b" + repeat("a", 100), repeat("a", 800) },
+            { "ab" + repeat("a", 200), repeat("a", 800) },
+            { repeat("a", 200) + "b", repeat("a", 800) },
+            { repeat("ab", 100) + "a", repeat("ab", 100) } };
+    }
+
+    static String repeat(String text, int times) {
+        return String.join("", Collections.nCopies(times, text));
+    }
+
+    /** Values are hidden in a text with escapes and in one without. */
+    @Test
+    public void hide_ValuesAndEscapesAreHidden() {
+        String[] letters = { "a" };
+        String[] overlapping = {
+            "abc", "bcd", "cde", "def", "efg", "fgh", "ghi", "hij", "ija" };
+        String run = repeat("a", 2000);
+        // The text, the text expected, and the values to hide.
+        String[][][] rows = {
+            { { run + "\\%+", "[hidden]\\%+" }, letters },
+            { { "\\%+" + run, "\\%+[hidden]" }, letters },
+            { { repeat("\\n", 1000), repeat("\\n", 1000) }, letters },
+            { { repeat("\\\\", 1000), repeat("\\\\", 1000) }, letters },
+            { { repeat("%61", 1000), "[hidden]" }, letters },
+            { { repeat("%2561", 1000), "[hidden]" }, letters },
+            { { repeat("abcdefghij", 200), "[hidden]" }, overlapping } };
+        for (String[][] row : rows) {
+            HiddenText hidden = new HiddenText("SECRET KEY123", row[1]);
+            assertEquals(row[0][1], hidden.hide(row[0][0]));
+        }
+    }
+
+    /** A key of quotes is hidden in a JSON string and in one cut short. */
+    @Test
+    public void hide_KeyOfQuotes() {
+        assertEquals("[hidden]", new HiddenText("\"\"").hide("\"\\\""));
+        assertEquals(
+            "[hidden]\\9[hidden]",
+            new HiddenText("\"").hideInJson("\"\\9\""));
+    }
+
+    /** A key is left out beside a value that is hidden already. */
+    @Test
+    public void hide_KeyBesideOneHiddenAlready() {
+        HiddenText hidden = new HiddenText("FIRSTKEY1|SECONDKEY2");
+        for (String before : new String[] {
+                "license=(hidden)", "license=[hidden]" }) {
+            for (String between : new String[] { ",", ".", "|", "" }) {
+                assertEquals(before + between, before + between + "[hidden]",
+                    hidden.hide(before + between + "SECONDKEY2"));
+            }
+        }
+    }
+
+    /** A match that starts or ends inside an escaped character is no match. */
+    @Test
+    public void hide_MatchInsideACharacter_Kept() {
+        HiddenText hidden = new HiddenText(null, "x\uD83D", "\uDE00y");
+        for (String text : new String[] {
+                "a x%F0%9F%98%80 b", "a %F0%9F%98%80y b",
+                "a%20x%25F0%259F%2598%2580 b" }) {
+            assertEquals(text, hidden.hide(text));
+        }
+        // Each half with an escape of its own can be matched.
+        assertEquals(
+            "a [hidden]\\uDE00 b", hidden.hide("a x\\uD83D\\uDE00 b"));
+    }
+
+    /**
+     * Matches that overlap each other, and end where a value is hidden
+     * already, are hidden.
+     */
+    @Test
+    public void hide_OverlappingMatchesAreHidden() {
+        String[] brackets = new String[8];
+        for (int i = 0; i < brackets.length; i++) {
+            brackets[i] = repeat("[", i + 1);
+        }
+        String[][] values = {
+            brackets, { repeat("a", 1000) }, brackets };
+        String[] texts = {
+            repeat("[", 2000) + "hidden]",
+            repeat("a", 2000),
+            // The value that is hidden already comes after the matches.
+            repeat("[", 2000) + repeat(" ", 2000) + "[hidden]" };
+        String[] shown = {
+            "[hidden][hidden]",
+            "[hidden]",
+            "[hidden]" + repeat(" ", 2000) + "[hidden]" };
+        for (int row = 0; row < texts.length; row++) {
+            HiddenText hidden = new HiddenText(null, values[row]);
+            assertEquals(shown[row], hidden.hide(texts[row]));
+        }
+    }
+
+    /** A value given more than once is hidden as one given once is. */
+    @Test
+    public void hide_SameValueGivenAgainIsHidden() {
+        String text = repeat("a", 2000);
+        String[] letters = new String[9];
+        Arrays.fill(letters, "a");
+        letters[8] = "A";
+        assertEquals(
+            "[hidden]",
+            new HiddenText(TEST_LICENCE, "a").hide(text));
+        assertEquals(
+            "[hidden]",
+            new HiddenText(TEST_LICENCE, letters).hide(text));
+    }
+
+    /** The key and a sealed result are hidden beside a match in part. */
+    @Test
+    public void hide_MatchesInPartAreKept() {
+        for (String[] row : partMatches()) {
+            String sealed = row[0];
+            String text = TEST_LICENCE + " " + sealed + " " + row[1];
+            assertEquals(
+                "[hidden] [hidden] " + row[1],
+                new HiddenText(TEST_LICENCE, sealed).hide(text));
+        }
+    }
+
+    /** A text without the value is unchanged, and the value is hidden. */
+    @Test
+    public void hide_OnlyTheValueIsHidden() {
+        String sealed = repeat("b", 2000);
+        HiddenText hidden = new HiddenText(TEST_LICENCE, sealed);
+        for (int i = 0; i < 100; i++) {
+            String text = "entry " + i;
+            assertEquals(text, hidden.hide(text));
+        }
+        assertEquals("[hidden]", hidden.hide(sealed));
+    }
+
+    /**
+     * What replaced the key isn't searched again, for a sealed result that
+     * is a word of it or a piece of it.
+     */
+    @Test
+    public void redeem_WhatReplacedTheKeyIsNotSearchedAgain() {
+        for (String sealed : new String[] { "hidden", "idde", "[hidden]" }) {
+            for (int status : new int[] { 302, 400, 500 }) {
+                transport.queue(status,
+                    "{\"errors\":[\"Refused " + TEST_LICENCE + ".\"]}");
+
+                String text = shown(failure(Throwable.class,
+                    licensedClient().redeem(validDid, sealed, null)));
+
+                assertEquals(sealed, status == 400
+                    ? "Refused [hidden]."
+                    : "{\"errors\":[\"Refused [hidden].\"]}", text);
+            }
+        }
+    }
+
+    /**
+     * The key and the sealed result are hidden in an errors list that has
+     * other entries, which are kept.
+     */
+    @Test
+    public void redeem_ErrorsListWithOtherEntries() {
+        String entries = otherEntries("\",\"");
+        String sealed = repeat("b", 2000);
+        transport.queue(400, "{\"errors\":[\"" + entries + "\",\""
+            + TEST_LICENCE + "\",\"" + sealed + "\"]}");
+
+        String text = shown(failure(IllegalArgumentException.class,
+            licensedClient().redeem(validDid, sealed, "abc")));
+
+        assertEquals(otherEntries(" ") + " [hidden] [hidden]", text);
+    }
+
+    /** The other entries of an errors list. */
+    private static String otherEntries(String between) {
+        List<String> entries = new ArrayList<String>();
+        for (int i = 0; i < 100; i++) {
+            entries.add("entry " + i);
+        }
+        return String.join(between, entries);
+    }
+
+    /** Fails where 4 characters of the key in a row are in the text. */
+    static void assertNoPartOf(String key, String text) {
+        String searched = text.toLowerCase(Locale.ROOT);
+        for (int i = 0; i + 4 <= key.length(); i++) {
+            String part = key.substring(i, i + 4).toLowerCase(Locale.ROOT);
+            assertFalse(part + " is in " + text, searched.contains(part));
+        }
+    }
+
+    /**
+     * Values that overlap the key in {@code before + key + after} by one
+     * character and more, from either end, each with a value of the same
+     * length that doesn't, and as JSON and a URL escape them.
+     */
+    static List<String> overlappingValues(
+            String before, String key, String after) {
+        List<String> plain = new ArrayList<String>();
+        for (int n = 1; n <= key.length(); n++) {
+            String start = key.substring(0, n);
+            plain.add(before + start);
+            plain.add(before + start.substring(0, n - 1) + "_");
+            String end = key.substring(key.length() - n);
+            plain.add(end + after);
+            plain.add("_" + end.substring(1) + after);
+        }
+        plain.add(before + key + after);
+        List<String> all = new ArrayList<String>();
+        for (String value : plain) {
+            all.add(value);
+            all.add(value.toLowerCase(Locale.ROOT));
+            all.add(value.replace("e", "\\u0065").replace("+", "\\u002b"));
+            all.add(value.replace(" ", "%20").replace("+", "%2B"));
+        }
+        return all;
+    }
+
+    /**
+     * The key alone is replaced where another value overlaps it, so the text
+     * is the same for every such value.
+     */
+    @Test
+    public void redeem_ValuesOverlapTheKey_TextIsTheSame() {
+        String before = "Sorry, but this call was refused. The key is ";
+        String after = " for this account of yours, sorry";
+        for (String sent : new String[] {
+                ESCAPED_KEY, ESCAPED[3], ESCAPED[5] }) {
+            for (String value : overlappingValues(before, ESCAPED_KEY, after)) {
+                for (int status : new int[] { 302, 400, 500 }) {
+                    DidClient licensed = clientWith(ESCAPED_KEY, transport);
+                    transport.queue(status, "{\"errors\":[\"" + before + sent
+                        + after + "\"]}");
+                    String asSealed = shown(failure(Throwable.class,
+                        licensed.redeem(validDid, value, null)));
+                    transport.queue(status, "{\"errors\":[\"" + before + sent
+                        + after + "\"]}");
+                    String asTransaction = shown(failure(Throwable.class,
+                        licensed.redeem(validDid, "sealed", value)));
+
+                    assertNoPartOf(ESCAPED_KEY, asSealed);
+                    assertNoPartOf(ESCAPED_KEY, asTransaction);
+                    String expected = before + "[hidden]" + after;
+                    if (status != 400) {
+                        expected = "{\"errors\":[\"" + expected + "\"]}";
+                    }
+                    assertEquals(value, expected, asSealed);
+                    assertEquals(value, expected, asTransaction);
+                }
+            }
+        }
+    }
+
+    /** The body of an HTTP error, or the message of any other. */
+    private static String shown(Throwable error) {
+        return error instanceof DidHttpException
+            ? ((DidHttpException) error).getBody()
+            : error.getMessage();
+    }
+
+    /**
+     * A value that overlaps itself is dropped match by match, and one that
+     * only touches the key is hidden on its own.
+     */
+    @Test
+    public void redeem_ValuesBesideTheKey_KeptApart() {
+        // The key starts and ends with the repeated character.
+        for (String repeated : new String[] { "aaa", "aaaa" }) {
+            assertRefusal("[hidden][hidden][hidden] b",
+                "aaXYZaa", repeated, null, "aaaaaaXYZaaaaaa b");
+        }
+        assertRefusal("ab[hidden]cd", "aXYZa", "aba", "aca", "abaXYZacd");
+        // Nothing overlaps the key in these.
+        assertRefusal("a [hidden][hidden] b",
+            "KEYONE", "KEYTWO", null, "a KEYONEKEYTWO b");
+        assertRefusal("a [hidden] b",
+            "ONEKEY", "abcd", "cdef", "a abcdef b");
+        assertRefusal("is [hidden].",
+            "abcabc", "sealed", null, "is abcabcabc.");
+    }
+
+    /**
+     * Checks the message for a cloud that refuses a redeem with the text
+     * given, with the key hidden whole.
+     */
+    private void assertRefusal(
+            String expected,
+            String licenseKey,
+            String sealed,
+            String transaction,
+            String text) {
+        transport.queue(400, "{\"errors\":[\"" + text + "\"]}");
+        String message = failure(IllegalArgumentException.class,
+            clientWith(licenseKey, transport)
+                .redeem(validDid, sealed, transaction)).getMessage();
+        assertNoPartOf(licenseKey, message);
+        assertEquals(expected, message);
+    }
+
+    /** A made-up key with three symbols. */
+    static final String ESCAPED_KEY = "SECRET/KEY+12=3";
+
+    /** Ways to write {@link #ESCAPED_KEY} in a JSON string. */
+    static final String[] ESCAPED = {
+        "SECRET/KEY\\u002B12=3",
+        "\\u0053ECRET/KEY+12=3",
+        "\\u0073ecret/k\\u0065y+12=3",
+        "SECRET\\/KEY\\u002B12=3",
+        "SECRET%2fKEY+12\\u003d3",
+        "SECRET%2FKEY%2B12%3D3",
+        "%53ecret/k%65y+12=3",
+        "SECRET\\u002f\\u004bEY%2b12\\u003D3",
+        "\\\\u0053ECRET\\\\/KEY\\\\u002B12=3",
+        "SECRET%252FKEY%252b12%253D3" };
+
+    private DidClient clientWith(String licenseKey, HttpTransport sender) {
+        return DidClient.builder("resource")
+            .licenseKey(licenseKey)
+            .endpoint(ENDPOINT)
+            .transport(sender)
+            .clock(clock)
+            .build();
+    }
+
+    /**
+     * The key is hidden in the message and the body of an error, whichever of
+     * its characters are escaped.
+     */
+    @Test
+    public void errors_HideTheKeyHoweverItIsEscaped() {
+        DidClient licensed = clientWith(ESCAPED_KEY, transport);
+        for (String sent : ESCAPED) {
+            for (String body : new String[] {
+                    "{\"errors\":[\"Refused " + sent + ".\"]}",
+                    "{\"errors\":{\"" + sent + "\":1}}",
+                    "{\"" + sent + "\":1}",
+                    "Refused " + sent + "." }) {
+                for (int status : new int[] { 302, 400, 404, 500 }) {
+                    transport.queue(status, body);
+                    assertHidden(failure(Throwable.class,
+                        licensed.redeem(validDid, "sealed", "abc")), "12");
+                    transport.queue(status, body);
+                    assertHidden(failure(Throwable.class,
+                        licensed.verifyDetailed(validDid)), "12");
+                    transport.queue(status, body);
+                    assertHidden(failure(Throwable.class,
+                        licensed.publicKeys()), "12");
+                }
+            }
+        }
+    }
+
+    /** Checks that an error and its body hide a value whole. */
+    static void assertHidden(Throwable error, String part) {
+        StringBuilder text = new StringBuilder();
+        for (Throwable t = error; t != null; t = t.getCause()) {
+            text.append(t).append('\n');
+            if (t instanceof DidHttpException) {
+                String body = ((DidHttpException) t).getBody();
+                assertTrue(body, body.contains("[hidden]"));
+                text.append(body).append('\n');
+            }
+            for (Throwable other : t.getSuppressed()) {
+                text.append(other).append('\n');
+            }
+        }
+        assertTrue(text.toString(), text.indexOf("[hidden]") >= 0);
+        assertFalse(text.toString(), text.indexOf(part) >= 0);
+    }
+
+    /**
+     * The null reason has the sealed result and the transaction the call sent
+     * hidden, as well as the License Key. Every other value is as it came.
+     */
+    @Test
+    public void redeem_NullReasonHidesWhatWasSent() {
+        String quoted = "Sealed-0001 with Trans-0002";
+        String start = "{\"status\":\"" + quoted + "\",\"context\":\""
+            + quoted + "\",\"factors\":{\"" + quoted + "\":\"" + quoted
+            + "\"},\"humanConfidenceNullReason\":\"No ";
+        transport.queue(
+            200, start + quoted + " for " + TEST_LICENCE + "\"}");
+
+        RedeemResult redeemed = licensedClient()
+            .redeem(validDid, "Sealed-0001", "Trans-0002").join();
+
+        String shown = "No [hidden] with [hidden] for [hidden]";
+        assertEquals(shown, redeemed.getHumanConfidenceNullReason());
+        assertEquals(start + shown.substring(3) + "\"}", redeemed.getRaw());
+        assertEquals(quoted, redeemed.getStatusValue());
+        assertEquals(quoted, redeemed.getContextValue());
+        assertEquals(Collections.singleton(quoted),
+            redeemed.getFactors().keySet());
+
+        transport.queue(
+            503, start + quoted + " for " + TEST_LICENCE + "\"}");
+        assertEquals(start + shown.substring(3) + "\"}", licensedClient()
+            .redeem(validDid, "Sealed-0001", "Trans-0002").join().getRaw());
+    }
+
+    /** A reason that isn't text is not given. */
+    @Test
+    public void redeem_NullReasonThatIsNotText_NotGiven() {
+        for (String reason : new String[] {
+            "[\"Sealed-0001\"]", "{\"a\":\"Sealed-0001\"}", "7"}) {
+            transport.queue(200, "{\"status\":\"success\","
+                + "\"humanConfidenceNullReason\":" + reason + "}");
+
+            assertEquals(reason,
+                HumanConfidence.NOT_RETURNED,
+                licensedClient().redeem(validDid, "Sealed-0001", "Trans-0002")
+                    .join().getHumanConfidenceNullReason());
+        }
+    }
+
+    /**
+     * The key is hidden in the raw body, the values, the names, and the text
+     * of a result.
+     */
+    @Test
+    public void results_HideTheKeyHoweverItIsEscaped() {
+        DidClient licensed = clientWith(ESCAPED_KEY, transport);
+        for (String sent : ESCAPED) {
+            transport.queue(200, "{\"status\":\"" + sent + "\",\"context\":\""
+                + sent + "\",\"factors\":{\"" + sent + "\":\"verified\"},"
+                + "\"humanConfidence\":\"" + sent + "\","
+                + "\"humanConfidenceNullReason\":\"No " + sent + "\"}");
+
+            RedeemResult redeemed =
+                licensed.redeem(validDid, "sealed", "abc").join();
+
+            assertEquals("{\"status\":\"[hidden]\",\"context\":\"[hidden]\","
+                + "\"factors\":{\"[hidden]\":\"verified\"},"
+                + "\"humanConfidence\":\"[hidden]\","
+                + "\"humanConfidenceNullReason\":\"No [hidden]\"}",
+                redeemed.getRaw());
+            assertEquals("[hidden]", redeemed.getStatusValue());
+            assertEquals("[hidden]", redeemed.getContextValue());
+            assertEquals(Collections.singleton("[hidden]"),
+                redeemed.getFactors().keySet());
+            assertEquals("[hidden]", redeemed.getHumanConfidenceValue());
+            assertFalse(redeemed.toString(),
+                redeemed.toString().contains("12"));
+
+            transport.queue(200, "{\"valid\":true,\"humanConfidence\":\""
+                + sent + "\"}");
+            Verification verified = licensed.verifyDetailed(validDid).join();
+            assertEquals(
+                "{\"valid\":true,\"humanConfidence\":\"[hidden]\"}",
+                verified.getRaw());
+            assertEquals("[hidden]", verified.getHumanConfidenceValue());
+            assertFalse(verified.toString(),
+                verified.toString().contains("12"));
+
+            // A 503 body that isn't JSON, and a 400 that says invalid.
+            transport.queue(503, "Busy, " + sent + ".");
+            assertEquals("Busy, [hidden].",
+                licensed.redeem(validDid, "sealed", "abc").join().getRaw());
+            transport.queue(400, "{\"valid\":false,\"x\":\"" + sent + "\"}");
+            assertEquals("{\"valid\":false,\"x\":\"[hidden]\"}",
+                licensed.verifyDetailed(validDid).join().getRaw());
+        }
+    }
+
+    /**
+     * A key of digits is hidden where it is a number. An errors list shows a
+     * number as it was sent, not rounded or with another exponent.
+     */
+    @Test
+    public void numbers_HideAKeyOfDigits() {
+        for (String key : new String[] {
+                "123456789012345678901234567890", "1234567890", "12345678e9",
+                "0.00000001234567", "12345678901234567890.1234567890" }) {
+            DidClient licensed = clientWith(key, transport);
+            transport.queue(200,
+                "{\"context\":\"verified\",\"a\" : " + key + " ,\"b\":1.50}");
+            assertEquals("{\"context\":\"verified\",\"a\" : \"[hidden]\" ,"
+                + "\"b\":1.50}",
+                licensed.redeem(validDid, "sealed", "abc").join().getRaw());
+
+            transport.queue(400, "{\"errors\":[\"No\"," + key + ",1.50]}");
+            assertEquals("No [hidden] 1.50",
+                failure(IllegalArgumentException.class,
+                    licensed.redeem(validDid, "sealed", "abc")).getMessage());
+            transport.queue(400, "{\"errors\":[\"No\"," + key + ",1.50]}");
+            assertEquals("No [hidden] 1.50",
+                failure(IllegalArgumentException.class,
+                    licensed.verifyDetailed(validDid)).getMessage());
+        }
+    }
+
+    /** An answer without the key keeps every byte. */
+    @Test
+    public void results_WithoutTheKeyAreUnchanged() {
+        DidClient licensed = clientWith("1234567890|SECRET/KEY+12=3",
+            transport);
+        for (String body : new String[] {
+                "{ \"context\" : \"verified\", \"a\":\"\\u0053ECRET\\/KEY\","
+                    + " \"n\":12345678901, \"m\":1.50E+3, \"%\":\"%2f+\" }",
+                "not json \\u00 \\ %2 %zz 100%",
+                "" }) {
+            transport.queue(200, body);
+            assertSame(body,
+                licensed.redeem(validDid, "sealed", "abc").join().getRaw());
+        }
+    }
+
+    /**
+     * The key list goes through the same search. A date that can't be read
+     * is in the message cut short, with the key hidden.
+     */
+    @Test
+    public void publicKeys_KeyInAnUnreadableDateIsHidden() {
+        String before = String.join("", Collections.nCopies(56, "x"));
+        for (String sent : ESCAPED) {
+            transport.queue(200, "[{\"startsAt\":\"" + before + sent
+                + "\",\"publicKey\":\"x\"}]");
+
+            DidHttpException error = failure(DidHttpException.class,
+                clientWith(ESCAPED_KEY, transport).publicKeys());
+
+            assertFalse(error.getMessage(),
+                error.getMessage().toLowerCase(Locale.ROOT)
+                    .contains("secret"));
+            assertFalse(error.getBody(), error.getBody().contains("12"));
+        }
+    }
+
+    /**
+     * The error for a valid that can't be read has the key hidden, and keeps
+     * where it came from.
+     */
+    @Test
+    public void verify_UnreadableValidKeepsWhereItCameFrom() {
+        for (String valid : new String[] { "\"maybe\"", "51234567890" }) {
+            transport.queue(200, "{\"valid\":" + valid + "}");
+            Throwable error = failure(org.json.JSONException.class,
+                clientWith("1234567890", transport)
+                    .verifyDetailed(validDid));
+            assertTrue(error.getStackTrace()[0].getClassName()
+                .startsWith("org.json."));
+            assertFalse(error.getMessage(),
+                error.getMessage().contains("1234567890"));
+        }
+    }
+
+    /**
+     * A refusal that names a member twice is given with its body, and the
+     * key hidden, whether or not the name is the key.
+     */
+    @Test
+    public void verify_RefusalWithANameTwiceIsGivenWithItsBody() {
+        List<String> names = new ArrayList<String>(Arrays.asList(ESCAPED));
+        names.add(ESCAPED_KEY);
+        names.add("other");
+        for (String name : names) {
+            for (int status : new int[] { 200, 400 }) {
+                String body = "{\"errors\":[\"x\"],\"" + name
+                    + "\":1,\"" + name + "\":2}";
+                transport.queue(status, body);
+                DidHttpException detailed = failure(DidHttpException.class,
+                    clientWith(ESCAPED_KEY, transport)
+                        .verifyDetailed(validDid));
+                transport.queue(status, body);
+                DidHttpException plain = failure(DidHttpException.class,
+                    clientWith(ESCAPED_KEY, transport).verify(validDid));
+                for (DidHttpException error : new DidHttpException[] {
+                        detailed, plain }) {
+                    assertEquals(status, error.getStatusCode());
+                    assertNoPartOf(ESCAPED_KEY, error.getMessage());
+                    assertNoPartOf(ESCAPED_KEY, error.getBody());
+                    assertTrue(error.getBody(), error.getBody().startsWith(
+                        "{\"errors\":[\"x\"],\""
+                        + (name.equals("other") ? name : "[hidden]")));
+                }
+            }
+        }
+    }
+
+    /** A key with a quote mark is hidden in text that isn't JSON. */
+    @Test
+    public void errors_AKeyWithAQuoteMarkIsHidden() {
+        String key = "SECRET\"KEY\"12";
+        for (String body : new String[] {
+                "Refused " + key, key, "{\"a\":" + key + "}",
+                "{\"errors\":[\"" + key + "\"]}", key + "\"" }) {
+            transport.queue(500, body);
+            DidHttpException error = failure(DidHttpException.class,
+                clientWith(key, transport).verifyDetailed(validDid));
+            assertEquals(body.replace(key, "[hidden]"), error.getBody());
+            transport.queue(503, body);
+            assertEquals(body.replace(key, "[hidden]"),
+                clientWith(key, transport)
+                    .redeem(validDid, "sealed", "abc").join().getRaw());
+        }
+    }
+
+    /** The License Key alone is hidden in a value that isn't a reason. */
+    @Test
+    public void results_OtherMembersAreUnchanged() {
+        transport.queue(200, "{\"context\":\"sealed\",\"a\":\"abc\"}");
+        assertEquals("{\"context\":\"sealed\",\"a\":\"abc\"}",
+            clientWith(ESCAPED_KEY, transport)
+                .redeem(validDid, "sealed", "abc").join().getRaw());
+    }
+
+    /**
+     * Half of a character that is percent encoded is never replaced, whatever
+     * comes after it.
+     */
+    @Test
+    public void hide_HalfACharacterIsKept() {
+        for (String key : new String[] { "80KEY", "99KEY", "XXKEY" }) {
+            assertEquals("x%F0%9F%98%[hidden]",
+                new HiddenText(key, "x\ud83d")
+                    .hide("x%F0%9F%98%" + key));
+        }
+        assertEquals("[hidden]b", new HiddenText("KEY", "x\ud83d\ude00")
+            .hide("x%F0%9F%98%80b"));
+    }
+
+    /** A value of one letter is replaced as one where it runs on. */
+    @Test
+    public void hide_ARunOfOneLetterIsReplacedAsOne() {
+        assertEquals("[hidden]b", new HiddenText(null, repeat("a", 1000))
+            .hide(repeat("a", 3000) + "b"));
+    }
+
+    /** The key is hidden as the name of each member of an object. */
+    @Test
+    public void results_NamesThatAreTheKeyAreHidden() {
+        String names = String.join(",",
+            Collections.nCopies(100, "\"SECRET/KEY+12=3\":1"));
+        transport.queue(200, "{" + names + "}");
+
+        String raw = clientWith(ESCAPED_KEY, transport)
+            .redeem(validDid, "sealed", "abc").join().getRaw();
+
+        assertTrue(raw.startsWith("{\"[hidden]\":1,\"[hidden]2\":1,"));
+        assertTrue(raw.endsWith(",\"[hidden]100\":1}"));
+    }
+
+    /** The error for a redirect hides all that a redeem sends. */
+    @Test
+    public void redeem_RedirectHidesTheSealedResultAndTransaction() {
+        transport.queue(302, LONG_SEALED + " " + LONG_TRANSACTION);
+
+        assertHoldsNoPart(302, failure(DidHttpException.class,
+            longLicenceClient().redeem(
+                validDid, LONG_SEALED, LONG_TRANSACTION)));
+    }
+
+    /** An error of a transport with a status and a body of its own. */
+    static final class LibraryError extends RuntimeException {
+
+        private static final long serialVersionUID = 1L;
+
+        final int status = 503;
+        final String body;
+
+        LibraryError(String message, String body) {
+            super(message);
+            this.body = body;
+        }
+    }
+
+    /** Errors of a transport made with the text given. */
+    static List<Throwable> transportErrors(String sent) {
+        IOException inner = new IOException("Sent " + sent);
+        IOException other = new IOException("Failed");
+        other.addSuppressed(inner);
+        return Arrays.<Throwable>asList(
+            inner,
+            other,
+            new IOException("Failed", inner),
+            new java.net.ConnectException(sent),
+            new IllegalStateException("Failed", inner),
+            new java.util.concurrent.CancellationException(sent),
+            new java.util.concurrent.TimeoutException(sent),
+            new LibraryError(sent, sent),
+            new DidHttpException(sent, 502, sent));
+    }
+
+    /** All that an error says and where it came from, as text. */
+    static String printed(Throwable error) {
+        java.io.StringWriter text = new java.io.StringWriter();
+        error.printStackTrace(new java.io.PrintWriter(text, true));
+        return text.toString();
+    }
+
+    /** A transport that throws rather than failing its future. */
+    static HttpTransport throwing(final RuntimeException failure) {
+        return new HttpTransport() {
+            @Override
+            public CompletableFuture<Response> send(Request request) {
+                throw failure;
+            }
+        };
+    }
+
+    /**
+     * An error of the caller's own transport is the same object, with all it
+     * says as it was, whether its future fails or it throws.
+     */
+    @Test
+    public void transportError_IsTheSameObject() {
+        for (Throwable error : transportErrors(ESCAPED_KEY + " sealed abc")) {
+            String before = printed(error);
+            for (Throwable sent : new Throwable[] {
+                    error, new CompletionException(error) }) {
+                HeldTransport held = new HeldTransport();
+                DidClient licensed = clientWith(ESCAPED_KEY, held);
+                CompletableFuture<?> redeemed =
+                    licensed.redeem(validDid, "sealed", "abc");
+                held.fail(sent);
+                assertSame(error, failure(Throwable.class, redeemed));
+                CompletableFuture<?> verified =
+                    licensed.verifyDetailed(validDid);
+                held.fail(sent);
+                assertSame(error, failure(Throwable.class, verified));
+                CompletableFuture<?> keys = licensed.publicKeys();
+                held.fail(sent);
+                assertSame(error, failure(Throwable.class, keys));
+            }
+            if (error instanceof RuntimeException) {
+                assertSame(error, failure(Throwable.class,
+                    clientWith(ESCAPED_KEY,
+                        throwing((RuntimeException) error))
+                        .redeem(validDid, "sealed", "abc")));
+            }
+            assertEquals(before, printed(error));
+        }
+    }
+
+    /**
+     * The exception that holds an error of the caller's own transport has a
+     * message without the License Key, the sealed result and the transaction.
+     */
+    static void assertHolderHides(
+            CompletableFuture<?> answer, Throwable error, String... values) {
+        try {
+            answer.join();
+            org.junit.Assert.fail("The call did not fail.");
+        } catch (CompletionException holder) {
+            assertSame(error, holder.getCause());
+            for (String value : values) {
+                assertFalse(holder.getMessage(),
+                    holder.getMessage().contains(value));
+            }
+            assertTrue(holder.getMessage(), holder.getMessage()
+                .startsWith(error.getClass().getName()));
+        }
+    }
+
+    /** Every call's error for a transport that fails hides the values. */
+    @Test
+    public void transportError_TheMessageOfItsHolderHidesTheValues()
+            throws Exception {
+        String sealed = "Sealed+Result/0001=";
+        FodId signed = key2.fodIdAt(canonicalPayload(), WEEK2);
+        List<java.util.function.Function<DidClient, CompletableFuture<?>>>
+            keyCalls = Arrays.asList(
+                licensed -> licensed.publicKeys(),
+                licensed -> licensed.publicKeyFor(signed),
+                licensed -> licensed.verifySignatureDetailed(signed),
+                licensed -> licensed.verifyDetailed(validDid));
+        for (Throwable error : transportErrors(ESCAPED_KEY)) {
+            for (java.util.function.Function<DidClient, CompletableFuture<?>>
+                    call : keyCalls) {
+                HeldTransport held = new HeldTransport();
+                CompletableFuture<?> answer =
+                    call.apply(clientWith(ESCAPED_KEY, held));
+                held.fail(error);
+                assertHolderHides(answer, error, ESCAPED_KEY);
+                if (error instanceof RuntimeException) {
+                    assertHolderHides(
+                        call.apply(clientWith(ESCAPED_KEY,
+                            throwing((RuntimeException) error))),
+                        error, ESCAPED_KEY);
+                }
+            }
+        }
+        for (Throwable error : transportErrors(
+                ESCAPED_KEY + " " + sealed + " trans-0001")) {
+            HeldTransport held = new HeldTransport();
+            CompletableFuture<?> answer = clientWith(ESCAPED_KEY, held)
+                .redeem(validDid, sealed, "trans-0001");
+            held.fail(error);
+            assertHolderHides(answer, error,
+                ESCAPED_KEY, sealed, "trans-0001");
+            if (error instanceof RuntimeException) {
+                assertHolderHides(
+                    clientWith(ESCAPED_KEY,
+                        throwing((RuntimeException) error))
+                        .redeem(validDid, sealed, "trans-0001"),
+                    error, ESCAPED_KEY, sealed, "trans-0001");
+            }
+        }
+    }
+
+    /** A {@link CompletionException} of a transport's own type. */
+    private static final class OwnCompletionError extends CompletionException {
+
+        private static final long serialVersionUID = 1L;
+
+        OwnCompletionError(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+
+    /**
+     * A transport that fails with a {@link CompletionException}, as a stage
+     * after another future does, has its error held in the client's own, on
+     * every call. One of a type of its own is the error itself.
+     */
+    @Test
+    public void transportCompletionException_IsHeldInTheClients()
+            throws Exception {
+        String sealed = "Sealed+Result/0001=";
+        String sent = ESCAPED_KEY + " " + sealed + " trans-0001";
+        FodId signed = key2.fodIdAt(canonicalPayload(), WEEK2);
+        IOException error = new IOException("Sent " + ESCAPED_KEY);
+        List<java.util.function.Function<DidClient, CompletableFuture<?>>>
+            calls = Arrays.asList(
+                licensed -> licensed.publicKeys(),
+                licensed -> licensed.publicKeyFor(signed),
+                licensed -> licensed.verifySignatureDetailed(signed),
+                licensed -> licensed.verifyDetailed(validDid),
+                licensed -> licensed.redeem(validDid, sealed, "trans-0001"));
+        CompletionException own =
+            new OwnCompletionError("Own " + ESCAPED_KEY, error);
+        CompletionException alone =
+            new CompletionException("Alone " + ESCAPED_KEY, null);
+        for (java.util.function.Function<DidClient, CompletableFuture<?>>
+                call : calls) {
+            for (CompletionException failure : Arrays.asList(
+                    new CompletionException(error),
+                    new CompletionException(sent, error),
+                    own,
+                    alone)) {
+                Throwable expected =
+                    failure == own || failure == alone ? failure : error;
+                HeldTransport held = new HeldTransport();
+                // As a transport over sendAsync(...).thenApply(...) fails.
+                HttpTransport staged =
+                    request -> held.send(request).thenApply(r -> r);
+                for (HttpTransport used : new HttpTransport[] {
+                        held, staged }) {
+                    CompletableFuture<?> answer =
+                        call.apply(clientWith(ESCAPED_KEY, used));
+                    held.fail(failure);
+                    assertHolderHides(answer, expected,
+                        ESCAPED_KEY, sealed, "trans-0001");
+                }
+                assertHolderHides(
+                    call.apply(clientWith(ESCAPED_KEY, throwing(failure))),
+                    expected, ESCAPED_KEY, sealed, "trans-0001");
+            }
+        }
+    }
+
+    /**
+     * The error for a transport that answers no future names the endpoint
+     * with the key in its URL hidden.
+     */
+    @Test
+    public void transportAnswersNoFuture_TheKeyInTheUrlIsHidden() {
+        DidClient unanswered = DidClient.builder(ESCAPED_KEY)
+            .endpoint(ENDPOINT).transport(request -> null).build();
+        String message = failure(
+            IOException.class, unanswered.publicKeys()).getMessage();
+        assertTrue(message, message.contains("id/key/[hidden]"));
+    }
+
+    /**
+     * The key is hidden in a raw body with each kind of escape, and a raw body
+     * without the key is unchanged.
+     */
+    @Test
+    public void results_KeyInARawBodyWithEscapesIsHidden() {
+        DidClient licensed = clientWith(ESCAPED_KEY, transport);
+        for (String part : new String[] {
+                "a", "\\n", "\\u0053", "%53", "%", "\\\\", "SECRET/KEY+12=" }) {
+            StringBuilder body = new StringBuilder("{\"a\":\"");
+            while (body.length() < 3000) {
+                body.append(part);
+            }
+            String without = body + " \"}";
+            transport.queue(200, without);
+            assertSame(without,
+                licensed.redeem(validDid, "sealed", "abc").join().getRaw());
+            transport.queue(200, body + " " + ESCAPED[3] + "\"}");
+            assertTrue(licensed.redeem(validDid, "sealed", "abc").join()
+                .getRaw().endsWith(" [hidden]\"}"));
+        }
+    }
+
+    private static void assertKeysHidden(Throwable error) {
+        for (Throwable t = error; t != null; t = t.getCause()) {
+            String text = t.toString();
+            if (t instanceof DidHttpException) {
+                text += " " + ((DidHttpException) t).getBody();
+            }
+            text = text.toLowerCase(Locale.ROOT);
+            assertFalse(text, text.contains("key123"));
+            assertFalse(text, text.contains("key456"));
         }
     }
 
@@ -2083,9 +3070,9 @@ public class DidClientTests {
     }
 
     /**
-     * A client with a licence key sends it on the detailed call, in the
+     * A client with a License Key sends it on the detailed call, in the
      * form body of a POST so it never reaches a URL. The boolean verify
-     * call stays the open GET with no licence key.
+     * call stays the open GET with no License Key.
      */
     @Test
     public void verifyDetailed_SendsTheLicenceKeyInTheFormBody()
@@ -2118,7 +3105,7 @@ public class DidClientTests {
         assertFalse(plain.getUrl().contains(TEST_LICENCE));
     }
 
-    /** A client without a licence key makes the same GET verify makes. */
+    /** A client without a License Key makes the same GET verify makes. */
     @Test
     public void verifyDetailed_WithoutLicenceKeySendsTheOpenGet()
             throws Exception {
@@ -2140,7 +3127,7 @@ public class DidClientTests {
         assertNull(request.getBody());
     }
 
-    /** The licence key the detailed call sent is hidden in its errors. */
+    /** The License Key the detailed call sent is hidden in its errors. */
     @Test
     public void verifyDetailed_HidesTheLicenceKeyInErrors() {
         DidClient licensed = licensedClient();

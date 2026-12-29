@@ -26,6 +26,7 @@ import fiftyone.pipeline.engines.Constants;
 import fiftyone.pipeline.engines.configuration.DataFileConfiguration;
 import fiftyone.pipeline.engines.configuration.DataFileConfigurationDefault;
 import fiftyone.pipeline.engines.data.AspectEngineDataFile;
+import fiftyone.pipeline.engines.data.AspectEngineDataFileDefault;
 import fiftyone.pipeline.engines.services.DataUpdateService;
 import fiftyone.pipeline.engines.services.DataUpdateServiceDefault;
 import fiftyone.pipeline.engines.services.HttpClient;
@@ -43,13 +44,18 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.attribute.PosixFilePermission;
 import java.util.Collections;
+import java.util.Date;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ScheduledFuture;
+import java.util.function.Function;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
@@ -139,6 +145,49 @@ public class OnPremiseAspectEngineBuilderBaseTest {
     }
 
     /**
+     * Where the default folder can't be used, the builder makes one with the
+     * user's name after it, and where that can't be used either, it throws
+     * as it does for the default alone.
+     */
+    @Test
+    public void DefaultTemporaryFolderOfAnotherUser_OneOfItsOwnIsUsed()
+        throws IOException {
+        unixOnly();
+        String before = System.getProperty("java.io.tmpdir");
+        Path folder = Files.createTempDirectory("builder");
+        Path taken = Files.createDirectory(folder.resolve("fiftyone.tempfiles"));
+        Path own = null;
+        try {
+            Files.setPosixFilePermissions(
+                taken, EnumSet.noneOf(PosixFilePermission.class));
+            Assume.assumeFalse(Files.isWritable(taken));
+            System.setProperty("java.io.tmpdir", folder.toString());
+
+            own = Paths.get(createEngineBuilderBase().tempDir);
+            assertEquals(folder, own.getParent());
+            assertTrue(own.getFileName().toString()
+                .startsWith("fiftyone.tempfiles-"));
+            assertTrue(Files.isWritable(own));
+
+            Files.setPosixFilePermissions(
+                own, EnumSet.noneOf(PosixFilePermission.class));
+            try {
+                createEngineBuilderBase();
+                fail("A builder with no folder to use did not throw.");
+            } catch (IllegalStateException e) {
+                assertTrue(e.getMessage().contains("'" + taken + "'"));
+            }
+        } finally {
+            System.setProperty("java.io.tmpdir", before);
+            if (own != null) {
+                Files.delete(own);
+            }
+            Files.delete(taken);
+            Files.delete(folder);
+        }
+    }
+
+    /**
      * Each data file's license key is checked on its own. A later data file
      * with no key has its automatic updates turned off and is not
      * registered, and the engine still builds with the first registered.
@@ -160,6 +209,52 @@ public class OnPremiseAspectEngineBuilderBaseTest {
         verify(updateService, times(1)).registerDataFile(any());
         assertTrue(first.getAutomaticUpdatesEnabled());
         assertFalse(second.getAutomaticUpdatesEnabled());
+    }
+
+    /**
+     * The data update service is told which URL serves nothing without a
+     * license key, and how to read a published date before there is an engine.
+     */
+    @Test
+    public void DataFile_KnowsItsUrlAndDateReader() throws Exception {
+        for (boolean keyRequired : new boolean[] {true, false}) {
+            TestBuilder builder = new TestBuilder(
+                mock(DataUpdateService.class), keyRequired);
+            DataFileConfigurationDefault config =
+                new DataFileConfigurationDefault();
+            config.setIdentifier("Updated");
+            config.setAutomaticUpdatesEnabled(false);
+            config.setUpdateOnStartup(false);
+            config.setFileSystemWatcherEnabled(false);
+            config.setDataUpdateUrl("http://localhost/data");
+            builder.addDataFile(config);
+
+            builder.buildEngine();
+
+            AspectEngineDataFileDefault file =
+                (AspectEngineDataFileDefault) builder.dataFiles.get(0);
+            assertEquals(keyRequired == false, file.hasDataUpdateUrl());
+            assertEquals(TestBuilder.PUBLISHED,
+                file.readPublishedDateFromFile("data.dat"));
+            config.setDataUpdateLicenseKeys(Collections.singletonList("KEY"));
+            assertTrue(file.hasDataUpdateUrl());
+            config.setDataUpdateUrl("");
+            assertFalse(file.hasDataUpdateUrl());
+        }
+    }
+
+    /**
+     * Where the native library cannot be loaded, the published date of a data
+     * file is not known, and nothing is thrown.
+     */
+    @Test
+    public void DataFile_NativeLibraryNotLoaded_NoPublishedDate() {
+        AspectEngineDataFileDefault file = new AspectEngineDataFileDefault();
+        file.setPublishedDateReader(path -> {
+            throw new UnsatisfiedLinkError("library");
+        });
+
+        assertNull(file.readPublishedDateFromFile("data.dat"));
     }
 
     /**
@@ -252,6 +347,8 @@ public class OnPremiseAspectEngineBuilderBaseTest {
     private static class TestBuilder extends OnPremiseAspectEngineBuilderBase<
         TestBuilder,
         OnPremiseAspectEngine<?, ?>> {
+        private static final Date PUBLISHED = new Date(1500000000000L);
+
         private final boolean licenseKeyRequired;
 
         TestBuilder(
@@ -282,6 +379,11 @@ public class OnPremiseAspectEngineBuilderBaseTest {
         protected boolean isLicenseKeyRequired(
             DataFileConfiguration dataFileConfig) {
             return licenseKeyRequired;
+        }
+
+        @Override
+        protected Function<String, Date> getPublishedDateReader() {
+            return path -> PUBLISHED;
         }
     }
 }

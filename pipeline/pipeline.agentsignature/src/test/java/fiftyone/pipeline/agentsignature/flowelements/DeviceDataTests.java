@@ -51,20 +51,15 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The element sets IsCrawler in Device Detection's Element Data where a
- * request carries a Web Bot Auth signature, being a Signature and a
- * Signature-Input header with at least one signature tagged web-bot-auth,
- * whether or not the signature checks out, and Human Confidence then gives
- * Low through its rule for IsCrawler.
+ * The element gives its own Properties and leaves the Element Data of every
+ * other Flow Element as it was, whatever the signature headers hold.
  * <p>
  * Device Detection and IP Intelligence are stood in for by Flow Elements
  * that add the values the shared Human Confidence case "every check passes"
  * gives, which is what a desktop Chrome browser that has run the JavaScript
- * gets, so the built-in Human Confidence script gives High for the request
- * without a signature.
- * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L220-L331">Setting IsCrawler</a>
+ * gets, so the built-in Human Confidence script gives High.
  */
-public class IsCrawlerTests {
+public class DeviceDataTests {
 
     /**
      * A desktop Chrome user agent, sent with every request so that nothing
@@ -92,7 +87,7 @@ public class IsCrawlerTests {
 
     @ParameterizedTest
     @EnumSource(Outcome.class)
-    public void signedDesktopChromeIsCrawlerAndLow(Outcome outcome)
+    public void signedRequestLeavesTheDeviceData(Outcome outcome)
         throws Exception {
         try (Fixture fixture = new Fixture(outcome, true, true, false)) {
             RequestSigner.Options options = new RequestSigner.Options();
@@ -102,8 +97,7 @@ public class IsCrawlerTests {
             FlowData data = fixture.process(signed(options));
             assertEquals(outcome.name(), status(data),
                 "The request was expected to reach the outcome the test is for.");
-            assertCrawler(data, true);
-            assertEquals("Low", humanConfidence(data));
+            assertUnchanged(data, fixture);
         }
     }
 
@@ -135,7 +129,6 @@ public class IsCrawlerTests {
         try (Fixture fixture = new Fixture(Outcome.Verified, true, true, false)) {
             FlowData data = fixture.process(notWebBotAuth(name));
             assertUnchanged(data, fixture);
-            assertEquals("High", humanConfidence(data));
         }
     }
 
@@ -144,44 +137,42 @@ public class IsCrawlerTests {
      * signature's input, because RFC 9421 section 4.1 has each member be
      * the covered components serialized as an Inner List with the
      * signature parameters, tag among them, as its parameters. A bare item
-     * carrying the tag is not a signature and does not count.
+     * carrying the tag is not a signature.
      */
     @ParameterizedTest
     @ValueSource(strings = {
         "bare item tagged web-bot-auth",
         "inner list tagged web-bot-auth",
         "inner list with no tag"})
-    public void onlyAnInnerListTaggedWebBotAuthCounts(String name)
+    public void onlyAnInnerListTaggedWebBotAuthIsChecked(String name)
         throws Exception {
         try (Fixture fixture = new Fixture(Outcome.Verified, true, true, false)) {
             Map<String, Object> evidence;
-            boolean counts;
+            boolean checked;
             switch (name) {
                 case "bare item tagged web-bot-auth":
                     evidence = signed(new RequestSigner.Options());
                     evidence.put("header.signature-input",
                         "sig1=?1;tag=\"web-bot-auth\"");
-                    counts = false;
+                    checked = false;
                     break;
                 case "inner list tagged web-bot-auth":
                     evidence = signed(new RequestSigner.Options());
-                    counts = true;
+                    checked = true;
                     break;
                 default:
                     RequestSigner.Options options = new RequestSigner.Options();
                     options.tag = null;
                     evidence = signed(options);
-                    counts = false;
+                    checked = false;
                     break;
             }
             FlowData data = fixture.process(evidence);
-            if (counts) {
-                assertCrawler(data, true);
-                assertEquals("Low", humanConfidence(data));
-            } else {
-                assertUnchanged(data, fixture);
-                assertEquals("High", humanConfidence(data));
-            }
+            assertEquals(checked ? Constants.STATUS_VERIFIED :
+                Constants.STATUS_INVALID,
+                data.get(IAgentSignatureData.class).getAgentSignature()
+                    .getValue());
+            assertUnchanged(data, fixture);
         }
     }
 
@@ -190,21 +181,21 @@ public class IsCrawlerTests {
      * because RFC 9421 section 4.2 has each member's value be a Byte
      * Sequence holding the signature value for its label. A tagged Inner
      * List in Signature-Input whose Signature member is another kind of
-     * value is not a signature and does not count.
+     * value is not a signature.
      */
     @ParameterizedTest
     @ValueSource(strings = {
         "byte sequence",
         "boolean",
         "token"})
-    public void onlyAByteSequenceSignatureCounts(String name)
+    public void onlyAByteSequenceIsASignature(String name)
         throws Exception {
         try (Fixture fixture = new Fixture(Outcome.Verified, true, true, false)) {
             Map<String, Object> evidence = signed(new RequestSigner.Options());
-            boolean counts = false;
+            boolean checked = false;
             switch (name) {
                 case "byte sequence":
-                    counts = true;
+                    checked = true;
                     break;
                 case "boolean":
                     evidence.put("header.signature", "sig1=?1");
@@ -214,13 +205,11 @@ public class IsCrawlerTests {
                     break;
             }
             FlowData data = fixture.process(evidence);
-            if (counts) {
-                assertCrawler(data, true);
-                assertEquals("Low", humanConfidence(data));
-            } else {
-                assertUnchanged(data, fixture);
-                assertEquals("High", humanConfidence(data));
-            }
+            assertEquals(checked ? Constants.STATUS_VERIFIED :
+                Constants.STATUS_INVALID,
+                data.get(IAgentSignatureData.class).getAgentSignature()
+                    .getValue());
+            assertUnchanged(data, fixture);
         }
     }
 
@@ -259,12 +248,12 @@ public class IsCrawlerTests {
      * RFC 9421 section 2.1 has each component identifier occur only once in
      * the list, so a repeated one reports Invalid with reason Malformed,
      * before any base is built or key fetched. The key id and the agent are
-     * still reported. The request still carries a Web Bot Auth signature.
+     * still reported.
      * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L366-L374">Specification</a>
      * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/automated-testing.md?plain=1#L388-L390">Automated testing</a>
      */
     @Test
-    public void repeatedComponentIsMalformedAndStillCounts()
+    public void repeatedComponentIsMalformed()
         throws Exception {
         try (Fixture fixture = new Fixture(Outcome.Verified, true, true, false)) {
             FlowData data = fixture.process(listing(
@@ -280,8 +269,7 @@ public class IsCrawlerTests {
             assertEquals(RequestSigner.SIGNATURE_AGENT_ORIGIN,
                 signature.getAgentSignatureAgent().getValue());
             assertEquals(0, fixture.http.getRequestCount());
-            assertCrawler(data, true);
-            assertEquals("Low", humanConfidence(data));
+            assertUnchanged(data, fixture);
         }
     }
 
@@ -332,7 +320,7 @@ public class IsCrawlerTests {
                 data.get(IAgentSignatureData.class)
                     .getAgentSignatureReason().getValue());
             assertEquals(0, fixture.http.getRequestCount());
-            assertCrawler(data, true);
+            assertUnchanged(data, fixture);
         }
     }
 
@@ -340,13 +328,12 @@ public class IsCrawlerTests {
      * A genuine signature over distinct components whose base would be
      * longer than 64 KB is not built or checked, and reports Unverified with
      * reason BaseTooLarge, with no key directory fetched. The details of the
-     * signature are still reported. The request still carries a Web Bot Auth
-     * signature.
+     * signature are still reported.
      * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L404-L408">Specification</a>
      * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/automated-testing.md?plain=1#L391-L396">Automated testing</a>
      */
     @Test
-    public void baseLongerThanTheLimitIsBaseTooLargeAndStillCounts()
+    public void baseLongerThanTheLimitIsBaseTooLarge()
         throws Exception {
         RequestSigner.Options options = new RequestSigner.Options();
         options.hostComponents = 3000;
@@ -368,8 +355,7 @@ public class IsCrawlerTests {
             assertTrue(signature.getAgentSignatureCreated().hasValue());
             assertTrue(signature.getAgentSignatureExpires().hasValue());
             assertEquals(0, fixture.http.getRequestCount());
-            assertCrawler(data, true);
-            assertEquals("Low", humanConfidence(data));
+            assertUnchanged(data, fixture);
         }
     }
 
@@ -388,25 +374,153 @@ public class IsCrawlerTests {
         try (Fixture fixture = new Fixture(Outcome.Verified, true, true, false)) {
             FlowData data = fixture.process(signed(options));
             assertEquals(Constants.STATUS_VERIFIED, status(data));
-            assertCrawler(data, true);
-            assertEquals("Low", humanConfidence(data));
+            assertUnchanged(data, fixture);
         }
     }
 
     @Test
-    public void unreadableSignatureAgentIsCrawler() throws Exception {
+    public void unreadableSignatureAgentIsInvalid() throws Exception {
         try (Fixture fixture = new Fixture(Outcome.Verified, true, true, false)) {
             Map<String, Object> evidence = signed(new RequestSigner.Options());
             evidence.put("header.signature-agent", "(");
             FlowData data = fixture.process(evidence);
             assertEquals(Constants.STATUS_INVALID, status(data));
-            assertCrawler(data, true);
-            assertEquals("Low", humanConfidence(data));
+            assertUnchanged(data, fixture);
         }
     }
 
+    /**
+     * A Signature or a Signature-Input whose whole value is empty, once the
+     * spaces and tabs at its ends are taken off, is read as if it was not
+     * sent, under the header keys and under trusted query keys. Two empty
+     * lines are a comma, which is not empty.
+     * @see <a href="https://www.rfc-editor.org/rfc/rfc9651#section-3.2">RFC 9651 section 3.2</a>
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"header.", "query."})
+    public void emptySignatureHeaderIsReadAsNotSent(String prefix)
+        throws Exception {
+        RequestSigner.Signed good =
+            RequestSigner.sign(new RequestSigner.Options());
+        try (Fixture fixture = new Fixture(
+            Outcome.Verified, true, true, "query.".equals(prefix))) {
+            List<String> unsigned = properties(fixture.process(plain()));
+            for (String empty : new String[] {"", " \t"}) {
+                String comma = "," + empty;
+                String[][] cases = {
+                    // Signature, Signature-Input, and the status, with null
+                    // for a header that is not sent.
+                    {empty, empty, Constants.STATUS_ABSENT},
+                    {empty, null, Constants.STATUS_ABSENT},
+                    {null, empty, Constants.STATUS_ABSENT},
+                    {empty, good.signatureInput, Constants.STATUS_INVALID},
+                    {good.signature, empty, Constants.STATUS_INVALID},
+                    {comma, good.signatureInput, Constants.STATUS_INVALID},
+                    {comma, empty, Constants.STATUS_INVALID},
+                    {comma, null, Constants.STATUS_INVALID},
+                    {comma, comma, Constants.STATUS_INVALID},
+                };
+                for (String[] c : cases) {
+                    String name = prefix + " Signature '" + c[0] +
+                        "' and Signature-Input '" + c[1] + "'";
+                    Map<String, Object> evidence = plain();
+                    evidence.put(prefix + "signature-agent", good.signatureAgent);
+                    if (c[0] != null) {
+                        evidence.put(prefix + "signature", c[0]);
+                    }
+                    if (c[1] != null) {
+                        evidence.put(prefix + "signature-input", c[1]);
+                    }
+                    FlowData data = fixture.process(evidence);
+                    assertEquals(c[2], status(data), name);
+                    if (Constants.STATUS_ABSENT.equals(c[2])) {
+                        assertEquals(unsigned, properties(data), name);
+                    } else {
+                        assertEquals(Constants.REASON_MALFORMED,
+                            data.get(IAgentSignatureData.class)
+                                .getAgentSignatureReason().getValue(), name);
+                    }
+                    assertUnchanged(data, fixture);
+                }
+            }
+        }
+    }
+
+    /** An empty Signature-Agent gives what a request without one gives. */
+    @ParameterizedTest
+    @ValueSource(strings = {"header.", "query."})
+    public void emptySignatureAgentIsReadAsNotSent(String prefix)
+        throws Exception {
+        try (Fixture fixture = new Fixture(
+            Outcome.Verified, true, true, "query.".equals(prefix))) {
+            Map<String, Object> evidence = new LinkedHashMap<>();
+            for (Map.Entry<String, Object> entry :
+                signed(new RequestSigner.Options()).entrySet()) {
+                evidence.put(
+                    entry.getKey().replace("header.", prefix),
+                    entry.getValue());
+            }
+            evidence.remove(prefix + "signature-agent");
+            List<String> without = properties(fixture.process(evidence));
+            for (String empty : new String[] {"", " \t"}) {
+                evidence.put(prefix + "signature-agent", empty);
+                FlowData data = fixture.process(evidence);
+                assertEquals(Constants.REASON_NO_AGENT,
+                    data.get(IAgentSignatureData.class)
+                        .getAgentSignatureReason().getValue());
+                assertEquals(without, properties(data));
+                assertUnchanged(data, fixture);
+            }
+        }
+    }
+
+    /**
+     * Where forwarded Evidence is trusted, empty query keys leave the
+     * request to the header keys, and one that is not empty does not.
+     */
     @Test
-    public void forwardedSignatureIsCrawler() throws Exception {
+    public void emptyQueryKeysLeaveTheHeaderKeys() throws Exception {
+        try (Fixture fixture = new Fixture(Outcome.Verified, true, true, true)) {
+            for (String empty : new String[] {"", " \t"}) {
+                Map<String, Object> evidence =
+                    signed(new RequestSigner.Options());
+                evidence.put("query.signature", empty);
+                evidence.put("query.signature-input", empty);
+                assertEquals(Constants.STATUS_VERIFIED,
+                    status(fixture.process(evidence)));
+                evidence.put("query.signature-input",
+                    evidence.get("header.signature-input"));
+                assertEquals(Constants.STATUS_INVALID,
+                    status(fixture.process(evidence)));
+            }
+        }
+    }
+
+    /** Each Property's value, or its message where it has none. */
+    private static List<String> properties(FlowData data) {
+        IAgentSignatureData result = data.get(IAgentSignatureData.class);
+        List<String> values = new ArrayList<>();
+        for (AspectPropertyValue<?> value : new AspectPropertyValue<?>[] {
+            result.getAgentSignature(),
+            result.getAgentSignatureReason(),
+            result.getAgentSignatureAgent(),
+            result.getAgentSignatureKeyId(),
+            result.getAgentSignatureAlgorithm(),
+            result.getAgentSignatureCreated(),
+            result.getAgentSignatureExpires(),
+            result.getAgentSignatureNonce(),
+            result.getAgentSignaturePurpose(),
+            result.getAgentSignatureName(),
+            result.getAgentSignatureProductToken(),
+            result.getAgentSignatureCardUrl()}) {
+            values.add(value.hasValue() ?
+                "value " + value.getValue() : value.getNoValueMessage());
+        }
+        return values;
+    }
+
+    @Test
+    public void forwardedSignatureIsVerified() throws Exception {
         try (Fixture fixture = new Fixture(Outcome.Verified, true, true, true)) {
             Map<String, Object> evidence = new LinkedHashMap<>();
             evidence.put("header.user-agent", DESKTOP_CHROME);
@@ -418,7 +532,29 @@ public class IsCrawlerTests {
             }
             FlowData data = fixture.process(evidence);
             assertEquals(Constants.STATUS_VERIFIED, status(data));
-            assertCrawler(data, true);
+            assertUnchanged(data, fixture);
+        }
+    }
+
+    /**
+     * The device data is the same where a signature is only in the query
+     * string or a form.
+     */
+    @Test
+    public void passedOnSignatureIsUnchanged() throws Exception {
+        try (Fixture fixture = new Fixture(Outcome.Verified, true, true, false)) {
+            Map<String, Object> evidence = plain();
+            RequestSigner.Signed signed =
+                RequestSigner.sign(new RequestSigner.Options());
+            evidence.put("query.signature", signed.signature);
+            evidence.put("query.signature-input", signed.signatureInput);
+            FlowData data = fixture.process(evidence);
+            assertEquals(Constants.REASON_FORWARDED_NOT_TRUSTED,
+                data.get(IAgentSignatureData.class)
+                    .getAgentSignatureReason().getValue());
+            assertUnchanged(data, fixture);
+            assertEquals("High", humanConfidence(data));
+            assertEquals(0, fixture.http.getRequestCount());
         }
     }
 
@@ -501,17 +637,10 @@ public class IsCrawlerTests {
             .getAgentSignature().getValue();
     }
 
-    private static void assertCrawler(FlowData data, boolean expected) {
-        AspectPropertyValue<?> value =
-            (AspectPropertyValue<?>) data.get("device").get("IsCrawler");
-        assertTrue(value.hasValue(), value.getNoValueMessage());
-        assertEquals(expected, value.getValue());
-    }
-
     /**
      * Every Property of the device Element Data still holds the value
-     * Device Detection added, the same instance, so nothing was written
-     * there.
+     * Device Detection added, the same instance, and holds no other, so
+     * nothing was written there. Human Confidence reads them as before.
      */
     private static void assertUnchanged(FlowData data, Fixture fixture) {
         ElementData device = data.get("device");
@@ -521,6 +650,8 @@ public class IsCrawlerTests {
                 "'" + value.getKey() + "' was expected to be the value " +
                     "Device Detection added.");
         }
+        assertEquals(fixture.deviceValues.size(), device.asKeyMap().size());
+        assertEquals("High", humanConfidence(data));
     }
 
     private static Object humanConfidence(FlowData data) {

@@ -35,7 +35,9 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.LongSupplier;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.ToLongFunction;
 
 /**
  * The settings the element runs with. The builder fills one in, checking
@@ -52,6 +54,12 @@ final class AgentSignatureConfiguration {
     long waitBudgetMillis = Constants.DEFAULT_WAIT_BUDGET_MILLIS;
     /** The time limit on one fetch, where zero fails at once. */
     long fetchTimeoutMillis = Constants.DEFAULT_FETCH_TIMEOUT_MILLIS;
+
+    /**
+     * The fetch timeout of a registry or a card by its address, for the tests,
+     * or null for the one above.
+     */
+    ToLongFunction<String> fetchTimeoutOf;
     long clockSkewMillis = Constants.DEFAULT_CLOCK_SKEW_MILLIS;
     /** The longest a signature may be valid for, where zero is no limit. */
     long maxLifetimeMillis = Constants.DEFAULT_MAX_LIFETIME_MILLIS;
@@ -59,6 +67,8 @@ final class AgentSignatureConfiguration {
         Constants.DEFAULT_ALLOW_LEGACY_SIGNATURE_AGENT;
     boolean trustForwardedEvidence =
         Constants.DEFAULT_TRUST_FORWARDED_EVIDENCE;
+    /** The scheme of every request, or null for the one its Evidence gives. */
+    String fixedScheme;
     boolean allowInlineDirectory = Constants.DEFAULT_ALLOW_INLINE_DIRECTORY;
     int maxResponseBytes = Constants.DEFAULT_MAX_RESPONSE_BYTES;
     /** A key directory to fetch once at start up, or null for none. */
@@ -66,16 +76,17 @@ final class AgentSignatureConfiguration {
     final List<String> registries = new ArrayList<>();
     int concurrency = Runtime.getRuntime().availableProcessors();
     /**
-     * The most key directory, agent card and registry fetches that run at
+     * The most key directory and agent card fetches for requests that run at
      * once, each on a thread of its own. A request that would start one
      * more reports Unverified with reason DirectoryUnavailable, as a
-     * request whose fetch fails does. The tests lower it.
+     * request whose fetch fails does. The read of the registries is not among
+     * them. The tests lower it.
      */
     int maximumFetches = MAXIMUM_FETCHES;
     /**
-     * The most host name lookups that run at once. A lookup can't be
-     * stopped, so the threads that wait on one are bounded as the fetches
-     * are.
+     * The most host name lookups for requests that run at once. A lookup
+     * can't be stopped, so the threads that wait on one are bounded as the
+     * fetches are.
      */
     int maximumLookups = MAXIMUM_LOOKUPS;
 
@@ -84,13 +95,15 @@ final class AgentSignatureConfiguration {
     /** The default for {@link #maximumLookups}. */
     static final int MAXIMUM_LOOKUPS = 16;
     /**
-     * The source of the current time. The tests replace it so that
-     * signatures whose times are fixed can be checked whatever the date.
+     * The source of the current time, which created and expires are compared
+     * with. The tests replace it so that signatures whose times are fixed
+     * can be checked whatever the date.
      */
     Supplier<Instant> clock = Instant::now;
     /**
-     * The time that the keys warned of are remembered by, which setting the
-     * system clock does not change. The tests replace it.
+     * The time that the age of a key directory, a card, a failed fetch,
+     * and a key warned of is measured by, which setting the system clock does
+     * not change. The tests replace it.
      */
     LongSupplier nanoTime = System::nanoTime;
     /**
@@ -98,6 +111,12 @@ final class AgentSignatureConfiguration {
      * name can be given any address.
      */
     DirectoryFetcher.HostResolver hostResolver = InetAddress::getAllByName;
+
+    /**
+     * Whether a fetch may connect to an address that a host name has. The
+     * tests replace it so that they can run a server.
+     */
+    Predicate<InetAddress> addressRule = AddressRule::isAllowed;
 
     /**
      * Refuse a period the element cannot work with, being a negative one
@@ -136,7 +155,7 @@ final class AgentSignatureConfiguration {
                 logger.warn(String.format(
                     Locale.ROOT,
                     Messages.LOG_REGISTRY_IGNORED,
-                    shownAddress(registry)));
+                    DirectoryFetcher.loggableAddress(registry)));
             }
         }
         return Collections.unmodifiableList(result);
@@ -154,7 +173,9 @@ final class AgentSignatureConfiguration {
         }
         try {
             URI uri = new URI(url);
-            if (uri.isAbsolute() && uri.getHost() != null) {
+            if (uri.getHost() != null &&
+                ("http".equalsIgnoreCase(uri.getScheme()) ||
+                    "https".equalsIgnoreCase(uri.getScheme()))) {
                 return uri.getScheme() + "://" + uri.getHost() +
                     (uri.getPort() < 0 ? "" : ":" + uri.getPort()) +
                     (uri.getRawPath() == null ? "" : uri.getRawPath());
@@ -162,20 +183,18 @@ final class AgentSignatureConfiguration {
         } catch (URISyntaxException e) {
             // Cut as text below.
         }
-        // Text that is not an address is cut the same way, at the last '@'
-        // of the authority and at the first '?' or '#'.
+        // Text that is not an address, and has an '@', gives no more than its
+        // scheme. Any other is cut at the first '?' or '#'.
+        if (url.indexOf('@') >= 0) {
+            int scheme = url.indexOf("://");
+            return scheme > 0 && url.substring(0, scheme)
+                .matches("[A-Za-z][A-Za-z0-9+.-]*") ?
+                url.substring(0, scheme) + "://..." : "...";
+        }
         int query = url.indexOf('?');
         int fragment = url.indexOf('#');
         int end = query < 0 ? fragment :
             fragment < 0 ? query : Math.min(query, fragment);
-        String shown = end < 0 ? url : url.substring(0, end);
-        int authority = shown.indexOf("://");
-        int start = authority < 0 ? 0 : authority + 3;
-        int path = shown.indexOf('/', start);
-        int at = shown.lastIndexOf('@', path < 0 ? shown.length() - 1 : path);
-        if (at >= start) {
-            shown = shown.substring(0, start) + shown.substring(at + 1);
-        }
-        return shown;
+        return end < 0 ? url : url.substring(0, end);
     }
 }

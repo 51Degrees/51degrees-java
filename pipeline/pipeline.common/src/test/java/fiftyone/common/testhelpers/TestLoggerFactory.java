@@ -27,13 +27,14 @@ import org.slf4j.Logger;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.junit.Assert.fail;
 
 public final class TestLoggerFactory implements ILoggerFactory {
 
     private final ILoggerFactory internalLoggerFactory;
-    public List<TestLogger> loggers = new ArrayList<>();
+    public List<TestLogger> loggers = new CopyOnWriteArrayList<>();
 
     public TestLoggerFactory(ILoggerFactory internalLoggerFactory) {
         this.internalLoggerFactory = internalLoggerFactory;

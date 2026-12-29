@@ -31,7 +31,8 @@ import java.net.InetAddress;
  * An address is allowed unless the IANA IPv4 and IPv6 Special-Purpose
  * Address Registries mark it as not globally reachable (RFC 6890 sections
  * 2.2.2 and 2.2.3, with globally reachable as RFC 8190 section 2.1 defines
- * it), or it is a multicast address (224.0.0.0/4, ff00::/8). The entry
+ * it), or it is a multicast address (224.0.0.0/4, ff00::/8) or an IPv6
+ * site-local one (fec0::/10, which RFC 3879 deprecates). The entry
  * with the longest prefix that holds the address decides, as both
  * registries' notes say a more specific entry does. An entry whose
  * Globally Reachable column is False, N/A or blank counts as not globally
@@ -120,10 +121,17 @@ final class AddressRule {
     /** The multicast ranges, which are never fetched from. */
     private static final String[] MULTICAST = {"224.0.0.0/4", "ff00::/8"};
 
+    /**
+     * The IPv6 site-local range, which RFC 3879 section 4 deprecates and
+     * the registries do not list.
+     */
+    private static final String SITE_LOCAL = "fec0::/10";
+
     private static final Entry[] IPV4 = entries(IPV4_REGISTRY);
     private static final Entry[] IPV6 = entries(IPV6_REGISTRY);
     private static final Entry[] MULTICAST_ENTRIES = multicast();
 
+    private static final Entry SITE_LOCAL_ENTRY = entry(SITE_LOCAL, false);
     private static final Entry MAPPED = entry("::ffff:0:0/96", false);
     private static final Entry COMPATIBLE = entry("::/96", false);
     private static final Entry NAT64 = entry("64:ff9b::/96", false);
@@ -145,7 +153,8 @@ final class AddressRule {
                 return false;
             }
         }
-        if (isGloballyReachable(bytes) == false) {
+        if (SITE_LOCAL_ENTRY.holds(bytes) ||
+            isGloballyReachable(bytes) == false) {
             return false;
         }
         byte[] carried = carriedIpv4(bytes);

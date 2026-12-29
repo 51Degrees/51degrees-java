@@ -66,6 +66,8 @@ final class FakeHttpClient implements HttpClient {
         String finalUrl;
         /** How long the server takes to answer, in milliseconds. */
         long delayMillis;
+        /** What the server waits for before it answers. */
+        CountDownLatch until = new CountDownLatch(0);
 
         Answer(int status, String contentType, String body) {
             this.status = status;
@@ -84,6 +86,11 @@ final class FakeHttpClient implements HttpClient {
             return this;
         }
 
+        Answer after(CountDownLatch latch) {
+            until = latch;
+            return this;
+        }
+
         Answer redirectedTo(String url) {
             finalUrl = url;
             return this;
@@ -96,11 +103,11 @@ final class FakeHttpClient implements HttpClient {
         new ConcurrentHashMap<>();
     private volatile CountDownLatch held = new CountDownLatch(0);
     private final CountDownLatch stuck = new CountDownLatch(1);
-    private volatile String stuckUrl;
+    /** The addresses held by stick, and whether it is their body. */
+    private final Map<String, Boolean> stuckUrls = new ConcurrentHashMap<>();
     private final AtomicInteger stuckRequests = new AtomicInteger();
     private volatile String failingUrl;
     private volatile Failure failure;
-    private volatile boolean stuckBody;
     private final Map<String, InetAddress[]> names = new ConcurrentHashMap<>();
     private final Map<String, AtomicInteger> lookups =
         new ConcurrentHashMap<>();
@@ -196,13 +203,12 @@ final class FakeHttpClient implements HttpClient {
     }
 
     /**
-     * Hold the response of one address, or its body, until
+     * Hold the response of an address, or its body, until
      * {@link #release()}, whether or not the connection is closed or the
      * thread interrupted, as a client that ignores its time limit does.
      */
     void stick(String url, boolean body) {
-        stuckUrl = url;
-        stuckBody = body;
+        stuckUrls.put(url, body);
     }
 
     /** A way in which a client an application supplied can fail. */
@@ -219,10 +225,11 @@ final class FakeHttpClient implements HttpClient {
     }
 
     private void waitWhileStuck(String url, boolean body) {
-        if (url.equals(stuckUrl) && body == stuckBody) {
+        boolean isStuck = Boolean.valueOf(body).equals(stuckUrls.get(url));
+        if (isStuck) {
             stuckRequests.incrementAndGet();
         }
-        while (url.equals(stuckUrl) && body == stuckBody) {
+        while (isStuck) {
             try {
                 stuck.await();
                 return;
@@ -257,7 +264,8 @@ final class FakeHttpClient implements HttpClient {
     @Override
     public HttpURLConnection connect(URL url) {
         if (fails(url, Failure.CONNECT_THROWS)) {
-            throw new NullPointerException("the client failed");
+            throw new NullPointerException(
+                "the client failed at " + url);
         }
         return fails(url, Failure.NO_CONNECTION) ? null : new Connection(url);
     }
@@ -298,7 +306,7 @@ final class FakeHttpClient implements HttpClient {
                 try {
                     // Wait as a slow server would, until released or until
                     // the fetcher gives up and disconnects.
-                    while (url.toString().equals(stuckUrl) == false &&
+                    while (stuckUrls.containsKey(url.toString()) == false &&
                         held.await(10, TimeUnit.MILLISECONDS) == false) {
                         if (disconnected) {
                             throw new SocketException("Socket closed");
@@ -313,7 +321,8 @@ final class FakeHttpClient implements HttpClient {
                     new Answer(404, "text/plain", "") : found;
                 long end = System.nanoTime() +
                     TimeUnit.MILLISECONDS.toNanos(answer.delayMillis);
-                while (System.nanoTime() < end) {
+                while (System.nanoTime() < end ||
+                    answer.until.getCount() > 0) {
                     if (disconnected) {
                         throw new SocketException("Socket closed");
                     }
@@ -382,7 +391,8 @@ final class FakeHttpClient implements HttpClient {
         public int getResponseCode() throws IOException {
             waitWhileStuck(url.toString(), false);
             if (fails(url, Failure.RESPONSE_THROWS)) {
-                throw new NullPointerException("the client failed");
+                throw new NullPointerException(
+                "the client failed at " + url);
             }
             return answer().status;
         }

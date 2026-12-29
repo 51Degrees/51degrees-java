@@ -37,6 +37,8 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static fiftyone.pipeline.core.Constants.*;
 import static fiftyone.pipeline.engines.Constants.DEFAULT_SESSION_COOKIE_NAME;
@@ -53,17 +55,6 @@ public class ShareUsageTrackerTests {
      * not test expiry, so a slow runner cannot make a repeat count as new.
      */
     private static final long NO_EXPIRY_INTERVAL_MILLIS = 60 * 60 * 1000;
-
-    /**
-     * A short interval, for a test that sleeps past it to test expiry.
-     */
-    private static final long EXPIRY_INTERVAL_MILLIS = 50;
-
-    /**
-     * Added to the wait for an interval to pass, so that a sleep that returns
-     * early or a slow clock cannot leave a repeat inside the interval.
-     */
-    private static final long EXPIRY_MARGIN_MILLIS = 250;
 
     private EvidenceKeyFilter evidenceKeyFilter;
 
@@ -117,47 +108,67 @@ public class ShareUsageTrackerTests {
         assertEquals(1, trackedEvents);
     }
 
-    @Test
-    public void ShareUsageTracker_RepeatEvidence_AfterSessionTimeout() throws InterruptedException {
-        ShareUsageTracker shareUsageTracker = new ShareUsageTracker(
-            new CacheConfiguration(new LruPutCache.Builder(), 1000),
-            EXPIRY_INTERVAL_MILLIS,
-            evidenceKeyFilter);
-        int trackedEvents = 0;
-        for (int i = 0; i < 2; i++) {
-            if (shareUsageTracker.track(data)) {
-                trackedEvents++;
-            }
-
-            // Wait for the interval to pass, with a margin.
-            Thread.sleep(EXPIRY_INTERVAL_MILLIS + EXPIRY_MARGIN_MILLIS);
-        }
-
-        assertEquals(2, trackedEvents);
-    }
-
     /**
-     * A repeat is shared at most once in each interval. Sharing a repeat after
-     * the interval starts a new interval, so a repeat straight after it is not
-     * shared.
+     * A repeat is shared at most once in each interval, by the tracker's own
+     * clock. Sharing a repeat after the interval starts a new interval, so a
+     * repeat before that one has passed is not shared.
      */
     @Test
-    public void ShareUsageTracker_RepeatEvidence_SharedOncePerInterval()
-        throws InterruptedException {
-        long interval = 500;
-        ShareUsageTracker shareUsageTracker = new ShareUsageTracker(
-            new CacheConfiguration(new LruPutCache.Builder(), 1000),
-            interval,
-            evidenceKeyFilter);
+    public void ShareUsageTracker_RepeatEvidence_SharedOncePerInterval() {
+        // The clock of the tracker can start at any number.
+        for (long start : new long[] {-NO_EXPIRY_INTERVAL_MILLIS, 0, 1000}) {
+            AtomicLong now = new AtomicLong(start);
+            ShareUsageTracker tracker = tracker();
+            tracker.clock = now::get;
 
-        assertTrue(shareUsageTracker.track(data),
-            "New evidence was not shared.");
-        Thread.sleep(interval + EXPIRY_MARGIN_MILLIS);
-        assertTrue(shareUsageTracker.track(data),
-            "A repeat after the interval was not shared.");
-        assertFalse(shareUsageTracker.track(data),
-            "A repeat straight after a repeat was shared was also shared, " +
-                "so the time it was shared was not stored.");
+            assertTrue(tracker.track(data));
+            now.addAndGet(NO_EXPIRY_INTERVAL_MILLIS - 1);
+            assertFalse(tracker.track(data));
+            now.incrementAndGet();
+            assertTrue(tracker.track(data));
+            now.addAndGet(NO_EXPIRY_INTERVAL_MILLIS - 1);
+            assertFalse(tracker.track(data));
+            now.incrementAndGet();
+            assertTrue(tracker.track(data));
+        }
+    }
+
+    /** Setting the time of the system doesn't change the tracker's clock. */
+    @Test
+    public void ShareUsageTracker_OwnClock_IsTheElapsedTime() {
+        long before = TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
+        long time = tracker().clock.getAsLong();
+        long after = TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
+
+        assertTrue(before <= time && time <= after);
+    }
+
+    /** A tracker that extends this one can give a Date of its own. */
+    @Test
+    public void ShareUsageTracker_OwnDate_IsReadByTheTimeOfTheSystem() {
+        Date shared = new Date();
+        ShareUsageTracker tracker = new ShareUsageTracker(
+            new CacheConfiguration(new LruPutCache.Builder(), 1000),
+            NO_EXPIRY_INTERVAL_MILLIS,
+            evidenceKeyFilter) {
+            @Override
+            protected Date newValue(FlowData data) {
+                return shared;
+            }
+        };
+
+        assertTrue(tracker.track(data));
+        assertFalse(tracker.track(data));
+        shared.setTime(shared.getTime() - NO_EXPIRY_INTERVAL_MILLIS);
+        assertTrue(tracker.track(data));
+        assertFalse(tracker.track(data));
+    }
+
+    private ShareUsageTracker tracker() {
+        return new ShareUsageTracker(
+            new CacheConfiguration(new LruPutCache.Builder(), 1000),
+            NO_EXPIRY_INTERVAL_MILLIS,
+            evidenceKeyFilter);
     }
 
     @Test

@@ -30,9 +30,13 @@ import fiftyone.pipeline.core.data.AccessiblePropertyMetaData;
 import fiftyone.pipeline.core.data.EvidenceKeyFilter;
 import fiftyone.pipeline.core.data.EvidenceKeyFilterWhitelist;
 import fiftyone.pipeline.core.data.FlowData;
+import fiftyone.pipeline.core.data.PassedOnEvidence;
 import fiftyone.pipeline.core.data.SealedHumanConfidence;
+import fiftyone.pipeline.core.data.TryGetResult;
 import fiftyone.pipeline.core.data.factories.ElementDataFactory;
 import fiftyone.pipeline.core.exceptions.PropertyNotLoadedException;
+import fiftyone.pipeline.core.flowelements.FlowElement;
+import fiftyone.pipeline.core.flowelements.ParallelElements;
 import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.engines.caching.FlowCache;
 import fiftyone.pipeline.engines.data.AspectPropertyMetaData;
@@ -46,6 +50,8 @@ import org.json.JSONObject;
 import org.slf4j.Logger;
 
 import java.io.IOException;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.io.UnsupportedEncodingException;
 import java.net.HttpURLConnection;
 import java.net.MalformedURLException;
@@ -61,7 +67,6 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -115,6 +120,24 @@ public class CloudRequestEngineDefault
     };
 
     /**
+     * A header that is not sent, matched as the whole key, because the
+     * request-method that is sent is server.request-method.
+     */
+    private static final String REQUEST_METHOD_HEADER =
+        "header.request-method";
+
+    /**
+     * Evidence keys that say how the request reached this server. They are
+     * sent only where the cloud service lists them.
+     */
+    private static final Set<String> CONNECTION_KEYS =
+        Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+            "server.request-scheme",
+            "header.forwarded",
+            "header.x-origin-proto",
+            "header.x-forwarded-proto")));
+
+    /**
      * Evidence keys sent only where a Flow Element in the Pipeline accepts
      * the key, matched without regard to case as the whole key or after a
      * '.'. The cloud service needs them to create a 51Did from a hashed
@@ -154,9 +177,6 @@ public class CloudRequestEngineDefault
     /** The form field the kept transaction is sent as. */
     private static final String TRANSACTION_FIELD = "transaction";
 
-    /** What replaces a sealed result, transaction or key in a message. */
-    private static final String HIDDEN = "[hidden]";
-
     /** The transactions given to pages and not yet used. */
     private final HumanConfidencePages humanConfidencePages =
         new HumanConfidencePages();
@@ -189,11 +209,32 @@ public class CloudRequestEngineDefault
         Collections.unmodifiableSet(new HashSet<>(
             Arrays.asList("humanconfidence", "transaction", "challenge")));
 
+    /** Gives the keys that {@link #getCacheKeyFilter()} describes. */
+    private final EvidenceKeyFilter cacheKeyFilter = new EvidenceKeyFilter() {
+        @Override
+        public boolean include(String key) {
+            EvidenceKeyFilter accepted = getEvidenceKeyFilter();
+            return accepted.include(key) && isSent(key, accepted);
+        }
+
+        @Override
+        public Integer order(String key) {
+            return include(key) ? getEvidenceKeyFilter().order(key) : null;
+        }
+
+        @Override
+        public Object getDataKeyValue(String key, Object value) {
+            return PassedOnEvidence.valueOf(key, value);
+        }
+    };
+
     private HttpClient httpClient;
 
     private String endPoint;
     private String resourceKey;
     private String licenseKey;
+    /** Hides the License Key, in a message and in an answer. */
+    private final HiddenText licenseKeyHidden;
     private String propertiesEndpoint;
     private String evidenceKeysEndpoint;
     private String cloudRequestOrigin;
@@ -553,6 +594,7 @@ public class CloudRequestEngineDefault
         this.endPoint = endPoint;
         this.resourceKey = resourceKey;
         this.licenseKey = licenseKey;
+        this.licenseKeyHidden = new HiddenText(licenseKey);
         this.propertiesEndpoint = propertiesEndpoint;
         this.evidenceKeysEndpoint = evidenceKeysEndpoint;
         this.httpClient = httpClient;
@@ -651,6 +693,17 @@ public class CloudRequestEngineDefault
     }
 
     /**
+     * The accepted Evidence that the request carries, as
+     * {@link #isSent(String, EvidenceKeyFilter)} says, so that requests which
+     * send the same values have the same cache key.
+     * @return the Evidence that makes the cache key
+     */
+    @Override
+    public EvidenceKeyFilter getCacheKeyFilter() {
+        return cacheKeyFilter;
+    }
+
+    /**
      * The products the resource key gives access to, from the
      * accessibleproperties request, which the builder makes when it builds
      * the engine. After a failure at build that can pass this is null until
@@ -693,8 +746,9 @@ public class CloudRequestEngineDefault
      */
     public void discover() {
         List<RuntimeException> failures;
+        Set<Throwable> fromClient = newClientErrors();
         synchronized (discoveryLock) {
-            failures = fetchMissing();
+            failures = fetchMissing(fromClient);
         }
         if (failures.isEmpty()) {
             return;
@@ -705,11 +759,197 @@ public class CloudRequestEngineDefault
                 throw definitive;
             }
         }
-        RuntimeException first = failures.get(0);
-        for (int i = 1; i < failures.size(); i++) {
-            first.addSuppressed(failures.get(i));
+        if (failures.stream().allMatch(failure ->
+                fromClient.contains(failure) == false &&
+                isAnswerError(failure))) {
+            RuntimeException first = failures.get(0);
+            addSuppressed(first, failures);
+            logger.warn(MessageDiscoveryDeferred, first);
+        } else {
+            logger.warn(MessageDiscoveryDeferred + "\n" +
+                licenseKeyHidden.hide(failures.stream()
+                    .map(failure -> errorText(failure))
+                    .collect(Collectors.joining("\n"))));
         }
-        logger.warn(MessageDiscoveryDeferred, first);
+    }
+
+    /**
+     * Add the failures after the first to it as suppressed ones, leaving out
+     * any that is the first again, as where an HTTP client throws the same
+     * object for both requests.
+     */
+    private static void addSuppressed(
+        Throwable first,
+        List<RuntimeException> failures) {
+        for (int i = 1; i < failures.size(); i++) {
+            if (failures.get(i) != first) {
+                first.addSuppressed(failures.get(i));
+            }
+        }
+    }
+
+    /**
+     * Whether a failure is an error this engine made from an answer of the
+     * cloud service, with the values already left out. The failure of an HTTP
+     * client, or one that holds it, is not.
+     */
+    private boolean isAnswerError(Throwable failure) {
+        if (failure.getClass() == AggregateException.class) {
+            return failure.getCause() == null &&
+                Arrays.stream(failure.getSuppressed())
+                    .allMatch(this::isAnswerError);
+        }
+        if (failure.getClass() != CloudRequestException.class ||
+            failure.getSuppressed().length > 0 ||
+            (failure.getCause() != null &&
+                failure.getCause().getClass() != JSONException.class)) {
+            return false;
+        }
+        String text = errorText(failure);
+        return text.equals(licenseKeyHidden.hide(text));
+    }
+
+    /**
+     * What a failure says, for a message of the engine's own error, with the
+     * License Key hidden.
+     * @param failure the failure
+     * @param hidden hides the values
+     * @return the text, or null where it says nothing or can't be read
+     */
+    private static String message(Throwable failure, HiddenText hidden) {
+        try {
+            return hidden.hide(failure.getMessage());
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
+    /**
+     * As {@link #message(Throwable, HiddenText)}, with the type of the
+     * failure.
+     */
+    private String described(Throwable failure) {
+        try {
+            return licenseKeyHidden.hide(failure.toString());
+        } catch (Throwable e) {
+            return failure.getClass().getName();
+        }
+    }
+
+    /**
+     * The text of a log entry about an error in the Flow Data, with the
+     * License Key, the sealed result, and the transaction left out, whichever
+     * element recorded the error. The transaction is the one kept for the
+     * request's page, whether or not it is sent, and any in the Evidence.
+     * The places of the License Key of every Cloud Request Engine in the
+     * Pipeline are found first.
+     * @param text the text of the error
+     * @param data the Flow Data the error is recorded in
+     * @param error the error
+     * @param element the element that recorded the error
+     * @return the text, or a fixed one where the values can't be left out
+     */
+    @Override
+    protected String errorLogText(
+        String text,
+        FlowData data,
+        Throwable error,
+        FlowElement<?, ?> element) {
+        try {
+            return hiddenFor(data).hide(text);
+        } catch (Throwable e) {
+            return NOT_PRINTED;
+        }
+    }
+
+    /**
+     * What hides the License Key of every Cloud Request Engine in the
+     * Pipeline, whose places are found first, then every sealed result,
+     * transaction, and challenge in the Evidence, and the transaction any of
+     * those engines keeps for the request's page. No transaction is taken.
+     */
+    private HiddenText hiddenFor(FlowData data) {
+        List<CloudRequestEngineDefault> engines = requestEngines(data);
+        if (engines.contains(this) == false) {
+            engines.add(this);
+        }
+        HiddenText hidden = licenseKeyHidden;
+        List<String> values = valuesToHide(data);
+        String page = pageId(data);
+        for (CloudRequestEngineDefault engine : engines) {
+            hidden = hidden.withKeysOf(engine.licenseKeyHidden);
+            // The kept one is read first, as the request has it before it is
+            // taken.
+            values.add(engine.humanConfidencePages.peek(page));
+            TryGetResult<CloudRequestData> result =
+                data.tryGetValue(engine.getTypedDataKey());
+            if (result.hasValue()) {
+                CloudRequestDataInternal request = result.getValue();
+                values.add(request.getTransaction());
+            }
+        }
+        return hidden.and(values);
+    }
+
+    /**
+     * Every Cloud Request Engine in the Pipeline, the members of parallel
+     * groups included.
+     */
+    static List<CloudRequestEngineDefault> requestEngines(FlowData data) {
+        List<CloudRequestEngineDefault> engines = new ArrayList<>();
+        if (data.getPipeline() != null) {
+            addRequestEngines(data.getPipeline().getFlowElements(), engines);
+        }
+        return engines;
+    }
+
+    private static void addRequestEngines(
+        List<FlowElement<?, ?>> elements,
+        List<CloudRequestEngineDefault> engines) {
+        for (FlowElement<?, ?> element : elements) {
+            if (element instanceof CloudRequestEngineDefault) {
+                engines.add((CloudRequestEngineDefault) element);
+            } else if (element instanceof ParallelElements) {
+                addRequestEngines(
+                    ((ParallelElements) element).getFlowElements(), engines);
+            }
+        }
+    }
+
+    /**
+     * The page id in the Evidence, or in the view of the web request in it.
+     */
+    private static String pageId(FlowData data) {
+        Map<String, Object> evidence = data.getEvidence().asKeyMap();
+        String id = evidenceValue(evidence, HUMAN_CONFIDENCE_PAGE_EVIDENCE);
+        return id == null ?
+            evidenceValue(
+                webRequest(evidence), HUMAN_CONFIDENCE_PAGE_EVIDENCE) :
+            id;
+    }
+
+    /**
+     * The view of the web request the web integration adds to the Evidence,
+     * or an empty map.
+     */
+    private static Map<?, ?> webRequest(Map<String, Object> evidence) {
+        Object request = evidence.get(HTTP_REQUEST_KEY);
+        return request instanceof Map ?
+            (Map<?, ?>) request :
+            Collections.emptyMap();
+    }
+
+    /**
+     * Every sealed result, transaction, and challenge in the Evidence, and in
+     * the view of the web request in it.
+     * @param data the Flow Data
+     * @return the values, in a list the caller can add to
+     */
+    static List<String> valuesToHide(FlowData data) {
+        Map<String, Object> evidence = data.getEvidence().asKeyMap();
+        List<String> values = valuesToHideIn(evidence);
+        values.addAll(valuesToHideIn(webRequest(evidence)));
+        return values;
     }
 
     /**
@@ -757,16 +997,26 @@ public class CloudRequestEngineDefault
      * holding {@link #discoveryLock}.
      * @return the failures, the evidence keys' first, or an empty list
      */
-    private List<RuntimeException> fetchMissing() {
+    /**
+     * @param fromClient is given each error that the caller's own HTTP client
+     * threw, which goes to the caller as it is
+     */
+    private List<RuntimeException> fetchMissing(Set<Throwable> fromClient) {
         List<RuntimeException> failures = new ArrayList<>();
         CompletableFuture<Void> evidenceKeys =
             evidenceKeyFilter.isKnown() ?
                 CompletableFuture.<Void>completedFuture(null) :
-                CompletableFuture.runAsync(this::fetchEvidenceKeys, requests);
+                CompletableFuture.runAsync(() -> {
+                    try {
+                        fetchEvidenceKeys(fromClient);
+                    } catch (RuntimeException e) {
+                        throw new RequestFailure(null, e);
+                    }
+                }, requests);
         RuntimeException properties = null;
         if (publicProperties == null) {
             try {
-                fetchPublicProperties();
+                fetchPublicProperties(fromClient);
             } catch (RuntimeException e) {
                 properties = e;
             }
@@ -851,7 +1101,7 @@ public class CloudRequestEngineDefault
         } catch (CompletionException e) {
             Throwable failure = e.getCause();
             if (making == false) {
-                countFailure(failure);
+                countFailure(e);
             }
             if (failure instanceof Error) {
                 throw (Error) failure;
@@ -862,7 +1112,7 @@ public class CloudRequestEngineDefault
             if (failure instanceof RuntimeException) {
                 throwFailure((RuntimeException) failure);
             }
-            throw new CloudRequestException(failure.toString(), failure);
+            throw new CloudRequestException(described(failure), failure);
         }
     }
 
@@ -873,33 +1123,35 @@ public class CloudRequestEngineDefault
      * @param current the attempt
      */
     private void makeAttempt(CompletableFuture<Void> current) {
-        Throwable first = null;
+        RequestFailure failed = null;
         try {
-            List<RuntimeException> failures = fetchMissing();
+            Set<Throwable> fromClient = newClientErrors();
+            List<RuntimeException> failures = fetchMissing(fromClient);
             if (failures.isEmpty() == false) {
-                first = failures.get(0);
-                for (int i = 1; i < failures.size(); i++) {
-                    first.addSuppressed(failures.get(i));
-                }
+                RuntimeException first = failures.get(0);
+                failed = new RequestFailure(null, first);
+                // Nothing is added to an error of the caller's own.
+                addSuppressed(
+                    fromClient.contains(first) ? failed : first, failures);
             }
         } catch (Throwable e) {
             // Anything thrown, including a checked exception that an HTTP
             // client throws without declaring it, is the attempt's failure,
             // so that no waiting request takes it for success.
-            first = e;
+            failed = new RequestFailure(null, e);
         }
         try {
-            if (first != null) {
-                countFailure(first);
+            if (failed != null) {
+                countFailure(failed);
             }
         } finally {
             synchronized (discoveryLock) {
                 attempt = null;
             }
-            if (first == null) {
+            if (failed == null) {
                 current.complete(null);
             } else {
-                current.completeExceptionally(first);
+                current.completeExceptionally(failed);
             }
         }
     }
@@ -913,11 +1165,14 @@ public class CloudRequestEngineDefault
      * failed attempt counts, so a busy engine starts the recovery period
      * after one failed attempt, and a quiet one once
      * {@link #failuresToEnterRecovery} requests have failed.
-     * @param failure the failure, with the attempt's other failures
-     *                suppressed in it
+     * @param failed carries the failure as its cause, with the attempt's
+     *               other failures suppressed in one of the two
      */
-    private void countFailure(Throwable failure) {
-        if (recoverySeconds <= 0 || signalsTrouble(failure) == false) {
+    private void countFailure(CompletionException failed) {
+        Throwable failure = failed.getCause();
+        if (recoverySeconds <= 0 || signalsTrouble(failure) == false ||
+            Arrays.stream(failed.getSuppressed()).allMatch(
+                CloudRequestEngineDefault::statusSignalsTrouble) == false) {
             return;
         }
         synchronized (discoveryLock) {
@@ -1016,14 +1271,13 @@ public class CloudRequestEngineDefault
         }
         long left = held.untilNanos - System.nanoTime();
         if (left > 0) {
+            String text = message(held.failure, licenseKeyHidden);
             throw new HeldBackException(
                 String.format(
                     Locale.ROOT,
                     MessageDiscoveryHeldBack,
                     left / NANOS_PER_SECOND,
-                    held.failure.getMessage() == null ?
-                        held.failure.toString() :
-                        held.failure.getMessage()),
+                    text == null ? described(held.failure) : text),
                 held.failure);
         }
     }
@@ -1091,20 +1345,23 @@ public class CloudRequestEngineDefault
      * A request with Evidence named humanconfidence, under any key, whose
      * value is neither empty nor only white space, is neither served from
      * nor stored in the cache, because a sealed result redeems once. See
-     * the caching specification, "Values created for one request". Nor is a
-     * request whose Evidence lacks a value this engine sends all the same,
+     * the caching specification, "Values created for one request". Nor is one
+     * with any other value that its log entries leave out, being a
+     * transaction, a challenge, or the page id of a transaction that is kept.
+     * Nor is a request whose Evidence lacks a value this engine sends all the same,
      * being one {@link #missingWebRequestEvidence(FlowData)} gives, because
      * the cache key is made from the Evidence alone. Nor is one processed
      * before the accepted keys are known, because its key would hold none of
      * its Evidence.
      * @param flowData the Flow Data being processed
-     * @return false where the Evidence holds a humanconfidence value or
+     * @return false where the Evidence holds a value made for one request or
      * lacks an accepted value of the web request
      */
     @Override
     protected boolean isCacheUsed(FlowData flowData) {
         return holdsHumanConfidence(
                 flowData.getEvidence().asKeyMap()) == false &&
+            hiddenFor(flowData).hidesOtherValues() == false &&
             (evidenceKeysDeferred == false || (evidenceKeyFilter.isKnown() &&
                 missingWebRequestEvidence(flowData).isEmpty()));
     }
@@ -1183,15 +1440,28 @@ public class CloudRequestEngineDefault
     /**
      * Sets the results cache, which never serves or stores the answer to a
      * request carrying a session id, a sequence, a JA4 or HTTP/2 settings,
-     * because that answer is made for one visitor. See
-     * {@link PageIterationAwareCache}.
+     * because that answer is made for one visitor, or a value whose name the
+     * cloud service lists, or starts 51D_, under a key the engine does not
+     * accept. See {@link PageIterationAwareCache}.
      * @param cache the cache
      */
     @Override
     public void setCache(FlowCache cache) {
         super.setCache(new PageIterationAwareCache(
             cache,
-            this::servableResponse));
+            this::servableResponse,
+            this::skipsCacheFor));
+    }
+
+    /**
+     * Whether an Evidence key has the name of a key the cloud service lists,
+     * or one that starts 51D_, and is not a key the engine accepts.
+     * @param key the Evidence key
+     * @return true if the cache leaves a request with the key alone
+     */
+    private boolean skipsCacheFor(String key) {
+        return evidenceKeyFilter.hasListedName(key) &&
+            getEvidenceKeyFilter().include(key) == false;
     }
 
     /**
@@ -1502,17 +1772,23 @@ public class CloudRequestEngineDefault
         // neither the sealed result nor any transaction is sent, and the
         // Human Confidence element gives Medium.
         String transaction = null;
-        List<String> hidden = valuesNeverShown(evidence);
-        if (holdsSealedResult(evidence)) {
-            if (hasLicenseKey()) {
-                transaction = humanConfidencePages.take(
-                    evidenceValue(evidence, HUMAN_CONFIDENCE_PAGE_EVIDENCE));
-            }
+        String page = evidenceValue(evidence, HUMAN_CONFIDENCE_PAGE_EVIDENCE);
+        String kept = humanConfidencePages.peek(page);
+        // From all the Evidence, and before the transaction is taken.
+        final HiddenText hidden = hiddenFor(data);
+        if (holdsSealedResult(evidence) && hasLicenseKey() && kept != null) {
+            // Set before it is taken, for the text of a log entry.
+            request.setTransaction(kept);
+            transaction = humanConfidencePages.take(page);
             if (transaction != null) {
                 request.setRedeeming();
             }
-            hidden.add(transaction);
         }
+
+        // The answer keeps its Properties as they came. The reason one has no
+        // value has the same values left out as a log entry of this request.
+        final HiddenText hiddenInAnswer =
+            licenseKeyHidden.withValuesOf(hidden);
 
         byte[] content = getContent(
             evidence, data.getEvidenceKeyFilter(), transaction, hidden);
@@ -1525,42 +1801,54 @@ public class CloudRequestEngineDefault
 
         // The request is built from the Flow Data above. The task holds only
         // the request, and readers of the JSON response wait for it.
-        final List<String> hide = hidden;
         request.setJsonResponseTask(
             CompletableFuture.supplyAsync(
-                () -> send(connection, headers, content, hide), requests));
+                () -> send(
+                    connection, headers, content, hidden, hiddenInAnswer),
+                requests));
     }
 
     /**
-     * The values no message may hold on this request, being the License
-     * Key and the value of each Evidence named humanconfidence,
-     * transaction or challenge, under any prefix. The cloud's text can
-     * quote any of them.
+     * The values to hide on this request, as well as the License Key, being
+     * the value of each Evidence named humanconfidence, transaction, or
+     * challenge, under any prefix and in any letter case. A value that can't
+     * be read as text is skipped.
      */
-    private List<String> valuesNeverShown(Map<String, Object> evidence) {
-        List<String> values = new ArrayList<>(getLicenseKeys());
-        for (Map.Entry<String, Object> entry : evidence.entrySet()) {
-            if (HIDDEN_FIELDS.contains(
-                    keySuffix(entry.getKey()).toLowerCase(Locale.ROOT)) &&
-                entry.getValue() != null) {
-                values.add(entry.getValue().toString());
+    private static List<String> valuesToHideIn(Map<?, ?> evidence) {
+        List<String> values = new ArrayList<>();
+        for (Map.Entry<?, ?> entry : evidence.entrySet()) {
+            if (entry.getKey() instanceof String &&
+                HIDDEN_FIELDS.contains(keySuffix((String) entry.getKey())
+                    .toLowerCase(Locale.ROOT))) {
+                values.add(textOf(entry.getValue()));
             }
         }
         return values;
     }
 
+    /** An Evidence value as text, or null where it can't be read as text. */
+    private static String textOf(Object value) {
+        try {
+            return value == null ? null : value.toString();
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
     /**
      * The value of an Evidence key, found without regard to case.
-     * @return the value, or null where there is none or it is empty
+     * @return the value, or null where there is none, it is empty, or it
+     * can't be read as text
      */
     private static String evidenceValue(
-        Map<String, Object> evidence,
+        Map<?, ?> evidence,
         String key) {
-        for (Map.Entry<String, Object> entry : evidence.entrySet()) {
-            if (key.equalsIgnoreCase(entry.getKey()) &&
+        for (Map.Entry<?, ?> entry : evidence.entrySet()) {
+            if (entry.getKey() instanceof String &&
+                key.equalsIgnoreCase((String) entry.getKey()) &&
                 entry.getValue() != null) {
-                String value = entry.getValue().toString();
-                return value.isEmpty() ? null : value;
+                String value = textOf(entry.getValue());
+                return value == null || value.isEmpty() ? null : value;
             }
         }
         return null;
@@ -1576,72 +1864,25 @@ public class CloudRequestEngineDefault
     }
 
     /**
-     * The message with each value replaced, as written and as encoded in a
-     * URL. No message holds the License Key, and on a request that carries
-     * a sealed result none holds the sealed result or the transaction, not
-     * even in part. See the Human Confidence specification, "What a
-     * package never exposes".
-     */
-    private static String hide(String message, List<String> values) {
-        if (message == null || values == null) {
-            return message;
-        }
-        String result = message;
-        List<String> longestFirst = new ArrayList<>();
-        // A value that is empty or only white space is no sealed result,
-        // transaction or key, so the message's white space is left as is.
-        for (String value : values) {
-            if (SealedHumanConfidence.isNullOrWhiteSpace(value) == false) {
-                longestFirst.add(value);
-            }
-        }
-        longestFirst.sort((a, b) -> b.length() - a.length());
-        for (String value : longestFirst) {
-            result = result.replace(value, HIDDEN);
-            try {
-                String encoded = URLEncoder.encode(value, "UTF-8");
-                result = result.replace(encoded, HIDDEN);
-                result = result.replace(lowerCaseEscapes(encoded), HIDDEN);
-            } catch (UnsupportedEncodingException e) {
-                throw new IllegalStateException(e);
-            }
-        }
-        return result;
-    }
-
-    /**
-     * The URL encoded text with each escape in lower case, as some
-     * services write them.
-     */
-    private static String lowerCaseEscapes(String encoded) {
-        Matcher escape = URL_ESCAPE.matcher(encoded);
-        StringBuffer result = new StringBuffer(encoded.length());
-        while (escape.find()) {
-            escape.appendReplacement(
-                result, escape.group().toLowerCase(Locale.ROOT));
-        }
-        escape.appendTail(result);
-        return result.toString();
-    }
-
-    private static final Pattern URL_ESCAPE = Pattern.compile("%[0-9A-F]{2}");
-
-    /**
      * Send a built request and check its response, as the task behind the
-     * JSON response. Never reads the Flow Data.
+     * JSON response. Never reads the Flow Data. An error of the caller's
+     * own HTTP client is passed on as it is.
      */
     private String send(
         HttpURLConnection connection,
         Map<String, String> headers,
         byte[] content,
-        List<String> hidden) {
+        HiddenText hidden,
+        HiddenText hiddenInAnswer) {
         try {
             String response = httpClient.postData(connection, headers, content);
             validateResponse(response, connection, true, hidden);
             reportPropertiesNotCovered(response);
-            return response;
-        } catch (IOException e) {
-            throw new CompletionException(e);
+            // The response is kept with the License Key hidden, and with the
+            // request's other values hidden in its reasons.
+            return hiddenInAnswer.hideInJson(response);
+        } catch (Throwable e) {
+            throw new RequestFailure(message(e, hidden), e);
         }
     }
 
@@ -1713,7 +1954,7 @@ public class CloudRequestEngineDefault
      * @param evidence the Evidence the request is built from
      * @param accepted the Evidence key filter of the Pipeline
      * @param transaction the transaction kept for the page, or null
-     * @param hidden the values no message may hold, or null
+     * @param hidden hides the values
      * @return form content for a POST request
      * @throws UnsupportedEncodingException
      */
@@ -1721,7 +1962,7 @@ public class CloudRequestEngineDefault
         Map<String, Object> evidence,
         EvidenceKeyFilter accepted,
         String transaction,
-        List<String> hidden) throws UnsupportedEncodingException {
+        HiddenText hidden) throws UnsupportedEncodingException {
 
         boolean sealed = holdsSealedResult(evidence);
         Map<String, Object> formData = getFormData(evidence, accepted, hidden);
@@ -1858,7 +2099,9 @@ public class CloudRequestEngineDefault
      */
     Map<String, Object> getFormData(FlowData flowData) {
         return getFormData(
-            requestEvidence(flowData), flowData.getEvidenceKeyFilter(), null);
+            requestEvidence(flowData),
+            flowData.getEvidenceKeyFilter(),
+            licenseKeyHidden);
     }
 
     /**
@@ -1866,13 +2109,13 @@ public class CloudRequestEngineDefault
      * none of the values given.
      * @param requestEvidence the Evidence the request is built from
      * @param accepted the Evidence key filter of the Pipeline
-     * @param hidden the values no message may hold, or null
+     * @param hidden hides the values
      * @return the form fields to send
      */
     private Map<String, Object> getFormData(
         Map<String, Object> requestEvidence,
         EvidenceKeyFilter accepted,
-        List<String> hidden) {
+        HiddenText hidden) {
         // Where any Evidence is named humanconfidence, Evidence named
         // transaction or challenge is left out, so the call holds no
         // transaction taken from the request. Only a sealed result in
@@ -1888,7 +2131,9 @@ public class CloudRequestEngineDefault
                     keySuffix(key).toLowerCase(Locale.ROOT)) == false) &&
                 (isHumanConfidence(key) == false || (sealedInQuery &&
                     SEALED_HUMAN_CONFIDENCE_EVIDENCE.equalsIgnoreCase(key)))) {
-                evidence.put(key, entry.getValue());
+                evidence.put(
+                    key,
+                    PassedOnEvidence.valueOf(key, entry.getValue()));
             }
         }
         Map<String, Object> formData =
@@ -1916,8 +2161,9 @@ public class CloudRequestEngineDefault
      * Whether Evidence is sent to the cloud service. Keys the service does
      * not list as accepted and keys with no prefix are sent, apart from the
      * web request, a key whose {@link #keySuffix(String)} is
-     * {@link #HUMAN_CONFIDENCE_PAGE_FIELD} or in {@link #ENGINE_FIELDS}, and
-     * a key that usage sharing never shares, as
+     * {@link #HUMAN_CONFIDENCE_PAGE_FIELD} or in {@link #ENGINE_FIELDS},
+     * {@link #REQUEST_METHOD_HEADER}, a key in {@link #CONNECTION_KEYS} that
+     * the service does not list, and a key that usage sharing never shares, as
      * {@link #isShareable(String, EvidenceKeyFilter)} decides, compared
      * without regard to case.
      * @param key the Evidence key
@@ -1926,6 +2172,9 @@ public class CloudRequestEngineDefault
      */
     private boolean isSent(String key, EvidenceKeyFilter accepted) {
         return HTTP_REQUEST_KEY.equalsIgnoreCase(key) == false &&
+            REQUEST_METHOD_HEADER.equalsIgnoreCase(key) == false &&
+            (CONNECTION_KEYS.contains(key.toLowerCase(Locale.ROOT)) == false ||
+                evidenceKeyFilter.include(key)) &&
             HUMAN_CONFIDENCE_PAGE_FIELD.equalsIgnoreCase(
                 keySuffix(key)) == false &&
             ENGINE_FIELDS.contains(
@@ -1936,7 +2185,7 @@ public class CloudRequestEngineDefault
     /**
      * Whether usage sharing can share the Evidence, by the rules that hold
      * whatever its configuration. A key in {@link #NEVER_SHARED_KEYS} never
-     * is, and a key in {@link #ACCEPTED_ONLY_KEYS} is only when a Flow
+     * is, nor one that {@link PassedOnEvidence} leaves out, and a key in {@link #ACCEPTED_ONLY_KEYS} is only when a Flow
      * Element in the Pipeline accepts it. A cookie is only when its name starts 51D_, and a query value
      * only when its name starts 51D_ or a Flow Element in the Pipeline
      * accepts it. Every other key, headers other than Cookie included, is.
@@ -1949,6 +2198,10 @@ public class CloudRequestEngineDefault
     private static boolean isShareable(
         String key,
         EvidenceKeyFilter accepted) {
+        if (PassedOnEvidence.isNeverPassedOn(key) ||
+            PassedOnEvidence.isCredentials(key)) {
+            return false;
+        }
         String lowerKey = key.toLowerCase(Locale.ROOT);
         for (String neverShared : NEVER_SHARED_KEYS) {
             if (matchesKey(lowerKey, neverShared)) {
@@ -2022,13 +2275,13 @@ public class CloudRequestEngineDefault
      * @param allEvidence all the Evidence being sent. This is used to
      *                    report which evidence keys are conflicting
      * @param evidence evidence to add to the form data
-     * @param hidden the values the conflict warning may not hold, or null
+     * @param hidden hides the values in the conflict warning
      */
     private void addFormData(
         Map<String, Object> formData,
         Map<String, Object> allEvidence,
         Map<String, Object> evidence,
-        List<String> hidden) {
+        HiddenText hidden) {
 
         // Lowest precedence first, so a later key replaces an earlier one.
         // Other prefixes are compared as prefixes, in lower case, then the
@@ -2080,7 +2333,7 @@ public class CloudRequestEngineDefault
                             evidenceKey,
                             shown(evidenceKey, evidence.get(evidenceKey)),
                             conflictStr.toString());
-                    logger.warn(hide(warningMessage, hidden));
+                    logger.warn(hidden.hide(warningMessage));
                 }
                 // Replace the existing field, name and value, so the name
                 // sent is the winning key's.
@@ -2229,20 +2482,35 @@ public class CloudRequestEngineDefault
             (path == null ? "" : path);
     }
 
-    /**
-     * The license key sent with each request, and each key in it when it
-     * holds several separated by '|', to mask in messages.
-     */
-    private List<String> getLicenseKeys() {
-        List<String> keys = new ArrayList<>();
-        if (licenseKey != null && licenseKey.isEmpty() == false) {
-            keys.add(licenseKey);
-            keys.addAll(Arrays.asList(licenseKey.split(Pattern.quote("|"))));
-        }
-        return keys;
+    /** A call of the caller's own HTTP client. */
+    private interface ClientCall<T> {
+        T make() throws IOException;
     }
 
-    private void fetchPublicProperties() throws CloudRequestException, AggregateException, PropertyNotLoadedException {
+    /** A set that finds an error by being the same object. */
+    private static Set<Throwable> newClientErrors() {
+        return Collections.synchronizedSet(
+            Collections.newSetFromMap(new IdentityHashMap<>()));
+    }
+
+    /**
+     * Make a call of the caller's own HTTP client.
+     * @param errors is given an unchecked error the client threw
+     * @param call the call
+     * @return what the client answered
+     */
+    private static <T> T fromClient(
+        Set<Throwable> errors,
+        ClientCall<T> call) throws IOException {
+        try {
+            return call.make();
+        } catch (RuntimeException e) {
+            errors.add(e);
+            throw e;
+        }
+    }
+
+    private void fetchPublicProperties(Set<Throwable> fromClient) throws CloudRequestException, AggregateException, PropertyNotLoadedException {
         try {
             String jsonResult;
 
@@ -2257,26 +2525,43 @@ public class CloudRequestEngineDefault
                 headers.put(
                     "Content-Type", "application/x-www-form-urlencoded");
                 headers.put("Content-Length", Integer.toString(content.length));
-                HttpURLConnection connection =
-                    open(propertiesEndpoint.trim());
-                jsonResult = httpClient.postData(connection, headers, content);
+                HttpURLConnection connection = fromClient(
+                    fromClient, () -> open(propertiesEndpoint.trim()));
+                jsonResult = fromClient(
+                    fromClient,
+                    () -> httpClient.postData(connection, headers, content));
                 validateResponse(jsonResult, connection);
             } else {
-                HttpURLConnection connection = open(
-                    propertiesEndpoint.trim() + "?Resource=" + resourceKey);
-                jsonResult = httpClient.getResponseString(connection, headers);
+                HttpURLConnection connection = fromClient(
+                    fromClient,
+                    () -> open(propertiesEndpoint.trim() +
+                        "?Resource=" + resourceKey));
+                jsonResult = fromClient(
+                    fromClient,
+                    () -> httpClient.getResponseString(connection, headers));
                 validateResponse(jsonResult, connection);
             }
 
             if (jsonResult.isEmpty() == false) {
-                setPublicProperties(jsonResult);
+                setPublicProperties(
+                    licenseKeyHidden.hideInJson(jsonResult));
             } else {
                 throw new RuntimeException("Failed to retrieve available properties " +
                         "from cloud service at " + propertiesEndpoint + ".");
             }
         } catch (IOException e) {
-            throw new PropertyNotLoadedException(e);
+            throw notLoaded(e);
         }
+    }
+
+    /**
+     * The error for a discovery request that could not be made. It holds the
+     * failure as it is, and its own message has the License Key hidden.
+     * @param failure the failure
+     * @return the error
+     */
+    private PropertyNotLoadedException notLoaded(IOException failure) {
+        return new PropertyNotLoadedException(described(failure), failure);
     }
 
     /**
@@ -2291,16 +2576,20 @@ public class CloudRequestEngineDefault
         publicProperties = accessiblePropertyData.products;
     }
 
-    private void fetchEvidenceKeys() throws CloudRequestException, AggregateException, PropertyNotLoadedException {
+    private void fetchEvidenceKeys(Set<Throwable> fromClient) throws CloudRequestException, AggregateException, PropertyNotLoadedException {
         try {
             String jsonResult;
 
             Map<String, String> headers = new HashMap<>();
             setCommonHeaders(headers);
 
-            HttpURLConnection connection = open(evidenceKeysEndpoint.trim());
-            jsonResult = httpClient.getResponseString(connection, headers);
+            HttpURLConnection connection = fromClient(
+                fromClient, () -> open(evidenceKeysEndpoint.trim()));
+            jsonResult = fromClient(
+                fromClient,
+                () -> httpClient.getResponseString(connection, headers));
             validateResponse(jsonResult, connection, false);
+            jsonResult = licenseKeyHidden.hideInJson(jsonResult);
 
             if (jsonResult != null && jsonResult.isEmpty() == false) {
                 JSONArray jsonArray = new JSONArray(jsonResult);
@@ -2311,7 +2600,7 @@ public class CloudRequestEngineDefault
                 evidenceKeyFilter.setKeys(keys);
             }
         } catch (IOException e) {
-            throw new PropertyNotLoadedException(e);
+            throw notLoaded(e);
         }
     }
 
@@ -2337,7 +2626,7 @@ public class CloudRequestEngineDefault
         boolean checkForErrorMessages) 
         throws IOException, CloudRequestException, AggregateException {
         validateResponse(
-            jsonResult, connection, checkForErrorMessages, null);
+            jsonResult, connection, checkForErrorMessages, licenseKeyHidden);
     }
 
     /**
@@ -2346,37 +2635,27 @@ public class CloudRequestEngineDefault
      * @param connection connection used when making the request
      * @param checkForErrorMessages Set to false if the response will
      * never contain error message text.
-     * @param hidden the values no message may hold, or null
+     * @param hidden hides the values
      */
     private void validateResponse(String jsonResult,
         HttpURLConnection connection,
         boolean checkForErrorMessages,
-        List<String> hidden)
+        HiddenText hidden)
         throws IOException, CloudRequestException, AggregateException {
 
         int code = connection.getResponseCode();
         boolean hasData = jsonResult != null && jsonResult.isEmpty() == false;
         List<String> messages = new ArrayList<>();
 
-        // The cloud's text can name the License Key it was sent. No part of
-        // it is kept, on any request, not even its last characters.
-        List<String> secrets = new ArrayList<>(getLicenseKeys());
-        if (hidden != null) {
-            secrets.addAll(hidden);
-        }
-
         // A redirect is a failure, whatever the answer holds. The message
         // names the endpoint without its query, and no key.
         if (code / 100 == 3) {
-            List<String> keys = new ArrayList<>(secrets);
-            if (hasResourceKey()) {
-                keys.add(resourceKey);
-            }
             throw new CloudRequestException(
-                hide(String.format(MessageRedirectReturned,
-                    withoutQuery(connection.getURL()), code), keys),
+                hidden.and(Collections.singleton(resourceKey)).hide(
+                    String.format(MessageRedirectReturned,
+                        withoutQuery(connection.getURL()), code)),
                 code,
-                connection.getHeaderFields());
+                hidden.hide(connection.getHeaderFields()));
         }
 
         if (hasData && checkForErrorMessages) {
@@ -2389,21 +2668,31 @@ public class CloudRequestEngineDefault
                 CloudRequestException error = new CloudRequestException(
                     String.format(ExceptionResponseNotJson, code),
                     code,
-                    connection.getHeaderFields());
-                error.initCause(e);
+                    hidden.hide(connection.getHeaderFields()));
+                error.initCause(withHidden(e, hidden));
                 throw error;
             }
             boolean hasErrors = jObj.keySet().contains("errors");
             hasData = hasErrors ?
                 jObj.keySet().size() > 1 :
                 jObj.keySet().size() > 0;
+            if (hasErrors || jObj.has("warnings")) {
+                // A message shows a number as the cloud wrote it.
+                jObj = new JSONObject(
+                    HiddenText.withNumbersAsText(jsonResult));
+            }
 
             if (hasErrors) {
-                JSONArray errors = jObj.getJSONArray("errors");
+                JSONArray errors;
+                try {
+                    errors = jObj.getJSONArray("errors");
+                } catch (JSONException e) {
+                    throw withHidden(e, hidden);
+                }
                 messages.addAll(
                     errors.toList()
                         .stream()
-                        .map(Object::toString)
+                        .map(String::valueOf)
                         .collect(Collectors.toList()));
             }
 
@@ -2412,7 +2701,7 @@ public class CloudRequestEngineDefault
             JSONArray warnings = jObj.optJSONArray("warnings");
             if (warnings != null) {
                 for (Object warning : warnings.toList()) {
-                    logger.warn(hide(String.valueOf(warning), secrets));
+                    logger.warn(hidden.hide(String.valueOf(warning)));
                 }
             }
         }
@@ -2440,11 +2729,13 @@ public class CloudRequestEngineDefault
             messages.add(message);
         }
 
-        messages.replaceAll(m -> hide(m, secrets));
+        // The License Key and the other values are looked for together, in
+        // the text as it came.
+        messages.replaceAll(hidden::hide);
 
         Map<String, List<String>> headers = null;
         if (messages.size() > 0){
-            headers = connection.getHeaderFields();
+            headers = hidden.hide(connection.getHeaderFields());
         }
         final Map<String, List<String>> finalHeaders = headers;
 
@@ -2463,5 +2754,20 @@ public class CloudRequestEngineDefault
                 messages.get(0));
             throw new CloudRequestException(message, code, finalHeaders);
         }
+    }
+
+    /**
+     * The failure to read an answer, with the values hidden in its message.
+     */
+    private static JSONException withHidden(
+        JSONException failure,
+        HiddenText hidden) {
+        String message = hidden.hide(failure.getMessage());
+        if (Objects.equals(message, failure.getMessage())) {
+            return failure;
+        }
+        JSONException shown = new JSONException(message);
+        shown.setStackTrace(failure.getStackTrace());
+        return shown;
     }
 }
