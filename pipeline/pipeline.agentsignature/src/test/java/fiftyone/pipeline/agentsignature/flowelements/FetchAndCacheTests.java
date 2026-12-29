@@ -40,6 +40,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.AbstractExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.LongSupplier;
@@ -208,6 +210,84 @@ public class FetchAndCacheTests {
         assertOutcome(process(pipeline(builder())),
             Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
         assertEquals(1, http.getDisconnectCount(DIRECTORY));
+    }
+
+    // The request that starts a fetch.
+
+    /** Runs each task before execute returns. */
+    private static final class RunNow extends AbstractExecutorService {
+        @Override
+        public void execute(Runnable command) {
+            command.run();
+        }
+
+        @Override
+        public void shutdown() {
+        }
+
+        @Override
+        public List<Runnable> shutdownNow() {
+            return new ArrayList<>();
+        }
+
+        @Override
+        public boolean isShutdown() {
+            return false;
+        }
+
+        @Override
+        public boolean isTerminated() {
+            return false;
+        }
+
+        @Override
+        public boolean awaitTermination(long timeout, TimeUnit unit) {
+            return true;
+        }
+    }
+
+    private void assertOneFetchForEachRequest(boolean read)
+        throws Exception {
+        DirectoryFetcher fetcher = new DirectoryFetcher(
+            http,
+            LoggerFactory.getLogger(FetchAndCacheTests.class),
+            nanos::get,
+            Constants.DEFAULT_MAX_RESPONSE_BYTES,
+            null,
+            null,
+            http::resolve,
+            AddressRule::isAllowed);
+        SignatureAgentEntry agent = SignatureAgentEntry.tryParse(
+            RequestSigner.sign(new RequestSigner.Options()).signatureAgent, true)
+            .get(0);
+        try (DirectoryCache cache = new DirectoryCache(
+            fetcher, nanos::get, 10, LIFETIME, 0, 5000, 1, new RunNow())) {
+            for (int requests = 1; requests <= 2; requests++) {
+                DirectoryEntry entry = cache.lookup(
+                    agent,
+                    () -> DIRECTORY,
+                    () -> false,
+                    System.nanoTime() + TimeUnit.MINUTES.toNanos(1))
+                    .getEntry();
+                assertEquals(read, entry.isSuccess());
+                assertEquals(requests, cache.getFetchCount());
+            }
+        }
+    }
+
+    @Test
+    public void oneRequestStartsOneFetchWhereAFailureIsNotRemembered()
+        throws Exception {
+        http.addStatus(DIRECTORY, 404);
+        assertOneFetchForEachRequest(false);
+    }
+
+    @Test
+    public void oneRequestStartsOneFetchWhereTheMaxAgeIsZero()
+        throws Exception {
+        http.add(DIRECTORY, directory(DIRECTORY_JSON)
+            .header("Cache-Control", "max-age=0"));
+        assertOneFetchForEachRequest(true);
     }
 
     // Lifetimes.
