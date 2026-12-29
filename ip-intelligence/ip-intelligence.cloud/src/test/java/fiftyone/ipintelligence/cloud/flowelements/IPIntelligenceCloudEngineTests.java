@@ -28,6 +28,7 @@ import fiftyone.pipeline.core.data.AccessiblePropertyMetaData.ProductMetaData;
 import fiftyone.pipeline.core.data.AccessiblePropertyMetaData.PropertyMetaData;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.data.IWeightedValue;
+import fiftyone.pipeline.core.data.WeightedValue;
 import fiftyone.pipeline.core.data.WktString;
 import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.engines.data.AspectPropertyValue;
@@ -44,6 +45,7 @@ import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -172,6 +174,91 @@ public class IPIntelligenceCloudEngineTests {
             AspectPropertyValue<Float> value = data.getLatitude();
             assertTrue(value.hasValue());
             assertEquals(42.447f, value.getValue(), 0.0001f);
+        }
+    }
+
+    private static Class<?>[] weighted(Class<?> valueType) {
+        return new Class<?>[] {List.class, IWeightedValue.class, valueType};
+    }
+
+    /**
+     * Each property is also exposed as a weighted value, one the cloud gives
+     * no weighting as the only value, with all of it.
+     * @see <a href="https://github.com/51Degrees/specifications/blob/main/ip-intelligence-specification/data-model.md#user-facing-structure">Specification</a>
+     */
+    @Test
+    public void anyProperty_givenAsWeightedValues() throws Exception {
+        try (IPIntelligenceCloudEngine engine = buildEngine(
+                new PropertyMetaData("registeredname", "String", "cat", null),
+                new PropertyMetaData("latitude", "Single", "cat", null),
+                new PropertyMetaData("areas", "WktString", "cat", null),
+                new PropertyMetaData("ip", "IPAddress", "cat", null),
+                new PropertyMetaData("mcc", "WeightedInt32", "cat", null))) {
+
+            IPIntelligenceDataCloud data = process(engine, "{ 'ip': { " +
+                "'registeredname': 'A', 'latitude': 42.5, " +
+                "'areas': { 'value': 'POINT(2 4)' }, 'ip': '1.2.3.4', " +
+                "'mcc': [{ 'rawweighting': 59439, 'value': '310' }," +
+                "{ 'rawweighting': 6096, 'value': '311' }] } }");
+
+            assertEquals(
+                Arrays.asList(new WeightedValue<>(65535, "A")),
+                data.getValues(
+                    "RegisteredName", weighted(String.class)).getValue());
+            assertEquals(
+                Arrays.asList(new WeightedValue<>(65535, 42.5f)),
+                data.getValues("latitude", weighted(Float.class)).getValue());
+            assertEquals(
+                Arrays.asList(new WeightedValue<>(65535, 42.5)),
+                data.getValues("latitude", weighted(Double.class)).getValue());
+            assertEquals(
+                Arrays.asList(new WeightedValue<>(65535, "POINT(2 4)")),
+                data.getValues("areas", weighted(String.class)).getValue());
+            assertEquals(
+                Arrays.asList(new WeightedValue<>(65535, "1.2.3.4")),
+                data.getValues("ip", weighted(String.class)).getValue());
+            assertEquals(
+                Arrays.asList(new WeightedValue<>(
+                    65535, InetAddress.getByName("1.2.3.4"))),
+                data.getValues("ip", weighted(InetAddress.class)).getValue());
+            assertEquals(
+                Arrays.asList(
+                    new WeightedValue<>(59439, 310),
+                    new WeightedValue<>(6096, 311)),
+                data.getValues("mcc", weighted(Integer.class)).getValue());
+        }
+    }
+
+    /**
+     * A weighted read gives the reason, or the error, that a read gives, and
+     * an error for a type the values can't be given as.
+     */
+    @Test
+    public void weightedRead_withNoValueOrAnotherType() throws Exception {
+        try (IPIntelligenceCloudEngine engine = buildEngine(
+                new PropertyMetaData("registeredname", "String", "cat", null),
+                new PropertyMetaData("town", "String", "cat", null))) {
+
+            IPIntelligenceDataCloud data = process(engine, "{ 'ip': { " +
+                "'registeredname': 'example.com', 'town': null, " +
+                "'townnullreason': 'no town' } }");
+
+            AspectPropertyValue<List<?>> town =
+                data.getValues("town", weighted(String.class));
+            assertFalse(town.hasValue());
+            assertEquals("no town", town.getNoValueMessage());
+            for (Class<?> type : Arrays.asList(
+                    Integer.class, InetAddress.class, Map.class)) {
+                assertThrows(
+                    type.getName(),
+                    IllegalArgumentException.class,
+                    () -> data.getValues("registeredname", weighted(type)));
+            }
+            assertThrows(
+                IllegalArgumentException.class,
+                () -> data.getValues(
+                    "registeredname",
+                    new Class<?>[] {List.class, String.class}));
         }
     }
 

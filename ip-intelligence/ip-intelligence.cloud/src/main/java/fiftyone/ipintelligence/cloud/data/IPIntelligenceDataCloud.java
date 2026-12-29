@@ -23,10 +23,34 @@
 package fiftyone.ipintelligence.cloud.data;
 
 import fiftyone.ipintelligence.shared.IPIntelligenceData;
+import fiftyone.pipeline.engines.data.AspectPropertyValue;
+
+import java.util.List;
 
 /**
  * Cloud specific interface for {@link IPIntelligenceData}.
  */
 public interface IPIntelligenceDataCloud extends IPIntelligenceData {
 
+    /**
+     * Get the values for the specified property as weighted values, whether or
+     * not its own getter gives it as such. A value the cloud gives a weighting
+     * has that weighting. A value it gives none is the property's only one, so
+     * it has all of the weighting, 65535.
+     * @param propertyName name of the property to get values for, in any case
+     * @param parametrizedTypes {@link List},
+     * {@link fiftyone.pipeline.core.data.IWeightedValue}, and the type to give
+     * each value as
+     * @return the weighted values as a list, or the reason there are none
+     * @throws fiftyone.pipeline.engines.exceptions.PropertyMissingException
+     * where the property is missing
+     * @throws IllegalArgumentException where the values can't be given as the
+     * type asked for
+     * @see <a href="https://github.com/51Degrees/specifications/blob/main/ip-intelligence-specification/data-model.md#user-facing-structure">Specification</a>
+     */
+    default AspectPropertyValue<List<?>> getValues(
+        String propertyName,
+        Class<?>[] parametrizedTypes) {
+        return WeightedValues.of(get(propertyName), parametrizedTypes);
+    }
 }
