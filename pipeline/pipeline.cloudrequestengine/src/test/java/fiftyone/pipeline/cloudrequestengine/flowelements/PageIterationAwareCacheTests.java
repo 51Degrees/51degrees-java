@@ -54,7 +54,8 @@ public class PageIterationAwareCacheTests {
 
     private final PageIterationAwareCache cache = new PageIterationAwareCache(
         inner,
-        CloudRequestEngineDefault::isServableResponse);
+        CloudRequestEngineDefault::isServableResponse,
+        name -> false);
 
     private final FlowData key = request();
 

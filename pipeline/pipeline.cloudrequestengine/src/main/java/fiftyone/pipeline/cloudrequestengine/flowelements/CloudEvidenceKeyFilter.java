@@ -22,13 +22,16 @@
 
 package fiftyone.pipeline.cloudrequestengine.flowelements;
 
+import fiftyone.pipeline.core.Constants;
 import fiftyone.pipeline.core.data.EvidenceKeyFilterWhitelist;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The Evidence keys the cloud service accepts, from its evidencekeys
@@ -64,6 +67,11 @@ class CloudEvidenceKeyFilter extends EvidenceKeyFilterWhitelist {
 
     private volatile EvidenceKeyFilterWhitelist keys = null;
 
+    /**
+     * The names of the keys, without their prefixes and in lower case.
+     */
+    private volatile Set<String> names = Collections.emptySet();
+
     CloudEvidenceKeyFilter() {
         super(new ArrayList<String>(), String.CASE_INSENSITIVE_ORDER);
     }
@@ -80,6 +88,11 @@ class CloudEvidenceKeyFilter extends EvidenceKeyFilterWhitelist {
      * @param evidenceKeys the keys
      */
     void setKeys(List<String> evidenceKeys) {
+        Set<String> found = new HashSet<>();
+        for (String key : evidenceKeys) {
+            found.add(nameOf(key));
+        }
+        names = found;
         keys = new EvidenceKeyFilterWhitelist(
             evidenceKeys,
             String.CASE_INSENSITIVE_ORDER);
@@ -110,6 +123,24 @@ class CloudEvidenceKeyFilter extends EvidenceKeyFilterWhitelist {
         }
         Integer order = current.order(key);
         return order == null && isBrowserAnswer(key) ? 0 : order;
+    }
+
+    /**
+     * Whether a key has the name of one the cloud service accepts, or a name
+     * that starts with {@link #BROWSER_ANSWER_PREFIX}, under any prefix and
+     * compared without regard to case.
+     * @param key the Evidence key
+     * @return true if the key has such a name
+     */
+    boolean hasListedName(String key) {
+        String name = nameOf(key);
+        return names.contains(name) || name.startsWith(
+            BROWSER_ANSWER_PREFIX.toLowerCase(Locale.ROOT));
+    }
+
+    private static String nameOf(String key) {
+        return key.substring(key.indexOf(Constants.EVIDENCE_SEPERATOR) + 1)
+            .toLowerCase(Locale.ROOT);
     }
 
     /**
