@@ -82,7 +82,7 @@ import static org.mockito.Mockito.when;
  * The Evidence server.request-scheme, collected on real Jetty and Tomcat
  * servers. It is the scheme of the connection, and empty where the server does
  * not tell it. No header, request target, or filter gives it.
- * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/web-integration.md#populating-evidence">Specification</a>
+ * @see <a href="https://github.com/51Degrees/specifications/blob/4f84037bbbeaa2253681e3f3c0b913b42c244755/pipeline-specification/features/web-integration.md#populating-evidence">Specification</a>
  */
 public class ConnectionSchemeEvidenceTests {
 

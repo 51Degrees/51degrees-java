@@ -557,7 +557,7 @@ public final class AgentSignatureElement
      * element does not check. It is asked only where no signature was found to
      * check. The tag is looked for as text and nothing is parsed. The input
      * comes first, because an ordinary request does not have it.
-     * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/agent-signature-element.md#a-signature-that-was-passed-on">Specification</a>
+     * @see <a href="https://github.com/51Degrees/specifications/blob/4f84037bbbeaa2253681e3f3c0b913b42c244755/pipeline-specification/pipeline-elements/agent-signature-element.md#a-signature-that-was-passed-on">Specification</a>
      */
     private static boolean wasPassedOn(FlowData data) {
         String input = getEvidence(data, QUERY_SIGNATURE_INPUT_KEY);

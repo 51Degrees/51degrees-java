@@ -64,7 +64,7 @@ import static org.mockito.Mockito.when;
  * What a Pipeline that holds the Agent Signature Element and passes its
  * Evidence on to a service sends there, shares, and writes into the script,
  * for a request whose parameters have the names a passed on request has.
- * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/agent-signature-element.md#trusting-forwarded-evidence">Specification</a>
+ * @see <a href="https://github.com/51Degrees/specifications/blob/4f84037bbbeaa2253681e3f3c0b913b42c244755/pipeline-specification/pipeline-elements/agent-signature-element.md#trusting-forwarded-evidence">Specification</a>
  */
 public class FrontPipelineEvidenceTests {
 

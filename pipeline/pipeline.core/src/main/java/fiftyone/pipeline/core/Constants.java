@@ -67,7 +67,7 @@ public class Constants {
      * or https in lower case. It never comes from a header or from the request
      * target. The value is empty where the server cannot tell, and the key is
      * missing where there was no connection.
-     * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/web-integration.md#populating-evidence">Specification</a>
+     * @see <a href="https://github.com/51Degrees/specifications/blob/4f84037bbbeaa2253681e3f3c0b913b42c244755/pipeline-specification/features/web-integration.md#populating-evidence">Specification</a>
      */
     public static final String EVIDENCE_REQUEST_SCHEME = EVIDENCE_SERVER_PREFIX + EVIDENCE_SEPERATOR + "request-scheme";
 

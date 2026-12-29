@@ -37,7 +37,7 @@ import static fiftyone.pipeline.core.Constants.EVIDENCE_REQUEST_SCHEME;
  * use the scheme that its configuration fixes or the one that a trusted gateway
  * gives, and otherwise the scheme of the connection.
  * @see <a href="https://www.rfc-editor.org/rfc/rfc9112#section-3.3">RFC 9112 section 3.3</a>
- * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/agent-signature-element.md#rebuilding-the-signature-base">Specification</a>
+ * @see <a href="https://github.com/51Degrees/specifications/blob/4f84037bbbeaa2253681e3f3c0b913b42c244755/pipeline-specification/pipeline-elements/agent-signature-element.md#rebuilding-the-signature-base">Specification</a>
  */
 final class RequestScheme {
 

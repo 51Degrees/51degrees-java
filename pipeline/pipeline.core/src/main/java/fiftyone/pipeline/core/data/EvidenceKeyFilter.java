@@ -53,7 +53,7 @@ public interface EvidenceKeyFilter {
      * can change the result and is not in such a list, whether or not a request
      * carries it.
      * @return the keys, or an empty list where there are none
-     * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/advertize-accepted-evidence.md#vary-header">Specification</a>
+     * @see <a href="https://github.com/51Degrees/specifications/blob/4f84037bbbeaa2253681e3f3c0b913b42c244755/pipeline-specification/features/advertize-accepted-evidence.md#vary-header">Specification</a>
      */
     default List<String> getUnlistedVaryKeys() {
         return Collections.emptyList();

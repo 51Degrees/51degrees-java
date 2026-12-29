@@ -57,7 +57,7 @@ import static org.mockito.Mockito.when;
 /**
  * The ETag and the Vary header of the JSON endpoint, in a Pipeline whose Agent
  * Signature Element accepts the four keys that settle the scheme of a request.
- * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/agent-signature-element.md#caching-cases">Caching cases</a>
+ * @see <a href="https://github.com/51Degrees/specifications/blob/4f84037bbbeaa2253681e3f3c0b913b42c244755/pipeline-specification/pipeline-elements/agent-signature-element.md#caching-cases">Caching cases</a>
  */
 public class SchemeCachingTests {
 
