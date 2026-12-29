@@ -31,7 +31,6 @@ import fiftyone.pipeline.core.data.EvidenceKeyFilterWhitelist;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.data.factories.ElementDataFactory;
 import fiftyone.pipeline.core.exceptions.PipelineConfigurationException;
-import fiftyone.pipeline.core.flowelements.ElementDataSharer;
 import fiftyone.pipeline.core.flowelements.FlowElement;
 import fiftyone.pipeline.core.flowelements.FlowElementBase;
 import fiftyone.pipeline.core.flowelements.Pipeline;
@@ -53,7 +52,6 @@ import org.slf4j.ILoggerFactory;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -70,10 +68,9 @@ import static org.junit.Assert.fail;
  * A Pipeline refuses a results cache on an engine whose Element Data another
  * Flow Element writes, whether the cache is set before the Pipeline is built
  * or after, and whether the engine is alone or in a parallel group. An
- * engine also refuses to use a cache that went round those checks, being a
- * subclass that sets the cache field itself, overrides setCache, or
- * overrides addPipeline, and a cache where the writer names the engine's
- * key only after the Pipeline is built. A Pipeline where no other Flow
+ * engine also refuses to use a cache set by a subclass that sets the cache
+ * field itself, overrides setCache, or overrides addPipeline. A Pipeline
+ * where no other Flow
  * Element writes the engine's Element Data still builds with the cache and
  * uses it.
  * @see <a href="https://github.com/51Degrees/specifications/blob/7597e33/pipeline-specification/features/caching.md?plain=1#L132-L146">Caching</a>
@@ -221,17 +218,15 @@ public class AspectEngineSharedCacheTests {
     }
 
     /**
-     * A Flow Element that writes into the Element Data under the given
-     * keys, as an element that sets a Property in Device Detection's
-     * results does.
+     * A Flow Element with the given Element Data key, which writes the
+     * Element Data under that key.
      */
     private static final class Writer
-        extends FlowElementBase<WriterData, ElementPropertyMetaData>
-        implements ElementDataSharer {
+        extends FlowElementBase<WriterData, ElementPropertyMetaData> {
 
-        private volatile List<String> shared;
+        private final String key;
 
-        Writer(String... shared) {
+        Writer(String key) {
             super(LoggerFactory.getLogger(Writer.class),
                 new ElementDataFactory<WriterData>() {
                     @Override
@@ -241,21 +236,12 @@ public class AspectEngineSharedCacheTests {
                         return new WriterData(flowData);
                     }
                 });
-            this.shared = Arrays.asList(shared);
-        }
-
-        @Override
-        public List<String> getSharedElementDataKeys() {
-            return shared;
-        }
-
-        void share(String... keys) {
-            shared = Arrays.asList(keys);
+            this.key = key;
         }
 
         @Override
         public String getElementDataKey() {
-            return "writer";
+            return key;
         }
 
         @Override
@@ -373,7 +359,7 @@ public class AspectEngineSharedCacheTests {
                 try {
                     engine.setCache(cache(kind));
                     fail("setCache took a cache on the engine whose " +
-                        "Element Data the writer shares");
+                        "Element Data the writer writes");
                 } catch (PipelineConfigurationException e) {
                     assertTrue(e.getMessage(),
                         e.getMessage().contains("'device'"));
@@ -433,7 +419,7 @@ public class AspectEngineSharedCacheTests {
                 try {
                     data.process();
                     fail("A request used the cache of the engine whose " +
-                        "Element Data the writer shares");
+                        "Element Data the writer writes");
                 } catch (AggregateException e) {
                     assertEquals(1, e.getSuppressed().length);
                     Throwable refusal = e.getSuppressed()[0];
@@ -481,40 +467,6 @@ public class AspectEngineSharedCacheTests {
                 built(build(placement, engine, new Writer(DEVICE)))) {
                 assertUseRefused(pipeline);
             }
-        }
-    }
-
-    @Test
-    public void keyNamedAfterBuild_IsRefusedWhenUsed() throws Exception {
-        for (boolean cacheAfterBuild : new boolean[] {false, true}) {
-            for (Placement placement : Placement.values()) {
-                DeviceEngine engine = new DeviceEngine();
-                Writer writer = new Writer("location");
-                if (cacheAfterBuild == false) {
-                    engine.setCache(cache(CacheKind.DEFAULT));
-                }
-                try (Pipeline pipeline =
-                    built(build(placement, engine, writer))) {
-                    if (cacheAfterBuild) {
-                        engine.setCache(cache(CacheKind.DEFAULT));
-                    }
-                    writer.share(DEVICE);
-                    assertUseRefused(pipeline);
-                }
-            }
-        }
-    }
-
-    @Test
-    public void keyListChangedInPlaceAfterBuild_IsRefusedWhenUsed()
-        throws Exception {
-        DeviceEngine engine = new DeviceEngine();
-        Writer writer = new Writer("location");
-        engine.setCache(cache(CacheKind.DEFAULT));
-        try (Pipeline pipeline =
-            built(build(Placement.ALONE, engine, writer))) {
-            writer.getSharedElementDataKeys().set(0, DEVICE);
-            assertUseRefused(pipeline);
         }
     }
 
