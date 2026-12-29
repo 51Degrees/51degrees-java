@@ -91,7 +91,9 @@ public class TranslationEngineBuilder {
     /**
      * Set a fixed language for the engine to translate to. If set, the engine
      * always translates to this language instead of resolving it from the
-     * evidence.
+     * evidence. A locale such as "fr_FR" or a language such as "fr" can be
+     * given, and a language means the first locale of it in alphabetical order
+     * that has a source.
      * @param language the language to translate to
      * @return this builder
      */

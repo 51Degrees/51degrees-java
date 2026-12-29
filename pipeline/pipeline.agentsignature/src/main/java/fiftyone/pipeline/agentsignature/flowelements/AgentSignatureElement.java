@@ -25,8 +25,6 @@ package fiftyone.pipeline.agentsignature.flowelements;
 import fiftyone.pipeline.agentsignature.Constants;
 import fiftyone.pipeline.agentsignature.data.AgentSignatureData;
 import fiftyone.pipeline.agentsignature.data.IAgentSignatureData;
-import fiftyone.pipeline.core.data.ElementData;
-import fiftyone.pipeline.core.data.ElementDataBase;
 import fiftyone.pipeline.core.data.ElementPropertyMetaData;
 import fiftyone.pipeline.core.data.ElementPropertyMetaDataDefault;
 import fiftyone.pipeline.core.data.EvidenceKeyFilter;
@@ -34,17 +32,12 @@ import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.data.FlowError;
 import fiftyone.pipeline.core.data.TryGetResult;
 import fiftyone.pipeline.core.data.factories.ElementDataFactory;
-import fiftyone.pipeline.core.exceptions.PipelineConfigurationException;
-import fiftyone.pipeline.core.flowelements.ElementDataSharer;
-import fiftyone.pipeline.core.flowelements.FlowElement;
 import fiftyone.pipeline.core.flowelements.FlowElementBase;
-import fiftyone.pipeline.core.flowelements.ParallelElements;
 import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.core.typed.TypedKey;
 import fiftyone.pipeline.core.typed.TypedKeyDefault;
 import fiftyone.pipeline.engines.data.AspectPropertyValue;
 import fiftyone.pipeline.engines.data.AspectPropertyValueDefault;
-import fiftyone.pipeline.engines.flowelements.AspectEngineBase;
 import fiftyone.pipeline.engines.services.HttpClient;
 import fiftyone.pipeline.engines.services.HttpClientDefault;
 import org.slf4j.Logger;
@@ -89,15 +82,12 @@ import static fiftyone.pipeline.core.Constants.EVIDENCE_SERVER_PREFIX;
  * normal case, because only a handful of agents sign today. An absent
  * signature is never evidence against a request.
  * <p>
- * A request that carries a Web Bot Auth signature, verified or not, also
- * has IsCrawler set to true in Device Detection's Element Data, so the
- * element is meant to be added to the Pipeline after Device Detection and
- * outside any parallel group. Build one with {@link AgentSignatureElementBuilder}.
+ * The element writes only its own Element Data. Build one with
+ * {@link AgentSignatureElementBuilder}.
  * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/pipeline-elements/agent-signature-element.md">Specification</a>
  */
 public final class AgentSignatureElement
-    extends FlowElementBase<IAgentSignatureData, ElementPropertyMetaData>
-    implements ElementDataSharer {
+    extends FlowElementBase<IAgentSignatureData, ElementPropertyMetaData> {
 
     /**
      * The number of key ids, and of directories, remembered for the once
@@ -124,13 +114,6 @@ public final class AgentSignatureElement
     private static final TypedKey<IAgentSignatureData> DATA_KEY =
         new TypedKeyDefault<>(
             Constants.DEFAULT_ELEMENT_DATA_KEY, IAgentSignatureData.class);
-
-    private static final TypedKey<ElementData> DEVICE_KEY =
-        new TypedKeyDefault<>(
-            Constants.DEVICE_ELEMENT_DATA_KEY, ElementData.class);
-
-    private static final List<String> SHARED_KEYS =
-        Collections.singletonList(Constants.DEVICE_ELEMENT_DATA_KEY);
 
     // The keys of the two signature headers under each prefix, built once
     // because they are read whether or not a request carries a signature.
@@ -466,16 +449,6 @@ public final class AgentSignatureElement
         return DATA_KEY;
     }
 
-    /**
-     * Device Detection's key, because the element writes IsCrawler into its
-     * Element Data, so a Pipeline refuses a results cache on that engine.
-     * @return the device key
-     */
-    @Override
-    public List<String> getSharedElementDataKeys() {
-        return SHARED_KEYS;
-    }
-
     @Override
     protected Class<IAgentSignatureData> getDataType() {
         return IAgentSignatureData.class;
@@ -509,167 +482,6 @@ public final class AgentSignatureElement
         return executor.getLargestPoolSize();
     }
 
-    /**
-     * Refuse a Pipeline where an engine under Device Detection's key has a
-     * results cache, and write one warning where Device Detection comes
-     * after this element, because Device Detection then writes IsCrawler
-     * after the element and a signed request keeps the value Device
-     * Detection gives it. A Pipeline with that order is still built.
-     * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L308-L331">Specification</a>
-     * @param pipeline the Pipeline the element is added to
-     * @throws PipelineConfigurationException where an engine under Device
-     * Detection's key has a results cache
-     */
-    @Override
-    public void addPipeline(Pipeline pipeline) {
-        if (pipeline == null || pipeline.getFlowElements() == null) {
-            super.addPipeline(pipeline);
-            return;
-        }
-        refuseCachedDeviceDetection(pipeline.getFlowElements());
-        super.addPipeline(pipeline);
-        // The order check only ever warns. Whatever the order, the Pipeline
-        // is still built, as the specification says.
-        boolean after;
-        boolean beside;
-        try {
-            after = hasDeviceDetectionAfter(pipeline.getFlowElements());
-            beside = hasDeviceDetectionBeside(pipeline.getFlowElements());
-        } catch (RuntimeException e) {
-            after = false;
-            beside = false;
-        }
-        if (after) {
-            logger.warn(Messages.LOG_IS_CRAWLER_POSITION);
-        } else if (beside) {
-            logger.warn(Messages.LOG_IS_CRAWLER_BESIDE);
-        }
-    }
-
-    /**
-     * Whether the element is in a parallel group that also holds Device
-     * Detection, at any depth. The members of a group run together, so the
-     * element and Device Detection would write the device Element Data at
-     * the same time.
-     * @param elements the Pipeline's Flow Elements, in the order they run
-     * @return true where a group holds both
-     */
-    private boolean hasDeviceDetectionBeside(List<FlowElement<?, ?>> elements) {
-        for (FlowElement<?, ?> element : elements) {
-            if (element instanceof ParallelElements &&
-                isOrHolds(element, this) &&
-                isOrHoldsDeviceDetection(element)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * Throw where an engine under Device Detection's key, a member of a
-     * group at any depth included, has a results cache. The element writes
-     * IsCrawler into that engine's Element Data, which a cached instance
-     * would carry to other requests. The engine refuses such a Pipeline
-     * itself, and the element checks too, so that the Pipeline is refused
-     * whichever pipeline.engines is in use. The element's own check covers
-     * engines derived from AspectEngineBase, which every Device Detection
-     * engine in these packages is.
-     * @see <a href="https://github.com/51Degrees/specifications/blob/7597e33/pipeline-specification/features/caching.md?plain=1#L132-L146">Caching</a>
-     */
-    private static void refuseCachedDeviceDetection(
-        List<FlowElement<?, ?>> elements) {
-        for (FlowElement<?, ?> element : elements) {
-            if (element instanceof ParallelElements) {
-                refuseCachedDeviceDetection(
-                    ((ParallelElements) element).getFlowElements());
-            } else if (element instanceof AspectEngineBase &&
-                isOrHoldsDeviceDetection(element) &&
-                hasResultsCache((AspectEngineBase<?, ?>) element)) {
-                throw new PipelineConfigurationException(String.format(
-                    Locale.ROOT,
-                    Messages.EXCEPTION_DEVICE_CACHE,
-                    element.getElementDataKey()));
-            }
-        }
-    }
-
-    /**
-     * Whether the engine has a results cache. A pipeline.engines older than
-     * the one the element is built with has no way to say, so the Pipeline
-     * is refused.
-     */
-    private static boolean hasResultsCache(AspectEngineBase<?, ?> engine) {
-        try {
-            return engine.hasResultsCache();
-        } catch (NoSuchMethodError e) {
-            throw new PipelineConfigurationException(String.format(
-                Locale.ROOT,
-                Messages.EXCEPTION_ENGINES_RELEASE,
-                engine.getElementDataKey()), e);
-        }
-    }
-
-    /**
-     * Whether Device Detection comes after this element. The Pipeline's
-     * Flow Elements run in order, and the members of a parallel group run
-     * together at the group's place, so Device Detection comes after the
-     * element where it, or a group holding it, is later in the order than
-     * the element, or than the group holding the element. Device Detection
-     * beside the element in one group is not after it.
-     * @param elements the Pipeline's Flow Elements, in the order they run
-     * @return true where the element can't set IsCrawler
-     */
-    private boolean hasDeviceDetectionAfter(List<FlowElement<?, ?>> elements) {
-        boolean seen = false;
-        for (FlowElement<?, ?> element : elements) {
-            if (seen && isOrHoldsDeviceDetection(element)) {
-                return true;
-            }
-            if (isOrHolds(element, this)) {
-                seen = true;
-            }
-        }
-        return false;
-    }
-
-    private static boolean isOrHolds(
-        FlowElement<?, ?> element,
-        FlowElement<?, ?> wanted) {
-        if (element == wanted) {
-            return true;
-        }
-        if (element instanceof ParallelElements) {
-            for (FlowElement<?, ?> member :
-                ((ParallelElements) element).getFlowElements()) {
-                if (isOrHolds(member, wanted)) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    private static boolean isOrHoldsDeviceDetection(FlowElement<?, ?> element) {
-        if (element instanceof ParallelElements) {
-            for (FlowElement<?, ?> member :
-                ((ParallelElements) element).getFlowElements()) {
-                if (isOrHoldsDeviceDetection(member)) {
-                    return true;
-                }
-            }
-            return false;
-        }
-        // A group's own key can't be read, which the branch above keeps
-        // from being asked, and any other element that can't give one is
-        // not Device Detection.
-        try {
-            return Constants.DEVICE_ELEMENT_DATA_KEY.equalsIgnoreCase(
-                element.getElementDataKey());
-        } catch (RuntimeException e) {
-            return false;
-        }
-    }
-
     @Override
     protected void processInternal(FlowData data) {
         // Nearly every request has no signature at all, so test for the
@@ -700,107 +512,13 @@ public final class AgentSignatureElement
         String inputValue = getBySource(
             data, source, Constants.EVIDENCE_SIGNATURE_INPUT_NAME);
 
-        boolean[] webBotAuth = new boolean[1];
         // Every wait this request makes, for agent cards included, ends by
         // this time, so the request waits no longer than the wait budget.
         long waitEnd = System.nanoTime() +
             TimeUnit.MILLISECONDS.toNanos(waitBudgetMillis);
         AgentSignatureOutcome outcome = evaluate(
-            data, source, signatureValue, inputValue, webBotAuth, waitEnd);
+            data, source, signatureValue, inputValue, waitEnd);
         apply(outcome, elementData);
-
-        // A request that carries a Web Bot Auth signature says it comes from
-        // an agent, whether or not the signature checks out, and an agent
-        // that sends an ordinary browser's User-Agent is not found by Device
-        // Detection. Setting IsCrawler where Device Detection put it lets
-        // every Flow Element after this one, Human Confidence among them,
-        // see that.
-        if (webBotAuth[0]) {
-            setIsCrawler(data);
-        }
-    }
-
-    /**
-     * Set IsCrawler to true in Device Detection's Element Data. Where the
-     * Pipeline has no Device Detection there is nothing to set, and that is
-     * not an error.
-     * <p>
-     * Where the element runs after Device Detection and outside any
-     * parallel group, as it is meant to, Device Detection has finished with
-     * the instance and nothing else writes it now. Device Detection closed it to writes when it
-     * finished, so the element opens it again, as a Flow Element that shares
-     * an instance does, writes the one Property its specification names,
-     * and closes it again.
-     * @see <a href="https://github.com/51Degrees/specifications/blob/b44a483/pipeline-specification/features/thread-safety.md?plain=1#L143-L173">Thread safety</a>
-     */
-    private static void setIsCrawler(FlowData data) {
-        TryGetResult<ElementData> result = data.tryGetValue(DEVICE_KEY);
-        if (result == null ||
-            result.hasValue() == false ||
-            result.getValue() == null) {
-            return;
-        }
-        ElementData device = result.getValue();
-        ElementDataBase shared = device instanceof ElementDataBase ?
-            (ElementDataBase) device : null;
-        boolean reopened = shared != null && shared.isFinishedWriting();
-        if (reopened) {
-            shared.startWriting();
-        }
-        try {
-            device.put(
-                Constants.PROPERTY_IS_CRAWLER,
-                new AspectPropertyValueDefault<>(true));
-        } finally {
-            if (reopened) {
-                shared.finishWriting();
-            }
-        }
-    }
-
-    /**
-     * Whether the two headers carry a Web Bot Auth signature, being a
-     * Signature-Input member tagged web-bot-auth whose label is also a
-     * member of Signature, as section 5.2 of
-     * draft-ietf-webbotauth-httpsig-protocol-01 has it. Whether that
-     * signature checks out does not matter.
-     * <p>
-     * Only a member whose value is an Inner List is a signature's input,
-     * because RFC 9421 section 4.1 has each member be the covered
-     * components serialized as an Inner List with the signature parameters,
-     * tag among them, as its parameters. A bare item carrying the tag, such
-     * as sig1=?1;tag="web-bot-auth", is not a signature. Nor is a Signature
-     * member that is not a Byte Sequence, as RFC 9421 section 4.2 has it.
-     * RFC 9421 section 2.3 makes the tag a String, so a tag written as a
-     * Token is not web-bot-auth.
-     * @see <a href="https://www.rfc-editor.org/rfc/rfc9421#section-2.3">RFC 9421 section 2.3</a>
-     * @see <a href="https://github.com/51Degrees/specifications/blob/7597e33/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L246-L250">The tag as a String</a>
-     * @see <a href="https://www.rfc-editor.org/rfc/rfc9421#section-4.1">RFC 9421 section 4.1</a>
-     */
-    private static boolean carriesWebBotAuth(
-        SfDictionary input,
-        SfDictionary signature) {
-        for (Map.Entry<String, SfMember> entry : input.members()) {
-            if (entry.getValue().isInnerList() &&
-                Constants.TAG_WEB_BOT_AUTH.equals(
-                    entry.getValue().tryGetParameter("tag")) &&
-                isByteSequence(signature.get(entry.getKey()))) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * Whether a Signature member is a Byte Sequence, which RFC 9421 section
-     * 4.2 makes the value of a signature. Any other value, such as ?1 or a
-     * token, is not a signature for its label.
-     * @see <a href="https://www.rfc-editor.org/rfc/rfc9421#section-4.2">RFC 9421 section 4.2</a>
-     */
-    private static boolean isByteSequence(SfMember member) {
-        return member != null &&
-            member.isInnerList() == false &&
-            member.getItem().getValue() instanceof byte[];
     }
 
     /**
@@ -895,11 +613,9 @@ public final class AgentSignatureElement
         String source,
         String signatureHeader,
         String inputHeader,
-        boolean[] webBotAuth,
         long waitEnd) {
         AgentSignatureOutcome outcome = new AgentSignatureOutcome();
         outcome.missingDetailMessage = Messages.NO_VALUE_DETAIL_NOT_SENT;
-        webBotAuth[0] = false;
 
         SfDictionary input = signatureHeader == null || inputHeader == null ?
             null : StructuredFieldParser.tryParseDictionary(inputHeader);
@@ -909,7 +625,6 @@ public final class AgentSignatureElement
             return fail(outcome, Constants.STATUS_INVALID,
                 Constants.REASON_MALFORMED, Messages.NO_VALUE_DETAIL_MALFORMED);
         }
-        webBotAuth[0] = carriesWebBotAuth(input, signature);
         List<SignatureCandidate> candidates =
             SignatureCandidate.tryBuild(input, signature);
         if (candidates == null) {
@@ -1055,9 +770,7 @@ public final class AgentSignatureElement
         }
 
         // A base longer than the limit is not built or checked, so the
-        // signature reports Unverified with reason BaseTooLarge. Whether
-        // the request carries a Web Bot Auth signature, and so IsCrawler,
-        // is decided before this and is not changed by it.
+        // signature reports Unverified with reason BaseTooLarge.
         boolean[] tooLong = new boolean[1];
         String signatureBase = SignatureBase.tryBuild(
             candidate.getCoveredComponents(),

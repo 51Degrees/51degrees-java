@@ -25,8 +25,8 @@ package org.eclipse.jetty.ee8.nested;
 import javax.servlet.http.HttpServletRequest;
 
 /**
- * Stands for the request class of Jetty 12, in its package, which builds the
- * target from the Host header.
+ * Stands for a request class in another of Jetty's packages, whose target is
+ * not read.
  */
 public interface RebuiltTargetRequest extends HttpServletRequest {
 

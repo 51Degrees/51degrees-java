@@ -289,24 +289,34 @@ final class DirectoryCache implements AutoCloseable {
         }
 
         /**
+         * Start the fetch where none has.
          * @param shown gives the address as the log has it, asked for only
          *              where the fetch hasn't started
+         * @return true where this call started it
+         */
+        boolean start(Supplier<String> shown) {
+            if (value != null) {
+                return false;
+            }
+            String address = shown.get();
+            // The loader only hands the fetch to the executor, so the lock
+            // is never held across a network call.
+            synchronized (this) {
+                if (value != null) {
+                    return false;
+                }
+                value = loader.apply(address);
+                return true;
+            }
+        }
+
+        /**
+         * @param shown as for start
+         * @return the fetch, started where it hadn't been
          */
         CompletableFuture<DirectoryEntry> get(Supplier<String> shown) {
-            CompletableFuture<DirectoryEntry> result = value;
-            if (result == null) {
-                String address = shown.get();
-                // The loader only hands the fetch to the executor, so the
-                // lock is never held across a network call.
-                synchronized (this) {
-                    result = value;
-                    if (result == null) {
-                        result = loader.apply(address);
-                        value = result;
-                    }
-                }
-            }
-            return result;
+            start(shown);
+            return value;
         }
     }
 
@@ -340,8 +350,11 @@ final class DirectoryCache implements AutoCloseable {
                 // fetch for it would be work nobody is waiting for.
                 return null;
             }
+            boolean started = lazy.start(shown);
             CompletableFuture<DirectoryEntry> task = lazy.get(shown);
-            if (task.isDone() == false) {
+            if (started || task.isDone() == false) {
+                // The request that starts a fetch answers from it, whatever
+                // its age.
                 return waitFor(lazy, shown, stopped, waitEnd);
             }
             DirectoryEntry entry = readResult(task);

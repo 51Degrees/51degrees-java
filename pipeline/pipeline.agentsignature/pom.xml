@@ -32,7 +32,7 @@
     <packaging>jar</packaging>
 
     <name>51Degrees :: Pipeline :: Agent Signature</name>
-    <description>The Agent Signature Element checks the Web Bot Auth signature an automated agent sends with its request against the key the agent publishes, and sets IsCrawler for a request that carries one.</description>
+    <description>The Agent Signature Element checks the Web Bot Auth signature an automated agent sends with its request against the key the agent publishes.</description>
     <url>https://github.com/51Degrees/51degrees-java</url>
 
     <dependencies>
@@ -66,8 +66,8 @@
             <artifactId>json</artifactId>
             <scope>test</scope>
         </dependency>
-        <!-- The IsCrawler tests run the real Human Confidence script after
-             the element. -->
+        <!-- The device data tests run the real Human Confidence script
+             after the element. -->
         <dependency>
             <groupId>${project.groupId}</groupId>
             <artifactId>pipeline.derivedproperty</artifactId>

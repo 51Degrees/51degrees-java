@@ -26,7 +26,6 @@ import fiftyone.pipeline.core.data.ElementDataBase;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.data.factories.ElementDataFactory;
 import fiftyone.pipeline.core.exceptions.PipelineConfigurationException;
-import fiftyone.pipeline.core.flowelements.ElementDataSharer;
 import fiftyone.pipeline.core.flowelements.FlowElement;
 import fiftyone.pipeline.core.flowelements.FlowElementBase;
 import fiftyone.pipeline.core.flowelements.ParallelElements;
@@ -113,16 +112,6 @@ public abstract class AspectEngineBase<
     }
 
     /**
-     * Whether the engine has a results cache, for a Flow Element that writes
-     * the engine's Element Data and refuses a Pipeline where it has one. The
-     * engine's own checks read the cache itself rather than this method.
-     * @return true where the engine has a results cache
-     */
-    public boolean hasResultsCache() {
-        return cache != null;
-    }
-
-    /**
      * Refuse a Pipeline in which another Flow Element writes the engine's
      * Element Data while the engine has a cache.
      * @param pipeline the Pipeline the engine is being added to
@@ -140,8 +129,7 @@ public abstract class AspectEngineBase<
 
     /**
      * Throw where another Flow Element of the Pipeline, a member of a group
-     * at any depth included, has the engine's Element Data key or writes the
-     * engine's Element Data as an {@link ElementDataSharer}.
+     * at any depth included, has the engine's Element Data key.
      */
     private void refuseSharedCache(Pipeline pipeline) {
         if (pipeline != null &&
@@ -172,14 +160,6 @@ public abstract class AspectEngineBase<
             }
             if (key.equalsIgnoreCase(element.getElementDataKey())) {
                 return true;
-            }
-            if (element instanceof ElementDataSharer) {
-                for (String shared :
-                    ((ElementDataSharer) element).getSharedElementDataKeys()) {
-                    if (key.equalsIgnoreCase(shared)) {
-                        return true;
-                    }
-                }
             }
         }
         return false;
@@ -295,8 +275,8 @@ public abstract class AspectEngineBase<
 
         if (cacheUsed) {
             // Checked here as well as when the cache is set and when the
-            // engine is added to a Pipeline, because the cache and the keys
-            // other Flow Elements write can change after those checks.
+            // engine is added to a Pipeline, because the cache can change after
+            // those checks.
             refuseSharedCache(flowData.getPipeline());
             Object cacheResultsObject = cache.get(flowData);
             Class<TData> type = getTypedDataKey().getType();

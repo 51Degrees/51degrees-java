@@ -49,6 +49,8 @@ package fiftyone.ipintelligence.examples.console;
 import fiftyone.ipintelligence.examples.shared.FindOutMore;
 import fiftyone.ipintelligence.IPIntelligenceCloudPipelineBuilder;
 import fiftyone.ipintelligence.IPIntelligencePipelineBuilder;
+import fiftyone.ipintelligence.cloud.flowelements.IPIntelligenceCloudEngine;
+import fiftyone.ipintelligence.examples.shared.DataFileHelper;
 import fiftyone.ipintelligence.examples.shared.EvidenceHelper;
 import fiftyone.ipintelligence.examples.shared.KeyHelper;
 import fiftyone.ipintelligence.shared.IPIntelligenceData;
@@ -92,6 +94,31 @@ public class GettingStartedCloud {
             "console-src-main-java-fiftyone-ipintelligence-examples-console-gettingstartedcloud.java";
 
     private static final Logger logger = LoggerFactory.getLogger(GettingStartedCloud.class);
+
+    /**
+     * Where to ask about a resource key with the paid properties, tagged
+     * with this example.
+     */
+    static final String CONTACT_US =
+            FindOutMore.link("contact-us", EXAMPLE_TAG, "paid-properties");
+
+    /**
+     * The configuration page, tagged with this example, where a Resource
+     * Key is created.
+     */
+    static final String CONFIGURE =
+            FindOutMore.link("configure", EXAMPLE_TAG, "create-key");
+
+    /**
+     * The properties this example asks for that only a paid resource key has.
+     * A free key has Country, so it is not one of them.
+     */
+    private static final String[] PAID_PROPERTIES = {
+            "RegisteredName", "RegisteredOwner", "RegisteredCountry",
+            "IpRangeStart", "IpRangeEnd", "CountryCode", "CountryCode3",
+            "Region", "State", "Town", "Latitude", "Longitude", "Areas",
+            "AccuracyRadiusMin", "TimeZoneOffset"
+    };
 
     /**
      * Name of the environment variable or system property that can hold a
@@ -157,6 +184,16 @@ public class GettingStartedCloud {
             for (Map<String, String> evidence : evidenceList) {
                 analyzeEvidence(evidence, pipeline, outputStream);
             }
+
+            // Say which paid properties the key lacks, when that is known.
+            IPIntelligenceCloudEngine engine =
+                    pipeline.getElement(IPIntelligenceCloudEngine.class);
+            DataFileHelper.writePaidKeyNote(
+                    new PrintWriter(outputStream),
+                    DataFileHelper.missingProperties(
+                            engine.hasLoadedProperties(), engine.getProperties(),
+                            PAID_PROPERTIES),
+                    CONFIGURE, CONTACT_US);
 
             logger.info("All done");
         } finally {

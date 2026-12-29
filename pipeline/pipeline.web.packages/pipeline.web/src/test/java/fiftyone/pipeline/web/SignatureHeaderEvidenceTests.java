@@ -34,11 +34,15 @@ import org.eclipse.jetty.server.Request;
 import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.ServerConnector;
 import org.eclipse.jetty.server.handler.AbstractHandler;
+import org.eclipse.jetty.server.handler.ContextHandler;
+import org.eclipse.jetty.server.handler.ErrorHandler;
 import org.eclipse.jetty.server.session.SessionHandler;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import javax.servlet.DispatcherType;
+import javax.servlet.ServletException;
 import javax.servlet.ServletRequest;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletRequestWrapper;
@@ -81,6 +85,9 @@ public class SignatureHeaderEvidenceTests {
 
     /** The Evidence of the last request, without the session. */
     private volatile Map<String, Object> collected;
+
+    /** How the last request reached the handler that collected it. */
+    private volatile DispatcherType dispatcherType;
 
     /**
      * Whether the service is given the request inside a wrapper with a server
@@ -157,6 +164,14 @@ public class SignatureHeaderEvidenceTests {
     private Map<String, Object> send(String requestLine, String... headers)
         throws IOException {
         collected = null;
+        String status = status(requestLine, headers);
+        assertTrue(status, status != null && status.contains(" 200 "));
+        return collected;
+    }
+
+    /** Sends the lines of a request and gives the first of the response. */
+    private String status(String requestLine, String... headers)
+        throws IOException {
         StringBuilder raw = new StringBuilder(requestLine).append("\r\n");
         for (String header : headers) {
             raw.append(header).append("\r\n");
@@ -167,12 +182,10 @@ public class SignatureHeaderEvidenceTests {
             socket.setSoTimeout(SOCKET_TIMEOUT_MS);
             socket.getOutputStream().write(
                 raw.toString().getBytes(StandardCharsets.ISO_8859_1));
-            String status = new BufferedReader(new InputStreamReader(
+            return new BufferedReader(new InputStreamReader(
                 socket.getInputStream(), StandardCharsets.ISO_8859_1))
                 .readLine();
-            assertTrue(status, status != null && status.contains(" 200 "));
         }
-        return collected;
     }
 
     /**
@@ -259,12 +272,12 @@ public class SignatureHeaderEvidenceTests {
 
     /**
      * Where the request target is in absolute form, its authority is the
-     * host Evidence, whatever the Host header says, with the port as sent.
+     * host Evidence, with the port as sent.
      */
     @Test
     public void AbsoluteTarget_ItsAuthorityIsTheHost() throws Exception {
         String[][] cases = {
-            // The target, the Host header and the host expected.
+            // The target, the Host header, and the host expected.
             {"http://target.example/a?b", "target.example", "target.example"},
             {"http://target.example/a?b", "other.example", "target.example"},
             {"http://target.example:8080/a?b", "other.example", "target.example:8080"},
@@ -301,8 +314,7 @@ public class SignatureHeaderEvidenceTests {
     }
 
     /**
-     * An http target with one slash names no host, so the request has none,
-     * whatever the Host header says.
+     * An http target with one slash names no host, so the request has none.
      */
     @Test
     public void AbsoluteTargetWithoutAuthority_ThereIsNoHost()
@@ -322,8 +334,7 @@ public class SignatureHeaderEvidenceTests {
     /**
      * A server that gives the whole target as the request URI has the same
      * host Evidence. Any user information in the target is left out. An http
-     * or https target that names no host gives none, whatever the Host header
-     * says, and with any other scheme the Host header stays.
+     * or https target that names no host gives none.
      */
     @Test
     public void AbsoluteTarget_GivenAsTheRequestUri_ItsAuthorityIsTheHost() {
@@ -373,8 +384,8 @@ public class SignatureHeaderEvidenceTests {
     }
 
     /**
-     * Only Jetty's request class that keeps the target as sent is read, so a
-     * target that another of its classes builds changes no host.
+     * Only Jetty's request class of the expected name is read, so a target
+     * that another of its classes gives changes no host.
      */
     @Test
     public void RebuiltTarget_TheHostHeaderStays() {
@@ -390,9 +401,9 @@ public class SignatureHeaderEvidenceTests {
 
     /**
      * A wrapper that gives itself as the request inside it has the Evidence
-     * of its own headers.
+     * of its own headers. The search for the request inside it ends.
      */
-    @Test(timeout = SOCKET_TIMEOUT_MS)
+    @Test
     public void WrapperOfItself_TheHostHeaderStays() {
         HttpServletRequest inner = mock(HttpServletRequest.class);
         when(inner.getRequestURI()).thenReturn("/a");
@@ -400,13 +411,97 @@ public class SignatureHeaderEvidenceTests {
             Collections.enumeration(Collections.singletonList("Host")));
         when(inner.getHeader("Host")).thenReturn("example.com");
         HttpServletRequest wrapper = new HttpServletRequestWrapper(inner) {
+            private int calls = 0;
+
             @Override
             public ServletRequest getRequest() {
+                if (++calls > 10000) {
+                    throw new AssertionError("The search does not end");
+                }
                 return this;
             }
         };
 
         assertEquals("example.com", collect(wrapper).get("header.host"));
+    }
+
+    /**
+     * A request that is forwarded, or whose error page is made by another
+     * resource, has the host it was sent with there too.
+     */
+    @Test
+    public void DispatchedRequest_TheHostIsTheSame() throws Exception {
+        Server dispatching = new Server();
+        HttpConfiguration configuration = new HttpConfiguration();
+        ServerConnector connector = new ServerConnector(
+            dispatching,
+            new HttpConnectionFactory(configuration),
+            new HTTP2CServerConnectionFactory(configuration));
+        connector.setHost(InetAddress.getLoopbackAddress().getHostAddress());
+        dispatching.addConnector(connector);
+        SessionHandler sessions = new SessionHandler();
+        sessions.setHandler(new AbstractHandler() {
+            @Override
+            public void handle(
+                String target,
+                Request baseRequest,
+                HttpServletRequest request,
+                HttpServletResponse response)
+                throws IOException, ServletException {
+                if (target.equals("/forward")) {
+                    request.getRequestDispatcher("/last")
+                        .forward(request, response);
+                } else if (target.equals("/error")) {
+                    response.sendError(500);
+                } else {
+                    dispatcherType = request.getDispatcherType();
+                    collected = collect(request);
+                }
+                baseRequest.setHandled(true);
+            }
+        });
+        ContextHandler context = new ContextHandler("/");
+        context.setHandler(sessions);
+        context.setErrorHandler(new LastPage());
+        dispatching.setHandler(context);
+        dispatching.start();
+        try {
+            port = connector.getLocalPort();
+            for (String host : new String[] {
+                "target.example", "Target.example:8080"}) {
+                for (String path : new String[] {"/forward", "/error"}) {
+                    collected = null;
+                    status("GET http://" + host + path + " HTTP/1.0");
+
+                    assertEquals(path.equals("/error") ?
+                        DispatcherType.ERROR : DispatcherType.FORWARD,
+                        dispatcherType);
+                    assertEquals(
+                        path, host, collected.get("header.host"));
+                }
+                collected = null;
+                assertTrue(RawHttp2.send(
+                    port,
+                    new String[] {":method", "GET"},
+                    new String[] {":scheme", "http"},
+                    new String[] {":path", "/forward"},
+                    new String[] {":authority", host}));
+
+                assertEquals(DispatcherType.FORWARD, dispatcherType);
+                assertEquals(host, collected.get("header.host"));
+            }
+        } finally {
+            dispatching.stop();
+        }
+    }
+
+    /** Has every error page made by the resource /last. */
+    private static class LastPage extends ErrorHandler
+        implements ErrorHandler.ErrorPageMapper {
+        @Override
+        public String getErrorPage(HttpServletRequest request) {
+            return "/last";
+        }
     }
 
     /**

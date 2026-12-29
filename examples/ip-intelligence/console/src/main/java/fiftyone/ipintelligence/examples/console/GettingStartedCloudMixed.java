@@ -53,6 +53,7 @@ import fiftyone.devicedetection.cloud.flowelements.DeviceDetectionCloudEngineBui
 import fiftyone.devicedetection.shared.DeviceData;
 import fiftyone.ipintelligence.cloud.flowelements.IPIntelligenceCloudEngine;
 import fiftyone.ipintelligence.cloud.flowelements.IPIntelligenceCloudEngineBuilder;
+import fiftyone.ipintelligence.examples.shared.DataFileHelper;
 import fiftyone.ipintelligence.examples.shared.KeyHelper;
 import fiftyone.ipintelligence.shared.IPIntelligenceData;
 import fiftyone.ipintelligence.shared.testhelpers.KeyUtils;
@@ -67,6 +68,7 @@ import org.slf4j.LoggerFactory;
 
 import java.io.OutputStream;
 import java.io.PrintWriter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -98,6 +100,40 @@ public class GettingStartedCloudMixed {
             "console-src-main-java-fiftyone-ipintelligence-examples-console-gettingstartedcloudmixed.java";
 
     private static final Logger logger = LoggerFactory.getLogger(GettingStartedCloudMixed.class);
+
+    /**
+     * Where to ask about a resource key with the paid properties, tagged
+     * with this example.
+     */
+    static final String CONTACT_US =
+            FindOutMore.link("contact-us", EXAMPLE_TAG, "paid-properties");
+
+    /**
+     * The configuration page, tagged with this example, where a Resource
+     * Key is created.
+     */
+    static final String CONFIGURE =
+            FindOutMore.link("configure", EXAMPLE_TAG, "create-key");
+
+    /**
+     * The device properties this example asks for that only a paid resource
+     * key has. A free key has IsMobile and DeviceType.
+     */
+    private static final String[] PAID_DEVICE_PROPERTIES = {
+            "PlatformName", "PlatformVersion", "BrowserName",
+            "BrowserVersion", "HardwareVendor", "HardwareName",
+            "ScreenPixelsWidth", "ScreenPixelsHeight"
+    };
+
+    /**
+     * The IP properties this example asks for that only a paid resource key
+     * has. A free key has Country.
+     */
+    private static final String[] PAID_IP_PROPERTIES = {
+            "CountryCode", "Region", "State", "Town", "Latitude", "Longitude",
+            "RegisteredName", "RegisteredOwner", "RegisteredCountry",
+            "IpRangeStart", "IpRangeEnd", "AccuracyRadiusMin", "TimeZoneOffset"
+    };
 
     public static void main(String[] args) throws Exception {
         configureLogback(getFilePath("logback.xml"));
@@ -173,6 +209,20 @@ public class GettingStartedCloudMixed {
             for (Map<String, String> evidence : evidenceList) {
                 analyzeEvidence(evidence, pipeline, outputStream);
             }
+
+            // Say which paid properties the key lacks, when that is known.
+            List<String> missing = new ArrayList<>();
+            missing.addAll(DataFileHelper.missingProperties(
+                    deviceDetectionEngine.hasLoadedProperties(),
+                    deviceDetectionEngine.getProperties(),
+                    PAID_DEVICE_PROPERTIES));
+            missing.addAll(DataFileHelper.missingProperties(
+                    ipIntelligenceEngine.hasLoadedProperties(),
+                    ipIntelligenceEngine.getProperties(),
+                    PAID_IP_PROPERTIES));
+            DataFileHelper.writePaidKeyNote(
+                    new PrintWriter(outputStream), missing,
+                    CONFIGURE, CONTACT_US);
 
             logger.info("All done");
         } finally {

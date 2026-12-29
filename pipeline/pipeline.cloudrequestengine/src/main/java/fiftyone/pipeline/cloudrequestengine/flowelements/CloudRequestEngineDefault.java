@@ -1391,15 +1391,28 @@ public class CloudRequestEngineDefault
     /**
      * Sets the results cache, which never serves or stores the answer to a
      * request carrying a session id, a sequence, a JA4 or HTTP/2 settings,
-     * because that answer is made for one visitor. See
-     * {@link PageIterationAwareCache}.
+     * because that answer is made for one visitor, or a value whose name the
+     * cloud service lists, or starts 51D_, under a key the engine does not
+     * accept. See {@link PageIterationAwareCache}.
      * @param cache the cache
      */
     @Override
     public void setCache(FlowCache cache) {
         super.setCache(new PageIterationAwareCache(
             cache,
-            this::servableResponse));
+            this::servableResponse,
+            this::skipsCacheFor));
+    }
+
+    /**
+     * Whether an Evidence key has the name of a key the cloud service lists,
+     * or one that starts 51D_, and is not a key the engine accepts.
+     * @param key the Evidence key
+     * @return true if the cache leaves a request with the key alone
+     */
+    private boolean skipsCacheFor(String key) {
+        return evidenceKeyFilter.hasListedName(key) &&
+            getEvidenceKeyFilter().include(key) == false;
     }
 
     /**
