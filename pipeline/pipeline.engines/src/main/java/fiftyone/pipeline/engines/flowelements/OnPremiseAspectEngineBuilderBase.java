@@ -101,7 +101,31 @@ public abstract class OnPremiseAspectEngineBuilderBase<
 
         // create an empty temp directory as a sub-directory of the system temp directory if it
         // does not exist already
-        createAndVerifyTempDir(Paths.get(tempDir));
+        createDefaultTempDir(Paths.get(tempDir));
+    }
+
+    /**
+     * Create the default folder, or one with the user's name after it where
+     * the default can't be read and written, as when another user of the
+     * machine made it.
+     *
+     * @param defaultPath the default folder
+     * @throws IllegalStateException if neither folder can be used
+     */
+    private void createDefaultTempDir(Path defaultPath) {
+        try {
+            createAndVerifyTempDir(defaultPath);
+        } catch (IllegalStateException e) {
+            String user = System.getProperty("user.name", "")
+                .replaceAll("[^A-Za-z0-9._-]", "_");
+            try {
+                createAndVerifyTempDir(
+                    Paths.get(defaultPath + "-" + user));
+            } catch (IllegalStateException second) {
+                e.addSuppressed(second);
+                throw e;
+            }
+        }
     }
 
     /**
@@ -169,7 +193,9 @@ public abstract class OnPremiseAspectEngineBuilderBase<
      * Set the temporary path to use when the engine needs to create
      * temporary files. (e.g. when downloading data updates)
      * <p>
-     * By default, this is set to System.getProperty(java.io.tmpdir)+"/fiftyone.tempfiles"
+     * By default, this is set to System.getProperty(java.io.tmpdir)+"/fiftyone.tempfiles".
+     * Where that folder can't be read and written, because another user of the
+     * machine made it, the default has a hyphen and the user's name after it.
      * @param dirPath the full path to the temporary directory
      * @return this engine builder instance
      */

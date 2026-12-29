@@ -45,6 +45,7 @@ import java.nio.file.Paths;
 import java.nio.file.attribute.PosixFilePermission;
 import java.util.Collections;
 import java.util.Date;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ScheduledFuture;
@@ -54,6 +55,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
@@ -140,6 +142,49 @@ public class OnPremiseAspectEngineBuilderBaseTest {
         assertTrue(tempDir.canRead());
         assertTrue(tempDir.canWrite());
         assertTrue(tempDir.canExecute());
+    }
+
+    /**
+     * Where the default folder can't be used, the builder makes one with the
+     * user's name after it, and where that can't be used either, it throws
+     * as it does for the default alone.
+     */
+    @Test
+    public void DefaultTemporaryFolderOfAnotherUser_OneOfItsOwnIsUsed()
+        throws IOException {
+        unixOnly();
+        String before = System.getProperty("java.io.tmpdir");
+        Path folder = Files.createTempDirectory("builder");
+        Path taken = Files.createDirectory(folder.resolve("fiftyone.tempfiles"));
+        Path own = null;
+        try {
+            Files.setPosixFilePermissions(
+                taken, EnumSet.noneOf(PosixFilePermission.class));
+            Assume.assumeFalse(Files.isWritable(taken));
+            System.setProperty("java.io.tmpdir", folder.toString());
+
+            own = Paths.get(createEngineBuilderBase().tempDir);
+            assertEquals(folder, own.getParent());
+            assertTrue(own.getFileName().toString()
+                .startsWith("fiftyone.tempfiles-"));
+            assertTrue(Files.isWritable(own));
+
+            Files.setPosixFilePermissions(
+                own, EnumSet.noneOf(PosixFilePermission.class));
+            try {
+                createEngineBuilderBase();
+                fail("A builder with no folder to use did not throw.");
+            } catch (IllegalStateException e) {
+                assertTrue(e.getMessage().contains("'" + taken + "'"));
+            }
+        } finally {
+            System.setProperty("java.io.tmpdir", before);
+            if (own != null) {
+                Files.delete(own);
+            }
+            Files.delete(taken);
+            Files.delete(folder);
+        }
     }
 
     /**
