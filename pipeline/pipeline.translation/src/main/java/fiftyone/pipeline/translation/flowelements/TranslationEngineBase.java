@@ -42,6 +42,7 @@ import org.slf4j.Logger;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -163,8 +164,12 @@ public class TranslationEngineBase<T extends ITranslationData>
         this.fixedLanguage =
             fixedLanguage != null ? validateLocale(fixedLanguage) : null;
         this.languages = parseSources(sources, behavior);
+        // An Element accepts only the Evidence that can change its results,
+        // which none can with a fixed language.
         this.evidenceKeyFilter = new EvidenceKeyFilterWhitelist(
-            EVIDENCE_KEYS, String.CASE_INSENSITIVE_ORDER);
+            this.fixedLanguage == null ?
+                EVIDENCE_KEYS : Collections.<String>emptyList(),
+            String.CASE_INSENSITIVE_ORDER);
         this.translationProperties = new ArrayList<>(translations);
     }
 
