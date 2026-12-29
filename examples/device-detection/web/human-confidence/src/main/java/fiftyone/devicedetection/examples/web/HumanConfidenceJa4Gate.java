@@ -92,10 +92,11 @@ public class HumanConfidenceJa4Gate {
     // Headers on the cloud's list that a visitor can set to anything. They are
     // never sent. protocol describes the connection, which only the server
     // knows. Send the signature headers only if your server verifies Web Bot
-    // Auth.
-    static final List<String> DROPPED = Arrays.asList("protocol", "id.usage",
-            "id.email", "id.salt", "signature", "signature-input",
-            "signature-agent");
+    // Auth. The last three are for your own server.
+    static final List<String> DROPPED = Arrays.asList("protocol",
+            "request-method", "id.usage", "id.email", "id.salt", "signature",
+            "signature-input", "signature-agent", "cookie", "authorization",
+            "proxy-authorization");
 
     /**
      * Calls the cloud, with a GET, or a POST of the form body when there is
@@ -223,6 +224,9 @@ public class HumanConfidenceJa4Gate {
                     }
                 }
                 evidence.keySet().removeAll(DROPPED);
+                // The Referer goes without its query string.
+                evidence.computeIfPresent("referer",
+                        (name, value) -> value.split("\\?", 2)[0]);
                 // Only your TLS terminator's values count, never ones the visitor
                 // sends.
                 evidence.remove("ja4");

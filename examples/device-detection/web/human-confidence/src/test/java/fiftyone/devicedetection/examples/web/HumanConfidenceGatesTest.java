@@ -74,10 +74,13 @@ public class HumanConfidenceGatesTest {
     private static final String UNREACHABLE = "http://127.0.0.1:9/api/v4/";
     private static final String EVIDENCE_KEYS = "[\"query.user-agent\","
             + "\"header.User-Agent\",\"header.accept-language\","
-            + "\"header.protocol\",\"header.signature\","
+            + "\"header.protocol\",\"header.request-method\","
+            + "\"header.signature\","
             + "\"header.signature-input\",\"header.signature-agent\","
             + "\"header.id.usage\",\"header.ja4\",\"header.h2\","
-            + "\"header.client-ip\",\"cookie.x\"]";
+            + "\"header.client-ip\",\"header.Referer\",\"header.cookie\","
+            + "\"header.authorization\",\"header.proxy-authorization\","
+            + "\"cookie.x\"]";
 
     /** The five UTM parameters, in the order the link check expects. */
     private static final Pattern TAGGED = Pattern.compile(
@@ -656,6 +659,7 @@ public class HumanConfidenceGatesTest {
                 "User-Agent", "A browser",
                 "Accept-Language", "en-GB",
                 "Protocol", "HTTP/1.1",
+                "Request-Method", "PUT",
                 "Signature", "sig1",
                 "Signature-Input", "sig1=()",
                 "Signature-Agent", "agent",
@@ -664,6 +668,9 @@ public class HumanConfidenceGatesTest {
                 "h2", "from-the-visitor",
                 "Client-IP", "203.0.113.9",
                 "Authorization", "Bearer secret",
+                "Proxy-Authorization", "Basic secret",
+                "Cookie", "a=b",
+                "Referer", "https://example.com/a?b=c?d",
                 "X-Other", "other",
                 "x-ja4", JA4,
                 "x-h2", H2);
@@ -675,9 +682,10 @@ public class HumanConfidenceGatesTest {
         assertEquals("/api/v4/json", call.path);
         assertEquals("A browser", call.get("user-agent"));
         assertEquals("en-GB", call.get("accept-language"));
-        for (String name : new String[]{"protocol", "signature",
+        assertEquals("https://example.com/a", call.get("referer"));
+        for (String name : new String[]{"protocol", "request-method", "signature",
                 "signature-input", "signature-agent", "id.usage",
-                "authorization", "x-other", "x-ja4", "x-h2"}) {
+                "authorization", "proxy-authorization", "cookie", "x-other", "x-ja4", "x-h2"}) {
             assertNull(name, call.get(name));
         }
         List<String> names = new ArrayList<>();
