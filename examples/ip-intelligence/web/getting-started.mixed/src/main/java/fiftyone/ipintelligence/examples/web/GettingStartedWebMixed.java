@@ -257,7 +257,8 @@ public class GettingStartedWebMixed extends HttpServlet {
             .replace("${CONTACT_MESSAGE}", HtmlContentHelper.getContactMessage(
                 HtmlContentHelper.ContactMessageVariant.ON_PREMISE,
                 "Lite".equals(ddEngine.getDataSourceTier()) ||
-                    DataFileHelper.isFreeDataFile(ipiEngine)));
+                    DataFileHelper.isFreeDataFile(ipiEngine),
+                EXAMPLE_TAG));
 
     }
 
