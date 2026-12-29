@@ -346,7 +346,7 @@ public abstract class SingleFileAspectEngineBuilderBase<
      *            null, but doing so will disable automatic updates.
      * @return this builder
      */
-    @DefaultValue("No licence keys")
+    @DefaultValue("No License Keys")
     public TBuilder setDataUpdateLicenseKey(String key) {
         dataFileBuilder.setDataUpdateLicenseKey(key);
         return self();

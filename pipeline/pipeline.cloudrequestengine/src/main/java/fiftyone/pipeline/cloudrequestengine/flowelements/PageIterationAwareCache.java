@@ -229,9 +229,12 @@ class PageIterationAwareCache implements FlowCache {
     }
 
     /**
-     * The key a request is stored under, made with the Flow Element's
-     * cache key filter as the cache makes it, or from all the Evidence if
-     * the cache has no Flow Element.
+     * The key that tells a lookup which store to wait for, made with the
+     * Flow Element's cache key filter, or from all the Evidence if the cache
+     * has no Flow Element. The cache makes the key it stores under itself,
+     * and where the Flow Element shares its Element Data key, that one has
+     * more in it. A lookup then waits for a store it has no use for, and
+     * never misses one it has.
      */
     private Object storeKey(FlowData data) {
         FlowElement<?, ?> element = inner.getFlowElement();

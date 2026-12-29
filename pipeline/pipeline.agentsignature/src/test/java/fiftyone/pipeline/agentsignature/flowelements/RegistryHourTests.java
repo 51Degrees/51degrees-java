@@ -68,6 +68,8 @@ public class RegistryHourTests {
     private final List<String> debug = new CopyOnWriteArrayList<>();
     private final List<CountDownLatch> holds = new ArrayList<>();
     private final ExecutorService requests = Executors.newCachedThreadPool();
+    /** The address whose read throws an Error, or null. */
+    private String failing;
     private AgentSignatureElement element;
     private Pipeline pipeline;
 
@@ -104,7 +106,12 @@ public class RegistryHourTests {
                 .setWaitBudget(30000)
                 .setFetchTimeout(30000)
                 .setFetchTimeoutOf(
-                    url -> url.equals(CARD) ? cardTimeout : 30000);
+                    url -> {
+                        if (url.equals(failing)) {
+                            throw new AssertionError("no timeout");
+                        }
+                        return url.equals(CARD) ? cardTimeout : 30000;
+                    });
         for (String registry : registries) {
             builder.setRegistry(registry);
         }
@@ -624,5 +631,17 @@ public class RegistryHourTests {
         List<String> started = new ArrayList<>();
         set.startDue(registry -> started.add(registry.url));
         assertEquals(java.util.Collections.singletonList(REGISTRY), started);
+    }
+
+    /** A read whose reader throws ends as any other does. */
+    @Test
+    public void readWhoseReaderThrowsEnds() throws Exception {
+        http.add(REGISTRY, list(CARD));
+        failing = SECOND;
+        start(REGISTRY, SECOND);
+        element.readRegistries();
+        awaitRead();
+        assertFetched(REGISTRY, 1);
+        assertFetched(SECOND, 0);
     }
 }

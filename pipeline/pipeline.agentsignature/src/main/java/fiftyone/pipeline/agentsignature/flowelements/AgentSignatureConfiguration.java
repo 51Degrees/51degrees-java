@@ -155,7 +155,7 @@ final class AgentSignatureConfiguration {
                 logger.warn(String.format(
                     Locale.ROOT,
                     Messages.LOG_REGISTRY_IGNORED,
-                    shownAddress(registry)));
+                    DirectoryFetcher.loggableAddress(registry)));
             }
         }
         return Collections.unmodifiableList(result);
