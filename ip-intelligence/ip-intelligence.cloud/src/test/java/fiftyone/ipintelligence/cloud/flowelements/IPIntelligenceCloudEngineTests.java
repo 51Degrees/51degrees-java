@@ -48,7 +48,6 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -272,10 +271,17 @@ public class IPIntelligenceCloudEngineTests {
     @Test
     public void weightedRead_readsTheTextAsTheType() {
         Map<String, Object> held = new HashMap<>();
-        IPIntelligenceDataCloud data = mock(IPIntelligenceDataCloud.class);
-        when(data.get(any(String.class))).thenAnswer(
-            call -> held.get(call.getArgument(0, String.class)));
-        when(data.getValues(any(), any())).thenCallRealMethod();
+        IPIntelligenceDataCloud data = new IPIntelligenceDataCloudInternal(
+            loggerFactory.getLogger(
+                IPIntelligenceDataCloud.class.getSimpleName()),
+            mock(FlowData.class),
+            mock(IPIntelligenceCloudEngine.class),
+            mock(MissingPropertyService.class)) {
+            @Override
+            public Object get(String key) {
+                return held.get(key);
+            }
+        };
 
         for (Object[] row : new Object[][] {
             {"TRUE", boolean.class, true},
