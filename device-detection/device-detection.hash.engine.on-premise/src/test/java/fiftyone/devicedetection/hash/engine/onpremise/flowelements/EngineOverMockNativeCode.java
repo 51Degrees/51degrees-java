@@ -73,7 +73,7 @@ class EngineOverMockNativeCode {
             DeviceDetectionHashEngine.class,
             withSettings().defaultAnswer(CALLS_REAL_METHODS));
         set("engine", nativeEngine);
-        set("properties", new ArrayList<>());
+        set("propertyListLock", new Object());
         set("logger", mock(Logger.class));
         // No data file, so a refresh from memory updates no file metadata.
         set("dataFiles", new ArrayList<>());
