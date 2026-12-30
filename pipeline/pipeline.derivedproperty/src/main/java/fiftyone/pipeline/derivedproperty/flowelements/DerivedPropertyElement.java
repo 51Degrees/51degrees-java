@@ -76,6 +76,11 @@ import java.util.TreeSet;
  * Data, so two of them must not be members of the same parallel group.
  * Whoever builds the Pipeline keeps them apart, as nothing checks it.
  * <p>
+ * This element reads the Element Data of the elements before it. The data
+ * of an on-premise Engine is not safe to use from several threads at once,
+ * so do not put this element in a parallel group with another that reads
+ * the same Engine's data.
+ * <p>
  * See the
  * <a href="https://github.com/51Degrees/specifications/blob/52e9b047743db365592f9bd1c737fc7ddb6a2de4/pipeline-specification/pipeline-elements/derived-property-element.md">Derived
  * Property Element specification</a>.

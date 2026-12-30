@@ -240,6 +240,11 @@ public abstract class PipelineBuilderBase<T extends PipelineBuilderBase<T>> {
     /**
      * Add an array of {@link FlowElement}s to the {@link Pipeline} to be run in
      * parallel. Must contain more than 1 element.
+     * <p>
+     * Do not put two elements that read the same on-premise Engine's data in
+     * one group, as that data is not safe to use from several threads at once.
+     * The JSON Builder, the JavaScript Builder, the Set Headers Element, the
+     * Derived Property Element, and the translation engines can all read it.
      * @param elements to add
      * @return this builder
      */
