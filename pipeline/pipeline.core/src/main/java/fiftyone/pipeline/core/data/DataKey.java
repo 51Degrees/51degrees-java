@@ -28,10 +28,11 @@ import java.util.List;
  * Data key holding the name and value of each piece of Evidence a cache key
  * is made from, in the order {@link DataKeyBuilder} puts them in. Two keys
  * are equal when they hold the same names and values in the same order, so
- * requests that differ in any name or value never share a key. Instances of
+ * requests that differ in any name or value never share a key. Keys sort by
+ * the names and text values in them. Instances of
  * this class are created using a {@link DataKeyBuilder}.
  */
-public class DataKey {
+public class DataKey implements Comparable<DataKey> {
 
     private final int hashCode;
 
@@ -61,5 +62,29 @@ public class DataKey {
         }
         DataKey other = (DataKey) obj;
         return hashCode == other.hashCode && keyValues.equals(other.keyValues);
+    }
+
+    /**
+     * Compare the names and text values of this key with those of another, in
+     * order. A shorter key comes first, and any other value comes before
+     * text. Two values that aren't text count as the same here, so keys that
+     * differ only in those give 0 and aren't equal.
+     * @param other the key to compare with
+     * @return less than 0, 0, or more than 0 where this key comes before, with,
+     * or after the other
+     */
+    @Override
+    public int compareTo(DataKey other) {
+        int result = Integer.compare(keyValues.size(), other.keyValues.size());
+        for (int i = 0; result == 0 && i < keyValues.size(); i++) {
+            Object value = keyValues.get(i);
+            Object otherValue = other.keyValues.get(i);
+            result = value instanceof String && otherValue instanceof String ?
+                ((String) value).compareTo((String) otherValue) :
+                Boolean.compare(
+                    value instanceof String,
+                    otherValue instanceof String);
+        }
+        return result;
     }
 }
