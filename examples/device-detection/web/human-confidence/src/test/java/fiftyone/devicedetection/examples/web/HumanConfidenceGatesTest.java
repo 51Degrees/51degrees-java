@@ -202,8 +202,10 @@ public class HumanConfidenceGatesTest {
                         "application/json");
                 exchange.sendResponseHeaders(reply.status,
                         bytes.length == 0 ? -1 : bytes.length);
-                try (OutputStream out = exchange.getResponseBody()) {
-                    out.write(bytes);
+                if (bytes.length > 0) {
+                    try (OutputStream out = exchange.getResponseBody()) {
+                        out.write(bytes);
+                    }
                 }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -647,6 +649,10 @@ public class HumanConfidenceGatesTest {
     private static final class Exchange extends HttpExchange {
         private final Headers request = new Headers();
         private final Headers response = new Headers();
+        /** The length given with the response's headers. */
+        private long length;
+        /** The response's body, or null when it was never opened. */
+        private ByteArrayOutputStream body;
 
         Exchange(String cookie) {
             if (cookie != null) {
@@ -691,12 +697,13 @@ public class HumanConfidenceGatesTest {
 
         @Override
         public OutputStream getResponseBody() {
-            return null;
+            body = new ByteArrayOutputStream();
+            return body;
         }
 
         @Override
         public void sendResponseHeaders(int status, long length) {
-            // Nothing is sent.
+            this.length = length;
         }
 
         @Override
@@ -738,6 +745,41 @@ public class HumanConfidenceGatesTest {
         public HttpPrincipal getPrincipal() {
             return null;
         }
+    }
+
+    /** Sends an answer, as each gate does. */
+    private interface Sender {
+        void send(HttpExchange exchange, int status, String body)
+                throws IOException;
+    }
+
+    /**
+     * An empty answer has the length -1, which ends the exchange, so its body
+     * is never opened. Opening and closing it as well ends the exchange twice,
+     * and the server can then answer the connection's next request twice.
+     */
+    private static void emptyAnswerOpensNoBody(Sender sender)
+            throws IOException {
+        Exchange empty = new Exchange(null);
+        sender.send(empty, 403, "");
+        assertEquals(-1, empty.length);
+        assertNull(empty.body);
+        Exchange page = new Exchange(null);
+        sender.send(page, 200, "page");
+        assertEquals(4, page.length);
+        assertEquals("page", page.body.toString("UTF-8"));
+    }
+
+    @Test
+    public void gate_AnEmptyAnswerOpensNoBody() throws IOException {
+        emptyAnswerOpensNoBody((exchange, status, body) ->
+                HumanConfidenceGate.send(exchange, status, body));
+    }
+
+    @Test
+    public void ja4_AnEmptyAnswerOpensNoBody() throws IOException {
+        emptyAnswerOpensNoBody((exchange, status, body) ->
+                HumanConfidenceJa4Gate.send(exchange, status, body));
     }
 
     /**

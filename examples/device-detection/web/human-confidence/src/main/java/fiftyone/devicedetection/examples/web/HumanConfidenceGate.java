@@ -377,10 +377,13 @@ public class HumanConfidenceGate {
             exchange.getResponseHeaders().set(headers[i], headers[i + 1]);
         }
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-        // An empty answer, such as a 204, has no body.
+        // An empty answer, such as a 204, has no body. The -1 says so
+        // and ends the exchange, so its body is never opened.
         exchange.sendResponseHeaders(status, bytes.length == 0 ? -1 : bytes.length);
-        try (OutputStream out = exchange.getResponseBody()) {
-            out.write(bytes);
+        if (bytes.length > 0) {
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(bytes);
+            }
         }
     }
 
