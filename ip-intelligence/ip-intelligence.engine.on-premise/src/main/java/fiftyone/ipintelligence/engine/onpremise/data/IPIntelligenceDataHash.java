@@ -29,6 +29,11 @@ import java.util.List;
 
 /**
  * On-premise specific interface for {@link IPIntelligenceData}.
+ * <p>
+ * An instance reads its values from native results, so it is not safe to use
+ * from several threads at once. The caller is responsible for thread-safe
+ * access.
+ * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/thread-safety.md#results-instances">Results instances</a>
  * @see <a href="https://github.com/51Degrees/specifications/blob/main/ip-intelligence-specification/pipeline-elements/ip-intelligence-on-premise.md#element-data">Specification</a>
  */
 public interface IPIntelligenceDataHash extends IPIntelligenceData {

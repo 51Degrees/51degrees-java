@@ -52,6 +52,12 @@ import java.util.stream.Collectors;
 /**
  * Internal implementation of the {@link IPIntelligenceDataHash} interface. This can
  * only be constructed by the {@link IPIntelligenceOnPremiseEngine}.
+ * <p>
+ * Values are read from the native results with no lock. Reading a value
+ * writes into the results, so an instance is not safe to use from several
+ * threads at once, and a caller that shares one is responsible for any
+ * locking.
+ * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/thread-safety.md#results-instances">Results instances</a>
  * @see <a href="https://github.com/51Degrees/specifications/blob/main/ip-intelligence-specification/pipeline-elements/ip-intelligence-on-premise.md#element-data">Specification</a>
  */
 public class IPIntelligenceDataHashDefault
@@ -74,12 +80,6 @@ public class IPIntelligenceDataHashDefault
      * into the required property index the engine was built with.
      */
     private final IPIntelligenceOnPremiseEngine ipiEngine;
-
-    /**
-     * Held for every read from {@link #resultsList}, so that only one thread
-     * at a time reads from the native results.
-     */
-    private final Object resultsLock = new Object();
 
     /**
      * Constructs a new instance.
@@ -236,13 +236,6 @@ public class IPIntelligenceDataHashDefault
     public AspectPropertyValue<List<?>> getValues(String propertyName,
                                                   Class<?>[] parametrizedTypes) {
         checkState();
-        synchronized (resultsLock) {
-            return readValues(propertyName, parametrizedTypes);
-        }
-    }
-
-    private AspectPropertyValue<List<?>> readValues(String propertyName,
-                                                    Class<?>[] parametrizedTypes) {
         AspectPropertyValue<List<?>> result =
             new AspectPropertyValueDefault<>();
         ResultsIpiSwig results = getSingleResults(propertyName);
@@ -467,19 +460,13 @@ public class IPIntelligenceDataHashDefault
         return result;
     }
 
-    /**
-     * Holds the results lock for the whole read, as finding whether a
-     * property is available reads the native results too.
-     */
     @Override
     protected <T> TryGetResult<T> tryGetValue(
         String key,
         Class<T> type,
         Class<?>... parameterisedTypes) {
         checkState();
-        synchronized (resultsLock) {
-            return super.tryGetValue(key, type, parameterisedTypes);
-        }
+        return super.tryGetValue(key, type, parameterisedTypes);
     }
 
     private void checkState() {
