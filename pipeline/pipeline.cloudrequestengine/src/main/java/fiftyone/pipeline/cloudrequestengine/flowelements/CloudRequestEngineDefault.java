@@ -2275,7 +2275,8 @@ public class CloudRequestEngineDefault
      * @param allEvidence all the Evidence being sent. This is used to
      *                    report which evidence keys are conflicting
      * @param evidence evidence to add to the form data
-     * @param hidden hides the values in the conflict warning
+     * @param hidden hides the values in the conflict warning, which has the
+     *               keys and no value of its own
      */
     private void addFormData(
         Map<String, Object> formData,
@@ -2304,35 +2305,25 @@ public class CloudRequestEngineDefault
             }
             else {
                 // If the queryParameter exists already.
-                // Get the conflicting pieces of evidence and then log a
-                // warning, if the evidence prefix is not query. Otherwise a
+                // Get the conflicting evidence keys and then log a warning
+                // that names them, if the evidence prefix is not query. Otherwise a
                 // warning is not needed as query evidence is expected
                 // to overwrite any existing evidence with the same suffix.
                 if (prefix.equalsIgnoreCase("query") == false) {
-                    Map<String, Object> conflicts = new HashMap<>();
+                    List<String> conflicts = new ArrayList<>();
                     for (String key : allEvidence.keySet()) {
                         if (key.equals(evidenceKey) == false &&
                             key.toLowerCase(Locale.ROOT).contains(
                                 suffix.toLowerCase(Locale.ROOT))) {
-                            conflicts.put(key, allEvidence.get(key));
+                            conflicts.add(key);
                         }
                     }
-
-                    StringBuilder conflictStr = new StringBuilder();
-                    for (Map.Entry<String, Object> conflict : conflicts.entrySet()) {
-                        if (conflictStr.length() > 0) {
-                            conflictStr.append(", ");
-                        }
-                        conflictStr.append(String.format("%s:%s",
-                            conflict.getKey(),
-                            shown(conflict.getKey(), conflict.getValue())));
-                    }
+                    Collections.sort(conflicts);
 
                     String warningMessage = String.format(
                             fiftyone.pipeline.cloudrequestengine.Constants.Messages.EvidenceConflict,
                             evidenceKey,
-                            shown(evidenceKey, evidence.get(evidenceKey)),
-                            conflictStr.toString());
+                            stringJoin(conflicts, "', '"));
                     logger.warn(hidden.hide(warningMessage));
                 }
                 // Replace the existing field, name and value, so the name
@@ -2341,16 +2332,6 @@ public class CloudRequestEngineDefault
                 formData.put(suffix, evidence.get(evidenceKey));
             }
         }
-    }
-
-    /**
-     * The value of an Evidence key as a log entry shows it. The sealed
-     * result and the transaction are never shown.
-     */
-    private static Object shown(String key, Object value) {
-        return HIDDEN_FIELDS.contains(keySuffix(key).toLowerCase(Locale.ROOT))
-            ? "(not shown)"
-            : value;
     }
 
     /**
