@@ -46,7 +46,6 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.Function;
 
 import static fiftyone.pipeline.util.Check.notFileExists;
-import static org.apache.commons.lang3.BooleanUtils.isFalse;
 
 /**
  * Hash device detection engine. This engine takes User-Agents and other
@@ -75,12 +74,20 @@ public class DeviceDetectionHashEngine
     // closing frees it, so the native objects are freed only once the calls
     // using them have finished.
     private final ReadWriteLock nativeObjects = new ReentrantReadWriteLock();
-    private final List<FiftyOneAspectPropertyMetaData> properties = new ArrayList<>();
+    private final Object propertyListLock = new Object();
+    // The properties of the data set last asked for them, or null where they
+    // haven't been asked for. A list is never changed once it is here.
+    private volatile PropertyList propertyList;
+    // Set, with the lock above held, once the engine is closing. It has no
+    // properties from then on, whatever data it loads.
+    private volatile boolean propertiesClosed;
+    // Counts the data sets the engine has loaded. Written only with this
+    // engine's monitor held.
+    private volatile int dataSetCount;
     private final ConfigHashSwig config;
     private final RequiredPropertiesConfigSwig propertiesConfigSwig;
     private List<String> evidenceKeys;
     private EvidenceKeyFilter evidenceKeyFilter;
-    private volatile boolean propertiesPopulated = false;
     private final Random rand = new Random();
 
     /**
@@ -227,10 +234,22 @@ public class DeviceDetectionHashEngine
 
     @Override
     public List<FiftyOneAspectPropertyMetaData> getProperties() {
-        if (isFalse(propertiesPopulated)) {
-            synchronized (properties) {
-                if (isFalse(propertiesPopulated)) {
-                    properties.clear();
+        if (propertiesClosed) {
+            return new ArrayList<>();
+        }
+        PropertyList list = propertyList;
+        if (list == null || list.dataSet != dataSetCount) {
+            synchronized (propertyListLock) {
+                if (propertiesClosed) {
+                    return new ArrayList<>();
+                }
+                list = propertyList;
+                if (list == null || list.dataSet != dataSetCount) {
+                    // Read before the properties are, so a list made while
+                    // the data is refreshed is made again at the next call.
+                    int dataSet = dataSetCount;
+                    List<FiftyOneAspectPropertyMetaData> properties =
+                        new ArrayList<>();
                     List<FiftyOneAspectPropertyMetaData> newProperties =
                         new ArrayList<>();
 
@@ -250,11 +269,27 @@ public class DeviceDetectionHashEngine
 
                     properties.addAll(getMetricProperties());
 
-                    propertiesPopulated = true;
+                    list = new PropertyList(dataSet, properties);
+                    propertyList = list;
                 }
             }
         }
-        return properties;
+        return list.properties;
+    }
+
+    /**
+     * The properties of one of the data sets the engine has loaded.
+     */
+    private static class PropertyList {
+        private final int dataSet;
+        private final List<FiftyOneAspectPropertyMetaData> properties;
+
+        private PropertyList(
+            int dataSet,
+            List<FiftyOneAspectPropertyMetaData> properties) {
+            this.dataSet = dataSet;
+            this.properties = properties;
+        }
     }
 
     @Override
@@ -660,12 +695,9 @@ public class DeviceDetectionHashEngine
 
     @Override
     protected void unmanagedResourcesCleanup() {
-        if (propertiesPopulated) {
-            synchronized (properties) {
-                if (propertiesPopulated) {
-                    properties.clear();
-                }
-            }
+        synchronized (propertyListLock) {
+            propertiesClosed = true;
+            propertyList = null;
         }
         // A refresh holds this engine's monitor while it uses the native
         // objects, so taking it here waits for a refresh that is running
@@ -700,7 +732,7 @@ public class DeviceDetectionHashEngine
         evidenceKeyFilter = new EvidenceKeyFilterWhitelist(
             evidenceKeys,
             String.CASE_INSENSITIVE_ORDER);
-        propertiesPopulated = false;
+        dataSetCount++;
         // Populate these data file properties from the native engine.
         FiftyOneDataFile dataFileMetaData =
             (FiftyOneDataFile)getDataFileMetaData();
