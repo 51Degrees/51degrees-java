@@ -437,8 +437,7 @@ public class CloudRequestEngineTests extends CloudRequestEngineTestsBase {
                 assertEquals(
                         String.format(Constants.Messages.EvidenceConflict,
                                 evidence1Parts[0],
-                                evidence1Parts[1],
-                                String.format("%s:%s", evidence2Parts[0], evidence2Parts[1])),
+                                evidence2Parts[0]),
                         warning);
             } else {
                 loggerFactory.assertMaxWarnings(0);

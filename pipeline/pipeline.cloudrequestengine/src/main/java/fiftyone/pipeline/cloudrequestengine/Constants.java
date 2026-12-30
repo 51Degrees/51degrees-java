@@ -71,10 +71,11 @@ public class Constants {
             + "properties came back and are usable.";
 
         /**
-         * Error when two pieces of evidence give different values for one key.
+         * Warning when pieces of evidence share one name after the prefix. The
+         * placeholders are the key whose value is used, and the other keys.
          */
         public static final String EvidenceConflict =
-            "'%s:%s' evidence conflicts with %s";
+            "'%s' evidence conflicts with '%s'";
 
         /**
          * Warning a cloud engine logs when the Cloud Request Engine has no

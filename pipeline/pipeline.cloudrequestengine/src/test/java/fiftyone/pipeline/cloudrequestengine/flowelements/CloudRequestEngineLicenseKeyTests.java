@@ -2760,8 +2760,9 @@ public class CloudRequestEngineLicenseKeyTests {
                 String shown = shownFor(
                     evidence, Collections.singletonList(engine), value);
 
-                assertTrue(
-                    shown.contains("cookie.51D_x:[hidden]"), key + shown);
+                assertTrue(shown.contains(
+                    "'header.51D_x' evidence conflicts with 'cookie.51D_x'"),
+                    key + shown);
                 Map<String, String> sent =
                     dataRequest(RESOURCE_KEY + ".json");
                 assertEquals("a " + value, sent.get("51D_x"));
@@ -2986,7 +2987,8 @@ public class CloudRequestEngineLicenseKeyTests {
             engine.getFormData(data);
             data.process();
         }
-        verify(logger, times(2)).warn(contains("cookie.51D_x:[hidden]"));
+        verify(logger, times(2)).warn(
+            "'header.51D_x' evidence conflicts with 'cookie.51D_x'");
         verify(logger, never()).warn(contains("12"));
     }
 
