@@ -83,6 +83,7 @@ final class StallingTlsServer implements AutoCloseable {
      *                    byte
      */
     StallingTlsServer(File folder, long delayMillis) throws Exception {
+        HostNames.answer();
         this.delayMillis = delayMillis;
         this.context = context(new File(folder, "server.jks"));
         InetAddress loopback = InetAddress.getLoopbackAddress();

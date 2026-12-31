@@ -75,4 +75,19 @@
             <scope>test</scope>
         </dependency>
     </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <!-- Java looks a host name up again as it connects. From
+                         Java 9 this file answers, and on Java 8 the test class
+                         HostNames does. -->
+                    <argLine>"-Djdk.net.hosts.file=${project.basedir}/src/test/resources/hosts"</argLine>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
 </project>

@@ -1,0 +1,6 @@
+# The host names of StallingTlsServer, for the tests of this module. Any other
+# name isn't found. A new one goes here, and in HostNames for Java 8.
+127.0.0.1 localhost
+127.0.0.1 cards.test
+127.0.0.1 agent.test
+127.0.0.1 wrong.test
