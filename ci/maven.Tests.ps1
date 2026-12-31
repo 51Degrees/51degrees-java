@@ -1,5 +1,6 @@
-# Pester 5 tests of Invoke-Maven, with a function in place of mvn. Each run of
-# it prints the next of the answers and ends with its exit code.
+# Pester 5 tests of maven.ps1. Those of Invoke-Maven have a function in place
+# of mvn. Each run of it prints the next of the answers and ends with its exit
+# code.
 
 BeforeAll {
     . (Join-Path $PSScriptRoot 'maven.ps1')
@@ -127,6 +128,50 @@ Describe 'Invoke-Maven' {
     }
 }
 
+Describe 'Get-MavenFile' {
+    BeforeAll {
+        # What Invoke-WebRequest throws for an error status.
+        function New-Refusal([int]$Status) {
+            [Microsoft.PowerShell.Commands.HttpResponseException]::new(
+                "Refused with $Status", [Net.Http.HttpResponseMessage]::new([Net.HttpStatusCode]$Status))
+        }
+    }
+
+    BeforeEach {
+        $script:Asked = 0
+        Mock Start-Sleep {}
+    }
+
+    It 'asks again, after a pause, when Maven Central <Name>' -ForEach @(
+        @{ Name = 'refuses with 429'; Status = 429 }
+        @{ Name = 'answers 503'; Status = 503 }
+        @{ Name = 'does not answer'; Status = 0 }
+    ) {
+        Mock Invoke-WebRequest {
+            if (++$script:Asked -lt 6) {
+                throw $(if ($Status) { New-Refusal $Status } else { [Threading.Tasks.TaskCanceledException]::new('Timed out') })
+            }
+            @{ Content = '<metadata/>' }
+        }
+        Get-MavenFile 'https://repo.example/a.xml' 6> $null | Should -Be '<metadata/>'
+        Should -Invoke Start-Sleep -Times 5 -Exactly -ParameterFilter { $Seconds -eq 30 }
+    }
+
+    It 'gives nothing, and asks once, for a file that is not there' {
+        Mock Invoke-WebRequest { throw (New-Refusal 404) }
+        Get-MavenFile 'https://repo.example/a.xml' | Should -BeNullOrEmpty
+        Should -Invoke Invoke-WebRequest -Times 1 -Exactly
+        Should -Invoke Start-Sleep -Times 0 -Exactly
+    }
+
+    It 'stops after 6 tries, and says which file and why' {
+        Mock Invoke-WebRequest { throw (New-Refusal 429) }
+        { Get-MavenFile 'https://repo.example/a.xml' 6> $null } |
+            Should -Throw 'Could not fetch https://repo.example/a.xml in 6 tries: Refused with 429'
+        Should -Invoke Invoke-WebRequest -Times 6 -Exactly
+    }
+}
+
 # A Maven call that skips Invoke-Maven has no retry.
 Describe 'The scripts and workflows' {
     It 'run Maven through Invoke-Maven' {
@@ -143,6 +188,15 @@ Describe 'The scripts and workflows' {
         # mvn -v fetches nothing.
         Get-ChildItem (Join-Path $PSScriptRoot '../.github/workflows') -Filter *.yml |
             Select-String -Pattern '^(?!\s*#).*(^\s*|run:\s*|[&|;={(]\s*)mvnw?\s+(?!-v\s*$)' |
+            ForEach-Object { "$($_.Filename):$($_.LineNumber)" } | Should -BeNullOrEmpty
+    }
+    It 'fetch a file through Get-MavenFile' {
+        Get-ChildItem $PSScriptRoot -Filter *.ps1 |
+            Where-Object { $_.Name -notlike '*.Tests.ps1' -and $_.Name -ne 'maven.ps1' } |
+            Select-String -Pattern '^(?!\s*#).*Invoke-WebRequest' |
+            ForEach-Object { "$($_.Filename):$($_.LineNumber)" } | Should -BeNullOrEmpty
+        Get-ChildItem (Join-Path $PSScriptRoot '../.github/workflows') -Filter *.yml |
+            Select-String -Pattern '^(?!\s*#).*(Invoke-WebRequest|curl|wget)\b.*(repo1?\.maven|central\.sonatype)' |
             ForEach-Object { "$($_.Filename):$($_.LineNumber)" } | Should -BeNullOrEmpty
     }
 }

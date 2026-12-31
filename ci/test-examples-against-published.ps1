@@ -44,8 +44,7 @@ $DataFiles = [ordered]@{
 }
 
 function Get-LatestRelease([string]$Artifact) {
-    [xml]$metadata = (Invoke-WebRequest -UseBasicParsing `
-        "$Central/com/51degrees/$Artifact/maven-metadata.xml").Content
+    [xml]$metadata = Get-MavenFile "$Central/com/51degrees/$Artifact/maven-metadata.xml"
     $release = "$($metadata.metadata.versioning.release)".Trim()
     if (-not $release -or $release -match 'SNAPSHOT') {
         throw "Maven Central gives no release of com.51degrees:$Artifact."

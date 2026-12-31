@@ -74,11 +74,7 @@ function Stop-Run([string]$Title, [string]$Message) {
 # A file from the repository, or nothing when it is not there.
 function Get-RepositoryFile([string]$Path) {
     if ($Repository -match '^https?://') {
-        try {
-            return (Invoke-WebRequest "$Repository/$Path").Content
-        } catch {
-            return $null
-        }
+        return Get-MavenFile "$Repository/$Path"
     }
     $file = Join-Path $Repository $Path
     if (Test-Path -LiteralPath $file -PathType Leaf) {
@@ -138,9 +134,17 @@ foreach ($property in $ExampleVersionProperties.Keys | Sort-Object) {
         }
     } elseif ($tagged.ContainsKey($artifact)) {
         $pinned = $tagged[$artifact]
-        while (-not (Test-Published $artifact $pinned)) {
+        while ($true) {
+            # Maven Central can refuse for longer than Get-MavenFile asks, so
+            # that counts as not listed yet, until the deadline.
+            $refusal = ''
+            try {
+                if (Test-Published $artifact $pinned) { break }
+            } catch {
+                $refusal = " $($_.Exception.Message)"
+            }
             if ((Get-Date) -ge $deadline) {
-                Stop-Run 'Not on Maven Central' "The publish tagged $artifact $pinned, which Maven Central did not list within $WaitSeconds seconds."
+                Stop-Run 'Not on Maven Central' "The publish tagged $artifact $pinned, which Maven Central did not list within $WaitSeconds seconds.$refusal"
             }
             Start-Sleep -Seconds $RetrySeconds
         }
