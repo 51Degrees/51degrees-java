@@ -829,7 +829,7 @@ public abstract class ShareUsageBase
      * Finds the address of the network interface that a message to a public
      * address would leave from. Connecting a datagram socket sends nothing.
      * @return the address
-     * @throws SocketException if there is no such interface
+     * @throws SocketException if the socket can't be opened
      * @throws UnknownHostException never, as the address is given as digits
      */
     private static String findHostAddress()
