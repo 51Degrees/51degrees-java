@@ -193,5 +193,8 @@ Describe 'The scripts and workflows' {
             Where-Object { $_.Name -notlike '*.Tests.ps1' -and $_.Name -ne 'maven.ps1' } |
             Select-String -Pattern '^(?!\s*#).*Invoke-WebRequest' |
             ForEach-Object { "$($_.Filename):$($_.LineNumber)" } | Should -BeNullOrEmpty
+        Get-ChildItem (Join-Path $PSScriptRoot '../.github/workflows') -Filter *.yml |
+            Select-String -Pattern '^(?!\s*#).*(Invoke-WebRequest|curl|wget)\b.*(repo1?\.maven|central\.sonatype)' |
+            ForEach-Object { "$($_.Filename):$($_.LineNumber)" } | Should -BeNullOrEmpty
     }
 }
