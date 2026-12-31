@@ -56,7 +56,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 /**
  * The element writes the address of the server it runs on to the first
  * record, with the values that don't change. Finding that address can fail,
- * for example on a server with no route out, where Java 21 throws an
+ * for example on a server with no route out, where Java 17 and 21 throw an
  * UncheckedIOException. The record is then sent with the address left empty.
  */
 public class ShareUsageHostAddressTests {
@@ -172,7 +172,7 @@ public class ShareUsageHostAddressTests {
         assertEquals("192.0.2.10", text(device, "ServerIP"));
     }
 
-    /** What Java 21 throws when the server has no route out. */
+    /** What Java 17 and 21 throw when the server has no route out. */
     @Test
     public void NoRouteOut_UncheckedIOException_StillSendsTheRecord()
         throws Exception {
@@ -185,7 +185,7 @@ public class ShareUsageHostAddressTests {
         assertEquals("", text(device, "ServerIP"));
     }
 
-    /** What Java 8 and 17 throw when the server has no route out. */
+    /** The exception the lookup declares. */
     @Test
     public void NoRouteOut_SocketException_StillSendsTheRecord()
         throws Exception {

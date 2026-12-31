@@ -815,8 +815,8 @@ public abstract class ShareUsageBase
                 address = hostAddressFinder.find();
             } catch (Exception e) {
                 // Any failure leaves the address empty, so the message is
-                // still sent. On a server with no route out, Java 21 throws
-                // an UncheckedIOException here rather than a SocketException.
+                // still sent. On a server with no route out, Java 17 and 21
+                // throw an UncheckedIOException here.
                 logger.debug("The address of this server wasn't found", e);
             }
 
