@@ -261,7 +261,8 @@ public class FetchAndCacheTests {
             RequestSigner.sign(new RequestSigner.Options()).signatureAgent, true)
             .get(0);
         try (DirectoryCache cache = new DirectoryCache(
-            fetcher, nanos::get, 10, LIFETIME, 0, 5000, 1, new RunNow())) {
+            fetcher, nanos::get, 10, Constants.DEFAULT_MAX_CACHE_BYTES,
+            LIFETIME, 0, 5000, new RunNow())) {
             for (int requests = 1; requests <= 2; requests++) {
                 DirectoryEntry entry = cache.lookup(
                     agent,

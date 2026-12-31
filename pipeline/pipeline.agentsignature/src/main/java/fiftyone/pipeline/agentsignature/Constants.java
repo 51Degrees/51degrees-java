@@ -231,6 +231,8 @@ public final class Constants {
 
     /** The number of key directories held. */
     public static final int DEFAULT_CACHE_SIZE = 1000;
+    /** The most memory the key directories held may take, in bytes. */
+    public static final int DEFAULT_MAX_CACHE_BYTES = 32 * 1024 * 1024;
     /** How long a fetched key directory is used for, in milliseconds. */
     public static final long DEFAULT_CACHE_LIFETIME_MILLIS = 24L * 60 * 60 * 1000;
     /** How long a failed fetch is remembered, in milliseconds. */

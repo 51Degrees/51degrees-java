@@ -22,10 +22,9 @@
 
 package fiftyone.pipeline.agentsignature.flowelements;
 
-import fiftyone.caching.LruPutCache;
-import fiftyone.caching.PutCache;
-
-import java.io.IOException;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -39,9 +38,9 @@ import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 /**
- * Holds the key directories that have been fetched, bounded so that an
- * agent cannot fill memory by sending a different Signature-Agent value on
- * every request.
+ * Holds the key directories that have been fetched, bounded by their number
+ * and by the memory they take. The least recently used are dropped to keep
+ * within both.
  * <p>
  * A request waits for a fetch only for the wait budget. When the budget
  * runs out the request reports the Timeout status while the fetch keeps
@@ -69,7 +68,15 @@ final class DirectoryCache implements AutoCloseable {
      */
     private static final long STOP_CHECK_MILLIS = 20;
 
-    private final PutCache<String, DirectorySlot> cache;
+    /** Held while the slots or the bytes counted for them are used. */
+    private final Object lock = new Object();
+    /** The slots by document key, the least recently used first. */
+    private final Map<String, DirectorySlot> slots =
+        new LinkedHashMap<>(16, 0.75f, true);
+    /** The sum of the bytes counted for each slot in the map. */
+    private long heldBytes = 0;
+    private final int maxSlots;
+    private final long maxBytes;
     private final DirectoryFetcher fetcher;
     /**
      * Gives the time that the age of an entry is measured by, which setting
@@ -88,12 +95,12 @@ final class DirectoryCache implements AutoCloseable {
      * @param fetcher the fetcher to obtain keys with
      * @param nanoTime gives System.nanoTime, which the tests replace
      * @param size the number of directories to hold
+     * @param maxBytes the most memory the directories held may take, by the
+     *                 count of {@link HeldBytes}
      * @param lifetimeMillis how long a fetched directory is reused for
      * @param negativeLifetimeMillis how long a failed fetch is remembered
      * @param fetchTimeoutMillis the time limit on a single fetch, where zero
      *                           fails at once
-     * @param concurrency the number of threads the cache is built to serve
-     *                    at once
      * @param executor runs the fetches, so that no request thread makes a
      *                 network call
      */
@@ -101,10 +108,10 @@ final class DirectoryCache implements AutoCloseable {
         DirectoryFetcher fetcher,
         LongSupplier nanoTime,
         int size,
+        long maxBytes,
         long lifetimeMillis,
         long negativeLifetimeMillis,
         long fetchTimeoutMillis,
-        int concurrency,
         ExecutorService executor) {
         this.fetcher = fetcher;
         this.nanoTime = nanoTime;
@@ -112,20 +119,11 @@ final class DirectoryCache implements AutoCloseable {
         this.negativeLifetimeMillis = negativeLifetimeMillis;
         this.fetchTimeoutMillis = fetchTimeoutMillis;
         this.executor = executor;
-        // The lifetime is not given to the cache, because an entry the
-        // cache drops cannot be served while a fresh copy is fetched. This
-        // class ages entries itself so that a stale directory keeps working
-        // until its replacement arrives.
-        //
-        // The concurrency is held at or below the size because the cache
-        // splits its room evenly across that many lists and never lets a
-        // list hold nothing, so a concurrency above the size would hold
-        // more directories than the size asks for.
-        int bounded = Math.max(1, size);
-        this.cache = new LruPutCache.Builder()
-            .setUpdateExisting(false)
-            .setConcurrency(Math.max(1, Math.min(concurrency, bounded)))
-            .build(null, bounded);
+        // An entry is not dropped for its age, because one that is dropped
+        // cannot be served while a fresh copy is fetched. A stale directory
+        // keeps working until its replacement arrives.
+        this.maxSlots = Math.max(1, size);
+        this.maxBytes = maxBytes;
     }
 
     /** @return the number of fetches that have been started */
@@ -193,43 +191,73 @@ final class DirectoryCache implements AutoCloseable {
         // another agent's key address under the wrong type would cache a
         // failure that then answers the real agent's requests.
         String key = DirectoryFetcher.documentKey(type, url);
-        // The cache does not replace an entry that is already there, so
-        // every thread that races here reads back the same slot and only
-        // that slot's fetch is started. The entry put in can also be
-        // evicted before the read back when more agents are active than
-        // the cache holds, which is why the read back is checked and tried
-        // again rather than assumed.
-        for (int attempt = 0; attempt < 3; attempt++) {
-            DirectorySlot slot = cache.get(key);
-            if (slot != null) {
-                return slot;
+        // Every thread that asks for the same key while its slot is held
+        // gets the same slot, so only that slot's fetch is started.
+        synchronized (lock) {
+            DirectorySlot slot = slots.get(key);
+            if (slot == null) {
+                slot = new DirectorySlot(key, url, type);
+                slots.put(key, slot);
+                count(slot, slot.emptyBytes);
             }
-            cache.put(key, new DirectorySlot(
-                shown -> start(url, type, shown)));
-            slot = cache.get(key);
-            if (slot != null) {
-                return slot;
+            return slot;
+        }
+    }
+
+    /**
+     * Count what a slot holds now that its fetch has finished. The slot
+     * becomes the most recently used. One that was dropped while the fetch
+     * ran is not put back.
+     */
+    private void recount(DirectorySlot slot, long bytes) {
+        synchronized (lock) {
+            if (slots.get(slot.key) == slot) {
+                count(slot, bytes);
             }
         }
-        // Under this much pressure the entry cannot be kept at all, so this
-        // request gets a slot of its own, whose fetch serves only it.
-        return new DirectorySlot(shown -> start(url, type, shown));
+    }
+
+    /**
+     * Set the bytes counted for a slot in the map, then drop slots until
+     * the rest are within both limits. A slot over the limit on its own is
+     * the one dropped, and otherwise the least recently used are. The
+     * caller holds the lock.
+     */
+    private void count(DirectorySlot slot, long bytes) {
+        heldBytes += bytes - slot.countedBytes;
+        slot.countedBytes = bytes;
+        if (bytes > maxBytes) {
+            slots.remove(slot.key);
+            heldBytes -= bytes;
+        }
+        Iterator<DirectorySlot> oldest = slots.values().iterator();
+        while (slots.size() > maxSlots || heldBytes > maxBytes) {
+            heldBytes -= oldest.next().countedBytes;
+            oldest.remove();
+        }
     }
 
     /**
      * Count the fetch and run it on the executor, so that the request
      * thread that asked for it only waits.
+     * @param slot the slot the fetch is for
      * @param shown the address as the log has it for the request that
      *              starts the fetch
      */
     private CompletableFuture<DirectoryEntry> start(
+        DirectorySlot slot,
         String url,
         String type,
         String shown) {
         CompletableFuture<DirectoryEntry> started;
         try {
             started = CompletableFuture.supplyAsync(
-                () -> load(url, type, shown), executor);
+                () -> {
+                    // The result is counted before any request can read it.
+                    DirectoryEntry entry = load(url, type, shown);
+                    slot.finished(entry);
+                    return entry;
+                }, executor);
         } catch (RuntimeException | OutOfMemoryError e) {
             // The executor refuses a fetch once as many are running as it
             // allows, or once the element is closed, and a thread that
@@ -265,10 +293,11 @@ final class DirectoryCache implements AutoCloseable {
     }
 
     @Override
-    public void close() throws IOException {
-        if (closed == false) {
-            closed = true;
-            cache.close();
+    public void close() {
+        closed = true;
+        synchronized (lock) {
+            slots.clear();
+            heldBytes = 0;
         }
     }
 
@@ -328,10 +357,30 @@ final class DirectoryCache implements AutoCloseable {
         private final Function<String, CompletableFuture<DirectoryEntry>> loader;
         private final AtomicReference<LazyFetch> current;
         private volatile DirectoryEntry lastSuccess;
+        private final String key;
+        /** The bytes counted for the slot with no fetch finished. */
+        private final long emptyBytes;
+        /** The bytes counted for the slot, used only under the lock. */
+        private long countedBytes = 0;
 
-        DirectorySlot(Function<String, CompletableFuture<DirectoryEntry>> loader) {
-            this.loader = loader;
+        DirectorySlot(String key, String url, String type) {
+            this.key = key;
+            this.emptyBytes = HeldBytes.ofSlot(key, url);
+            this.loader = shown -> start(this, url, type, shown);
             this.current = new AtomicReference<>(new LazyFetch(loader));
+        }
+
+        /**
+         * Take the result of a fetch and count what the slot now holds. A
+         * slot has one fetch running at a time.
+         */
+        void finished(DirectoryEntry entry) {
+            if (entry.isSuccess()) {
+                lastSuccess = entry;
+            }
+            DirectoryEntry known = lastSuccess;
+            recount(this, emptyBytes + HeldBytes.of(entry) +
+                (known == null || known == entry ? 0 : HeldBytes.of(known)));
         }
 
         /**
@@ -358,7 +407,6 @@ final class DirectoryCache implements AutoCloseable {
                 return waitFor(lazy, shown, stopped, waitEnd);
             }
             DirectoryEntry entry = readResult(task);
-            remember(entry);
             long limit = entry.isSuccess() ?
                 shorter(lifetimeMillis, entry.getMaxAgeMillis()) :
                 negativeLifetimeMillis;
@@ -428,7 +476,6 @@ final class DirectoryCache implements AutoCloseable {
                 return null;
             }
             DirectoryEntry entry = readResult(task);
-            remember(entry);
             return answer(entry);
         }
 
@@ -465,12 +512,6 @@ final class DirectoryCache implements AutoCloseable {
             long twice = lifetimeMillis > Long.MAX_VALUE / 2 ?
                 Long.MAX_VALUE : lifetimeMillis * 2;
             return known.isYoungerThan(twice, nanoTime.getAsLong());
-        }
-
-        private void remember(DirectoryEntry entry) {
-            if (entry.isSuccess()) {
-                lastSuccess = entry;
-            }
         }
 
         private DirectoryEntry answer(DirectoryEntry entry) {

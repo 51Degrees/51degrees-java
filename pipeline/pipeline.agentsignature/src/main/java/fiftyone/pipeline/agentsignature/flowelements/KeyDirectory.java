@@ -76,7 +76,7 @@ final class KeyDirectory {
         if (keysValue == null) {
             return null;
         }
-        List<JsonWebKey> keys = new ArrayList<>(keysValue.size());
+        ArrayList<JsonWebKey> keys = new ArrayList<>(keysValue.size());
         boolean milliseconds = false;
         for (Object item : keysValue) {
             if (item instanceof Map) {
@@ -90,6 +90,8 @@ final class KeyDirectory {
         if (keys.isEmpty()) {
             return null;
         }
+        // Items that are not keys leave room in the list that is not used.
+        keys.trimToSize();
         return new KeyDirectory(
             keys,
             JsonReader.getString(root, "purpose"),
