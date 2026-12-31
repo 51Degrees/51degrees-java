@@ -244,6 +244,18 @@ public abstract class ShareUsageBase
     LongSupplier clock = () -> TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
 
     /**
+     * Finds the address of the network interface this server sends from.
+     * Tests replace it, so that the lookup can fail as it does on a server
+     * with no route out.
+     */
+    HostAddressFinder hostAddressFinder = ShareUsageBase::findHostAddress;
+
+    /** Finds the address of the network interface this server sends from. */
+    interface HostAddressFinder {
+        String find() throws SocketException, UnknownHostException;
+    }
+
+    /**
      * The process identifier, a version 4 UUID created when the element is
      * built. It is never stored, so a process that starts again, or builds
      * another element, has a new one. Written to every record as
@@ -799,18 +811,33 @@ public abstract class ShareUsageBase
     protected String getHostAddress() {
         if (hostAddress == null) {
             String address = null;
-            try (final DatagramSocket socket = new DatagramSocket()) {
-                socket.connect(InetAddress.getByName("8.8.8.8"), 10002);
-                address = socket.getLocalAddress().getHostAddress();
-            } catch (UnknownHostException e) {
-                logger.debug("The host was unknown", e);
-            } catch (SocketException e) {
-                logger.debug("There was a socket exception", e);
+            try {
+                address = hostAddressFinder.find();
+            } catch (Exception e) {
+                // Any failure leaves the address empty, so the message is
+                // still sent. On a server with no route out, Java 21 throws
+                // an UncheckedIOException here rather than a SocketException.
+                logger.debug("The address of this server wasn't found", e);
             }
 
             hostAddress = address == null ? "" : address;
         }
         return hostAddress;
+    }
+
+    /**
+     * Finds the address of the network interface that a message to a public
+     * address would leave from. Connecting a datagram socket sends nothing.
+     * @return the address
+     * @throws SocketException if there is no such interface
+     * @throws UnknownHostException never, as the address is given as digits
+     */
+    private static String findHostAddress()
+        throws SocketException, UnknownHostException {
+        try (final DatagramSocket socket = new DatagramSocket()) {
+            socket.connect(InetAddress.getByName("8.8.8.8"), 10002);
+            return socket.getLocalAddress().getHostAddress();
+        }
     }
 
     @Override
