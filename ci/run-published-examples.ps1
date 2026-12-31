@@ -74,11 +74,7 @@ function Stop-Run([string]$Title, [string]$Message) {
 # A file from the repository, or nothing when it is not there.
 function Get-RepositoryFile([string]$Path) {
     if ($Repository -match '^https?://') {
-        try {
-            return (Invoke-WebRequest "$Repository/$Path").Content
-        } catch {
-            return $null
-        }
+        return Get-MavenFile "$Repository/$Path"
     }
     $file = Join-Path $Repository $Path
     if (Test-Path -LiteralPath $file -PathType Leaf) {

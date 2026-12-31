@@ -1,4 +1,5 @@
-# Dot-sourced by every script and workflow here that runs Maven.
+# Dot-sourced by every script and workflow here that runs Maven or asks Maven
+# Central for a file.
 
 # What Maven prints when a file could not be fetched.
 $MavenFetchFailures = 'Could not (find|transfer) artifact|Failed to read artifact descriptor|was not found in \S+ during a previous attempt'
@@ -31,4 +32,22 @@ function Invoke-Maven {
     }
     if ($refused -and -not $other) { Write-Host "::error::Maven could not fetch a file: $($refused[0].Trim())" }
     if ($stop) { throw "Maven ended with exit code $LASTEXITCODE." }
+}
+
+# The content of a file on Maven Central, or nothing when it isn't there. When
+# Maven Central refuses the request or doesn't answer, it asks again every 30
+# seconds, six times in all, as .mvn/maven.config has Maven do. Then it throws
+# what Maven Central said.
+function Get-MavenFile([string]$Uri) {
+    $tries = 6
+    for ($try = 1; ; $try++) {
+        try {
+            return (Invoke-WebRequest -UseBasicParsing -TimeoutSec 60 -Uri $Uri).Content
+        } catch {
+            if ([int]$_.Exception.Response.StatusCode -eq 404) { return $null }
+            if ($try -ge $tries) { throw "Could not fetch $Uri in $tries tries: $($_.Exception.Message)" }
+            Write-Host "::warning::Could not fetch $Uri, so it is asked for again in 30 seconds: $($_.Exception.Message)"
+            Start-Sleep -Seconds 30
+        }
+    }
 }
