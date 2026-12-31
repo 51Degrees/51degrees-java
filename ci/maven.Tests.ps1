@@ -71,14 +71,13 @@ Describe 'Invoke-Maven' {
         @{ Line = '[ERROR] Plugin org.example:p:1.0 was not found in https://repo.example during a previous attempt.' }
         @{ Line = "`tFailed to read artifact descriptor for org.example:plugin:jar:1.0" }
     ) {
-        $Answers = $Line, $Line, $null
+        $Answers = $Line, $Line, $Line, $Line, $null
         Invoke-Maven test 6> $null
-        $Calls.Count | Should -Be 3
+        $Calls.Count | Should -Be 5
         $Calls[0] | Should -Be @('test')
-        $Calls[1] | Should -Be @('test', '-U')
-        $Calls[2] | Should -Be @('test', '-U')
+        $Calls[1..4] | ForEach-Object { $_ | Should -Be @('test', '-U') }
         $LASTEXITCODE | Should -Be 0
-        Should -Invoke Start-Sleep -Times 2 -Exactly
+        Should -Invoke Start-Sleep -Times 4 -Exactly
     }
 
     It 'runs again on what Maven prints: <Name>' -ForEach @(
@@ -91,10 +90,13 @@ Describe 'Invoke-Maven' {
         $LASTEXITCODE | Should -Be 0
     }
 
-    It 'stops after 3 tries and names the file' {
-        $Answers = $Missing, $Missing, $Missing, $null
+    It 'stops after 5 tries and 7.5 minutes of pauses, and names the file' {
+        $Answers = $Missing, $Missing, $Missing, $Missing, $Missing, $null
+        $script:Paused = 0
+        Mock Start-Sleep { $script:Paused += $Seconds }
         $output = Invoke-Maven test 6>&1 | Out-String -Width 500
-        $Calls.Count | Should -Be 3
+        $Calls.Count | Should -Be 5
+        $Paused | Should -Be 450
         $LASTEXITCODE | Should -Be 1
         $output | Should -BeLike '*::error::Maven could not fetch a file:*org.example:plugin:jar:1.0*'
     }
