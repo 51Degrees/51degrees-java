@@ -42,6 +42,9 @@ import java.util.function.Consumer;
  */
 final class ClientRequests {
 
+    /** How long a call waits for a place where every one is taken. */
+    private static final long RETURN_MILLIS = 250;
+
     private final ExecutorService threads;
     private final int maximum;
     private final Semaphore places;
@@ -79,19 +82,31 @@ final class ClientRequests {
      * @return what the call returned
      * @throws AbandonedException where the call hadn't returned in time
      * @throws DirectoryFetcher.NotStartedException where as many requests as
-     * may run at once are running, or the element has been closed
+     * may run at once are running, the element has been closed, or another
+     * fetch took the place of this one
      * @throws IOException where the call threw it
      */
     <T> T within(
         Callable<T> call,
         Consumer<T> late,
         DirectoryFetcher.Deadline deadline) throws IOException {
-        if (places.tryAcquire() == false) {
-            throw notStarted();
-        }
         CompletableFuture<T> result = new CompletableFuture<>();
         // Set by whichever comes first, the call's return or the wait's end.
         AtomicBoolean ended = new AtomicBoolean();
+        IOException placeTaken = new DirectoryFetcher.NotStartedException(
+            DirectoryFetcher.PLACE_TAKEN, false);
+        deadline.whenEnded(() -> {
+            if (ended.compareAndSet(false, true)) {
+                result.completeExceptionally(placeTaken);
+            }
+        });
+        if (takePlace(deadline) == false) {
+            throw notStarted();
+        }
+        if (ended.get()) {
+            places.release();
+            throw placeTaken;
+        }
         try {
             threads.execute(() -> run(call, late, result, ended));
         } catch (RuntimeException | OutOfMemoryError e) {
@@ -127,6 +142,21 @@ final class ClientRequests {
                 throw (RuntimeException) cause;
             }
             throw new IllegalStateException(cause);
+        }
+    }
+
+    /**
+     * Take a place, waiting a moment for one where there is none, as the
+     * client of a fetch that was ended returns soon after.
+     */
+    private boolean takePlace(DirectoryFetcher.Deadline deadline) {
+        try {
+            return places.tryAcquire(
+                Math.min(deadline.remainingMillis(), RETURN_MILLIS),
+                TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
         }
     }
 

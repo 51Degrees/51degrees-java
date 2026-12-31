@@ -113,6 +113,8 @@ final class Messages {
         "The cache must be allowed to hold at least one key directory.";
     static final String EXCEPTION_MAX_CACHE_BYTES_TOO_SMALL =
         "The cache must be allowed to hold at least one byte.";
+    static final String EXCEPTION_FETCHES_OUT_OF_RANGE =
+        "The number of fetches must be from 1 to %d.";
     static final String EXCEPTION_MAX_RESPONSE_BYTES_TOO_SMALL =
         "The response limit must allow at least one byte to be read.";
 }

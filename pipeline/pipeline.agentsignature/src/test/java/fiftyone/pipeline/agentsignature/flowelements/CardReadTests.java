@@ -291,7 +291,7 @@ public class CardReadTests {
         String second = "https://second.test/list";
         List<String> cards = new ArrayList<>();
         for (int i = 0;
-            i < AgentSignatureConfiguration.MAXIMUM_FETCHES + 16; i++) {
+            i < Constants.DEFAULT_MAXIMUM_FETCHES + 16; i++) {
             String url = "https://stuck" + i + ".test/card";
             cards.add(url);
             http.stick(url, false);

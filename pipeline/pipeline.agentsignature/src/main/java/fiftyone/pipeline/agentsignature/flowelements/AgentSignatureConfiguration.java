@@ -27,6 +27,7 @@ import fiftyone.pipeline.engines.services.HttpClient;
 import org.slf4j.Logger;
 
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.time.Instant;
@@ -78,22 +79,26 @@ final class AgentSignatureConfiguration {
     /**
      * The most key directory and agent card fetches for requests that run at
      * once, each on a thread of its own. A request that would start one
-     * more reports Unverified with reason DirectoryUnavailable, as a
-     * request whose fetch fails does. The read of the registries is not among
-     * them. The tests lower it.
+     * more takes the place of a fetch that is running, as
+     * {@link FetchPlaces} describes. Where it can't, it reports Unverified
+     * with reason DirectoryUnavailable, as a request whose fetch fails
+     * does. The read of the registries is not among
+     * them.
      */
-    int maximumFetches = MAXIMUM_FETCHES;
+    int maximumFetches = Constants.DEFAULT_MAXIMUM_FETCHES;
     /**
-     * The most host name lookups for requests that run at once. A lookup
-     * can't be stopped, so the threads that wait on one are bounded as the
-     * fetches are.
+     * The most of those fetches that start in a second, once as many as may
+     * run at once have started.
+     */
+    int maximumFetchesPerSecond = Constants.DEFAULT_MAXIMUM_FETCHES_PER_SECOND;
+    /**
+     * The most host name lookups by Java that run at once for requests. A
+     * name past that is looked up as {@link DirectLookup} describes.
      */
     int maximumLookups = MAXIMUM_LOOKUPS;
 
-    /** The default for {@link #maximumFetches}. */
-    static final int MAXIMUM_FETCHES = 64;
     /** The default for {@link #maximumLookups}. */
-    static final int MAXIMUM_LOOKUPS = 16;
+    static final int MAXIMUM_LOOKUPS = 64;
     /**
      * The source of the current time, which created and expires are compared
      * with. The tests replace it so that signatures whose times are fixed
@@ -111,6 +116,13 @@ final class AgentSignatureConfiguration {
      * name can be given any address.
      */
     DirectoryFetcher.HostResolver hostResolver = InetAddress::getAllByName;
+
+    /**
+     * Gives the DNS servers that {@link DirectLookup} asks. The tests replace
+     * it, and null asks none.
+     */
+    Supplier<List<InetSocketAddress>> dnsServers =
+        DirectLookup::platformServers;
 
     /**
      * Whether a fetch may connect to an address that a host name has. The

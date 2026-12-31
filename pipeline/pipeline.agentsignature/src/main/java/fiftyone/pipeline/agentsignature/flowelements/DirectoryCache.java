@@ -22,8 +22,10 @@
 
 package fiftyone.pipeline.agentsignature.flowelements;
 
-import java.util.Iterator;
-import java.util.LinkedHashMap;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -39,8 +41,11 @@ import java.util.function.Supplier;
 
 /**
  * Holds the key directories that have been fetched, bounded by their number
- * and by the memory they take. The least recently used are dropped to keep
- * within both.
+ * and by the memory they take. To keep within both, addresses that have not
+ * given keys are dropped first, down to a share of the places that is kept
+ * for them, and those being fetched go after the others. Then a site with more
+ * than half of the places loses its least recently used one, or where there is
+ * none, the least recently used of all goes.
  * <p>
  * A request waits for a fetch only for the wait budget. When the budget
  * runs out the request reports the Timeout status while the fetch keeps
@@ -70,12 +75,19 @@ final class DirectoryCache implements AutoCloseable {
 
     /** Held while the slots or the bytes counted for them are used. */
     private final Object lock = new Object();
-    /** The slots by document key, the least recently used first. */
-    private final Map<String, DirectorySlot> slots =
-        new LinkedHashMap<>(16, 0.75f, true);
+    /** The slots by document key. */
+    private final Map<String, DirectorySlot> slots = new HashMap<>();
+    /** The slots that have not given keys, in the order to drop them. */
+    private final SiteQueue<DirectorySlot> withoutKeys;
+    /** Those of them whose fetch is running. */
+    private final SiteQueue<DirectorySlot> fetching;
+    /** The slots that have given keys, in the order to drop them. */
+    private final SiteQueue<DirectorySlot> withKeys;
     /** The sum of the bytes counted for each slot in the map. */
     private long heldBytes = 0;
     private final int maxSlots;
+    /** How many slots without keys stay while others are dropped. */
+    private final int maxWithoutKeys;
     private final long maxBytes;
     private final DirectoryFetcher fetcher;
     /**
@@ -86,6 +98,7 @@ final class DirectoryCache implements AutoCloseable {
     private final long lifetimeMillis;
     private final long negativeLifetimeMillis;
     private final long fetchTimeoutMillis;
+    private final FetchPlaces places;
     private final ExecutorService executor;
     private final AtomicInteger fetchCount = new AtomicInteger();
     private volatile boolean closed = false;
@@ -101,6 +114,7 @@ final class DirectoryCache implements AutoCloseable {
      * @param negativeLifetimeMillis how long a failed fetch is remembered
      * @param fetchTimeoutMillis the time limit on a single fetch, where zero
      *                           fails at once
+     * @param places the places the fetches take while they run
      * @param executor runs the fetches, so that no request thread makes a
      *                 network call
      */
@@ -112,17 +126,23 @@ final class DirectoryCache implements AutoCloseable {
         long lifetimeMillis,
         long negativeLifetimeMillis,
         long fetchTimeoutMillis,
+        FetchPlaces places,
         ExecutorService executor) {
         this.fetcher = fetcher;
         this.nanoTime = nanoTime;
         this.lifetimeMillis = lifetimeMillis;
         this.negativeLifetimeMillis = negativeLifetimeMillis;
         this.fetchTimeoutMillis = fetchTimeoutMillis;
+        this.places = places;
         this.executor = executor;
         // An entry is not dropped for its age, because one that is dropped
         // cannot be served while a fresh copy is fetched. A stale directory
         // keeps working until its replacement arrives.
         this.maxSlots = Math.max(1, size);
+        this.maxWithoutKeys = Math.max(1, maxSlots / 10);
+        this.withoutKeys = new SiteQueue<>(Math.max(1, maxWithoutKeys / 2));
+        this.fetching = new SiteQueue<>(Math.max(1, maxWithoutKeys / 2));
+        this.withKeys = new SiteQueue<>(Math.max(1, maxSlots / 2));
         this.maxBytes = maxBytes;
     }
 
@@ -198,7 +218,10 @@ final class DirectoryCache implements AutoCloseable {
             if (slot == null) {
                 slot = new DirectorySlot(key, url, type);
                 slots.put(key, slot);
+                slot.queue().use(slot.site, slot);
                 count(slot, slot.emptyBytes);
+            } else {
+                slot.queue().use(slot.site, slot);
             }
             return slot;
         }
@@ -208,10 +231,15 @@ final class DirectoryCache implements AutoCloseable {
      * Count what a slot holds now that its fetch has finished. The slot
      * becomes the most recently used. One that was dropped while the fetch
      * ran is not put back.
+     * @param hasKeys whether the slot has given keys
      */
-    private void recount(DirectorySlot slot, long bytes) {
+    private void recount(DirectorySlot slot, long bytes, boolean hasKeys) {
         synchronized (lock) {
             if (slots.get(slot.key) == slot) {
+                slot.queue().remove(slot.site, slot);
+                slot.hasKeys = hasKeys;
+                slot.running = false;
+                slot.queue().use(slot.site, slot);
                 count(slot, bytes);
             }
         }
@@ -220,21 +248,55 @@ final class DirectoryCache implements AutoCloseable {
     /**
      * Set the bytes counted for a slot in the map, then drop slots until
      * the rest are within both limits. A slot over the limit on its own is
-     * the one dropped, and otherwise the least recently used are. The
-     * caller holds the lock.
+     * the one dropped. The caller holds the lock.
      */
     private void count(DirectorySlot slot, long bytes) {
         heldBytes += bytes - slot.countedBytes;
         slot.countedBytes = bytes;
         if (bytes > maxBytes) {
-            slots.remove(slot.key);
-            heldBytes -= bytes;
+            drop(slot);
         }
-        Iterator<DirectorySlot> oldest = slots.values().iterator();
         while (slots.size() > maxSlots || heldBytes > maxBytes) {
-            heldBytes -= oldest.next().countedBytes;
-            oldest.remove();
+            drop(toDrop(slot));
         }
+    }
+
+    /**
+     * The slot to drop, being the one just counted only where it is the only
+     * one. The caller holds the lock.
+     */
+    private DirectorySlot toDrop(DirectorySlot counted) {
+        boolean tooManyWithoutKeys =
+            withoutKeys.size() + fetching.size() > maxWithoutKeys;
+        DirectorySlot known = withKeys.first();
+        if (tooManyWithoutKeys == false && known != null &&
+            known != counted) {
+            return known;
+        }
+        for (DirectorySlot slot : Arrays.asList(
+            withoutKeys.first(), fetching.first(), known)) {
+            if (slot != null && slot != counted) {
+                return slot;
+            }
+        }
+        return counted;
+    }
+
+    /** Note whether the fetch of a slot is running. */
+    private void setRunning(DirectorySlot slot, boolean running) {
+        synchronized (lock) {
+            if (slots.get(slot.key) == slot && slot.running != running) {
+                slot.queue().remove(slot.site, slot);
+                slot.running = running;
+                slot.queue().use(slot.site, slot);
+            }
+        }
+    }
+
+    private void drop(DirectorySlot slot) {
+        slots.remove(slot.key);
+        slot.queue().remove(slot.site, slot);
+        heldBytes -= slot.countedBytes;
     }
 
     /**
@@ -249,25 +311,41 @@ final class DirectoryCache implements AutoCloseable {
         String url,
         String type,
         String shown) {
-        CompletableFuture<DirectoryEntry> started;
-        try {
-            started = CompletableFuture.supplyAsync(
-                () -> {
-                    // The result is counted before any request can read it.
-                    DirectoryEntry entry = load(url, type, shown);
-                    slot.finished(entry);
-                    return entry;
-                }, executor);
-        } catch (RuntimeException | OutOfMemoryError e) {
-            // The executor refuses a fetch once as many are running as it
-            // allows, or once the element is closed, and a thread that
-            // can't be started throws an error. Either way the request
-            // reports Unverified, as one whose fetch fails does, and
-            // nothing reaches the Pipeline. The entry is not remembered, so
-            // the next request for this agent tries again.
+        CompletableFuture<DirectoryEntry> started = null;
+        DirectoryFetcher.Deadline deadline =
+            DirectoryFetcher.Deadline.in(fetchTimeoutMillis);
+        FetchPlaces.Place place = places.take(slot.site, deadline);
+        if (place != null) {
+            try {
+                setRunning(slot, true);
+                started = CompletableFuture.supplyAsync(
+                    () -> {
+                        // The result is counted, and the place is free,
+                        // before any request can read it.
+                        try {
+                            DirectoryEntry entry =
+                                load(url, type, shown, deadline);
+                            slot.finished(entry);
+                            return entry;
+                        } finally {
+                            places.giveBack(place);
+                            setRunning(slot, false);
+                        }
+                    }, executor);
+            } catch (RuntimeException | OutOfMemoryError e) {
+                places.giveBack(place);
+                setRunning(slot, false);
+            }
+        }
+        if (started == null) {
+            // There was no place for the fetch, or the element is closed, or
+            // a thread couldn't be started. Either way the request reports
+            // Unverified, as one whose fetch fails does, and nothing reaches
+            // the Pipeline. The entry is not remembered, so the next request
+            // for this agent tries again.
             String reason = closed ?
                 Messages.ELEMENT_CLOSED :
-                "too many key directory fetches are running";
+                "too many key directory fetches have started";
             fetcher.logNotFetched(url, shown, reason);
             CompletableFuture<DirectoryEntry> failed = new CompletableFuture<>();
             failed.complete(DirectoryEntry.notRemembered(reason));
@@ -277,9 +355,13 @@ final class DirectoryCache implements AutoCloseable {
         return started;
     }
 
-    private DirectoryEntry load(String url, String type, String shown) {
+    private DirectoryEntry load(
+        String url,
+        String type,
+        String shown,
+        DirectoryFetcher.Deadline deadline) {
         try {
-            return fetcher.fetch(url, type, shown, fetchTimeoutMillis);
+            return fetcher.fetch(url, type, shown, deadline);
         } catch (RuntimeException exception) {
             // The catch is deliberately broad. Whatever goes wrong becomes
             // an entry saying the directory could not be obtained, which
@@ -296,6 +378,9 @@ final class DirectoryCache implements AutoCloseable {
     public void close() {
         closed = true;
         synchronized (lock) {
+            for (DirectorySlot slot : slots.values()) {
+                slot.queue().remove(slot.site, slot);
+            }
             slots.clear();
             heldBytes = 0;
         }
@@ -358,6 +443,11 @@ final class DirectoryCache implements AutoCloseable {
         private final AtomicReference<LazyFetch> current;
         private volatile DirectoryEntry lastSuccess;
         private final String key;
+        private final String site;
+        /** Whether it has given keys, used only under the lock. */
+        private boolean hasKeys = false;
+        /** Whether its fetch is running, used only under the lock. */
+        private boolean running = false;
         /** The bytes counted for the slot with no fetch finished. */
         private final long emptyBytes;
         /** The bytes counted for the slot, used only under the lock. */
@@ -365,9 +455,15 @@ final class DirectoryCache implements AutoCloseable {
 
         DirectorySlot(String key, String url, String type) {
             this.key = key;
+            this.site = Site.of(hostOf(url));
             this.emptyBytes = HeldBytes.ofSlot(key, url);
             this.loader = shown -> start(this, url, type, shown);
             this.current = new AtomicReference<>(new LazyFetch(loader));
+        }
+
+        /** The queue the slot is in. The caller holds the lock. */
+        private SiteQueue<DirectorySlot> queue() {
+            return hasKeys ? withKeys : running ? fetching : withoutKeys;
         }
 
         /**
@@ -380,7 +476,8 @@ final class DirectoryCache implements AutoCloseable {
             }
             DirectoryEntry known = lastSuccess;
             recount(this, emptyBytes + HeldBytes.of(entry) +
-                (known == null || known == entry ? 0 : HeldBytes.of(known)));
+                (known == null || known == entry ? 0 : HeldBytes.of(known)),
+                known != null);
         }
 
         /**
@@ -529,6 +626,14 @@ final class DirectoryCache implements AutoCloseable {
             // Whichever thread won the exchange, the current fetch is the
             // one to start, and starting one already running does nothing.
             current.get().get(shown);
+        }
+    }
+
+    private static String hostOf(String url) {
+        try {
+            return new URI(url).getHost();
+        } catch (URISyntaxException e) {
+            return null;
         }
     }
 

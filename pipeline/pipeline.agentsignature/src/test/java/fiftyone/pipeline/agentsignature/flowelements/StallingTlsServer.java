@@ -71,6 +71,8 @@ final class StallingTlsServer implements AutoCloseable {
     private final Map<String, String[]> answers = new ConcurrentHashMap<>();
     private final Map<String, AtomicInteger> requests =
         new ConcurrentHashMap<>();
+    /** The last request, up to its empty line. */
+    volatile String lastHead;
     final AtomicInteger connections = new AtomicInteger();
     final AtomicInteger handshakes = new AtomicInteger();
     final AtomicInteger tunnels = new AtomicInteger();
@@ -138,6 +140,11 @@ final class StallingTlsServer implements AutoCloseable {
         answers.put(path, new String[]{type, body});
     }
 
+    /** Answer a path with a whole response, then close the connection. */
+    void addResponse(String path, String response) {
+        answers.put(path, new String[]{response});
+    }
+
     String url(String host, String path) {
         return "https://" + host + ":" + server.getLocalPort() + path;
     }
@@ -191,7 +198,7 @@ final class StallingTlsServer implements AutoCloseable {
     }
 
     /** Read up to the empty line, and give the second word, or null. */
-    private static String target(InputStream in) throws IOException {
+    private String target(InputStream in) throws IOException {
         ByteArrayOutputStream head = new ByteArrayOutputStream();
         while (head.toString("ISO-8859-1").endsWith("\r\n\r\n") == false) {
             int next = in.read();
@@ -200,7 +207,8 @@ final class StallingTlsServer implements AutoCloseable {
             }
             head.write(next);
         }
-        return head.toString("ISO-8859-1").split(" ")[1];
+        lastHead = head.toString("ISO-8859-1");
+        return lastHead.split(" ")[1];
     }
 
     private void serve(Socket socket) throws Exception {
@@ -211,7 +219,11 @@ final class StallingTlsServer implements AutoCloseable {
             requests.computeIfAbsent(path, k -> new AtomicInteger())
                 .incrementAndGet();
             String[] answer = answers.get(path);
-            if (answer != null) {
+            if (answer != null && answer.length == 1) {
+                write(out, answer[0]);
+                socket.close();
+                return;
+            } else if (answer != null) {
                 write(out, answer[0], answer[1].length(), answer[1]);
             } else if (TRICKLE.equals(path)) {
                 write(out, "application/json", 1000000, "");
