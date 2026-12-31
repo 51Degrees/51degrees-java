@@ -46,13 +46,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.LongSupplier;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -82,6 +83,8 @@ final class DirectoryFetcher {
     private final WarnedKeys failuresLogged;
     /** Runs what the client does, or null to run it on the fetch's thread. */
     private final ClientRequests clientRequests;
+    /** Looks up the names the resolver does not take, or null. */
+    private final DirectLookup directLookup;
     /** Whether the element is closed, which stops the fetches running. */
     private volatile boolean closed = false;
 
@@ -178,6 +181,28 @@ final class DirectoryFetcher {
         Predicate<InetAddress> addressRule,
         WarnedKeys failuresLogged,
         ClientRequests clientRequests) {
+        this(httpClient, logger, nanoTime, maxResponseBytes, timer, resolver,
+            hostResolver, addressRule, failuresLogged, clientRequests, null);
+    }
+
+    /**
+     * Construct a fetcher that looks names up in a second way.
+     * @param directLookup looks up the names that the resolver has no thread
+     *                     for, or null where those fail
+     */
+    DirectoryFetcher(
+        HttpClient httpClient,
+        Logger logger,
+        LongSupplier nanoTime,
+        int maxResponseBytes,
+        ScheduledExecutorService timer,
+        ExecutorService resolver,
+        HostResolver hostResolver,
+        Predicate<InetAddress> addressRule,
+        WarnedKeys failuresLogged,
+        ClientRequests clientRequests,
+        DirectLookup directLookup) {
+        this.directLookup = directLookup;
         this.failuresLogged = failuresLogged;
         this.clientRequests = clientRequests;
         this.hostResolver = hostResolver;
@@ -195,11 +220,18 @@ final class DirectoryFetcher {
             (version == null ? "0.0.0" : version);
     }
 
+    /** The reason given where a newer fetch took the place of one. */
+    static final String PLACE_TAKEN = "another fetch took its place";
+
     /**
-     * The time by which a fetch, and every request it makes, must finish.
+     * The time by which a fetch, and every request it makes, must finish. It
+     * can be ended early, which ends what the fetch waits on.
      */
     static final class Deadline {
         private final long endNanos;
+        /** What to run where it is ended, and the lock for both fields. */
+        private final List<Runnable> whenEnded = new ArrayList<>();
+        private boolean ended = false;
 
         private Deadline(long endNanos) {
             this.endNanos = endNanos;
@@ -224,12 +256,51 @@ final class DirectoryFetcher {
          */
         long remainingMillis() {
             long left = endNanos - System.nanoTime();
-            return left <= 0 ? 1 : (left - 1) / 1000000 + 1;
+            return left <= 0 || isEnded() ? 1 : (left - 1) / 1000000 + 1;
         }
 
-        /** @return true once the time is up */
+        /** @return true once the time is up or it has been ended */
         boolean passed() {
-            return endNanos - System.nanoTime() <= 0;
+            return isEnded() || endNanos - System.nanoTime() <= 0;
+        }
+
+        /** @return true where it was ended before its time */
+        boolean isEnded() {
+            synchronized (whenEnded) {
+                return ended;
+            }
+        }
+
+        /** End it now. */
+        void end() {
+            List<Runnable> toRun;
+            synchronized (whenEnded) {
+                ended = true;
+                toRun = new ArrayList<>(whenEnded);
+                whenEnded.clear();
+            }
+            for (Runnable action : toRun) {
+                try {
+                    action.run();
+                } catch (RuntimeException | OutOfMemoryError e) {
+                    // The others are still run, and the fetch then ends at
+                    // its time limit at the latest.
+                }
+            }
+        }
+
+        /**
+         * @param action run where the deadline is ended early, at once if it
+         *               has been. It must not wait for anything
+         */
+        void whenEnded(Runnable action) {
+            synchronized (whenEnded) {
+                if (ended == false) {
+                    whenEnded.add(action);
+                    return;
+                }
+            }
+            action.run();
         }
     }
 
@@ -308,6 +379,10 @@ final class DirectoryFetcher {
                     this::readBody, late -> disconnect(), deadline);
             } catch (ClientRequests.AbandonedException e) {
                 abandoned = true;
+                throw e;
+            } catch (NotStartedException e) {
+                // Ending the deadline closes the connection too.
+                abandoned = PLACE_TAKEN.equals(e.getMessage());
                 throw e;
             }
         }
@@ -402,7 +477,22 @@ final class DirectoryFetcher {
         String type,
         String shown,
         long timeoutMillis) {
-        return fetch(url, type, shown, null, Deadline.in(timeoutMillis));
+        return fetch(url, type, shown, Deadline.in(timeoutMillis));
+    }
+
+    /**
+     * Obtain the keys the given address leads to, for a request, by a
+     * deadline that can be ended early. A fetch that was ended is not
+     * remembered, so the agent's next request tries again.
+     */
+    DirectoryEntry fetch(
+        String url,
+        String type,
+        String shown,
+        Deadline deadline) {
+        DirectoryEntry entry = fetch(url, type, shown, null, deadline);
+        return entry.isSuccess() || deadline.isEnded() == false ?
+            entry : DirectoryEntry.notRemembered(PLACE_TAKEN);
     }
 
     /**
@@ -437,6 +527,11 @@ final class DirectoryFetcher {
                 exception.timedOut ? type : null, exception.getMessage());
             return DirectoryEntry.notRemembered(exception.getMessage());
         } catch (IOException | RuntimeException exception) {
+            if (deadline.isEnded()) {
+                logFailure(Messages.LOG_DIRECTORY_FETCH_FAILED, url, shown,
+                    null, PLACE_TAKEN);
+                return DirectoryEntry.notRemembered(PLACE_TAKEN);
+            }
             return failed(
                 url, shown, type, describe(exception, shown, deadline));
         }
@@ -706,17 +801,24 @@ final class DirectoryFetcher {
      */
     private Response send(String url, String accept, Deadline deadline)
         throws IOException {
+        if (deadline.isEnded()) {
+            throw new NotStartedException(PLACE_TAKEN, false);
+        }
         if (deadline.passed()) {
             throw new FetchTimeoutException();
         }
         URL address = new URL(url);
+        AtomicBoolean foundDirectly = new AtomicBoolean();
         List<InetAddress> checked = checkedAddresses(
-            address.getHost(), deadline);
+            address.getHost(), deadline, foundDirectly);
+        // A client that the application gave makes every connection itself.
+        boolean direct = foundDirectly.get() &&
+            httpClient instanceof AgentSignatureElement.OwnedHttpClient;
         for (int i = 0; ; i++) {
             try {
                 return open(
                     address, accept, checked.subList(i, checked.size()),
-                    deadline);
+                    direct, deadline);
             } catch (SocketException e) {
                 // The connection to that address failed, so the next
                 // checked address is tried, while there is time left.
@@ -730,17 +832,19 @@ final class DirectoryFetcher {
     /**
      * Open a connection held to the first of the given checked addresses,
      * and wait within the fetch's time limit for its status and headers.
+     * @param direct whether it is a {@link DirectConnection}
      */
     private Response open(
         URL address,
         String accept,
         List<InetAddress> checked,
+        boolean direct,
         Deadline deadline) throws IOException {
         if (clientRequests == null) {
-            return connect(address, accept, checked, deadline);
+            return connect(address, accept, checked, direct, deadline);
         }
         return clientRequests.within(
-            () -> connect(address, accept, checked, deadline),
+            () -> connect(address, accept, checked, direct, deadline),
             late -> {
                 if (late != null) {
                     late.close();
@@ -753,8 +857,10 @@ final class DirectoryFetcher {
         URL address,
         String accept,
         List<InetAddress> checked,
+        boolean direct,
         Deadline deadline) throws IOException {
-        HttpURLConnection connection = httpClient.connect(address);
+        HttpURLConnection connection = direct ?
+            new DirectConnection(address) : httpClient.connect(address);
         if (connection == null) {
             throw new FetchException("the HTTP client gave no connection");
         }
@@ -779,6 +885,7 @@ final class DirectoryFetcher {
                 () -> endAtLimit(connection, sockets),
                 remaining, TimeUnit.MILLISECONDS) :
             null;
+        deadline.whenEnded(() -> endAtLimit(connection, sockets));
         try {
             return new Response(connection, sockets, watchdog);
         } catch (IOException | RuntimeException e) {
@@ -820,18 +927,21 @@ final class DirectoryFetcher {
      * never looked up by the element a second time.
      * @param host the host as the URL gives it
      * @param deadline when the fetch must finish
+     * @param direct set where the name was looked up directly
      * @return the addresses that passed, in the order they were found
      * @throws RefusedAddressException where no address passes
      * @throws IOException where the lookup fails or doesn't finish in time
      */
-    private List<InetAddress> checkedAddresses(String host, Deadline deadline)
-        throws IOException {
+    private List<InetAddress> checkedAddresses(
+        String host,
+        Deadline deadline,
+        AtomicBoolean direct) throws IOException {
         if (host == null || host.isEmpty()) {
             throw new RefusedAddressException();
         }
         InetAddress literal = parseLiteral(host);
         InetAddress[] found = literal == null ?
-            lookUp(host, deadline) :
+            lookUp(host, deadline, direct) :
             new InetAddress[]{literal};
         List<InetAddress> checked = new ArrayList<>();
         for (InetAddress address : found) {
@@ -849,27 +959,43 @@ final class DirectoryFetcher {
      * Look a host name up within the fetch's time limit. Java's lookup can't
      * be stopped or given a time limit, and the connection's own time limits
      * don't cover it, so it runs on a thread of its own and the fetch stops
-     * waiting at its deadline.
+     * waiting at its deadline. Where the resolver takes no more names,
+     * {@link DirectLookup} looks it up on the fetch's own thread.
      * @param host the host name
      * @param deadline when the fetch must finish
+     * @param direct set where the name is looked up directly
      * @return the addresses the name has
      * @throws IOException where the lookup fails or doesn't finish in time
      */
-    private InetAddress[] lookUp(final String host, Deadline deadline)
-        throws IOException {
+    private InetAddress[] lookUp(
+        final String host,
+        Deadline deadline,
+        AtomicBoolean direct) throws IOException {
         if (resolver == null) {
             return hostResolver.resolve(host);
         }
-        Future<InetAddress[]> lookup;
+        CompletableFuture<InetAddress[]> lookup = new CompletableFuture<>();
         try {
-            lookup = resolver.submit(() -> hostResolver.resolve(host));
+            resolver.execute(() -> {
+                try {
+                    lookup.complete(hostResolver.resolve(host));
+                } catch (Throwable e) {
+                    lookup.completeExceptionally(e);
+                }
+            });
         } catch (RuntimeException | OutOfMemoryError e) {
+            if (directLookup != null && resolver.isShutdown() == false) {
+                direct.set(true);
+                return directLookup.resolve(host, deadline);
+            }
             throw new NotStartedException(
                 resolver.isShutdown() ?
                     Messages.ELEMENT_CLOSED :
                     "too many host names are being looked up",
                 false);
         }
+        deadline.whenEnded(() -> lookup.completeExceptionally(
+            new NotStartedException(PLACE_TAKEN, false)));
         try {
             InetAddress[] found = lookup.get(
                 deadline.remainingMillis(), TimeUnit.MILLISECONDS);
@@ -878,11 +1004,13 @@ final class DirectoryFetcher {
             }
             return found;
         } catch (TimeoutException e) {
-            lookup.cancel(true);
             throw new NotStartedException(
                 "the host name lookup took longer than the time limit",
                 true);
         } catch (ExecutionException e) {
+            if (e.getCause() instanceof FetchException) {
+                throw (FetchException) e.getCause();
+            }
             throw new UnknownHostException(host);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -1435,7 +1563,8 @@ final class DirectoryFetcher {
 
     /**
      * Thrown where a fetch is never made, because a bound on the threads it
-     * needs is full or its host name lookup didn't finish in time.
+     * needs is full or its host name lookup didn't finish in time, or where
+     * another fetch took its place.
      */
     static final class NotStartedException extends FetchException {
         private static final long serialVersionUID = 1L;
@@ -1483,6 +1612,9 @@ final class DirectoryFetcher {
         Exception exception,
         String shown,
         Deadline deadline) {
+        if (deadline.isEnded()) {
+            return PLACE_TAKEN;
+        }
         if (deadline.passed()) {
             return "the fetch took longer than the time limit";
         }

@@ -427,14 +427,15 @@ public class LogEntryValueTests {
         http.hold();
         forEachValue((value, placing) -> {
             Pipeline pipeline = pipeline(
-                builder().setWaitBudget(50).setMaximumFetches(1),
+                builder().setWaitBudget(50).setMaximumFetches(1)
+                    .setNanoTime(() -> 0L),
                 placing);
             process(pipeline, agent("https://agent.test/first", JWKS));
             process(pipeline, agent("https://agent.test/" + value, JWKS));
             // There is an entry for each try to start the fetch.
             String text = "debug The key directory at 'https://agent.test/" +
-                HIDDEN + NOT_READ + "too many key directory fetches are " +
-                "running.";
+                HIDDEN + NOT_READ + "too many key directory fetches have " +
+                "started.";
             assertTrue(entries.stream().anyMatch(e -> e.startsWith(text)),
                 entries.toString());
         });

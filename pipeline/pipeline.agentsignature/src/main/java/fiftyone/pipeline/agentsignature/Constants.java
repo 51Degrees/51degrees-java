@@ -254,6 +254,15 @@ public final class Constants {
     public static final boolean DEFAULT_TRUST_FORWARDED_EVIDENCE = false;
     /** The most read from one response, in bytes. */
     public static final int DEFAULT_MAX_RESPONSE_BYTES = 256 * 1024;
+    /** The most key directory and agent card fetches that run at once. */
+    public static final int DEFAULT_MAXIMUM_FETCHES = 256;
+    /**
+     * The most of those fetches that start in a second, once as many as may
+     * run at once have started.
+     */
+    public static final int DEFAULT_MAXIMUM_FETCHES_PER_SECOND = 128;
+    /** The most that either setting for the number of fetches may hold. */
+    public static final int MOST_FETCHES = 10000;
     /** The longest period any setting may hold, in milliseconds. */
     public static final long MAXIMUM_PERIOD_MILLIS = 365L * 24 * 60 * 60 * 1000;
 }

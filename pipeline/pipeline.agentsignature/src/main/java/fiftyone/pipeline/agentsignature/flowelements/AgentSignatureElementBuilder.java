@@ -31,7 +31,10 @@ import org.slf4j.ILoggerFactory;
 import org.slf4j.Logger;
 
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.time.Instant;
+import java.util.List;
+import java.util.Locale;
 import java.util.function.LongSupplier;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -106,7 +109,7 @@ public class AgentSignatureElementBuilder {
      * Set the most memory that the key directories held in the cache may
      * take, in all. The size of each is worked out from the keys and the
      * text it holds once read, which can be several times the length of
-     * the document. The least recently used are dropped to make room for
+     * the document. Directories are dropped to make room for
      * another, and one that is larger than this on its own is used but not
      * kept. The number set by {@link #setCacheSize(int)} applies as well.
      * @param bytes the number of bytes, at least 1
@@ -180,6 +183,48 @@ public class AgentSignatureElementBuilder {
         configuration.fetchTimeoutMillis =
             AgentSignatureConfiguration.checkPeriod(millis, "fetchTimeout");
         return this;
+    }
+
+    /**
+     * Set the most key directory and agent card fetches that run at once.
+     * Each takes a thread and a connection while it runs. Once this many are
+     * running, a new one takes the place of an older one or doesn't start.
+     * A request whose fetch doesn't start, or is ended, reports Unverified,
+     * and a later request for the same agent tries again. An agent whose key
+     * directory is held needs no fetch.
+     * @param maximum the number, from 1 to 10,000
+     * @return this builder
+     */
+    @DefaultValue(intValue = Constants.DEFAULT_MAXIMUM_FETCHES)
+    public AgentSignatureElementBuilder setMaximumFetches(int maximum) {
+        configuration.maximumFetches = checkFetches(maximum);
+        return this;
+    }
+
+    /**
+     * Set the most key directory and agent card fetches that start in a
+     * second. As many as {@link #setMaximumFetches(int)} allows may start
+     * together before this applies. A request whose fetch doesn't start
+     * reports Unverified, and a later request for the same agent tries
+     * again.
+     * @param maximum the number, from 1 to 10,000
+     * @return this builder
+     */
+    @DefaultValue(intValue = Constants.DEFAULT_MAXIMUM_FETCHES_PER_SECOND)
+    public AgentSignatureElementBuilder setMaximumFetchesPerSecond(
+        int maximum) {
+        configuration.maximumFetchesPerSecond = checkFetches(maximum);
+        return this;
+    }
+
+    private static int checkFetches(int maximum) {
+        if (maximum < 1 || maximum > Constants.MOST_FETCHES) {
+            throw new IllegalArgumentException(String.format(
+                Locale.ROOT,
+                Messages.EXCEPTION_FETCHES_OUT_OF_RANGE,
+                Constants.MOST_FETCHES));
+        }
+        return maximum;
     }
 
     /**
@@ -330,12 +375,12 @@ public class AgentSignatureElementBuilder {
     }
 
     /**
-     * Lower the number of fetches that run at once, for the tests.
+     * Lower the number of lookups by Java that run at once, for the tests.
      * @param maximum the number
      * @return this builder
      */
-    AgentSignatureElementBuilder setMaximumFetches(int maximum) {
-        configuration.maximumFetches = maximum;
+    AgentSignatureElementBuilder setMaximumLookups(int maximum) {
+        configuration.maximumLookups = maximum;
         return this;
     }
 
@@ -373,13 +418,27 @@ public class AgentSignatureElementBuilder {
     }
 
     /**
-     * Replace the way host names are looked up, for the tests.
+     * Replace the way host names are looked up, for the tests, so that no
+     * DNS server is asked either.
      * @param resolver gives the addresses of a host name
      * @return this builder
      */
     AgentSignatureElementBuilder setHostResolver(
         DirectoryFetcher.HostResolver resolver) {
         configuration.hostResolver = resolver;
+        configuration.dnsServers = null;
+        return this;
+    }
+
+    /**
+     * Replace the DNS servers that {@link DirectLookup} asks,
+     * for the tests. Called after {@link #setHostResolver}.
+     * @param servers the servers to ask
+     * @return this builder
+     */
+    AgentSignatureElementBuilder setDnsServers(
+        List<InetSocketAddress> servers) {
+        configuration.dnsServers = () -> servers;
         return this;
     }
 

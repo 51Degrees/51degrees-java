@@ -234,9 +234,11 @@ public final class AgentSignatureElement
         // Each fetch holds a thread for up to the fetch timeout, and the
         // addresses fetched are chosen by whoever sends the requests, so
         // the threads are bounded. A fetch past the bound isn't queued. It
-        // fails at once, and its request reports Unverified.
+        // takes the place of one that is running, or fails at once and its
+        // request reports Unverified. There are twice as many threads as
+        // places, as a fetch that is ended takes a moment to finish.
         executor = bounded(
-            configuration.maximumFetches, "agent-signature-fetch");
+            2 * configuration.maximumFetches, "agent-signature-fetch");
         // The element looks every host name up itself, checks each address
         // it gets and connects to one that passed, whichever client is
         // used. A lookup can't be stopped once it starts, so names are
@@ -263,7 +265,9 @@ public final class AgentSignatureElement
             configuration.hostResolver,
             configuration.addressRule,
             new WarnedKeys(configuration.nanoTime),
-            clientRequests);
+            clientRequests,
+            configuration.dnsServers == null ?
+                null : new DirectLookup(configuration.dnsServers));
         registries = new RegistrySet(
             configuration.nanoTime, fetchTimeoutMillis);
         // The threads and places of a registry are its own, so it takes none
@@ -287,6 +291,10 @@ public final class AgentSignatureElement
             configuration.cacheLifetimeMillis,
             configuration.negativeCacheLifetimeMillis,
             fetchTimeoutMillis,
+            new FetchPlaces(
+                configuration.maximumFetches,
+                configuration.maximumFetchesPerSecond,
+                configuration.nanoTime),
             executor);
         // The reachability check logs its own outcome, so its fetcher logs
         // nothing, and leaves the address's warning to the first request
@@ -380,7 +388,7 @@ public final class AgentSignatureElement
      * name, so that the connection goes to the address the element
      * checked.
      */
-    private static final class OwnedHttpClient extends HttpClientDefault {
+    static final class OwnedHttpClient extends HttpClientDefault {
         @Override
         public HttpURLConnection connect(URL url) throws IOException {
             HttpURLConnection connection =

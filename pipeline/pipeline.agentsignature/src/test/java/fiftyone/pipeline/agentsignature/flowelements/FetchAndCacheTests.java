@@ -262,7 +262,8 @@ public class FetchAndCacheTests {
             .get(0);
         try (DirectoryCache cache = new DirectoryCache(
             fetcher, nanos::get, 10, Constants.DEFAULT_MAX_CACHE_BYTES,
-            LIFETIME, 0, 5000, new RunNow())) {
+            LIFETIME, 0, 5000, new FetchPlaces(64, 128, System::nanoTime),
+            new RunNow())) {
             for (int requests = 1; requests <= 2; requests++) {
                 DirectoryEntry entry = cache.lookup(
                     agent,
@@ -1202,7 +1203,8 @@ public class FetchAndCacheTests {
         throws Exception {
         List<String> warnings = messages();
         List<String> debug = messages();
-        Pipeline pipeline = pipeline(builder(loggers(warnings, debug)));
+        Pipeline pipeline = pipeline(builder(loggers(warnings, debug))
+            .setMaximumFetches(2000));
         int extra = 10;
         for (int i = 0; i < 1000 + extra; i++) {
             RequestSigner.Options options = new RequestSigner.Options();
@@ -1952,7 +1954,8 @@ public class FetchAndCacheTests {
     public void sharedSecretNotWarnedOfIsADebugMessage() throws Exception {
         List<String> warnings = messages();
         List<String> debug = messages();
-        Pipeline pipeline = pipeline(builder(loggers(warnings, debug)));
+        Pipeline pipeline = pipeline(builder(loggers(warnings, debug))
+            .setMaximumFetches(2000));
         for (int i = 0; i <= 1000; i++) {
             processSharedSecret(pipeline, i);
             if (i == 0) {
@@ -2129,7 +2132,8 @@ public class FetchAndCacheTests {
     public void refusedAddressesHaveNoWarning() throws Exception {
         List<String> warnings = messages();
         List<String> debug = messages();
-        Pipeline pipeline = pipeline(builder(loggers(warnings, debug)));
+        Pipeline pipeline = pipeline(builder(loggers(warnings, debug))
+            .setMaximumFetches(3000));
         int refused = 1010;
         for (int i = 0; i < refused; i++) {
             RequestSigner.Options options = new RequestSigner.Options();
@@ -2283,7 +2287,8 @@ public class FetchAndCacheTests {
                 assertTrue(warnings.get(0).contains("'" + shown(test) +
                     "' could not be read because the fetch took longer than " +
                     "the time limit"), warnings.get(0));
-                // The only place is still taken.
+                // Another may start, and the only place is still taken.
+                advance(10);
                 process(pipeline, other);
                 assertEquals(1, warnings.size(), name + " " + warnings);
             } finally {
@@ -2293,6 +2298,7 @@ public class FetchAndCacheTests {
             // agent's directory is asked for and has its own warning.
             for (int i = 0; i < 200 && warnings.size() < 2; i++) {
                 Thread.sleep(10);
+                advance(10);
                 process(pipeline, other);
             }
             assertEquals(2, warnings.size(), name + " " + warnings);
@@ -2569,6 +2575,8 @@ public class FetchAndCacheTests {
             RequestSigner.Options options = new RequestSigner.Options();
             options.signatureAgent = "https://agent" + i + ".test";
             results.put(options.signatureAgent, process(pipeline, options));
+            // Long enough for another to start, were there a place for it.
+            advance(10);
         }
         int i = 0;
         for (IAgentSignatureData result : results.values()) {
@@ -2597,8 +2605,86 @@ public class FetchAndCacheTests {
                 break;
             }
             Thread.sleep(20);
+            advance(10);
         }
         assertOutcome(again, Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+    }
+
+    /** Agents of one host whose first requests arrive together. */
+    @Test
+    public void newAgentsOfOneHostAreAllVerified() throws Exception {
+        int agents = 16;
+        java.util.concurrent.CountDownLatch together =
+            new java.util.concurrent.CountDownLatch(agents);
+        Pipeline pipeline = pipeline(builder()
+            .setWaitBudget(60000).setFetchTimeout(60000)
+            .setHostResolver(host -> {
+                // No lookup returns until all of them run.
+                together.countDown();
+                try {
+                    together.await();
+                } catch (InterruptedException e) {
+                    throw new java.net.UnknownHostException(host);
+                }
+                return http.resolve(host);
+            }));
+        java.util.concurrent.ExecutorService threads =
+            java.util.concurrent.Executors.newFixedThreadPool(agents);
+        try {
+            List<java.util.concurrent.Future<IAgentSignatureData>> results =
+                new ArrayList<>();
+            for (int i = 0; i < agents; i++) {
+                String url = "https://a" + i + ".host.test";
+                http.add(url + Constants.DIRECTORY_PATH,
+                    directory(DIRECTORY_JSON));
+                results.add(threads.submit(() -> {
+                    RequestSigner.Options options =
+                        new RequestSigner.Options();
+                    options.signatureAgent = url;
+                    return process(pipeline, options);
+                }));
+            }
+            for (java.util.concurrent.Future<IAgentSignatureData> result :
+                results) {
+                assertOutcome(result.get(),
+                    Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+            }
+        } finally {
+            threads.shutdownNow();
+        }
+    }
+
+    /** A directory whose fetch is running is held until it has finished. */
+    @Test
+    public void directoryBeingFetchedStaysInAFullCache() throws Exception {
+        java.util.concurrent.CountDownLatch until =
+            new java.util.concurrent.CountDownLatch(1);
+        String url = "https://slower.test" + Constants.DIRECTORY_PATH;
+        http.add(url, directory(DIRECTORY_JSON).after(until));
+        Pipeline pipeline = pipeline(builder()
+            .setWaitBudget(50).setFetchTimeout(600000).setCacheSize(20));
+        RequestSigner.Options slower = new RequestSigner.Options();
+        slower.signatureAgent = "https://slower.test";
+        try {
+            assertOutcome(process(pipeline, slower),
+                Constants.STATUS_TIMEOUT, Constants.REASON_DIRECTORY_PENDING);
+            for (int i = 0; i < 40; i++) {
+                RequestSigner.Options other = new RequestSigner.Options();
+                other.signatureAgent = "https://missing" + i + ".test";
+                process(pipeline, other);
+            }
+        } finally {
+            until.countDown();
+        }
+        IAgentSignatureData result = process(pipeline, slower);
+        for (int i = 0; i < 500 && Constants.STATUS_VERIFIED.equals(
+            result.getAgentSignature().getValue()) == false; i++) {
+            Thread.sleep(10);
+            result = process(pipeline, slower);
+        }
+        assertOutcome(
+            result, Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED);
+        assertEquals(1, http.getRequestCount(url));
     }
 
     @Test

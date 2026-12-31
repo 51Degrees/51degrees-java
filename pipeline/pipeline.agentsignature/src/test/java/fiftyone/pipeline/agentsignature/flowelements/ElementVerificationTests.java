@@ -977,6 +977,12 @@ public class ElementVerificationTests {
             () -> builder().setCacheSize(0));
         assertThrows(IllegalArgumentException.class,
             () -> builder().setMaxCacheBytes(0));
+        for (int number : new int[]{0, Constants.MOST_FETCHES + 1}) {
+            assertThrows(IllegalArgumentException.class,
+                () -> builder().setMaximumFetches(number));
+            assertThrows(IllegalArgumentException.class,
+                () -> builder().setMaximumFetchesPerSecond(number));
+        }
         assertThrows(IllegalArgumentException.class,
             () -> builder().setMaxResponseBytes(0));
     }
