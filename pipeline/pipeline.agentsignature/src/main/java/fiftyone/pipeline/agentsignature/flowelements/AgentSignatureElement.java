@@ -283,10 +283,10 @@ public final class AgentSignatureElement
             fetcher,
             configuration.nanoTime,
             configuration.cacheSize,
+            configuration.maxCacheBytes,
             configuration.cacheLifetimeMillis,
             configuration.negativeCacheLifetimeMillis,
             fetchTimeoutMillis,
-            configuration.concurrency,
             executor);
         // The reachability check logs its own outcome, so its fetcher logs
         // nothing, and leaves the address's warning to the first request
@@ -616,11 +616,7 @@ public final class AgentSignatureElement
         // Read by the start up check, which would otherwise report an
         // ordinary shutdown as a deployment that cannot reach the keys.
         closing = true;
-        try {
-            cache.close();
-        } catch (IOException e) {
-            logger.debug("The key directory cache did not close cleanly.", e);
-        }
+        cache.close();
         executor.shutdownNow();
         registryReads.shutdownNow();
         for (ThreadPoolExecutor lookups : registryLookups) {

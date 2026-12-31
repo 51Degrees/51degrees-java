@@ -976,6 +976,8 @@ public class ElementVerificationTests {
         assertThrows(IllegalArgumentException.class,
             () -> builder().setCacheSize(0));
         assertThrows(IllegalArgumentException.class,
+            () -> builder().setMaxCacheBytes(0));
+        assertThrows(IllegalArgumentException.class,
             () -> builder().setMaxResponseBytes(0));
     }
 

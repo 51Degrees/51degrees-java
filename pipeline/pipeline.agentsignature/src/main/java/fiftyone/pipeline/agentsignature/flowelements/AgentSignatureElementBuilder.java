@@ -103,6 +103,26 @@ public class AgentSignatureElementBuilder {
     }
 
     /**
+     * Set the most memory that the key directories held in the cache may
+     * take, in all. The size of each is worked out from the keys and the
+     * text it holds once read, which can be several times the length of
+     * the document. The least recently used are dropped to make room for
+     * another, and one that is larger than this on its own is used but not
+     * kept. The number set by {@link #setCacheSize(int)} applies as well.
+     * @param bytes the number of bytes, at least 1
+     * @return this builder
+     */
+    @DefaultValue(intValue = Constants.DEFAULT_MAX_CACHE_BYTES)
+    public AgentSignatureElementBuilder setMaxCacheBytes(int bytes) {
+        if (bytes < 1) {
+            throw new IllegalArgumentException(
+                Messages.EXCEPTION_MAX_CACHE_BYTES_TOO_SMALL);
+        }
+        configuration.maxCacheBytes = bytes;
+        return this;
+    }
+
+    /**
      * Set how long a fetched key directory is reused for. A response's
      * Cache-Control max-age shortens it, and never lengthens it.
      * @param millis the period in milliseconds

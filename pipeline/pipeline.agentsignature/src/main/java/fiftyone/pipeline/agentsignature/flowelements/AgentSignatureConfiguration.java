@@ -48,6 +48,7 @@ final class AgentSignatureConfiguration {
     /** The client to fetch with, or null for one the element owns. */
     HttpClient httpClient;
     int cacheSize = Constants.DEFAULT_CACHE_SIZE;
+    int maxCacheBytes = Constants.DEFAULT_MAX_CACHE_BYTES;
     long cacheLifetimeMillis = Constants.DEFAULT_CACHE_LIFETIME_MILLIS;
     long negativeCacheLifetimeMillis =
         Constants.DEFAULT_NEGATIVE_CACHE_LIFETIME_MILLIS;
@@ -74,7 +75,6 @@ final class AgentSignatureConfiguration {
     /** A key directory to fetch once at start up, or null for none. */
     String reachabilityCheckUrl;
     final List<String> registries = new ArrayList<>();
-    int concurrency = Runtime.getRuntime().availableProcessors();
     /**
      * The most key directory and agent card fetches for requests that run at
      * once, each on a thread of its own. A request that would start one

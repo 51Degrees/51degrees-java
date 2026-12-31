@@ -111,6 +111,8 @@ final class Messages {
         "The fixed scheme must be 'http' or 'https', in lower case.";
     static final String EXCEPTION_CACHE_SIZE_TOO_SMALL =
         "The cache must be allowed to hold at least one key directory.";
+    static final String EXCEPTION_MAX_CACHE_BYTES_TOO_SMALL =
+        "The cache must be allowed to hold at least one byte.";
     static final String EXCEPTION_MAX_RESPONSE_BYTES_TOO_SMALL =
         "The response limit must allow at least one byte to be read.";
 }

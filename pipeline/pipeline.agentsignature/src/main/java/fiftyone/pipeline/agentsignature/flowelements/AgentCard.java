@@ -95,12 +95,14 @@ final class AgentCard {
 
         List<Object> contacts = JsonReader.getArray(root, "contacts");
         if (contacts != null) {
-            List<String> list = new ArrayList<>(contacts.size());
+            ArrayList<String> list = new ArrayList<>(contacts.size());
             for (Object contact : contacts) {
                 if (contact instanceof String) {
                     list.add((String) contact);
                 }
             }
+            // Items that are not text leave room that is not used.
+            list.trimToSize();
             result.contacts = Collections.unmodifiableList(list);
         }
 
