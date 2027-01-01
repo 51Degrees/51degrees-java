@@ -59,16 +59,25 @@ class EvidenceDefault extends DataBase implements Evidence {
         finished = true;
     }
 
+    /**
+     * Set the value of a key, or remove the key where the value is null.
+     */
     @Override
     public void put(String key, Object value) {
         checkNotFinished();
-        super.put(key, value);
+        if (value == null) {
+            removeValue(key);
+        } else {
+            super.put(key, value);
+        }
     }
 
     @Override
     public void populateFromMap(Map<String, Object> values) {
         checkNotFinished();
-        super.populateFromMap(values);
+        for (Map.Entry<String, Object> entry : values.entrySet()) {
+            put(entry.getKey(), entry.getValue());
+        }
     }
 
     private void checkNotFinished() {

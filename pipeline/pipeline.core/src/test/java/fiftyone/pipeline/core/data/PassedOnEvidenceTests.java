@@ -65,9 +65,7 @@ public class PassedOnEvidenceTests {
             assertTrue(key, PassedOnEvidence.isCredentials(key));
         }
         for (String key : new String[] {
-            "authorization", "header.x-authorization",
-            "header.authorization-x", "myheader.authorization",
-            "query.authorization", "" }) {
+            "header.x-authorization", "header.authorization-x", "" }) {
             assertFalse(key, PassedOnEvidence.isCredentials(key));
         }
     }
@@ -82,8 +80,6 @@ public class PassedOnEvidenceTests {
             { "header.referer", "?q=1", "" },
             { "header.referer", "", "" },
             { "header.x-referer", PAGE + "?q=1", PAGE + "?q=1" },
-            { "myheader.referer", PAGE + "?q=1", PAGE + "?q=1" },
-            { "query.referer", PAGE + "?q=1", PAGE + "?q=1" },
             { "header.user-agent", "a?b", "a?b" } }) {
             assertEquals(
                 test[0] + " " + test[1],

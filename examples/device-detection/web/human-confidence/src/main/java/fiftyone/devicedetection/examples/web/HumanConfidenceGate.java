@@ -106,6 +106,7 @@ public class HumanConfidenceGate {
         try {
             HttpURLConnection connection = (HttpURLConnection)
                     URI.create(CLOUD + "hc/redeem").toURL().openConnection();
+            connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(TIMEOUT_MS);
             connection.setReadTimeout(TIMEOUT_MS);
             connection.setRequestMethod("POST");

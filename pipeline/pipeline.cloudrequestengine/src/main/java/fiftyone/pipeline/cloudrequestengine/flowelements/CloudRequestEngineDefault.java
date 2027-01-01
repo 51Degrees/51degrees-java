@@ -1337,8 +1337,11 @@ public class CloudRequestEngineDefault
     }
 
     private static boolean isHumanConfidence(String key) {
-        return keySuffix(SEALED_HUMAN_CONFIDENCE_EVIDENCE)
-            .equalsIgnoreCase(keySuffix(key));
+        String name = keySuffix(SEALED_HUMAN_CONFIDENCE_EVIDENCE);
+        int start = key.length() - name.length();
+        return start >= 0 &&
+            key.regionMatches(true, start, name, 0, name.length()) &&
+            (start == 0 || key.charAt(start - 1) == '.');
     }
 
     /**
