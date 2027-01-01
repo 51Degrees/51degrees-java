@@ -81,6 +81,14 @@ public class CloudExamplesWithoutKeyTest {
     }
 
     @Test
+    public void humanConfidenceCloud() throws Exception {
+        String output = runWithoutKey(HumanConfidenceCloud.class,
+            "_51DEGREES_RESOURCE_KEY");
+        assertTrue("The output should link to the contact page",
+            output.contains(CONTACT_US));
+    }
+
+    @Test
     public void tacCloud() throws Exception {
         String output = runWithoutKey(TacCloud.class,
             "_51DEGREES_RESOURCE_KEY");
