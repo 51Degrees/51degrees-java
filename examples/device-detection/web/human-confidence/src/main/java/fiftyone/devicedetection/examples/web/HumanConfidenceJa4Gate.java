@@ -112,6 +112,7 @@ public class HumanConfidenceJa4Gate {
     static Object cloud(String path, String body) throws IOException {
         HttpURLConnection connection = (HttpURLConnection)
                 URI.create(CLOUD + path).toURL().openConnection();
+        connection.setInstanceFollowRedirects(false);
         connection.setConnectTimeout(TIMEOUT_MS);
         connection.setReadTimeout(TIMEOUT_MS);
         if (body != null) {

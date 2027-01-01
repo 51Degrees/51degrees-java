@@ -55,11 +55,11 @@ public final class PassedOnEvidence {
             "query.request-query")));
 
     private static final String[] CREDENTIALS = {
-        "header.authorization",
-        "header.proxy-authorization"
+        "authorization",
+        "proxy-authorization"
     };
 
-    private static final String REFERER = "header.referer";
+    private static final String REFERER = "referer";
 
     private PassedOnEvidence() {
     }
@@ -75,11 +75,10 @@ public final class PassedOnEvidence {
     }
 
     /**
-     * Whether the key is the Authorization or the Proxy-Authorization header,
-     * as the whole key or after a '.'. The Cloud Request Engine and the Usage
-     * Sharing Element leave both out.
+     * Whether the key is a credential, by its page in the specification.
      * @param key the Evidence key
-     * @return true if the key is one of the two
+     * @return true if it is
+     * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/usage-sharing-element.md#what-is-never-shared">Specification</a>
      */
     public static boolean isCredentials(String key) {
         for (String header : CREDENTIALS) {
@@ -92,9 +91,7 @@ public final class PassedOnEvidence {
 
     /**
      * The value that the Cloud Request Engine and the Usage Sharing Element
-     * pass on for a key. The Referer header is passed on up to its first '?',
-     * because the rest is the query string of another page. Any other value is
-     * given back as it is.
+     * pass on for a key.
      * @param key the Evidence key
      * @param value the value, or null
      * @return the value to pass on
@@ -104,8 +101,13 @@ public final class PassedOnEvidence {
             return value;
         }
         String address = value.toString();
-        int query = address.indexOf('?');
-        return query < 0 ? value : address.substring(0, query);
+        for (int i = 0; i < address.length(); i++) {
+            char c = address.charAt(i);
+            if (c == '?' || c == '#') {
+                return address.substring(0, i);
+            }
+        }
+        return value;
     }
 
     private static boolean isKeyOrEndsWith(String key, String name) {

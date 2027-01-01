@@ -140,7 +140,7 @@ public interface FlowData extends AutoCloseable {
     /**
      * Add a single item of evidence.
      * @param key name identifying piece of evidence
-     * @param value the piece of evidence
+     * @param value the piece of evidence, or null to remove the key
      * @return this {@link FlowData} instance
      */
     FlowData addEvidence(String key, Object value);
