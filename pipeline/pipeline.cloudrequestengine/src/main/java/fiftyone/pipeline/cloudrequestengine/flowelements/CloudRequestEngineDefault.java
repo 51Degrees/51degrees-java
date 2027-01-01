@@ -307,6 +307,9 @@ public class CloudRequestEngineDefault
      */
     private static final int HTTP_TOO_MANY_REQUESTS = 429;
 
+    /** The header that says when to send a request again. */
+    private static final String RETRY_AFTER = "Retry-After";
+
     /** The lowest HTTP status of a success. */
     private static final int HTTP_SUCCESS_MIN = 200;
 
@@ -2693,10 +2696,13 @@ public class CloudRequestEngineDefault
             } catch (JSONException e) {
                 // The status says whether the failure is definitive, so it
                 // is kept when the body cannot be read.
+                Map<String, List<String>> shown =
+                    hidden.hide(connection.getHeaderFields());
                 CloudRequestException error = new CloudRequestException(
-                    String.format(ExceptionResponseNotJson, code),
+                    String.format(ExceptionResponseNotJson, code) +
+                        retryAfterText(code, shown, hidden),
                     code,
-                    hidden.hide(connection.getHeaderFields()));
+                    shown);
                 error.initCause(withHidden(e, hidden));
                 throw error;
             }
@@ -2766,6 +2772,8 @@ public class CloudRequestEngineDefault
             headers = hidden.hide(connection.getHeaderFields());
         }
         final Map<String, List<String>> finalHeaders = headers;
+        final String retryAfter =
+            retryAfterText(code, headers, hidden);
 
         // If there are any errors returned from the cloud service
         // then throw an exception
@@ -2773,15 +2781,44 @@ public class CloudRequestEngineDefault
             throw new AggregateException(
                 ExceptionCloudErrorsMultiple,
                 messages.stream()
-                    .map(m -> new CloudRequestException(m, code, finalHeaders))
+                    .map(m -> new CloudRequestException(
+                        m + retryAfter, code, finalHeaders))
                     .collect(Collectors.toList()));
         }
         else if (messages.size() == 1) {
             String message = String.format(
                 ExceptionCloudError,
-                messages.get(0));
+                messages.get(0)) + retryAfter;
             throw new CloudRequestException(message, code, finalHeaders);
         }
+    }
+
+    /**
+     * The text that gives the Retry-After header of a 429 at the end of its
+     * message.
+     * @param code the status code of the answer
+     * @param headers the headers of the answer, or null
+     * @param hidden hides the same values as in the rest of the message
+     * @return the text, or an empty string for another status or where there
+     * is no such header, or its value is not up to 64 printable characters
+     */
+    private static String retryAfterText(
+        int code,
+        Map<String, List<String>> headers,
+        HiddenText hidden) {
+        if (code == HTTP_TOO_MANY_REQUESTS && headers != null) {
+            for (Map.Entry<String, List<String>> header : headers.entrySet()) {
+                if (RETRY_AFTER.equalsIgnoreCase(header.getKey()) &&
+                    header.getValue() != null &&
+                    header.getValue().isEmpty() == false) {
+                    String value = String.valueOf(header.getValue().get(0));
+                    return value.matches("[ -~]{1,64}") ?
+                        " (" + RETRY_AFTER + ": " + hidden.hide(value) + ")" :
+                        "";
+                }
+            }
+        }
+        return "";
     }
 
     /**

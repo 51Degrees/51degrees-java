@@ -47,7 +47,11 @@ import fiftyone.pipeline.engines.flowelements.CloudAspectEngine;
 import org.json.JSONObject;
 import org.slf4j.Logger;
 
+import java.lang.reflect.Method;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -319,6 +323,72 @@ public abstract class CloudAspectEngineBase<TData extends AspectData>
     protected JSONObject getElementJson(JSONObject response) {
         JSONObject element = response.optJSONObject(getElementDataKey());
         return element == null ? new JSONObject() : element;
+    }
+
+    /**
+     * The type of value each typed accessor of an Element Data gives, by the
+     * accessor's name in lower case without "get", so that a value the
+     * metadata does not describe can be given as that type. An accessor that
+     * gives a list has the type {@link List}.
+     * @param dataType the Element Data
+     * @return the types
+     */
+    protected static Map<String, Class<?>> typesOfAccessors(
+        Class<? extends AspectData> dataType) {
+        Map<String, Class<?>> types = new HashMap<>();
+        for (Method method : dataType.getMethods()) {
+            if (method.getParameterCount() == 0 &&
+                method.getName().startsWith("get") &&
+                AspectPropertyValue.class.equals(method.getReturnType()) &&
+                method.getGenericReturnType() instanceof ParameterizedType) {
+                Type type = ((ParameterizedType) method.getGenericReturnType())
+                    .getActualTypeArguments()[0];
+                if (type instanceof ParameterizedType) {
+                    type = ((ParameterizedType) type).getRawType();
+                }
+                if (type instanceof Class) {
+                    types.put(
+                        method.getName().substring(3).toLowerCase(Locale.ROOT),
+                        (Class<?>) type);
+                }
+            }
+        }
+        return Collections.unmodifiableMap(types);
+    }
+
+    /**
+     * Give a value that the metadata does not describe as the type its typed
+     * accessor gives, or as it is where it has no accessor.
+     * @param name the property the value is for
+     * @param value the value from the response, not null
+     * @param type the type the accessor gives, or null where there is none
+     * @return the value, or no value, with a reason naming the property and
+     * both types, where it can't be given as the type
+     */
+    protected static AspectPropertyValue<?> inferValue(
+        String name,
+        Object value,
+        Class<?> type) {
+        Object typed = value;
+        if (String.class.equals(type) &&
+            (value instanceof Number || value instanceof Boolean)) {
+            typed = value.toString();
+        } else if (JavaScript.class.equals(type) && value instanceof String) {
+            typed = new JavaScript((String) value);
+        }
+        AspectPropertyValue<Object> stored =
+            new AspectPropertyValueDefault<>(typed);
+        if (type == null) {
+            return stored;
+        }
+        try {
+            return AspectPropertyValues.checkedValue(name, stored, type);
+        } catch (ClassCastException e) {
+            AspectPropertyValue<Object> noValue =
+                new AspectPropertyValueDefault<>();
+            noValue.setNoValueMessage(e.getMessage());
+            return noValue;
+        }
     }
 
     private List<ElementPropertyMetaData> loadElementProperties(

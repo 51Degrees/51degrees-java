@@ -26,6 +26,7 @@ import fiftyone.pipeline.core.data.IWeightedValue;
 import fiftyone.pipeline.core.data.WeightedValue;
 import org.junit.Test;
 
+import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -47,6 +48,39 @@ public class AspectPropertyValuesTests {
         AspectPropertyValue<String> result = AspectPropertyValues.checkedValue(
             "p", new AspectPropertyValueDefault<>("value"), String.class);
         assertEquals("value", result.getValue());
+    }
+
+    /**
+     * A number is given as the type asked for where that type can hold it.
+     */
+    @Test
+    public void checkedValue_NumberOfAnotherType() {
+        assertEquals(Double.valueOf(12.2), number(
+            new BigDecimal("12.2"), Double.class));
+        assertEquals(Float.valueOf(1.5f), number(1.5, Float.class));
+        assertEquals(Integer.valueOf(24), number(
+            new BigDecimal("24.0"), Integer.class));
+    }
+
+    /**
+     * A number with a fraction, or too large, is not a whole number of the
+     * type asked for.
+     */
+    @Test
+    public void checkedValue_NumberThatIsNotAnInteger() {
+        for (Number value : new Number[] { 24.5, 3000000000L }) {
+            try {
+                number(value, Integer.class);
+                fail(value + " should throw.");
+            } catch (ClassCastException e) {
+                assertTrue(e.getMessage(), e.getMessage().contains("'p'"));
+            }
+        }
+    }
+
+    private static <V> V number(Number stored, Class<V> type) {
+        return AspectPropertyValues.checkedValue(
+            "p", new AspectPropertyValueDefault<>(stored), type).getValue();
     }
 
     @Test
