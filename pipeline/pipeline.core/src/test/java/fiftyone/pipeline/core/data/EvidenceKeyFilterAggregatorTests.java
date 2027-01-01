@@ -28,8 +28,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -100,6 +102,37 @@ public class EvidenceKeyFilterAggregatorTests {
         assertTrue(filter.include("KEY1"));
         assertTrue(filter.include("key2"));
         assertFalse(filter.include("KEY2"));
+    }
+
+
+    /**
+     * The list of an aggregator holds its children's lists.
+     */
+    @Test
+    public void EvidenceKeyFilterAggregator_Whitelist_IsTheChildrens() {
+        List<String> later = new ArrayList<>();
+        EvidenceKeyFilterAggregator inner = new EvidenceKeyFilterAggregator();
+        inner.addFilter(new EvidenceKeyFilterWhitelist(
+            new ArrayList<String>()) {
+            @Override
+            public Map<String, Integer> getWhitelist() {
+                return new EvidenceKeyFilterWhitelist(later).getWhitelist();
+            }
+        });
+        filter = new EvidenceKeyFilterAggregator();
+        filter.addFilter(new EvidenceKeyFilterWhitelist(
+            Collections.singletonMap("header.first", 3)));
+        filter.addFilter(inner);
+        assertEquals(
+            Collections.singletonMap("header.first", 3),
+            filter.getWhitelist());
+
+        later.addAll(Arrays.asList("Header.First", "header.second"));
+
+        Map<String, Integer> expected = new HashMap<>();
+        expected.put("header.first", 3);
+        expected.put("header.second", 0);
+        assertEquals(expected, new HashMap<>(filter.getWhitelist()));
     }
 
     /** Accepts nothing, and gives the keys it is made with for Vary. */

@@ -240,10 +240,13 @@ public interface ClientsidePropertyServiceCore {
                     keys.addAll(whitelist.getWhitelist().keySet());
                 }
                 keys.addAll(filter.getUnlistedVaryKeys());
+                String prefix =
+                    EVIDENCE_HTTPHEADER_PREFIX + EVIDENCE_SEPERATOR;
                 for (String key : keys) {
-                    if (key.startsWith(EVIDENCE_HTTPHEADER_PREFIX + EVIDENCE_SEPERATOR) &&
+                    if (key.regionMatches(
+                            true, 0, prefix, 0, prefix.length()) &&
                         hasControlChar(key) == false) {
-                        String header = key.substring(key.indexOf(EVIDENCE_SEPERATOR) + 1);
+                        String header = key.substring(prefix.length());
                         if (seen.add(header)) {
                             headers.add(header);
                         }
@@ -410,7 +413,8 @@ public interface ClientsidePropertyServiceCore {
                     break;
             }
 
-            if (known && ifNoneMatchApplies(request, etag, lacking)) {
+            if (known && lacking == false &&
+                ifNoneMatchApplies(request, etag)) {
                 answerMatch(request, response, etag);
             } else {
                 // Otherwise, return the requested content to the client.
@@ -464,10 +468,8 @@ public interface ClientsidePropertyServiceCore {
          * Answer the request if its If-None-Match matches the ETag of the
          * Evidence in the FlowData. A Pipeline without the builder for the
          * endpoint is left to be processed, so that the configuration error
-         * is reported. So is a request that comes before every element
-         * knows the Evidence it accepts, as it has no ETag yet, and one with
-         * "*" that carries a value the Pipeline accepts which is not in the
-         * Evidence.
+         * is reported.
+         * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/web-integration.md#cache-header-detail">Specification</a>
          */
         private boolean serveNotModified(
             FlowData flowData,
@@ -476,12 +478,12 @@ public interface ClientsidePropertyServiceCore {
             Class<? extends FlowElement<?, ?>> builder) {
             if (pipeline == null ||
                 flowData.getPipeline().getElement(builder) == null ||
-                isAcceptedEvidenceKnown() == false) {
+                isAcceptedEvidenceKnown() == false ||
+                lacksAcceptedEvidence(flowData)) {
                 return false;
             }
             String etag = getETag(flowData);
-            if (ifNoneMatchApplies(
-                request, etag, lacksAcceptedEvidence(flowData)) == false) {
+            if (ifNoneMatchApplies(request, etag) == false) {
                 return false;
             }
             answerMatch(request, response, etag);
@@ -491,11 +493,8 @@ public interface ClientsidePropertyServiceCore {
         /**
          * Answer a request whose If-None-Match matches. RFC 9110 section
          * 13.1.2 has a GET or HEAD answered with 304 and any other method
-         * with 412. The ETag depends on the supplied Evidence alone, and is
-         * only sent with a response that lacks no value the Pipeline accepts
-         * and was built with no errors. The 304 confirms such a response, so
-         * it carries the headers of one, even where a 200 to this request
-         * would have no ETag.
+         * with 412.
+         * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/web-integration.md#cache-header-detail">Specification</a>
          */
         private void answerMatch(
             HttpServletRequest request,
@@ -591,14 +590,11 @@ public interface ClientsidePropertyServiceCore {
          * CONNECT, OPTIONS or TRACE, so for those it never matches.
          * @param request the request
          * @param etag the ETag of the response
-         * @param lacking whether the request carried a value the Pipeline
-         *                accepts that is not in the Evidence
          * @return true if the method must not be performed
          */
         private static boolean ifNoneMatchApplies(
             HttpServletRequest request,
-            String etag,
-            boolean lacking) {
+            String etag) {
             String method = request.getMethod();
             if ("CONNECT".equals(method) || "OPTIONS".equals(method) ||
                 "TRACE".equals(method)) {
@@ -606,16 +602,13 @@ public interface ClientsidePropertyServiceCore {
             }
             return ifNoneMatchMatches(
                 request.getHeaders("If-None-Match"),
-                etag,
-                lacking);
+                etag);
         }
 
         /**
          * Whether the If-None-Match field matches the ETag, evaluated as RFC
          * 9110 section 13.1.2 says. The field lines are one comma separated
-         * list (section 5.2). "*" matches, unless the response would lack a
-         * value the Pipeline accepts. Errors recorded while processing do not
-         * change that, although a 200 with errors has no ETag. A list of
+         * list (section 5.2). "*" matches. A list of
          * entity tags matches when one of them has the same quoted part as
          * the ETag, with or without W/ on either, which is the weak
          * comparison of section 8.8.3.2.
@@ -625,13 +618,11 @@ public interface ClientsidePropertyServiceCore {
          * them, does not match.
          * @param lines the If-None-Match field lines, or null
          * @param etag the ETag of the response
-         * @param lacking whether the response would lack such a value
          * @return true if the method must not be performed
          */
         private static boolean ifNoneMatchMatches(
             Enumeration<String> lines,
-            String etag,
-            boolean lacking) {
+            String etag) {
             if (lines == null || lines.hasMoreElements() == false) {
                 return false;
             }
@@ -647,7 +638,7 @@ public interface ClientsidePropertyServiceCore {
             }
             String value = field.toString();
             if ("*".equals(trimWhitespace(value))) {
-                return lacking == false;
+                return true;
             }
 
             String opaque = etag.substring(etag.indexOf('"'));

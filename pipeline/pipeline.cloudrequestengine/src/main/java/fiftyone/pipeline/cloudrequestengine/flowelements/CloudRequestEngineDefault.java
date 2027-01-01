@@ -226,7 +226,51 @@ public class CloudRequestEngineDefault
         public Object getDataKeyValue(String key, Object value) {
             return PassedOnEvidence.valueOf(key, value);
         }
+
+        @Override
+        public EvidenceKeyFilter forEvidence(Map<String, Object> evidence) {
+            return new SentKeysFilter(this, evidence);
+        }
     };
+
+    /**
+     * The keys of one request's Evidence for the cache key.
+     * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/caching.md#generation-of-keys">Specification</a>
+     */
+    private static final class SentKeysFilter implements EvidenceKeyFilter {
+
+        private final EvidenceKeyFilter filter;
+
+        private final Map<String, String> sent =
+            new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+
+        private SentKeysFilter(
+            EvidenceKeyFilter filter,
+            Map<String, Object> evidence) {
+            this.filter = filter;
+            for (String key : evidence.keySet()) {
+                if (filter.include(key)) {
+                    sent.merge(keySuffix(key), key, (one, other) ->
+                        KEY_PRECEDENCE.compare(one, other) <= 0 ? one : other);
+                }
+            }
+        }
+
+        @Override
+        public boolean include(String key) {
+            return key.equalsIgnoreCase(sent.get(keySuffix(key)));
+        }
+
+        @Override
+        public Integer order(String key) {
+            return include(key) ? filter.order(key) : null;
+        }
+
+        @Override
+        public Object getDataKeyValue(String key, Object value) {
+            return filter.getDataKeyValue(key, value);
+        }
+    }
 
     private HttpClient httpClient;
 
@@ -351,11 +395,19 @@ public class CloudRequestEngineDefault
         new CloudEvidenceKeyFilter();
 
     /**
-     * The prefixes after query, header and cookie, highest precedence
-     * first, as evidence.md lists them.
+     * The prefixes, highest precedence first, as evidence.md lists them.
      */
-    private static final String[] OTHER_PREFIX_PRECEDENCE =
-        { "server", "fiftyone", "location" };
+    private static final String[] PREFIX_PRECEDENCE =
+        { "query", "header", "cookie", "server", "fiftyone", "location" };
+
+    /**
+     * Orders Evidence keys by precedence, as evidence.md describes.
+     */
+    private static final Comparator<String> KEY_PRECEDENCE = Comparator
+        .comparingInt((String key) -> prefixRank(keyPrefix(key)))
+        .thenComparing((String key) ->
+            keyPrefix(key).toLowerCase(Locale.ROOT))
+        .thenComparing((String key) -> key.toLowerCase(Locale.ROOT));
 
     /**
      * True where the accepted Evidence keys were not known when the engine
@@ -1454,14 +1506,13 @@ public class CloudRequestEngineDefault
     }
 
     /**
-     * Whether an Evidence key has the name of a key the cloud service lists,
-     * or one that starts 51D_, and is not a key the engine accepts.
      * @param key the Evidence key
      * @return true if the cache leaves a request with the key alone
      */
     private boolean skipsCacheFor(String key) {
         return evidenceKeyFilter.hasListedName(key) &&
-            getEvidenceKeyFilter().include(key) == false;
+            getEvidenceKeyFilter().include(key) == false &&
+            isNeverSent(key) == false;
     }
 
     /**
@@ -2171,26 +2222,48 @@ public class CloudRequestEngineDefault
      * @return true if the Evidence is sent
      */
     private boolean isSent(String key, EvidenceKeyFilter accepted) {
-        return HTTP_REQUEST_KEY.equalsIgnoreCase(key) == false &&
-            REQUEST_METHOD_HEADER.equalsIgnoreCase(key) == false &&
+        return isNeverSent(key) == false &&
             (CONNECTION_KEYS.contains(key.toLowerCase(Locale.ROOT)) == false ||
                 evidenceKeyFilter.include(key)) &&
-            HUMAN_CONFIDENCE_PAGE_FIELD.equalsIgnoreCase(
-                keySuffix(key)) == false &&
-            ENGINE_FIELDS.contains(
-                keySuffix(key).toLowerCase(Locale.ROOT)) == false &&
             isShareable(key, accepted);
     }
 
     /**
+     * Whether Evidence under the key is never sent to the cloud service.
+     * @param key the Evidence key
+     * @return true if the Evidence is never sent
+     * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/cloud-request-engine.md#processing">Specification</a>
+     */
+    static boolean isNeverSent(String key) {
+        if (HTTP_REQUEST_KEY.equalsIgnoreCase(key) ||
+            REQUEST_METHOD_HEADER.equalsIgnoreCase(key) ||
+            PassedOnEvidence.isNeverPassedOn(key) ||
+            PassedOnEvidence.isCredentials(key)) {
+            return true;
+        }
+        String name = keySuffix(key).toLowerCase(Locale.ROOT);
+        if (HUMAN_CONFIDENCE_PAGE_FIELD.equals(name) ||
+            ENGINE_FIELDS.contains(name) ||
+            (isHumanConfidence(key) &&
+                SEALED_HUMAN_CONFIDENCE_EVIDENCE.equalsIgnoreCase(key) ==
+                    false)) {
+            return true;
+        }
+        String lowerKey = key.toLowerCase(Locale.ROOT);
+        for (String neverShared : NEVER_SHARED_KEYS) {
+            if (matchesKey(lowerKey, neverShared)) {
+                return true;
+            }
+        }
+        return lowerKey.startsWith(Constants.EVIDENCE_COOKIE_PREFIX +
+                Constants.EVIDENCE_SEPERATOR) &&
+            CloudEvidenceKeyFilter.isBrowserAnswer(key) == false;
+    }
+
+    /**
      * Whether usage sharing can share the Evidence, by the rules that hold
-     * whatever its configuration. A key in {@link #NEVER_SHARED_KEYS} never
-     * is, nor one that {@link PassedOnEvidence} leaves out, and a key in {@link #ACCEPTED_ONLY_KEYS} is only when a Flow
-     * Element in the Pipeline accepts it. A cookie is only when its name starts 51D_, and a query value
-     * only when its name starts 51D_ or a Flow Element in the Pipeline
-     * accepts it. Every other key, headers other than Cookie included, is.
-     * See the Shared Evidence section of the usage sharing element
-     * specification.
+     * whatever its configuration. See the Shared Evidence section of the
+     * usage sharing element specification.
      * @param key the Evidence key
      * @param accepted the Evidence key filter of the Pipeline
      * @return true if usage sharing can share the Evidence
@@ -2198,38 +2271,17 @@ public class CloudRequestEngineDefault
     private static boolean isShareable(
         String key,
         EvidenceKeyFilter accepted) {
-        if (PassedOnEvidence.isNeverPassedOn(key) ||
-            PassedOnEvidence.isCredentials(key)) {
-            return false;
-        }
         String lowerKey = key.toLowerCase(Locale.ROOT);
-        for (String neverShared : NEVER_SHARED_KEYS) {
-            if (matchesKey(lowerKey, neverShared)) {
-                return false;
-            }
-        }
         for (String acceptedOnly : ACCEPTED_ONLY_KEYS) {
             if (matchesKey(lowerKey, acceptedOnly) &&
                 accepted.include(key) == false) {
                 return false;
             }
         }
-        int separator = lowerKey.indexOf(Constants.EVIDENCE_SEPERATOR);
-        if (separator <= 0) {
-            return true;
-        }
-        String prefix = lowerKey.substring(0, separator);
-        boolean named51D = lowerKey.startsWith(
-            CloudEvidenceKeyFilter.BROWSER_ANSWER_PREFIX.toLowerCase(
-                Locale.ROOT),
-            separator + Constants.EVIDENCE_SEPERATOR.length());
-        if (Constants.EVIDENCE_COOKIE_PREFIX.equals(prefix)) {
-            return named51D;
-        }
-        if (Constants.EVIDENCE_QUERY_PREFIX.equals(prefix)) {
-            return named51D || accepted.include(key);
-        }
-        return true;
+        return lowerKey.startsWith(Constants.EVIDENCE_QUERY_PREFIX +
+                Constants.EVIDENCE_SEPERATOR) == false ||
+            CloudEvidenceKeyFilter.isBrowserAnswer(key) ||
+            accepted.include(key);
     }
 
     /**
@@ -2285,15 +2337,8 @@ public class CloudRequestEngineDefault
         HiddenText hidden) {
 
         // Lowest precedence first, so a later key replaces an earlier one.
-        // Other prefixes are compared as prefixes, in lower case, then the
-        // whole key, so that the order is the same whatever the map gives.
         List<String> evidenceKeys = new ArrayList<>(evidence.keySet());
-        evidenceKeys.sort(Comparator
-            .comparingInt((String key) -> otherPrefixRank(keyPrefix(key)))
-            .thenComparing((String key) ->
-                keyPrefix(key).toLowerCase(Locale.ROOT))
-            .thenComparing((String key) -> key.toLowerCase(Locale.ROOT))
-            .reversed());
+        evidenceKeys.sort(KEY_PRECEDENCE.reversed());
 
         for (String evidenceKey : evidenceKeys) {
             String prefix = keyPrefix(evidenceKey);
@@ -2335,19 +2380,18 @@ public class CloudRequestEngineDefault
     }
 
     /**
-     * The precedence of a prefix that is not query, header or cookie,
-     * lower first, being server, fiftyone and location as evidence.md
-     * lists them, then any other prefix.
+     * The precedence of a prefix, being its place in
+     * {@link #PREFIX_PRECEDENCE}, or after them all for any other prefix.
      * @param prefix the prefix
      * @return the rank, where a lower rank wins
      */
-    private static int otherPrefixRank(String prefix) {
-        for (int i = 0; i < OTHER_PREFIX_PRECEDENCE.length; i++) {
-            if (OTHER_PREFIX_PRECEDENCE[i].equalsIgnoreCase(prefix)) {
+    private static int prefixRank(String prefix) {
+        for (int i = 0; i < PREFIX_PRECEDENCE.length; i++) {
+            if (PREFIX_PRECEDENCE[i].equalsIgnoreCase(prefix)) {
                 return i;
             }
         }
-        return OTHER_PREFIX_PRECEDENCE.length;
+        return PREFIX_PRECEDENCE.length;
     }
 
     /**

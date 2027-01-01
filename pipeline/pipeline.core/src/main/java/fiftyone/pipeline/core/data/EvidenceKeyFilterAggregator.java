@@ -23,9 +23,11 @@
 package fiftyone.pipeline.core.data;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 
 /**
@@ -61,16 +63,13 @@ public class EvidenceKeyFilterAggregator extends EvidenceKeyFilterWhitelist {
             // add the filter to the list of sub filters.
             if(whitelistFilter.comparator != null &&
                 whitelistFilter.comparator == String.CASE_INSENSITIVE_ORDER) {
-                addFilter = false;
+                addFilter =
+                    filter.getClass() != EvidenceKeyFilterWhitelist.class;
                 for (Map.Entry<String, Integer> entry :
                         whitelistFilter.whitelist.entrySet()) {
                     if (whitelist.containsKey(entry.getKey()) == false) {
                         whitelist.put(entry.getKey(), entry.getValue());
                     }
-                }
-                if (filter.getClass().getSuperclass() != null &&
-                        filter.getClass().getSuperclass() == EvidenceKeyFilterWhitelist.class) {
-                    addFilter = true;
                 }
             }
         }
@@ -102,6 +101,28 @@ public class EvidenceKeyFilterAggregator extends EvidenceKeyFilterWhitelist {
             index++;
         }
         return order;
+    }
+
+    /**
+     * The keys in the lists of the child filters, each once with the order of
+     * the first filter that has it.
+     * @return the keys and their orders, as an unmodifiable map
+     * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/advertize-accepted-evidence.md#published-list">Specification</a>
+     */
+    @Override
+    public Map<String, Integer> getWhitelist() {
+        Map<String, Integer> keys = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        keys.putAll(whitelist);
+        for (EvidenceKeyFilter filter : filters) {
+            if (filter instanceof EvidenceKeyFilterWhitelist) {
+                for (Map.Entry<String, Integer> entry :
+                    ((EvidenceKeyFilterWhitelist) filter)
+                        .getWhitelist().entrySet()) {
+                    keys.putIfAbsent(entry.getKey(), entry.getValue());
+                }
+            }
+        }
+        return Collections.unmodifiableMap(keys);
     }
 
     /**

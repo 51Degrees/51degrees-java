@@ -26,6 +26,7 @@ import fiftyone.pipeline.core.data.Evidence;
 import fiftyone.pipeline.core.data.EvidenceKeyFilter;
 import fiftyone.pipeline.core.data.FlowData;
 
+import javax.servlet.RequestDispatcher;
 import javax.servlet.ServletRequest;
 import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServletRequest;
@@ -185,6 +186,36 @@ public interface WebRequestEvidenceServiceCore {
             return cipher || size ? "" : "http";
         }
 
+        /**
+         * Add the method, the path and the query string of the request line, as
+         * sent. The query string is empty when the request has none, so an
+         * absent key means only that the request line is not supplied.
+         * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/web-integration.md#populating-evidence">Specification</a>
+         */
+        private void addRequestLine(
+            FlowData flowData,
+            HttpServletRequest request) {
+            ServletRequest inner = RequestTarget.unwrap(request);
+            HttpServletRequest sent = inner instanceof HttpServletRequest ?
+                (HttpServletRequest) inner : request;
+            Object path = sent.getAttribute(
+                RequestDispatcher.FORWARD_REQUEST_URI);
+            Object query;
+            if (path == null) {
+                path = sent.getRequestURI();
+                query = sent.getQueryString();
+            } else {
+                query = sent.getAttribute(
+                    RequestDispatcher.FORWARD_QUERY_STRING);
+            }
+            checkAndAdd(flowData, EVIDENCE_REQUEST_METHOD, sent.getMethod());
+            checkAndAdd(flowData, EVIDENCE_REQUEST_PATH, path);
+            checkAndAdd(
+                flowData,
+                EVIDENCE_REQUEST_QUERY,
+                query == null ? "" : query);
+        }
+
         @Override
         public void addEvidenceFromRequest(
             FlowData flowData,
@@ -268,20 +299,7 @@ public interface WebRequestEvidenceServiceCore {
             
             checkAndAdd(flowData, EVIDENCE_PROTOCOL, request.getScheme());
 
-            // The method, the path and the query string of the request line,
-            // as sent. The query string is empty when the request has none,
-            // so an absent key means only that the request line is not
-            // supplied.
-            checkAndAdd(flowData, EVIDENCE_REQUEST_METHOD, request.getMethod());
-            checkAndAdd(
-                flowData,
-                EVIDENCE_REQUEST_PATH,
-                request.getRequestURI());
-            String query = request.getQueryString();
-            checkAndAdd(
-                flowData,
-                EVIDENCE_REQUEST_QUERY,
-                query == null ? "" : query);
+            addRequestLine(flowData, request);
 
             // Only where an element accepts it, so that nothing else, such as
             // usage sharing, has a value it did not have before.
