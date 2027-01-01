@@ -1060,7 +1060,11 @@ public class DataUpdateServiceDefault implements DataUpdateService {
         List<String> configured =
                 dataFile.getConfiguration().getDataUpdateLicenseKeys();
         if (configured != null) {
-            keys.addAll(configured);
+            for (String key : configured) {
+                if (key != null) {
+                    keys.addAll(Arrays.asList(key.split("\\|")));
+                }
+            }
         }
         int query = url == null ? -1 : url.indexOf('?');
         if (query < 0) {

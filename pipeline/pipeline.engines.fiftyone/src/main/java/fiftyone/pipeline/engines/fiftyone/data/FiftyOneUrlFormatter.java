@@ -65,8 +65,12 @@ public class FiftyOneUrlFormatter implements DataUpdateUrlFormatter {
     public String getFormattedDataUpdateUrl(AspectEngineDataFile dataFile) {
         if (dataFile instanceof FiftyOneDataFile) {
             FiftyOneDataFile fiftyOneDataFile = (FiftyOneDataFile) dataFile;
+            // The separator between license keys is percent-encoded.
+            String licenseKeys = stringJoin(
+                dataFile.getConfiguration().getDataUpdateLicenseKeys(), "|")
+                .replace("|", "%7C");
             List<String> parameters = new ArrayList<>(Arrays.asList(
-                "LicenseKeys=" + stringJoin(dataFile.getConfiguration().getDataUpdateLicenseKeys(), "|"),
+                "LicenseKeys=" + licenseKeys,
                 "Download=True",
                 "Type=" + fiftyOneDataFile.getDataUpdateDownloadType()));
             if (product != null) {

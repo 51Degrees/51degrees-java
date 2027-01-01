@@ -31,6 +31,7 @@ import fiftyone.pipeline.engines.data.AspectPropertyMetaData;
 import fiftyone.pipeline.engines.flowelements.OnPremiseAspectEngine;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
 import java.util.Collections;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -48,6 +49,7 @@ import static org.mockito.Mockito.when;
 public class FiftyOneUrlFormatterTests {
 
     private static final String KEY = "TESTKEYNOTREALABCDEFGHIJ1234";
+    private static final String OTHER_KEY = "OTHERTESTKEYNOTREALXYZ5678";
     private static final String URL =
         "https://distributor.example/api/v2/download";
 
@@ -57,6 +59,28 @@ public class FiftyOneUrlFormatterTests {
             URL + "?LicenseKeys=" + KEY + "&Download=True&Type=HashV41",
             new FiftyOneUrlFormatter().getFormattedDataUpdateUrl(
                 dataFile("HashV41", "TAC")));
+    }
+
+    /**
+     * The separator between license keys is percent-encoded, as a URI has to
+     * be.
+     */
+    @Test
+    public void Url_SeparatesLicenseKeysWithAnEncodedBar() {
+        FiftyOneDataFile file = dataFile("HashV41", "TAC");
+        String expected = URL + "?LicenseKeys=" + KEY + "%7C" + OTHER_KEY +
+            "&Download=True&Type=HashV41";
+
+        file.getConfiguration().setDataUpdateLicenseKeys(
+            Arrays.asList(KEY, OTHER_KEY));
+        assertEquals(expected,
+            new FiftyOneUrlFormatter().getFormattedDataUpdateUrl(file));
+
+        // Keys given together as one value.
+        file.getConfiguration().setDataUpdateLicenseKeys(
+            Collections.singletonList(KEY + "|" + OTHER_KEY));
+        assertEquals(expected,
+            new FiftyOneUrlFormatter().getFormattedDataUpdateUrl(file));
     }
 
     @Test

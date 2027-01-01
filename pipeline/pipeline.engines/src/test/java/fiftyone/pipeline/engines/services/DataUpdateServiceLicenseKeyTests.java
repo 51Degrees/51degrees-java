@@ -92,7 +92,7 @@ public class DataUpdateServiceLicenseKeyTests {
         config.setDataUpdateUrl(UPDATE_URL);
         config.setDataUpdateLicenseKeys(Arrays.asList(KEY, OTHER_KEY));
         config.setUrlFormatter(dataFile -> config.getDataUpdateUrl() +
-            "?LicenseKeys=" + KEY + "|" + OTHER_KEY +
+            "?LicenseKeys=" + KEY + "%7C" + OTHER_KEY +
             "&Download=True&Type=HashV41");
         config.setVerifyModifiedSince(false);
         config.setFileSystemWatcherEnabled(false);
