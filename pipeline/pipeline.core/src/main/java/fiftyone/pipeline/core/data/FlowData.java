@@ -340,7 +340,8 @@ public interface FlowData extends AutoCloseable {
      * value, are left out.
      * @param matcher if a property passed to this matcher returns true then it
      *                will be included in the results
-     * @return all the element data values that match the matcher
+     * @return all the element data values that match the matcher, whose keys
+     * match in any letter case
      * @throws IllegalStateException if this FlowData has not been processed
      */
     Map<String, String> getWhere(PropertyMatcher matcher)

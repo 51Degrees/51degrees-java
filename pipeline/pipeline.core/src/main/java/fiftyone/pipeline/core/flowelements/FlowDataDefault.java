@@ -513,7 +513,9 @@ class FlowDataDefault implements FlowData {
             throw new IllegalStateException(
                 "This instance has not yet been processed.");
         }
-        Map<String, String> map = new HashMap<>();
+        Map<String, String> map =
+            new TreeMap<>(Comparator.nullsFirst(
+                String.CASE_INSENSITIVE_ORDER));
         addWhere(pipeline.getFlowElements(), matcher, map);
         return map;
     }
