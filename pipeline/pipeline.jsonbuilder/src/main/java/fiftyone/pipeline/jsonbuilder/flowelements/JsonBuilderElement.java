@@ -557,6 +557,9 @@ public class JsonBuilderElement
      * Every other value is wrapped as org.json wraps it.
      */
     private static Object toJsonValue(Object value) {
+        if (value instanceof JavaScript) {
+            return value.toString();
+        }
         if (value == null) {
             return JSONObject.NULL;
         }

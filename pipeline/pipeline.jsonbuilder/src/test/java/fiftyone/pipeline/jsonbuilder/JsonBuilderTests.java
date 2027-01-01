@@ -806,6 +806,7 @@ public class JsonBuilderTests {
 
         JSONObject first = new JSONObject(json).getJSONObject("test")
             .getJSONArray("profiles").getJSONObject(0);
+        assertEquals("var x = 1;", first.opt("script"), json);
         assertTrue(first.optBoolean("scriptdelayexecution"), json);
         assertEquals(
             Collections.singletonList("test.profiles.script"),
