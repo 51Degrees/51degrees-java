@@ -28,7 +28,6 @@ import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.core.flowelements.PipelineBuilder;
 import fiftyone.pipeline.engines.services.DataUploader;
 import fiftyone.pipeline.engines.trackers.Tracker;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.w3c.dom.Document;
@@ -78,15 +77,6 @@ public class ShareUsageHostAddressTests {
         }
     }
 
-    private final List<Pipeline> pipelines = new ArrayList<>();
-
-    @AfterEach
-    public void cleanUp() throws Exception {
-        for (Pipeline pipeline : pipelines) {
-            pipeline.close();
-        }
-    }
-
     /**
      * Processes one request with an element whose address lookup is the one
      * given, and returns the Device element of the one message it sends.
@@ -122,17 +112,15 @@ public class ShareUsageHostAddressTests {
             packages.put("com.51degrees:pipeline.engines.fiftyone", "4.5.0");
             return packages;
         };
-        Pipeline pipeline = new PipelineBuilder()
-            .addFlowElement(new SequenceElement(
-                LoggerFactory.getLogger(SequenceElement.class)))
-            .addFlowElement(element)
-            .build();
-        pipelines.add(pipeline);
-
         Map<String, Object> evidence = new HashMap<>();
         evidence.put(EVIDENCE_HEADER_USERAGENT_KEY, "Mozilla/5.0");
         evidence.put(EVIDENCE_CLIENTIP_KEY, "192.0.2.1");
-        try (FlowData data = pipeline.createFlowData()) {
+        try (Pipeline pipeline = new PipelineBuilder()
+                .addFlowElement(new SequenceElement(
+                    LoggerFactory.getLogger(SequenceElement.class)))
+                .addFlowElement(element)
+                .build();
+            FlowData data = pipeline.createFlowData()) {
             data.addEvidence(evidence);
             data.process();
             assertNotNull(element.getSendDataFuture());
