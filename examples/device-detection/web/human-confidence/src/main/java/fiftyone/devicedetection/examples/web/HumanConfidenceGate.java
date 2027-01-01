@@ -28,7 +28,8 @@
 //     java -cp json-20231013.jar HumanConfidenceGate.java
 //
 // Environment variables:
-//   _51DEGREES_RESOURCE_KEY        goes in the holding page
+//   _51DEGREES_RESOURCE_KEY        goes in the holding page. With none, the
+//                                  example says how to get one and ends
 //   _51DEGREES_LICENSE_KEY         stays on the server, and redeems
 //   _51DEGREES_CLOUD_ENDPOINT      the API base, ending /api/v4/
 //   _51DEGREES_EXAMPLE_HTTP_PORTS  the port, 5151 unless set
@@ -473,6 +474,14 @@ public class HumanConfidenceGate {
             "\tHuman Confidence quick start: https://51degrees.com/documentation/_human_confidence__quickstart.html?utm_source=code&utm_medium=example&utm_campaign=51degrees-java&utm_content=web-human-confidence-src-main-java-fiftyone-devicedetection-examples-web-humanconfidencegate.java&utm_term=find-out-more-quickstart",
             "\tContact us: https://51degrees.com/contact-us?utm_source=code&utm_medium=example&utm_campaign=51degrees-java&utm_content=web-human-confidence-src-main-java-fiftyone-devicedetection-examples-web-humanconfidencegate.java&utm_term=find-out-more-contact");
 
+    // Printed when there is no Resource Key.
+    static final String NO_RESOURCE_KEY = String.join("\n",
+            "This example needs a Resource Key, and none is set.",
+            "Set the _51DEGREES_RESOURCE_KEY environment variable to a Resource Key, and run the example again.",
+            "Create a Resource Key with the HumanConfidence property at https://51degrees.com/configure?utm_source=code&utm_medium=example&utm_campaign=51degrees-java&utm_content=web-human-confidence-src-main-java-fiftyone-devicedetection-examples-web-humanconfidencegate.java&utm_term=no-resource-key",
+            "HumanConfidence needs a Pro or Bespoke Resource Key. Contact us about one at https://51degrees.com/contact-us?utm_source=code&utm_medium=example&utm_campaign=51degrees-java&utm_content=web-human-confidence-src-main-java-fiftyone-devicedetection-examples-web-humanconfidencegate.java&utm_term=no-resource-key",
+            "");
+
     /**
      * Answers one request.
      *
@@ -555,12 +564,18 @@ public class HumanConfidenceGate {
     }
 
     /**
-     * Starts the server, which runs until the process is stopped.
+     * Starts the server, which runs until the process is stopped. With no
+     * Resource Key, it says how to get one and ends.
      *
      * @param args not used
      * @throws IOException when the port can't be used
      */
     public static void main(String[] args) throws IOException {
+        if (RESOURCE.trim().isEmpty()) {
+            System.out.println(NO_RESOURCE_KEY);
+            System.out.println(FIND_OUT_MORE);
+            return;
+        }
         HttpServer server = HttpServer.create(new InetSocketAddress(
                 InetAddress.getLoopbackAddress(), PORT), 0);
         server.createContext("/", HumanConfidenceGate::handle);

@@ -27,6 +27,7 @@ import com.sun.net.httpserver.HttpContext;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpPrincipal;
 import com.sun.net.httpserver.HttpServer;
+import fiftyone.devicedetection.examples.shared.ExampleProcess;
 import org.json.JSONObject;
 import org.junit.After;
 import org.junit.Test;
@@ -532,6 +533,30 @@ public class HumanConfidenceGatesTest {
         start(HumanConfidenceGate.class, UNREACHABLE);
         waitFor(HumanConfidenceGate.FIND_OUT_MORE);
         assertTagged();
+    }
+
+    /**
+     * With no Resource Key the gate names the variable to set, links to
+     * where a key is created, and ends with exit code 0.
+     */
+    @Test
+    public void gate_WithoutAResourceKey_SaysHowToGetOneAndEnds()
+            throws Exception {
+        ExampleProcess.Result result =
+                ExampleProcess.runWithoutKeys(HumanConfidenceGate.class);
+        String text = result.output;
+        assertEquals(text, 0, result.exitCode);
+        assertTrue(text, text.contains(
+                "Set the _51DEGREES_RESOURCE_KEY environment variable"));
+        String tags = "?utm_source=code&utm_medium=example"
+                + "&utm_campaign=51degrees-java&utm_content="
+                + "web-human-confidence-src-main-java-fiftyone-"
+                + "devicedetection-examples-web-humanconfidencegate.java"
+                + "&utm_term=no-resource-key";
+        assertTrue(text, text.contains("https://51degrees.com/configure" + tags));
+        assertTrue(text, text.contains("https://51degrees.com/contact-us" + tags));
+        assertFalse(text, text.contains("Open http://localhost:"));
+        assertTrue(text, text.trim().endsWith(HumanConfidenceGate.FIND_OUT_MORE));
     }
 
     private void assertTagged() {
