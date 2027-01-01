@@ -29,8 +29,11 @@ import fiftyone.ipintelligence.examples.shared.DataFileHelper;
 import fiftyone.ipintelligence.shared.testhelpers.KeyUtils;
 import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.engines.Constants;
+import fiftyone.pipeline.engines.data.AspectData;
+import fiftyone.pipeline.engines.data.AspectPropertyMetaData;
 import fiftyone.pipeline.engines.data.DataUpdateUrlFormatter;
 import fiftyone.pipeline.engines.fiftyone.data.FiftyOneUrlFormatter;
+import fiftyone.pipeline.engines.flowelements.OnPremiseAspectEngine;
 import fiftyone.pipeline.engines.services.DataUpdateService;
 import fiftyone.pipeline.engines.services.DataUpdateServiceDefault;
 import fiftyone.pipeline.engines.services.OnUpdateComplete;
@@ -59,18 +62,19 @@ import static fiftyone.pipeline.util.FileFinder.getFilePath;
  * You will learn:
  *
  * 1. How to create a Pipeline that uses 51Degrees On-premise IP Intelligence with automatic updates
- * 2. How to configure different update mechanisms (startup, filesystem watcher, daily auto-update)
+ * 2. How to configure different update mechanisms (startup, filesystem watcher, daily auto-update, programmatic)
  * 3. How to control when a new data file is sought and loaded by the IP Intelligence software
  *
  * This example illustrates various parameters that can be adjusted when using the On-premise
  * IP Intelligence engine, and controls when a new data file is sought and when it is loaded by
  * the IP Intelligence software.
  * <p>
- * Three main aspects are demonstrated:
+ * Four main aspects are demonstrated:
  * <ol>
  *     <li>Update on Start-Up</li>
  *     <li>Filesystem Watcher</li>
  *     <li>Daily auto-update</li>
+ *     <li>Programmatic update</li>
  * </ol>
  * ## License Key
  * Updating the data file downloads the Enterprise data file from the Distributor service, which
@@ -176,6 +180,16 @@ import static fiftyone.pipeline.util.FileFinder.getFilePath;
  * ``` {java}
             			.setUpdateRandomisationMax(10*60)
  * ```
+ * ## Programmatic update
+ * Your own code can ask for an update at a time it chooses, for example from a scheduled job
+ * with automatic updates turned off. The data update service checks for a newer data file,
+ * downloads it and refreshes the engine.
+ * ``` {java}
+ *      DataUpdateService.AutoUpdateStatus status = dataUpdateService.checkForUpdate(
+ *              pipeline.getElement(IPIntelligenceOnPremiseEngine.class));
+ * ```
+ * To load a data file that your own process has put in place, call the engine's
+ * `refreshData(null)` instead.
  * # Location
  * This example is available in full on [GitHub](https://github.com/51Degrees/51degrees-java/blob/main/examples/ip-intelligence/console/src/main/java/fiftyone/ipintelligence/examples/console/UpdateDataFile.java).
  *
@@ -189,11 +203,12 @@ import static fiftyone.pipeline.util.FileFinder.getFilePath;
  * IP Intelligence engine, and controls when a new data file is sought and when it is loaded by
  * the IP Intelligence software.
  * <p>
- * Three main aspects are demonstrated:
+ * Four main aspects are demonstrated:
  * <ol>
  *     <li>Update on Start-Up</li>
  *     <li>Filesystem Watcher</li>
  *     <li>Daily auto-update</li>
+ *     <li>Programmatic update</li>
  * </ol>
  * <p>
  * Updating the data file needs a license key for the Enterprise data file. To obtain one, please
@@ -439,9 +454,15 @@ public class UpdateDataFile {
                     throw new IllegalStateException("Auto update failed: " + status);
                 }
 
-                // The engine now uses the data file the update loaded.
+                // Programmatic update: ask for an update now, rather than wait
+                // for the next scheduled check. The file just loaded is the
+                // newest, so the status is normally AUTO_UPDATE_NOT_NEEDED.
                 IPIntelligenceOnPremiseEngine engine =
                         pipeline.getElement(IPIntelligenceOnPremiseEngine.class);
+                logger.info("Programmatic update complete, status: {}",
+                        updateNow(dataUpdateService, engine));
+
+                // The engine now uses the data file the update loaded.
                 logger.info("The data file in use was published {}",
                         engine.getDataFilePublishedDate());
 
@@ -450,6 +471,26 @@ public class UpdateDataFile {
                 pipeline.close();
             }
         }
+    }
+
+    /**
+     * A programmatic update. The data update service checks now for a newer
+     * data file for the engine, downloads it if there is one, and refreshes
+     * the engine with it, as an automatic update does. Call this when your
+     * own code decides it is time to update, for example from a scheduled
+     * job, with automatic updates turned off. To load a file that your own
+     * process has put in place, call the engine's {@code refreshData(null)}
+     * instead.
+     * @param dataUpdateService the service the pipeline was built with
+     * @param engine the on-premise engine to update
+     * @return the status of the update, such as AUTO_UPDATE_SUCCESS, or
+     * AUTO_UPDATE_NOT_NEEDED when the file in use is the newest
+     */
+    static DataUpdateService.AutoUpdateStatus updateNow(
+            DataUpdateService dataUpdateService,
+            OnPremiseAspectEngine<? extends AspectData,
+                    ? extends AspectPropertyMetaData> engine) {
+        return dataUpdateService.checkForUpdate(engine);
     }
 
     /**
