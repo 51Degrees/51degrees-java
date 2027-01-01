@@ -273,16 +273,25 @@ public class HumanConfidenceGatesTest {
         this.example = builder.start();
         follow(this.example.getInputStream(), output);
         follow(this.example.getErrorStream(), errors);
-        long until = System.currentTimeMillis() + 30000;
-        while (output.indexOf("Open http://localhost:" + port + "/products/1")
-                < 0) {
-            assertTrue("The example didn't start. It wrote:\n" + output
-                    + errors, System.currentTimeMillis() < until
-                    && this.example.isAlive());
-            Thread.sleep(50);
-        }
+        waitFor("Open http://localhost:" + port + "/products/1");
         base = "http://127.0.0.1:" + port;
         cookie = null;
+    }
+
+    /**
+     * Waits for the example to write the text. What it writes comes through a
+     * pipe, so it can come after an answer the example gave later.
+     */
+    private void waitFor(String text) throws InterruptedException {
+        long start = System.nanoTime();
+        while (output.indexOf(text) < 0) {
+            assertTrue("The example " + (example.isAlive() ? "runs" : "ended")
+                    + " and didn't write:\n" + text + "\nIt wrote:\n" + output
+                    + "\nand as errors:\n" + errors,
+                    System.nanoTime() - start < TimeUnit.SECONDS.toNanos(30)
+                    && example.isAlive());
+            Thread.sleep(50);
+        }
     }
 
     private static void follow(InputStream in, StringBuffer into) {
@@ -445,7 +454,7 @@ public class HumanConfidenceGatesTest {
     @Test
     public void gate_Low_GoesToAutomatedAccess() throws Exception {
         gateGives(redeemed("Low"), "/automated-access");
-        assertTrue(output.toString(), output.indexOf("Low: 127.0.0.1") >= 0);
+        waitFor("Low: 127.0.0.1");
     }
 
     @Test
@@ -521,6 +530,7 @@ public class HumanConfidenceGatesTest {
     @Test
     public void gate_PrintsWhereToStartAndTaggedLinks() throws Exception {
         start(HumanConfidenceGate.class, UNREACHABLE);
+        waitFor(HumanConfidenceGate.FIND_OUT_MORE);
         assertTagged();
     }
 
@@ -922,8 +932,7 @@ public class HumanConfidenceGatesTest {
     @Test
     public void ja4_Low_GoesToAutomatedAccess() throws Exception {
         ja4Gives(level("Low"), "/automated-access");
-        assertTrue(output.toString(),
-                output.indexOf("Low: 127.0.0.1 A browser") >= 0);
+        waitFor("Low: 127.0.0.1 A browser");
     }
 
     @Test
@@ -978,6 +987,7 @@ public class HumanConfidenceGatesTest {
     @Test
     public void ja4_PrintsWhereToStartAndTaggedLinks() throws Exception {
         startJa4(UNREACHABLE);
+        waitFor(HumanConfidenceJa4Gate.FIND_OUT_MORE);
         assertTagged();
     }
 
