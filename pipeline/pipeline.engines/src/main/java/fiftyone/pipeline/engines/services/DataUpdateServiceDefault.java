@@ -1370,8 +1370,8 @@ public class DataUpdateServiceDefault implements DataUpdateService {
     }
 
     /**
-     * The value of the Product parameter in the query of the URI, or null
-     * if it has none.
+     * The value of the first Product parameter in the query of the URI that
+     * has a value, or null if none does.
      */
     private static String productOf(String uri) {
         int query = uri.indexOf('?');
@@ -1389,14 +1389,17 @@ public class DataUpdateServiceDefault implements DataUpdateService {
                          IllegalArgumentException e) {
                     // Used as it is written.
                 }
-                return value.isEmpty() ? null : value;
+                if (value.isEmpty() == false) {
+                    return value;
+                }
             }
         }
         return null;
     }
 
     /**
-     * The URL with the product added to its query.
+     * The URL with the product as the last parameter of its query, in place
+     * of any Product parameter with an empty value.
      */
     private static String withProduct(String url, String product) {
         String value = product;
@@ -1405,8 +1408,20 @@ public class DataUpdateServiceDefault implements DataUpdateService {
         } catch (UnsupportedEncodingException e) {
             // Used as it is written.
         }
-        return url + (url.indexOf('?') < 0 ? "?" : "&") +
-                PRODUCT_PARAMETER + "=" + value;
+        int query = url.indexOf('?');
+        StringBuilder result = new StringBuilder(
+                query < 0 ? url : url.substring(0, query)).append('?');
+        if (query >= 0) {
+            for (String parameter : url.substring(query + 1).split("&")) {
+                if (parameter.isEmpty() == false &&
+                        parameter.equalsIgnoreCase(
+                                PRODUCT_PARAMETER + "=") == false) {
+                    result.append(parameter).append('&');
+                }
+            }
+        }
+        return result.append(PRODUCT_PARAMETER).append('=').append(value)
+                .toString();
     }
 
     /**

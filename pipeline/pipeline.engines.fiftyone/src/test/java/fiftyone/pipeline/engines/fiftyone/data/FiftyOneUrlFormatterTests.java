@@ -83,6 +83,61 @@ public class FiftyOneUrlFormatterTests {
             new FiftyOneUrlFormatter().getFormattedDataUpdateUrl(file));
     }
 
+    /**
+     * The parameters follow the ones the data update URL already has.
+     */
+    @Test
+    public void Url_WithAQuery_KeepsOneQuery() {
+        String added = "LicenseKeys=" + KEY + "&Download=True&Type=HashV41";
+        FiftyOneDataFile file = dataFile("HashV41", "TAC");
+
+        file.getConfiguration().setDataUpdateUrl(URL + "?a=b");
+        assertEquals(URL + "?a=b&" + added,
+            new FiftyOneUrlFormatter().getFormattedDataUpdateUrl(file));
+
+        file.getConfiguration().setDataUpdateUrl(URL + "?a=b&");
+        assertEquals(URL + "?a=b&" + added,
+            new FiftyOneUrlFormatter().getFormattedDataUpdateUrl(file));
+
+        file.getConfiguration().setDataUpdateUrl(URL + "?");
+        assertEquals(URL + "?" + added,
+            new FiftyOneUrlFormatter().getFormattedDataUpdateUrl(file));
+    }
+
+    /**
+     * A product named in the data update URL is the one asked for, whatever
+     * product the formatter is given.
+     */
+    @Test
+    public void Url_NamesAProduct_NoneIsAdded() {
+        FiftyOneDataFile file = dataFile("HashV41", "TAC");
+        file.getConfiguration().setDataUpdateUrl(URL + "?product=V4TAC");
+
+        assertEquals(
+            URL + "?product=V4TAC&LicenseKeys=" + KEY +
+                "&Download=True&Type=HashV41",
+            new FiftyOneUrlFormatter("V4Enterprise")
+                .getFormattedDataUpdateUrl(file));
+    }
+
+    /**
+     * A product parameter with no value, and a parameter whose name only
+     * ends in product, name no product.
+     */
+    @Test
+    public void Url_NamesNoProductInItsQuery_TheProductGivenIsAdded() {
+        FiftyOneDataFile file = dataFile("HashV41", "TAC");
+        for (String query : Arrays.asList("?Product=", "?MyProduct=x")) {
+            file.getConfiguration().setDataUpdateUrl(URL + query);
+
+            assertEquals(
+                URL + query + "&LicenseKeys=" + KEY +
+                    "&Download=True&Type=HashV41&Product=V4TAC",
+                new FiftyOneUrlFormatter("V4TAC")
+                    .getFormattedDataUpdateUrl(file));
+        }
+    }
+
     @Test
     public void Url_NamesTheProductGiven() {
         assertEquals(
