@@ -239,9 +239,9 @@ public class PipelineCloseTests {
             data.addEvidence(alone.evidenceKeys.get(0), 2);
             data.process();
             assertEquals(10, data.getFromElement(alone).getResult());
+        } finally {
+            pipeline.close();
         }
-
-        pipeline.close();
 
         assertTrue(pipeline.isClosed());
         assertTrue(alone.isClosed());
