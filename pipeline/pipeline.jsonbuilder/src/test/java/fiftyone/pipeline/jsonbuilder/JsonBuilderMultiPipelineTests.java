@@ -50,8 +50,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -145,5 +148,38 @@ public class JsonBuilderMultiPipelineTests {
             "The second Pipeline's configuration came from the first.");
         assertTrue(process(element, delayed).has("jspropertydelayexecution"),
             "The first Pipeline's configuration came from the second.");
+    }
+
+    /**
+     * The configuration is read from the Pipeline on each call until every
+     * element knows its properties, and is kept from then on.
+     */
+    @Test
+    public void configuration_IsKeptOnceEveryElementKnowsItsProperties()
+        throws Exception {
+        JsonBuilderElement element = new JsonBuilderElementBuilder(
+            LoggerFactory.getILoggerFactory()).build();
+        Map<String, Map<String, ElementPropertyMetaData>> known =
+            pipeline(true).getElementAvailableProperties();
+        FlowElement<?, ?> loading = mock(FlowElement.class);
+        when(loading.hasLoadedProperties()).thenReturn(false);
+        Pipeline pipeline = mock(Pipeline.class);
+        when(pipeline.getFlowElements())
+            .thenReturn(Collections.singletonList(loading));
+        when(pipeline.getElementAvailableProperties())
+            .thenReturn(new HashMap<>());
+
+        assertFalse(process(element, pipeline).has("jspropertydelayexecution"),
+            "No properties are known yet.");
+
+        when(loading.hasLoadedProperties()).thenReturn(true);
+        when(pipeline.getElementAvailableProperties()).thenReturn(known);
+        assertTrue(process(element, pipeline).has("jspropertydelayexecution"),
+            "The properties are known and the property is delayed.");
+
+        clearInvocations(pipeline);
+        assertTrue(process(element, pipeline).has("jspropertydelayexecution"),
+            "The configuration is kept.");
+        verify(pipeline, never()).getElementAvailableProperties();
     }
 }

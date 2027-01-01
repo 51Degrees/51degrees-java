@@ -35,6 +35,7 @@ import fiftyone.pipeline.core.data.TryGetResult;
 import fiftyone.pipeline.core.data.factories.ElementDataFactory;
 import fiftyone.pipeline.core.data.types.JavaScript;
 import fiftyone.pipeline.core.exceptions.PipelineConfigurationException;
+import fiftyone.pipeline.core.flowelements.FlowElement;
 import fiftyone.pipeline.core.flowelements.FlowElementBase;
 import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.engines.data.AspectPropertyValue;
@@ -149,15 +150,7 @@ public class JsonBuilderElement
 
     @Override
     protected void processInternal(FlowData data) throws Exception {
-        PipelineConfig config;
-        if (pipelineConfigs.containsKey(data.getPipeline())) {
-            config = pipelineConfigs.get(data.getPipeline());
-        }
-        else {
-            config = populateMetaDataCollections(data.getPipeline());
-            pipelineConfigs.putIfAbsent(data.getPipeline(), config);
-            config = pipelineConfigs.get(data.getPipeline());
-        }
+        PipelineConfig config = getConfig(data.getPipeline());
 
         JsonBuilderDataInternal elementData =
             (JsonBuilderDataInternal)data.getOrAdd(
@@ -167,6 +160,38 @@ public class JsonBuilderElement
         String jsonString = buildJson(data, config);
         
         elementData.setJson(jsonString);
+    }
+
+    /**
+     * The configuration for a Pipeline. It is kept once every element of the
+     * Pipeline knows its properties, and is read again on each call until
+     * then.
+     */
+    private PipelineConfig getConfig(Pipeline pipeline) {
+        PipelineConfig config = pipelineConfigs.get(pipeline);
+        if (config == null) {
+            // Asked before the properties are read, so that a configuration
+            // that is kept was read from complete properties.
+            boolean loaded = allPropertiesLoaded(pipeline);
+            config = populateMetaDataCollections(pipeline);
+            if (loaded) {
+                PipelineConfig kept =
+                    pipelineConfigs.putIfAbsent(pipeline, config);
+                if (kept != null) {
+                    config = kept;
+                }
+            }
+        }
+        return config;
+    }
+
+    private static boolean allPropertiesLoaded(Pipeline pipeline) {
+        for (FlowElement<?, ?> element : pipeline.getFlowElements()) {
+            if (element.hasLoadedProperties() == false) {
+                return false;
+            }
+        }
+        return true;
     }
 
     @Override
@@ -556,8 +581,7 @@ public class JsonBuilderElement
 
 
     /**
-     * Executed on first request in order to build some collections
-     * from the meta-data exposed by the Pipeline.
+     * Builds some collections from the meta-data exposed by the Pipeline.
      */
     private PipelineConfig populateMetaDataCollections(Pipeline pipeline) {
         PipelineConfig config = new PipelineConfig();
