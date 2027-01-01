@@ -437,7 +437,7 @@ public class IPIntelligenceOnPremisePipelineBuilder
         }
 
         // Configure the concurrency
-        if (concurrency > 1) {
+        if (concurrency > 0) {
             builder.setConcurrency(concurrency);
         }
         // Configure update url

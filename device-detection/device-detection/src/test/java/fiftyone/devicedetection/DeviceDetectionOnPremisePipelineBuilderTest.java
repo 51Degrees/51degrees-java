@@ -297,6 +297,16 @@ public class DeviceDetectionOnPremisePipelineBuilderTest {
         }
     }
 
+    /** A concurrency of 1 reaches the engine like any other. */
+    @Test
+    public void setConcurrency_One_PropagatedToSwigConfiguration() throws Exception {
+        try (Pipeline pipeline = builder
+                .setConcurrency(1)
+                .build()) {
+            assertEquals(1, getConfigHashSwig(pipeline).getConcurrency());
+        }
+    }
+
     @Test
     public void setDifference_PropertyPropagatedSwigConfiguration() throws Exception {
         try (Pipeline pipeline = builder
