@@ -41,6 +41,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.AbstractExecutorService;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -84,7 +85,8 @@ public class FetchAndCacheTests {
         new AtomicReference<>(Instant.ofEpochSecond(1735689700L));
     /** What System.nanoTime gives, near its end so that it wraps round. */
     private final AtomicLong nanos = new AtomicLong(Long.MAX_VALUE - 1000);
-    private final List<AutoCloseable> closeables = new ArrayList<>();
+    private final List<AutoCloseable> closeables =
+        new CopyOnWriteArrayList<>();
     private AgentSignatureElement element;
 
     @AfterEach
