@@ -22,9 +22,12 @@
 
 package fiftyone.pipeline.core.flowelements;
 
+import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.exceptions.CloseException;
 import fiftyone.pipeline.core.services.PipelineService;
 import fiftyone.pipeline.core.testclasses.flowelements.MultiplyByFiveElement;
+import fiftyone.pipeline.core.testclasses.flowelements.MultiplyByTenElement;
+import fiftyone.pipeline.core.testclasses.flowelements.StopElement;
 import org.junit.After;
 import org.junit.Test;
 import org.slf4j.ILoggerFactory;
@@ -216,5 +219,33 @@ public class PipelineCloseTests {
         assertFalse(Thread.interrupted());
         assertTrue(good.isClosed());
         verify((AutoCloseable) service, times(1)).close();
+    }
+
+    /** A Pipeline processes, and then closes its elements and its group. */
+    @Test
+    public void close_AfterProcessing_ElementsAndGroupClosed()
+        throws Exception {
+        MultiplyByFiveElement alone =
+            new MultiplyByFiveElement(mock(Logger.class));
+        MultiplyByTenElement first =
+            new MultiplyByTenElement(mock(Logger.class));
+        StopElement second = new StopElement(mock(Logger.class));
+        Pipeline pipeline = new PipelineBuilder(loggerFactory)
+            .setAutoCloseElements(true)
+            .addFlowElement(alone)
+            .addFlowElementsParallel(new FlowElement<?, ?>[] { first, second })
+            .build();
+        try (FlowData data = pipeline.createFlowData()) {
+            data.addEvidence(alone.evidenceKeys.get(0), 2);
+            data.process();
+            assertEquals(10, data.getFromElement(alone).getResult());
+        }
+
+        pipeline.close();
+
+        assertTrue(pipeline.isClosed());
+        assertTrue(alone.isClosed());
+        assertTrue(first.isClosed());
+        assertTrue(second.isClosed());
     }
 }

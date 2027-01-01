@@ -43,6 +43,13 @@ public interface Pipeline extends AutoCloseable {
      * Close the Pipeline and, if it was built to, its Flow Elements and the
      * services added to it. It throws no checked exception, so a
      * try-with-resources block needs no catch for it.
+     * <p>
+     * It returns when the calls to process that are running have ended. A
+     * second call to close at the same time returns at once.
+     * <p>
+     * A Flow Element can close the Pipeline that runs it. It must not wait
+     * for another thread that is closing the Pipeline, as the two would wait
+     * for each other.
      * @throws fiftyone.pipeline.core.exceptions.CloseException if closing a
      * Flow Element or service threw. Every Flow Element and service is
      * closed first, and the first failure is the cause, with any others

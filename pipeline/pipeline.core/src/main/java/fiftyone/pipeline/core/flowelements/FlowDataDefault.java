@@ -83,6 +83,13 @@ class FlowDataDefault implements FlowData {
      */
     private volatile boolean finished = false;
 
+    /**
+     * The properties that {@link #getWhere(PropertyMatcher)} and
+     * {@link #getAs(String, Class)} use, set when processing ends. Null where
+     * they are read from the Pipeline.
+     */
+    private volatile PipelineProperties properties = null;
+
     static final String FINISHED_MESSAGE =
         "This Flow Data has finished processing, so it is read only. " +
         "Add Evidence before processing, and Element Data and errors only " +
@@ -119,6 +126,10 @@ class FlowDataDefault implements FlowData {
             try {
                 pipeline.process(this);
             } finally {
+                if (pipeline instanceof PipelineDefault) {
+                    properties =
+                        ((PipelineDefault) pipeline).getLoadedProperties();
+                }
                 finished = true;
                 // Evidence made by this package refuses writes from now on
                 // too, including through getEvidence().
@@ -318,7 +329,10 @@ class FlowDataDefault implements FlowData {
             throw new PipelineDataException(message);
         }
 
-        ElementPropertyMetaData property = pipeline.getMetaDataForProperty(key);
+        PipelineProperties kept = properties;
+        ElementPropertyMetaData property = kept == null ?
+            pipeline.getMetaDataForProperty(key) :
+            ((PipelineDefault) pipeline).getMetaDataForProperty(key, kept);
 
         try {
             result = type.cast(
@@ -516,7 +530,17 @@ class FlowDataDefault implements FlowData {
         Map<String, String> map =
             new TreeMap<>(Comparator.nullsFirst(
                 String.CASE_INSENSITIVE_ORDER));
-        addWhere(pipeline.getFlowElements(), matcher, map);
+        PipelineProperties kept = properties;
+        if (kept == null) {
+            addWhere(pipeline.getFlowElements(), matcher, map);
+        } else {
+            for (int i = 0; i < kept.getElements().size(); i++) {
+                FlowElement<?, ?> element = kept.getElements().get(i);
+                if (data.containsKey(element.getElementDataKey())) {
+                    addWhere(element, kept.getList(i), matcher, map);
+                }
+            }
+        }
         return map;
     }
 
@@ -548,22 +572,33 @@ class FlowDataDefault implements FlowData {
             if (data.containsKey(element.getElementDataKey()) == false) {
                 continue;
             }
-            ElementData elementData = get(element.getElementDataKey());
-            // We know the property has extends ElementPropertyMetaData as it
-            // is a constraint of the FlowElement interface, so don't check this
-            // cast
-            for (Object propertyObject : element.getProperties()) {
-                ElementPropertyMetaData property =
-                    (ElementPropertyMetaData)propertyObject;
-                if (property.isAvailable() && matcher.isMatch(property)) {
-                    Object value = elementData.get(
-                        property.getName().toLowerCase(Locale.ROOT));
-                    if (value != null) {
-                        map.put(
-                            element.getElementDataKey() + "." +
-                                property.getName(),
-                            value.toString());
-                    }
+            addWhere(element, element.getProperties(), matcher, map);
+        }
+    }
+
+    /**
+     * Add the values of the matching properties of an element that has
+     * Element Data.
+     * @param element the element
+     * @param properties the properties of the element
+     * @param matcher the matcher that picks the properties
+     * @param map the map to add the values to
+     */
+    private void addWhere(
+        FlowElement<?, ?> element,
+        List<? extends ElementPropertyMetaData> properties,
+        PropertyMatcher matcher,
+        Map<String, String> map) {
+        ElementData elementData = get(element.getElementDataKey());
+        for (ElementPropertyMetaData property : properties) {
+            if (property.isAvailable() && matcher.isMatch(property)) {
+                Object value = elementData.get(
+                    property.getName().toLowerCase(Locale.ROOT));
+                if (value != null) {
+                    map.put(
+                        element.getElementDataKey() + "." +
+                            property.getName(),
+                        value.toString());
                 }
             }
         }

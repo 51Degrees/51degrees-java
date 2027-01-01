@@ -77,40 +77,73 @@ public class ParallelElements
         for (FlowElement<?, ?> element : flowElements) {
             parallelCallers.add(new FlowElementCallable(element, flowData));
         }
-        try {
-            List<Future<FlowError>> results =
-                runMembers(flowData, parallelCallers);
-            // all threads are now done
-            for (Future<FlowError> future : results) {
-                FlowError error;
-                if ((error = future.get()) != null) {
-                    flowData.addError(error);
-                }
-            }
-        } catch (InterruptedException | ExecutionException e) {
-            flowData.addError(e, this);
+        for (FlowError error : runMembers(flowData, parallelCallers)) {
+            flowData.addError(error);
         }
     }
 
     /**
      * Run every member and wait for them all to stop. While they run, the
      * Flow Data adds the errors members record under its errors lock.
+     * @return the errors the members threw, in the order of the members
      */
-    private List<Future<FlowError>> runMembers(
+    private List<FlowError> runMembers(
         FlowData flowData,
-        List<FlowElementCallable> parallelCallers)
-        throws InterruptedException {
+        List<FlowElementCallable> parallelCallers) {
         FlowDataDefault running = flowData instanceof FlowDataDefault ?
             (FlowDataDefault) flowData :
             null;
+        List<Future<FlowError>> started =
+            new ArrayList<>(parallelCallers.size());
+        List<FlowError> errors = new ArrayList<>();
         if (running != null) {
             running.groupStarted();
         }
         try {
-            return threadPool.invokeAll(parallelCallers);
+            for (FlowElementCallable caller : parallelCallers) {
+                started.add(threadPool.submit(caller));
+            }
         } finally {
-            if (running != null) {
-                running.groupStopped();
+            try {
+                waitForMembers(started, errors);
+            } finally {
+                if (running != null) {
+                    running.groupStopped();
+                }
+            }
+        }
+        return errors;
+    }
+
+    /**
+     * Wait for every member and collect the errors they threw. The interrupt
+     * status of this thread is kept.
+     */
+    private void waitForMembers(
+        List<Future<FlowError>> started,
+        List<FlowError> errors) {
+        boolean interrupted = false;
+        try {
+            for (Future<FlowError> member : started) {
+                boolean stopped = false;
+                while (stopped == false) {
+                    try {
+                        FlowError error = member.get();
+                        if (error != null) {
+                            errors.add(error);
+                        }
+                        stopped = true;
+                    } catch (InterruptedException e) {
+                        interrupted = true;
+                    } catch (ExecutionException e) {
+                        errors.add(new FlowError.Default(e, this));
+                        stopped = true;
+                    }
+                }
+            }
+        } finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
             }
         }
     }
@@ -189,6 +222,11 @@ public class ParallelElements
         private final FlowData _flowData;
         private final FlowElement<?, ?> _element;
 
+        /**
+         * The call the group runs in, which the member runs in too.
+         */
+        private final RunningCalls.Call _call = RunningCalls.current();
+
         private FlowElementCallable(FlowElement<?, ?> element, FlowData flowData) {
             _element = element;
             _flowData = flowData;
@@ -201,10 +239,13 @@ public class ParallelElements
          */
         @Override
         public FlowError call() {
+            RunningCalls.setCurrent(_call);
             try {
                 _element.process(_flowData);
             } catch (Throwable e) {
                 return new FlowError.Default(e, _element);
+            } finally {
+                RunningCalls.setCurrent(null);
             }
             return null;
         }
