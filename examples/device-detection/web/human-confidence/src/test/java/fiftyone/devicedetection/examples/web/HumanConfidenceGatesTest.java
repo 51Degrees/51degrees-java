@@ -46,6 +46,8 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -257,6 +259,25 @@ public class HumanConfidenceGatesTest {
         try (ServerSocket free = new ServerSocket(0)) {
             port = free.getLocalPort();
         }
+        Map<String, String> settings = new HashMap<>();
+        settings.put("_51DEGREES_CLOUD_ENDPOINT", endpoint);
+        settings.put("_51DEGREES_LICENSE_KEY", LICENSE);
+        settings.put("_51DEGREES_RESOURCE_KEY", RESOURCE);
+        settings.put("_51DEGREES_EXAMPLE_HTTP_PORTS", Integer.toString(port));
+        for (int i = 0; i + 1 < more.length; i += 2) {
+            settings.put(more[i], more[i + 1]);
+        }
+        startWith(example, port, settings);
+    }
+
+    /**
+     * Starts the example as its own process and waits for it to listen.
+     * @param example the example's class
+     * @param port the port the example listens on
+     * @param settings the only 51Degrees environment variables it has
+     */
+    private void startWith(Class<?> example, int port,
+            Map<String, String> settings) throws Exception {
         ProcessBuilder builder = new ProcessBuilder(
                 new File(new File(System.getProperty("java.home"), "bin"),
                         "java").getPath(),
@@ -264,13 +285,7 @@ public class HumanConfidenceGatesTest {
                 example.getName());
         Map<String, String> env = builder.environment();
         env.keySet().removeIf(name -> name.startsWith("_51DEGREES_"));
-        env.put("_51DEGREES_CLOUD_ENDPOINT", endpoint);
-        env.put("_51DEGREES_LICENSE_KEY", LICENSE);
-        env.put("_51DEGREES_RESOURCE_KEY", RESOURCE);
-        env.put("_51DEGREES_EXAMPLE_HTTP_PORTS", Integer.toString(port));
-        for (int i = 0; i + 1 < more.length; i += 2) {
-            env.put(more[i], more[i + 1]);
-        }
+        env.putAll(settings);
         this.example = builder.start();
         follow(this.example.getInputStream(), output);
         follow(this.example.getErrorStream(), errors);
@@ -1014,6 +1029,20 @@ public class HumanConfidenceGatesTest {
         startJa4(UNREACHABLE);
         waitFor(HumanConfidenceJa4Gate.FIND_OUT_MORE);
         assertTagged();
+    }
+
+    /**
+     * With nothing set the gate listens on its default port and serves. No
+     * visitor is checked here, so the cloud isn't called.
+     */
+    @Test
+    public void ja4_WithNothingSet_StartsOnItsDefaultPort() throws Exception {
+        startWith(HumanConfidenceJa4Gate.class, 5151,
+                Collections.<String, String>emptyMap());
+        waitFor(HumanConfidenceJa4Gate.FIND_OUT_MORE);
+        assertEquals(200, visit("/challenge").status);
+        assertEquals(403, visit("/api/prices/1").status);
+        assertNoUnhandledError();
     }
 
     private static List<String[]> parseForm(String body)
