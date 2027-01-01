@@ -26,6 +26,7 @@ import fiftyone.pipeline.agentsignature.Constants;
 import fiftyone.pipeline.agentsignature.data.AgentSignatureData;
 import fiftyone.pipeline.annotations.DefaultValue;
 import fiftyone.pipeline.annotations.ElementBuilder;
+import fiftyone.pipeline.annotations.RepeatableOption;
 import fiftyone.pipeline.engines.services.HttpClient;
 import org.slf4j.ILoggerFactory;
 import org.slf4j.Logger;
@@ -255,7 +256,8 @@ public class AgentSignatureElementBuilder {
     }
 
     /**
-     * Add the address of a registry of agent cards. Each call adds one.
+     * Add the address of a registry of agent cards. Each call adds one, and
+     * so does each Registry entry in a configuration file.
      * <p>
      * A registry and each card it lists are kept for one hour from the end of
      * their own fetch. The registry and its cards are then read again, once a
@@ -274,6 +276,7 @@ public class AgentSignatureElementBuilder {
      * @param url the address, which must be HTTPS
      * @return this builder
      */
+    @RepeatableOption
     public AgentSignatureElementBuilder setRegistry(String url) {
         if (url != null && url.isEmpty() == false &&
             configuration.registries.contains(url) == false) {

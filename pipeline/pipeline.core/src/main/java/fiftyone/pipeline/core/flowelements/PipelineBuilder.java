@@ -25,7 +25,9 @@ package fiftyone.pipeline.core.flowelements;
 import fiftyone.pipeline.annotations.AlternateName;
 import fiftyone.pipeline.annotations.BuildArg;
 import fiftyone.pipeline.annotations.ElementBuilder;
+import fiftyone.pipeline.annotations.RepeatableOption;
 import fiftyone.pipeline.core.configuration.ElementOptions;
+import fiftyone.pipeline.core.configuration.MapAdapter;
 import fiftyone.pipeline.core.configuration.PipelineOptions;
 import fiftyone.pipeline.core.exceptions.PipelineConfigurationException;
 import fiftyone.pipeline.core.services.PipelineService;
@@ -710,19 +712,29 @@ public class PipelineBuilder
                                     elementConfigLocation);
                             }
                         } else {
-                            // Not an array, so just call the method.
-                            Object paramValue = parameter.getValue();
-                            // replace properties with values
-                            if (paramValue instanceof String) {
-                                paramValue = evaluate((String) paramValue);
-                            }
+                            // Not an array, so call the method with the
+                            // value, or with each one the file gave where
+                            // the method takes them all.
+                            List<Object> values =
+                                method.isAnnotationPresent(
+                                    RepeatableOption.class) ?
+                                MapAdapter.getValues(
+                                    buildParameters, parameter.getKey()) :
+                                Collections.singletonList(
+                                    parameter.getValue());
+                            for (Object paramValue : values) {
+                                // replace properties with values
+                                if (paramValue instanceof String) {
+                                    paramValue = evaluate((String) paramValue);
+                                }
 
-                            tryParseAndCallMethod(
-                                paramValue,
-                                method,
-                                builderType,
-                                builderInstance,
-                                elementConfigLocation);
+                                tryParseAndCallMethod(
+                                    paramValue,
+                                    method,
+                                    builderType,
+                                    builderInstance,
+                                    elementConfigLocation);
+                            }
                         }
                         methodCalled = true;
                     } catch (PipelineConfigurationException e) {

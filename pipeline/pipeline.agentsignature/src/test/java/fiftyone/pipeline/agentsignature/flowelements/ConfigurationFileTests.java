@@ -36,6 +36,9 @@ import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -80,6 +83,44 @@ public class ConfigurationFileTests {
                     data.get(IAgentSignatureData.class)
                         .getAgentSignature().getValue());
             }
+        }
+    }
+
+    /**
+     * Each Registry entry adds one, in the order of the file. Of two entries
+     * for an option that holds one value, the last counts.
+     */
+    @Test
+    public void everyRegistryInAConfigurationFileIsAdded() throws Exception {
+        String xml = "<PipelineOptions><Elements><Element>" +
+            "<BuilderName>AgentSignatureElementBuilder</BuilderName>" +
+            "<BuildParameters>" +
+            "<Registry>https://one.example/cards</Registry>" +
+            "<FetchTimeout>1234</FetchTimeout>" +
+            "<Registry>https://two.example/cards</Registry>" +
+            "<FetchTimeout>2345</FetchTimeout>" +
+            "</BuildParameters>" +
+            "</Element></Elements></PipelineOptions>";
+        Path file = folder.resolve("registries.xml");
+        Files.write(file, xml.getBytes(StandardCharsets.UTF_8));
+        PipelineOptions options =
+            PipelineOptionsFactory.getOptionsFromFile(file.toFile());
+        try (Pipeline pipeline = new PipelineBuilder()
+                .setAutoCloseElements(true)
+                .buildFromConfiguration(options)) {
+            AgentSignatureElement element =
+                pipeline.getElement(AgentSignatureElement.class);
+            List<String> urls = new ArrayList<>();
+            for (RegistrySet.Registry registry :
+                element.getRegistries().getAll()) {
+                urls.add(registry.url);
+            }
+            assertEquals(
+                Arrays.asList(
+                    "https://one.example/cards",
+                    "https://two.example/cards"),
+                urls);
+            assertEquals(2345L, read(element, "fetchTimeoutMillis"));
         }
     }
 
