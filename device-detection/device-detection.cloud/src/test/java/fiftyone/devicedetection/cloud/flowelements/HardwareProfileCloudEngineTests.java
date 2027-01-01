@@ -70,7 +70,10 @@ public class HardwareProfileCloudEngineTests {
         product.properties = Arrays.asList(
             new PropertyMetaData("profiles", "Array", "Device", Arrays.asList(
                 new PropertyMetaData("hardwarevendor", "String", "Device", null),
-                new PropertyMetaData("hardwarename", "Array", "Device", null))));
+                new PropertyMetaData("hardwarename", "Array", "Device", null),
+                new PropertyMetaData("backcameramegapixels", "Double", "Device", null),
+                new PropertyMetaData("pixelratio", "Double", "Device", null),
+                new PropertyMetaData("screenpixelswidth", "Int32", "Device", null))));
         Map<String, ProductMetaData> products = new HashMap<>();
         products.put("hardware", product);
         CloudRequestEngine requestEngine = mock(CloudRequestEngine.class);
@@ -155,6 +158,27 @@ public class HardwareProfileCloudEngineTests {
                 profiles.get(1).getHardwareVendor().hasValue());
             assertEquals("No match",
                 profiles.get(1).getHardwareVendor().getNoValueMessage());
+        }
+    }
+
+    /**
+     * Each typed accessor of a profile gives the value of its property.
+     */
+    @Test
+    public void HardwareProfile_TypedAccessorsGiveTheValues()
+        throws Exception {
+        try (HardwareProfileCloudEngine engine = engine()) {
+            DeviceData profile = process(engine,
+                "{ 'hardware': { 'profiles': [" +
+                    "{ 'backcameramegapixels': 12.2, 'pixelratio': 3.5, " +
+                    "'screenpixelswidth': 1170 } ] } }")
+                .getProfiles().get(0);
+            assertEquals(Double.valueOf(12.2),
+                profile.getBackCameraMegaPixels().getValue());
+            assertEquals(Double.valueOf(3.5),
+                profile.getPixelRatio().getValue());
+            assertEquals(Integer.valueOf(1170),
+                profile.getScreenPixelsWidth().getValue());
         }
     }
 
