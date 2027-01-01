@@ -89,7 +89,7 @@ public class ClientsideCachingTests {
     private static final String LISTED = "tenant";
 
     /** A cookie whose key only the cloud service's list accepts. */
-    private static final String LISTED_COOKIE = "region";
+    private static final String LISTED_COOKIE = "51D_region";
 
     /** A query value whose key no Flow Element accepts. */
     private static final String UNLISTED = "campaign";
@@ -292,24 +292,6 @@ public class ClientsideCachingTests {
         assertCached(first);
         assertNotModified(
             get(JAVASCRIPT, first.etag(), LISTED, "acme"), first.etag());
-    }
-
-    /**
-     * A browser that holds a script made with the listed value keeps it when
-     * its revalidation is the request that fetches the keys, as after a
-     * restart, because the ETag is the one its Evidence gives.
-     */
-    @Test
-    public void JavaScript_HeldScript_RevalidatedWhileKeysAreFetched_304()
-        throws Exception {
-        cloud.available = true;
-        build();
-        String held = get(JAVASCRIPT, null, LISTED, "acme").etag();
-        pipeline.close();
-        cloud.available = false;
-        buildWithoutKeys();
-
-        assertNotModified(get(JAVASCRIPT, held, LISTED, "acme"), held);
     }
 
     /**

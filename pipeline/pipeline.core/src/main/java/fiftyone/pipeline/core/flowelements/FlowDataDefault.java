@@ -572,13 +572,14 @@ class FlowDataDefault implements FlowData {
     @Override
     public DataKey generateKey(EvidenceKeyFilter filter) {
         Map<String, Object> evidenceMap = evidence.asKeyMap();
+        EvidenceKeyFilter own = filter.forEvidence(evidenceMap);
         DataKeyBuilder builder = new DataKeyBuilderDefault();
         for (String key : evidenceMap.keySet()) {
-            if (filter.include(key)) {
+            if (own.include(key)) {
                 builder.add(
-                    filter.order(key),
+                    own.order(key),
                     key,
-                    filter.getDataKeyValue(key, evidenceMap.get(key)));
+                    own.getDataKeyValue(key, evidenceMap.get(key)));
             }
         }
         return builder.build();

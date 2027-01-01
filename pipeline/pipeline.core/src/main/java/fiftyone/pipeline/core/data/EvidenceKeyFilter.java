@@ -24,6 +24,7 @@ package fiftyone.pipeline.core.data;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Represents an object that filters evidence key names based on some criteria.
@@ -69,5 +70,16 @@ public interface EvidenceKeyFilter {
      */
     default Object getDataKeyValue(String key, Object value) {
         return value;
+    }
+
+    /**
+     * The filter that a {@link DataKey} for one request's Evidence is made
+     * with. It is this filter unless a class that implements it gives
+     * another.
+     * @param evidence the Evidence values by key, which must not be changed
+     * @return the filter for the data key of this Evidence
+     */
+    default EvidenceKeyFilter forEvidence(Map<String, Object> evidence) {
+        return this;
     }
 }
