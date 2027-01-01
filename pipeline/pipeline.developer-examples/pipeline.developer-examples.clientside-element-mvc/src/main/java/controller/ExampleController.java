@@ -30,6 +30,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.ModelMap;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.util.HtmlUtils;
 
 import javax.servlet.http.HttpServletRequest;
 import java.util.Random;
@@ -76,7 +77,9 @@ public class ExampleController {
         catch (Exception e) {
         	message = e.getMessage();
         }
-        model.addAttribute("message", message);
+        // The view puts the message in the page as HTML.
+        model.addAttribute("message",
+            message == null ? "" : HtmlUtils.htmlEscape(message));
         model.addAttribute("findOutMore", ExampleLinks.html());
         model.addAttribute("version", rand.nextInt());
         return "example";
