@@ -554,6 +554,26 @@ public class FodIdParseTests {
     }
 
     /**
+     * The result's text names the version, for a caller that logs a refused
+     * read. Any other result's text is the status alone.
+     */
+    @Test
+    public void version_NotZero_ResultTextNamesTheVersion() throws Exception {
+        for (int version : new int[] { 1, 2, 3 }) {
+            FodIdParseResult result = FodId.tryFromByteArray(factory
+                .signedOwidAt(withVersion(canonicalPayload(), version), DATE)
+                .asByteArray());
+
+            assertEquals(
+                "FodIdParseResult{UNSUPPORTED_PAYLOAD_VERSION, "
+                    + "payload version " + version + "}",
+                result.toString());
+        }
+        assertEquals("FodIdParseResult{MISSING_INPUT}",
+            FodId.tryFromBase64("").toString());
+    }
+
+    /**
      * The version bits are read on their own, so an identifier of version 0
      * still reads whatever its usage and type bits hold, and one of another
      * version is refused whatever they hold. A reader masking the wrong

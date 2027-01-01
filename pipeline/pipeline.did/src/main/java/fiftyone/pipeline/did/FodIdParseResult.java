@@ -70,8 +70,8 @@ public final class FodIdParseResult {
 
     /**
      * A read refused because the payload names a layout version this
-     * package does not know, carrying the version so that the throwing
-     * readers can name it in their message. The version is not public,
+     * package does not know, carrying the version so that messages and
+     * {@link #toString()} can name it. The version has no public getter,
      * because a caller has nothing to decide with it.
      *
      * @param payloadVersion the version the payload named
@@ -92,6 +92,18 @@ public final class FodIdParseResult {
      */
     int getPayloadVersion() {
         return payloadVersion;
+    }
+
+    /**
+     * The status as text for a message, followed by the version the payload
+     * named when that version is why the read was refused.
+     *
+     * @return the text
+     */
+    String describeStatus() {
+        return status == FodIdParseStatus.UNSUPPORTED_PAYLOAD_VERSION
+            ? status + ", payload version " + payloadVersion
+            : status.toString();
     }
 
     /**
@@ -123,8 +135,13 @@ public final class FodIdParseResult {
         return status;
     }
 
+    /**
+     * Returns the status, and the version the payload named when the status
+     * is {@link FodIdParseStatus#UNSUPPORTED_PAYLOAD_VERSION}.
+     * @return the result as text, for a log or a message
+     */
     @Override
     public String toString() {
-        return "FodIdParseResult{" + status + "}";
+        return "FodIdParseResult{" + describeStatus() + "}";
     }
 }

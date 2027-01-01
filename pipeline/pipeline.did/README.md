@@ -56,8 +56,9 @@ and no presence flag exists. See the terms section below.
 
 Bits 4 and 5 of the Flags byte say which payload layout the identifier
 follows, and this package reads version 0. A payload naming version 1, 2
-or 3 is refused with `FodIdParseStatus.UNSUPPORTED_PAYLOAD_VERSION`, and
-the throwing readers name the version they found in the message.
+or 3 is refused with `FodIdParseStatus.UNSUPPORTED_PAYLOAD_VERSION`. The
+throwing readers and `DidClient` name the version they found in the message,
+and so does the `toString()` of a `FodIdParseResult`.
 
 The fields are never read under the layout this package knows once the
 version says otherwise. A later version exists precisely because a field
@@ -65,7 +66,7 @@ moved, so reading such a payload here would answer with values that are
 wrong rather than absent, which is worse than refusing. A version that
 nothing checks protects nothing.
 
-The version is not exposed. Either this package read the layout, in which
+No getter gives the version. Either this package read the layout, in which
 case the accessors are the answer, or it did not, in which case there is
 no identifier to read fields from.
 
