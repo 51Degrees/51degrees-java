@@ -22,6 +22,7 @@
 
 package fiftyone.pipeline.cloudrequestengine.flowelements;
 
+import fiftyone.pipeline.annotations.DefaultValue;
 import fiftyone.pipeline.cloudrequestengine.data.CloudPassThroughData;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.data.factories.ElementDataFactory;
@@ -46,7 +47,18 @@ public class CloudPassThroughEngineBuilder
         CloudPassThroughEngineBuilder,
         CloudPassThroughEngine> {
 
-    private final String elementDataKey;
+    private String elementDataKey;
+
+    /**
+     * Construct a new instance. Name the part of the cloud response with
+     * {@link #setElementDataKey(String)} before building. A configuration
+     * file uses this one, where the builder is named by its full class name
+     * and the part is given as {@code ElementDataKey}.
+     * @param loggerFactory creates the engine's logger
+     */
+    public CloudPassThroughEngineBuilder(ILoggerFactory loggerFactory) {
+        this(loggerFactory, null);
+    }
 
     /**
      * Construct a new instance.
@@ -59,6 +71,19 @@ public class CloudPassThroughEngineBuilder
         String elementDataKey) {
         super(loggerFactory);
         this.elementDataKey = elementDataKey;
+    }
+
+    /**
+     * Set the part of the cloud response the engine reads.
+     * @param elementDataKey the name of the part, which is also the engine's
+     *                       Data Key
+     * @return this builder
+     */
+    @DefaultValue("No default, must be set here or in the constructor")
+    public CloudPassThroughEngineBuilder setElementDataKey(
+        String elementDataKey) {
+        this.elementDataKey = elementDataKey;
+        return this;
     }
 
     @Override
