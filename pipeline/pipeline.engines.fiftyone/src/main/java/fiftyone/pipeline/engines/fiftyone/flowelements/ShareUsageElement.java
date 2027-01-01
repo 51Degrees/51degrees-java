@@ -35,9 +35,11 @@ import javax.xml.stream.XMLOutputFactory;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamWriter;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
+import java.net.URL;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.zip.GZIPOutputStream;
@@ -744,7 +746,8 @@ public class ShareUsageElement extends ShareUsageBase {
             streamXml(allData, os);
         }
 
-        HttpURLConnection connection = httpClient.connect(new URI(shareUsageUrl.trim()).toURL());
+        URL address = new URI(shareUsageUrl.trim()).toURL();
+        HttpURLConnection connection = httpClient.connect(address);
         // A send that is never answered must end, or it stops all sending.
         connection.setConnectTimeout(httpSendTimeout);
         connection.setReadTimeout(httpSendTimeout);
@@ -753,6 +756,19 @@ public class ShareUsageElement extends ShareUsageBase {
         String responseMessage = connection.getResponseMessage() + "data: '" + response + "'";
         if (responseCode != 200) {
             throw new HttpException(responseCode, responseMessage);
+        }
+        // Usage is sent with POST, to an address with the scheme that was set.
+        URL answered = connection.getURL();
+        if ((connection.getDoOutput() &&
+                "GET".equals(connection.getRequestMethod())) ||
+            ("https".equalsIgnoreCase(address.getProtocol()) &&
+                answered != null &&
+                "https".equalsIgnoreCase(answered.getProtocol()) == false)) {
+            connection.disconnect();
+            throw new IOException(String.format(
+                "The answer %d from '%s' is not for the data",
+                responseCode,
+                answered));
         }
     }
 }
