@@ -1416,9 +1416,7 @@ public class DataUpdateServiceTests {
         assertEquals(
             DataUpdateService.AutoUpdateStatus.AUTO_UPDATE_REFRESH_FAILED,
             status);
-        String expected = "An error occurred when applying a data update " +
-            "to engine '" + engine.getClass().getSimpleName() +
-            "' after 10 tries.";
+        String expected = "Error during check for data update";
         assertTrue(
             "Expected '" + expected + "' but got " + logger.errorsLogged,
             logger.errorsLogged.contains(expected));

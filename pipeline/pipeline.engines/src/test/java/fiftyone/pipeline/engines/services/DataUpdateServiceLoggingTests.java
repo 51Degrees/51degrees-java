@@ -296,8 +296,49 @@ public class DataUpdateServiceLoggingTests {
 
         dataUpdate.updateFromMemory(file, new byte[]{1, 2, 3});
 
-        assertLogged(Level.ERROR, "An error occurred when applying a data " +
-            "update to engine '" + engineType + "'.");
+        assertCheckFailed("An error occurred when applying a data update " +
+            "to engine '" + engineType + "'.", "no room");
+    }
+
+    @Test
+    public void RefreshFromFileFails_LogsTheTableRow() throws Exception {
+        dataUpdate.refreshPauseMillis = 1;
+        AspectEngineDataFileDefault file = newDataFile(false, false, false);
+        file.getConfiguration().setDataUpdateUrl(null);
+        doThrow(new RuntimeException("no room"))
+            .when(engine).refreshData("default");
+
+        DataUpdateService.AutoUpdateStatus status =
+            dataUpdate.checkForUpdate(engine);
+
+        assertEquals("AUTO_UPDATE_REFRESH_FAILED", status.name());
+        assertCheckFailed("An error occurred when applying a data update " +
+            "to engine '" + engineType + "' after 10 tries.", "no room");
+    }
+
+    /**
+     * The downloaded file cannot be copied to the data file's path, as its
+     * folder is not there.
+     */
+    @Test
+    public void CopyFails_LogsTheTableRow() throws Exception {
+        when(connection.getResponseCode())
+            .thenReturn(HttpURLConnection.HTTP_OK);
+        when(connection.getInputStream())
+            .thenReturn(new ByteArrayInputStream(DOWNLOAD));
+        AspectEngineDataFileDefault file = newDataFile(false, false, false);
+        String path = new File(new File(
+            System.getProperty("java.io.tmpdir"),
+            "no-such-directory-" + System.nanoTime()), "data.hash")
+            .getAbsolutePath();
+        file.getConfiguration().setDataFilePath(path);
+
+        DataUpdateService.AutoUpdateStatus status =
+            dataUpdate.checkForUpdate(engine);
+
+        assertEquals("AUTO_UPDATE_NEW_FILE_CANT_RENAME", status.name());
+        assertCheckFailed("An error occurred when copying a data file to " +
+            "replace the existing one at '" + path + "'.", path);
     }
 
     @Test

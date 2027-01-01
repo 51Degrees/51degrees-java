@@ -1635,15 +1635,15 @@ public class DataUpdateServiceDefault implements DataUpdateService {
     /**
      * Give the Errors table's message for a refresh that failed, with the
      * number of tries for a refresh from the file and without it for one
-     * from data held in memory. The exception goes with it, so its
-     * detail is kept beside the message.
+     * from data held in memory. The exception is the cause of the error
+     * that carries the message.
      */
     private void addRefreshFailure(
         Failures failures,
         AspectEngineDataFile dataFile,
         Exception ex,
         Integer tries) {
-        failures.add("An error occurred when applying a data update to " +
+        addCheckFailure(failures, "An error occurred when applying a data update to " +
                 "engine '" + getEngineType(dataFile) + "'" +
                 (tries == null ? "." : " after " + tries + " tries."), ex);
     }
@@ -2004,7 +2004,7 @@ public class DataUpdateServiceDefault implements DataUpdateService {
                         logger.debug("Reading file {}", d.read());
                     }
                 } catch (Exception ex) {
-                    failures.add("An error occurred when copying a data file to " +
+                    addCheckFailure(failures, "An error occurred when copying a data file to " +
                             "replace the existing one at '" +
                             dataFile.getDataFilePath() + "'.", ex);
                     result = AutoUpdateStatus.AUTO_UPDATE_NEW_FILE_CANT_RENAME;
