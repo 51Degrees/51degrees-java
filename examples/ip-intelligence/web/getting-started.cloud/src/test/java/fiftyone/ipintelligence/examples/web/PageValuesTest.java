@@ -41,6 +41,7 @@ import java.util.regex.Pattern;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.doReturn;
@@ -99,5 +100,20 @@ public class PageValuesTest {
         assertFalse(page, page.contains(VALUE));
         // It is the address, the property, and the evidence.
         assertEquals(page, 3, count(page, SHOWN));
+    }
+
+    /**
+     * The page's script holds each value for the map as one string, also
+     * where the value is the reason there is none, which has quotes in it.
+     */
+    @Test
+    public void Page_ScriptHoldsEachMapValueAsAString() throws Exception {
+        String page = page();
+        for (String name : new String[] {
+            "areasWkt", "latitude", "longitude"}) {
+            assertTrue(page, Pattern.compile("var " + name +
+                " = '(?:[^'\\\\\\n]|\\\\.)*';\\n").matcher(
+                page.replace("\r\n", "\n")).find());
+        }
     }
 }

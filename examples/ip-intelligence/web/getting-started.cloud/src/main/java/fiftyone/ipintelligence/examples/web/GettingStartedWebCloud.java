@@ -225,6 +225,8 @@ public class GettingStartedWebCloud extends HttpServlet {
             .replace("${LONGITUDE}", escape(asFloatProperty(tryGet(ipiData::getLongitude))))
             .replace("${AREAS}", escape(asWktStringProperty(tryGet(ipiData::getAreas))))
             .replace("${AREAS_JS}", escapeForJs(asWktStringProperty(tryGet(ipiData::getAreas))))
+            .replace("${LATITUDE_JS}", escapeForJs(asFloatProperty(tryGet(ipiData::getLatitude))))
+            .replace("${LONGITUDE_JS}", escapeForJs(asFloatProperty(tryGet(ipiData::getLongitude))))
             .replace("${ACCURACY_RADIUS}", escape(asIntegerProperty(tryGet(ipiData::getAccuracyRadiusMin))))
             .replace("${TIME_ZONE_OFFSET}", escape(asIntegerProperty(tryGet(ipiData::getTimeZoneOffset))))
             // The example cannot tell whether its Resource Key is free, so the
