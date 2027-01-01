@@ -39,6 +39,7 @@ import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeFalse;
@@ -235,5 +236,35 @@ public class ParallelElementsTests {
         // Assert
         verify(element1, times(1)).close();
         verify(element2, times(1)).close();
+    }
+
+    /** A group adds the error of each member that throws. */
+    @Test
+    public void ParallelElements_EveryMemberThrows_EveryErrorAdded()
+        throws Exception {
+        FlowElement<?, ?> element1 = mock(FlowElement.class);
+        FlowElement<?, ?> element2 = mock(FlowElement.class);
+        doThrow(new Exception("FIRST")).when(element1)
+            .process(any(FlowData.class));
+        doThrow(new Exception("SECOND")).when(element2)
+            .process(any(FlowData.class));
+        when(pipeline.isConcurrent()).thenReturn(true);
+        parallelElements = new ParallelElements(
+            mock(Logger.class),
+            Arrays.asList(element1, element2));
+        try (FlowData data = new FlowDataDefault(
+            mock(Logger.class),
+            pipeline,
+            new EvidenceDefault(mock(Logger.class)))) {
+            parallelElements.process(data);
+
+            List<String> messages = new ArrayList<>();
+            for (FlowError error : data.getErrors()) {
+                messages.add(error.getThrowable().getMessage());
+            }
+            assertEquals(Arrays.asList("FIRST", "SECOND"), messages);
+        } finally {
+            parallelElements.close();
+        }
     }
 }

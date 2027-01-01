@@ -27,7 +27,7 @@ import fiftyone.pipeline.core.data.ElementPropertyMetaData;
 import fiftyone.pipeline.core.data.ElementPropertyMetaDataDefault;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.data.types.JavaScript;
-import fiftyone.pipeline.core.flowelements.Pipeline;
+import fiftyone.pipeline.core.flowelements.PipelineInternal;
 import fiftyone.pipeline.engines.data.AspectData;
 import fiftyone.pipeline.engines.data.AspectPropertyMetaData;
 import fiftyone.pipeline.engines.data.AspectPropertyValue;
@@ -74,6 +74,10 @@ public class StoredValueAsStringTests {
 
     private TestData data;
 
+    private PipelineInternal pipeline;
+
+    private Map<String, Map<String, ElementPropertyMetaData>> available;
+
     @Before
     public void init() {
         AspectEngine<?, ?>
@@ -85,10 +89,11 @@ public class StoredValueAsStringTests {
             "ismobile", engine, "category", Boolean.class, true));
         properties.put("screenpixelswidth", new ElementPropertyMetaDataDefault(
             "screenpixelswidth", engine, "category", Integer.class, true));
-        Map<String, Map<String, ElementPropertyMetaData>> available =
-            new HashMap<>();
+        available = new HashMap<>();
         available.put("device", properties);
-        Pipeline pipeline = mock(Pipeline.class);
+        pipeline = mock(PipelineInternal.class);
+        when(pipeline.getLoadedElementAvailableProperties())
+            .thenReturn(available);
         when(pipeline.getElementAvailableProperties()).thenReturn(available);
         FlowData flowData = mock(FlowData.class);
         when(flowData.getPipeline()).thenReturn(pipeline);

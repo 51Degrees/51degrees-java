@@ -26,6 +26,8 @@ import fiftyone.pipeline.core.data.ElementPropertyMetaData;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.exceptions.PipelineDataException;
 
+import java.util.Map;
+
 /**
  * Internal interface for a pipeline.
  * Allows {@link FlowData} to call the pipeline's process method.
@@ -52,4 +54,16 @@ public interface PipelineInternal extends Pipeline {
      * zero or multiple elements.
      */
     ElementPropertyMetaData getMetaDataForProperty(String propertyName) throws PipelineDataException;
+
+    /**
+     * Get the available properties the Pipeline holds for each element,
+     * without making an element load its properties. On-premise Element Data
+     * holds those of its engine.
+     * @return the available properties, keyed on element data key then
+     * property name, or null where the Pipeline holds none
+     */
+    default Map<String, Map<String, ElementPropertyMetaData>>
+    getLoadedElementAvailableProperties() {
+        return null;
+    }
 }

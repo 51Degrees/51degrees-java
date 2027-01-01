@@ -25,7 +25,7 @@ package fiftyone.ipintelligence.data;
 import fiftyone.ipintelligence.shared.IPIntelligenceDataBaseOnPremise;
 import fiftyone.pipeline.core.data.*;
 import fiftyone.pipeline.core.data.types.JavaScript;
-import fiftyone.pipeline.core.flowelements.Pipeline;
+import fiftyone.pipeline.core.flowelements.PipelineInternal;
 import fiftyone.pipeline.engines.data.AspectData;
 import fiftyone.pipeline.engines.data.AspectPropertyMetaData;
 import fiftyone.pipeline.engines.data.AspectPropertyValue;
@@ -54,7 +54,7 @@ public class IPIntelligenceDataOnPremiseTests {
     private Logger logger;
     private FlowData flowData;
     private AspectEngine<?, ?> engine;
-    private Pipeline pipeline;
+    private PipelineInternal pipeline;
     private MissingPropertyService missingPropertyService;
 
     private void setupElementProperties(Class<?> type) {
@@ -72,6 +72,8 @@ public class IPIntelligenceDataOnPremiseTests {
         when(flowData.getPipeline()).thenReturn(pipeline);
         when(pipeline.getElementAvailableProperties())
             .thenReturn(elementProperties);
+        when(pipeline.getLoadedElementAvailableProperties())
+            .thenReturn(elementProperties);
     }
 
     @Before
@@ -81,7 +83,7 @@ public class IPIntelligenceDataOnPremiseTests {
         engine = mock(AspectEngine.class);
         when(engine.getElementDataKey()).thenReturn("test");
         flowData = mock(FlowData.class);
-        pipeline = mock(Pipeline.class);
+        pipeline = mock(PipelineInternal.class);
     }
 
     private static <T> void assertValueInside(T expected, AspectPropertyValue<?> value) {
