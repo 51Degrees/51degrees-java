@@ -771,6 +771,49 @@ public class JsonBuilderTests {
         assertEquals("xyz", first.getString("value2"), json);
     }
 
+    /**
+     * A Property of the items in a list of Element Data has its delay
+     * execution flag and its evidence properties written beside it, whatever
+     * the letter case of the list's name in the metadata. See the Process
+     * section of the JSON Builder specification.
+     */
+    @Test
+    public void JsonBuilder_ItemProperties_DelayedExecution()
+        throws Exception {
+        ElementPropertyMetaData script = new ElementPropertyMetaDataDefault(
+            "Script", testEngine, "", JavaScript.class, true, null, true,
+            null);
+        ElementPropertyMetaData name = new ElementPropertyMetaDataDefault(
+            "Name", testEngine, "", String.class, true, null, false,
+            Arrays.asList("Profiles.Script"));
+        Map<String, Map<String, ElementPropertyMetaData>> metaData =
+            new HashMap<>();
+        metaData.put("test", Collections.singletonMap("profiles",
+            new ElementPropertyMetaDataDefault(
+                "Profiles", testEngine, "", List.class, true,
+                Arrays.asList(script, name))));
+        when(pipeline.getElementAvailableProperties()).thenReturn(metaData);
+        Map<String, Object> itemValues = new HashMap<>();
+        itemValues.put("Script", new JavaScript("var x = 1;"));
+        itemValues.put("Name", "abc");
+        ElementData item = mock(ElementData.class);
+        when(item.asKeyMap()).thenReturn(itemValues);
+        when(elementDataMock.asKeyMap()).thenReturn(
+            Collections.singletonMap(
+                "Profiles", Collections.singletonList(item)));
+
+        String json = testIteration(1);
+
+        JSONObject first = new JSONObject(json).getJSONObject("test")
+            .getJSONArray("profiles").getJSONObject(0);
+        assertTrue(first.optBoolean("scriptdelayexecution"), json);
+        assertEquals(
+            Collections.singletonList("test.profiles.script"),
+            first.getJSONArray("nameevidenceproperties").toList(),
+            json);
+        assertFalse(first.has("namedelayexecution"), json);
+    }
+
     private String testIteration(int iteration) throws Exception {
         return testIteration(iteration, null);
     }

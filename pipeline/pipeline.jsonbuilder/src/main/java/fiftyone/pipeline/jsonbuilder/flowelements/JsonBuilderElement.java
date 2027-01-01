@@ -603,7 +603,7 @@ public class JsonBuilderElement
                 property.getItemProperties().size() > 0) {
                 for (String propertyName : getDelayedPropertyNames(dataPath +
                     EVIDENCE_SEPERATOR +
-                    property.getName(),
+                    property.getName().toLowerCase(Locale.ROOT),
                     property.getItemProperties())) {
                     result.add(propertyName);
                 }
@@ -648,7 +648,7 @@ public class JsonBuilderElement
                     delayedExecutionProperties,
                     elementDataKey,
                     propertyDataPath + EVIDENCE_SEPERATOR +
-                        property.getName(),
+                        property.getName().toLowerCase(Locale.ROOT),
                     property.getItemProperties()));
                 }
             }

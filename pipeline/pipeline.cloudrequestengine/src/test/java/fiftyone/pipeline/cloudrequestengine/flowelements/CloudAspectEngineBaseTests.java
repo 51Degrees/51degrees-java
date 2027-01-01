@@ -312,6 +312,32 @@ public class CloudAspectEngineBaseTests {
     }
     
     /**
+     * The metadata of an item Property has the delay execution flag and the
+     * evidence properties that the cloud service gives for it.
+     * @throws Exception
+     */
+    @Test
+    public void loadProperties_itemProperties() throws Exception {
+        AccessiblePropertyMetaData.ProductMetaData product = new AccessiblePropertyMetaData.ProductMetaData();
+        product.properties = Arrays.asList(
+            new AccessiblePropertyMetaData.PropertyMetaData("Profiles", "Array", null, Arrays.asList(
+                new AccessiblePropertyMetaData.PropertyMetaData("Script", "JavaScript", null, null, true, null),
+                new AccessiblePropertyMetaData.PropertyMetaData("Name", "String", null, null, null, Arrays.asList("Profiles.Script")))));
+        propertiesReturnedByRequestEngine.put("test", product);
+
+        createPipeline();
+
+        List<ElementPropertyMetaData> items =
+            engine.getProperties().get(0).getItemProperties();
+        assertTrue(items.get(0).getDelayExecution());
+        assertTrue(items.get(0).getEvidenceProperties().isEmpty());
+        assertFalse(items.get(1).getDelayExecution());
+        assertEquals(
+            Arrays.asList("Profiles.Script"),
+            items.get(1).getEvidenceProperties());
+    }
+
+    /**
     * A resource key that includes no products at all includes none for this
     * engine, so the Pipeline builds, the engine has empty property metadata
     * and the missing product is logged once.
