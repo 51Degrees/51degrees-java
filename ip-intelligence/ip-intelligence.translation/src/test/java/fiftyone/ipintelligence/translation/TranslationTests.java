@@ -24,6 +24,7 @@ package fiftyone.ipintelligence.translation;
 
 import fiftyone.ipintelligence.translation.data.ICountriesTranslationData;
 import fiftyone.ipintelligence.translation.data.ICountryCodeTranslationData;
+import fiftyone.pipeline.core.data.ElementPropertyMetaData;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.data.IWeightedValue;
 import fiftyone.pipeline.core.flowelements.Pipeline;
@@ -424,6 +425,25 @@ public class TranslationTests {
             assertEquals("fr-FR",
                 data.get(ICountriesTranslationData.class)
                     .getSortingCultureUsed());
+        }
+    }
+
+    /** Every property in the element data is in the engine's list. */
+    @Test
+    public void everyPropertyWrittenIsListed() throws Exception {
+        try (Pipeline pipeline = build(
+                apv(weightify("GB")), apv(weightify("GB")));
+             FlowData data = pipeline.createFlowData()) {
+            data.process();
+            Map<String, ElementPropertyMetaData> listed =
+                pipeline.getElementAvailableProperties()
+                    .get(Constants.COUNTRY_NAMES_TRANSLATED_KEY);
+            for (String name : data.get(ICountriesTranslationData.class)
+                    .asKeyMap().keySet()) {
+                assertTrue(name, listed.containsKey(name));
+            }
+            assertEquals(String.class,
+                listed.get("SortingCultureUsed").getType());
         }
     }
 
