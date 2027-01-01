@@ -56,6 +56,16 @@ public class HtmlContentHelper {
     }
 
     /**
+     * Text as HTML, so that the page shows it as it is.
+     * @param text the text
+     * @return the text with the characters HTML gives a meaning escaped
+     */
+    public static String escape(String text) {
+        return text.replace("&", "&amp;").replace("<", "&lt;")
+            .replace(">", "&gt;").replace("\"", "&quot;");
+    }
+
+    /**
      * Build the stale-data-file warning shown at the top of the on-premise web
      * example pages, mirroring the other 51Degrees examples. The warning is only
      * rendered when an on-premise engine is present and its data file is more

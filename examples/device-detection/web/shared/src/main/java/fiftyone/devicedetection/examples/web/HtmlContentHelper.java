@@ -57,6 +57,16 @@ public class HtmlContentHelper {
             "web-shared-src-main-java-fiftyone-devicedetection-examples-web-htmlcontenthelper.java";
 
     /**
+     * Text as HTML, so that the page shows it as it is.
+     * @param text the text
+     * @return the text with the characters HTML gives a meaning escaped
+     */
+    public static String escape(String text) {
+        return text.replace("&", "&amp;").replace("<", "&lt;")
+            .replace(">", "&gt;").replace("\"", "&quot;");
+    }
+
+    /**
      * Helper to output HTML headers
      * @param out the PrintWriter to write to
      * @param title title of the page
@@ -91,9 +101,9 @@ public class HtmlContentHelper {
         for (String headerName: response.getHeaderNames()) {
             out.append("<tr class=\"c-eg-table__row c-eg-table__row--present\">" +
                             "<td class=\"c-eg-table__cell c-eg-table__cell--key\">")
-                    .append(headerName)
+                    .append(escape(headerName))
                     .append("</td><td class=\"c-eg-table__cell\">")
-                    .append(response.getHeader(headerName))
+                    .append(escape(response.getHeader(headerName)))
                     .append("</td></tr>\n");
         }
         out.append("</tbody></table></div>");
@@ -133,8 +143,9 @@ public class HtmlContentHelper {
         for (Map.Entry<String, Object> evidence : flowData.getEvidence().asKeyMap().entrySet()) {
             if (engine.getEvidenceKeyFilter().include(evidence.getKey())) {
                 out.println("<tr class=\"c-eg-table__row c-eg-table__row--present\">");
-                out.println("<td class=\"c-eg-table__cell c-eg-table__cell--key\">" + evidence.getKey() +
-                        "</td><td class=\"c-eg-table__cell\">" + evidence.getValue() + "</td></tr>");
+                out.println("<td class=\"c-eg-table__cell c-eg-table__cell--key\">" + escape(evidence.getKey()) +
+                        "</td><td class=\"c-eg-table__cell\">" +
+                        escape(String.valueOf(evidence.getValue())) + "</td></tr>");
             }
         }
         out.println("</tbody></table>\n" +
@@ -239,7 +250,7 @@ public class HtmlContentHelper {
         if (onPremise != null && DataFileHelper.hasProperty(onPremise, property) == false) {
             return DataFileHelper.NEEDS_ENTERPRISE;
         }
-        return asString(tryGet(value));
+        return escape(asString(tryGet(value)));
     }
 
     public static void doUachInfo(PrintWriter out) {

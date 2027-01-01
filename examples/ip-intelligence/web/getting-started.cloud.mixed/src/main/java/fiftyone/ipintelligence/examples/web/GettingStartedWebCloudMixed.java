@@ -75,6 +75,7 @@ import static fiftyone.ipintelligence.examples.shared.PropertyHelper.asString;
 import static fiftyone.ipintelligence.examples.shared.PropertyHelper.asStringProperty;
 import static fiftyone.ipintelligence.examples.shared.PropertyHelper.asWktStringProperty;
 import static fiftyone.ipintelligence.examples.shared.PropertyHelper.tryGet;
+import static fiftyone.ipintelligence.examples.web.HtmlContentHelper.escape;
 import static fiftyone.pipeline.util.FileFinder.getFilePath;
 
 /**
@@ -200,36 +201,36 @@ public class GettingStartedWebCloudMixed extends HttpServlet {
                                             FlowData flowData) {
         return template
             .replace("${DATA_FILE_WARNING}", "")
-            .replace("${INPUT_IP_ADDRESS}", inputIp != null ? inputIp : "")
+            .replace("${INPUT_IP_ADDRESS}", inputIp != null ? escape(inputIp) : "")
             // Device Detection properties
-            .replace("${HARDWARE_VENDOR}", asString(tryGet(deviceData::getHardwareVendor)))
-            .replace("${HARDWARE_NAME}", asString(tryGet(deviceData::getHardwareName)))
-            .replace("${DEVICE_TYPE}", asString(tryGet(deviceData::getDeviceType)))
-            .replace("${PLATFORM_NAME}", asString(tryGet(deviceData::getPlatformName)))
-            .replace("${PLATFORM_VERSION}", asString(tryGet(deviceData::getPlatformVersion)))
-            .replace("${BROWSER_NAME}", asString(tryGet(deviceData::getBrowserName)))
-            .replace("${BROWSER_VERSION}", asString(tryGet(deviceData::getBrowserVersion)))
-            .replace("${SCREEN_WIDTH}", asString(tryGet(deviceData::getScreenPixelsWidth)))
-            .replace("${SCREEN_HEIGHT}", asString(tryGet(deviceData::getScreenPixelsHeight)))
-            .replace("${DEVICE_ID}", asString(tryGet(deviceData::getDeviceId)))
+            .replace("${HARDWARE_VENDOR}", escape(asString(tryGet(deviceData::getHardwareVendor))))
+            .replace("${HARDWARE_NAME}", escape(asString(tryGet(deviceData::getHardwareName))))
+            .replace("${DEVICE_TYPE}", escape(asString(tryGet(deviceData::getDeviceType))))
+            .replace("${PLATFORM_NAME}", escape(asString(tryGet(deviceData::getPlatformName))))
+            .replace("${PLATFORM_VERSION}", escape(asString(tryGet(deviceData::getPlatformVersion))))
+            .replace("${BROWSER_NAME}", escape(asString(tryGet(deviceData::getBrowserName))))
+            .replace("${BROWSER_VERSION}", escape(asString(tryGet(deviceData::getBrowserVersion))))
+            .replace("${SCREEN_WIDTH}", escape(asString(tryGet(deviceData::getScreenPixelsWidth))))
+            .replace("${SCREEN_HEIGHT}", escape(asString(tryGet(deviceData::getScreenPixelsHeight))))
+            .replace("${DEVICE_ID}", escape(asString(tryGet(deviceData::getDeviceId))))
             // IP Intelligence properties
-            .replace("${REGISTERED_NAME}", asStringProperty(tryGet(ipiData::getRegisteredName)))
-            .replace("${REGISTERED_OWNER}", asStringProperty(tryGet(ipiData::getRegisteredOwner)))
-            .replace("${REGISTERED_COUNTRY}", asStringProperty(tryGet(ipiData::getRegisteredCountry)))
-            .replace("${IP_RANGE_START}", asIPAddressProperty(tryGet(ipiData::getIpRangeStart)))
-            .replace("${IP_RANGE_END}", asIPAddressProperty(tryGet(ipiData::getIpRangeEnd)))
-            .replace("${COUNTRY}", asStringProperty(tryGet(ipiData::getCountry)))
-            .replace("${COUNTRY_CODE}", asStringProperty(tryGet(ipiData::getCountryCode)))
-            .replace("${COUNTRY_CODE3}", asStringProperty(tryGet(ipiData::getCountryCode3)))
-            .replace("${REGION}", asStringProperty(tryGet(ipiData::getRegion)))
-            .replace("${STATE}", asStringProperty(tryGet(ipiData::getState)))
-            .replace("${TOWN}", asStringProperty(tryGet(ipiData::getTown)))
-            .replace("${LATITUDE}", asFloatProperty(tryGet(ipiData::getLatitude)))
-            .replace("${LONGITUDE}", asFloatProperty(tryGet(ipiData::getLongitude)))
-            .replace("${AREAS}", asWktStringProperty(tryGet(ipiData::getAreas)))
+            .replace("${REGISTERED_NAME}", escape(asStringProperty(tryGet(ipiData::getRegisteredName))))
+            .replace("${REGISTERED_OWNER}", escape(asStringProperty(tryGet(ipiData::getRegisteredOwner))))
+            .replace("${REGISTERED_COUNTRY}", escape(asStringProperty(tryGet(ipiData::getRegisteredCountry))))
+            .replace("${IP_RANGE_START}", escape(asIPAddressProperty(tryGet(ipiData::getIpRangeStart))))
+            .replace("${IP_RANGE_END}", escape(asIPAddressProperty(tryGet(ipiData::getIpRangeEnd))))
+            .replace("${COUNTRY}", escape(asStringProperty(tryGet(ipiData::getCountry))))
+            .replace("${COUNTRY_CODE}", escape(asStringProperty(tryGet(ipiData::getCountryCode))))
+            .replace("${COUNTRY_CODE3}", escape(asStringProperty(tryGet(ipiData::getCountryCode3))))
+            .replace("${REGION}", escape(asStringProperty(tryGet(ipiData::getRegion))))
+            .replace("${STATE}", escape(asStringProperty(tryGet(ipiData::getState))))
+            .replace("${TOWN}", escape(asStringProperty(tryGet(ipiData::getTown))))
+            .replace("${LATITUDE}", escape(asFloatProperty(tryGet(ipiData::getLatitude))))
+            .replace("${LONGITUDE}", escape(asFloatProperty(tryGet(ipiData::getLongitude))))
+            .replace("${AREAS}", escape(asWktStringProperty(tryGet(ipiData::getAreas))))
             .replace("${AREAS_JS}", escapeForJs(asWktStringProperty(tryGet(ipiData::getAreas))))
-            .replace("${ACCURACY_RADIUS}", asIntegerProperty(tryGet(ipiData::getAccuracyRadiusMin)))
-            .replace("${TIME_ZONE_OFFSET}", asIntegerProperty(tryGet(ipiData::getTimeZoneOffset)))
+            .replace("${ACCURACY_RADIUS}", escape(asIntegerProperty(tryGet(ipiData::getAccuracyRadiusMin))))
+            .replace("${TIME_ZONE_OFFSET}", escape(asIntegerProperty(tryGet(ipiData::getTimeZoneOffset))))
             // The example cannot tell whether its Resource Key is free, so the
             // page always says where to contact us.
             .replace("${CONTACT_MESSAGE}", HtmlContentHelper.getContactMessage(
@@ -238,12 +239,12 @@ public class GettingStartedWebCloudMixed extends HttpServlet {
             .replace("${FIND_OUT_MORE}", FindOutMore.html(EXAMPLE_TAG,
                     FindOutMore.CLOUD_REPOSITORIES))
             .replace("${EVIDENCE_ROWS}", buildEvidenceRows(flowData))
-            .replace("${LocationConfidence}", asStringProperty(tryGet(ipiData::getLocationConfidence)))
-            .replace("${ConnectionType}", asStringProperty(tryGet(ipiData::getConnectionType)))
-            .replace("${HumanProbability}", asIntegerProperty(tryGet(ipiData::getHumanProbability)))
-            .replace("${HardwareDiversity}", asIntegerProperty(tryGet(ipiData::getHardwareDiversity)))
-            .replace("${BrowserDiversity}", asIntegerProperty(tryGet(ipiData::getBrowserDiversity)))
-            .replace("${PlatformDiversity}", asIntegerProperty(tryGet(ipiData::getPlatformDiversity)));
+            .replace("${LocationConfidence}", escape(asStringProperty(tryGet(ipiData::getLocationConfidence))))
+            .replace("${ConnectionType}", escape(asStringProperty(tryGet(ipiData::getConnectionType))))
+            .replace("${HumanProbability}", escape(asIntegerProperty(tryGet(ipiData::getHumanProbability))))
+            .replace("${HardwareDiversity}", escape(asIntegerProperty(tryGet(ipiData::getHardwareDiversity))))
+            .replace("${BrowserDiversity}", escape(asIntegerProperty(tryGet(ipiData::getBrowserDiversity))))
+            .replace("${PlatformDiversity}", escape(asIntegerProperty(tryGet(ipiData::getPlatformDiversity))));
     }
 
     private String buildEvidenceRows(FlowData flowData) {
@@ -264,11 +265,11 @@ public class GettingStartedWebCloudMixed extends HttpServlet {
 
             boolean wasUsed = engine != null && engine.getEvidenceKeyFilter().include(key);
             String cssClass = wasUsed ? "lightgreen" : "lightyellow";
-            String keyDisplay = wasUsed ? "<b>" + key + "</b>" : key;
+            String keyDisplay = wasUsed ? "<b>" + escape(key) + "</b>" : escape(key);
 
             evidenceRows.append(String.format(
                 "<tr class=\"%s\"><td>%s</td><td>%s</td></tr>",
-                cssClass, keyDisplay, valueStr));
+                cssClass, keyDisplay, escape(valueStr)));
         }
 
         return evidenceRows.toString();

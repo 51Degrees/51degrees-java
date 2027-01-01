@@ -77,6 +77,7 @@ import static fiftyone.common.testhelpers.LogbackHelper.configureLogback;
 import static fiftyone.ipintelligence.examples.shared.DataFileHelper.LITE_DATA_FILE_REL_PATH;
 import static fiftyone.ipintelligence.examples.shared.DataFileHelper.IPI_PATH_VARIABLE;
 import static fiftyone.ipintelligence.examples.shared.PropertyHelper.*;
+import static fiftyone.ipintelligence.examples.web.HtmlContentHelper.escape;
 import static fiftyone.pipeline.util.FileFinder.getFilePath;
 
 /**
@@ -210,7 +211,7 @@ public class GettingStartedWebMixed extends HttpServlet {
             flowData.getPipeline().getElement(IPIntelligenceOnPremiseEngine.class);
         return template
             .replace("${DATA_FILE_WARNING}", HtmlContentHelper.getDataFileAgeWarning(flowData))
-            .replace("${INPUT_IP_ADDRESS}", inputIp != null ? inputIp : "")
+            .replace("${INPUT_IP_ADDRESS}", inputIp != null ? escape(inputIp) : "")
             // Device Detection properties
             .replace("${HARDWARE_VENDOR}", value(ddEngine, "HardwareVendor", deviceData::getHardwareVendor))
             .replace("${HARDWARE_NAME}", value(ddEngine, "HardwareName", deviceData::getHardwareName))
@@ -222,7 +223,7 @@ public class GettingStartedWebMixed extends HttpServlet {
             .replace("${SCREEN_WIDTH}", value(ddEngine, "ScreenPixelsWidth", deviceData::getScreenPixelsWidth))
             .replace("${SCREEN_HEIGHT}", value(ddEngine, "ScreenPixelsHeight", deviceData::getScreenPixelsHeight))
             // DeviceId is a match metric, which every data file gives.
-            .replace("${DEVICE_ID}", asString(tryGet(deviceData::getDeviceId)))
+            .replace("${DEVICE_ID}", escape(asString(tryGet(deviceData::getDeviceId))))
             // IP Intelligence properties
             .replace("${REGISTERED_NAME}", value(ipiEngine, "RegisteredName", ipiData::getRegisteredName))
             .replace("${REGISTERED_OWNER}", value(ipiEngine, "RegisteredOwner", ipiData::getRegisteredOwner))
@@ -271,7 +272,7 @@ public class GettingStartedWebMixed extends HttpServlet {
                                 String property,
                                 Supplier<AspectPropertyValue<?>> value) {
         return DataFileHelper.hasProperty(engine, property) ?
-                asString(value.get()) :
+                escape(asString(value.get())) :
                 DataFileHelper.NEEDS_ENTERPRISE;
     }
 
@@ -283,7 +284,7 @@ public class GettingStartedWebMixed extends HttpServlet {
                                 String property,
                                 Supplier<AspectPropertyValue<?>> value) {
         return hasProperty(engine, property) ?
-                asString(value.get()) :
+                escape(asString(value.get())) :
                 DataFileHelper.NEEDS_ENTERPRISE;
     }
 
@@ -331,7 +332,7 @@ public class GettingStartedWebMixed extends HttpServlet {
                 "<tr class=\"c-eg-table__row %s\">" +
                     "<td class=\"c-eg-table__cell c-eg-table__cell--key\">%s</td>" +
                     "<td class=\"c-eg-table__cell\">%s</td></tr>",
-                rowClass, key, valueStr));
+                rowClass, escape(key), escape(valueStr)));
         }
 
         return evidenceRows.toString();
