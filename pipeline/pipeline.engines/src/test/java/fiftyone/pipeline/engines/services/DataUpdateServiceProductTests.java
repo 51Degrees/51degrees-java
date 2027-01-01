@@ -637,7 +637,8 @@ public class DataUpdateServiceProductTests {
 
     /**
      * A product parameter with no value in the data update URL names no
-     * product, so the product needed is chosen from a 300 and added.
+     * product, so the product needed is chosen from a 300 and takes its
+     * place.
      */
     @Test
     public void EmptyProductInTheUrl_IsNotAConfiguredProduct() {
@@ -655,8 +656,8 @@ public class DataUpdateServiceProductTests {
         assertEquals(logged(), AutoUpdateStatus.AUTO_UPDATE_SUCCESS, status);
         verify(engine).refreshData(any(), eq(TAC_DATA));
         assertEquals(requests.toString(), 2, requests.size());
-        assertEquals("Product=&" + FIRST_QUERY + "&Product=V4TAC",
-            requests.get(1));
+        assertEquals("Product=&" + FIRST_QUERY, requests.get(0));
+        assertEquals(FIRST_QUERY + "&Product=V4TAC", requests.get(1));
     }
 
     /**
