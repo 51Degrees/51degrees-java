@@ -53,6 +53,9 @@ public interface FlowData extends AutoCloseable {
      * Close the Element Data that needs it and give pooled Element Data back
      * to its pool. It throws no checked exception, so a try-with-resources
      * block needs no catch for it.
+     * <p>
+     * Keeping a reference to Element Data after this Flow Data is closed is
+     * not supported. Read the values needed before closing it.
      * @throws fiftyone.pipeline.core.exceptions.CloseException if closing
      * Element Data threw a checked exception, which is the cause
      */

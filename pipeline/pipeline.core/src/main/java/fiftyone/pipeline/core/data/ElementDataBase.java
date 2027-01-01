@@ -58,6 +58,10 @@ import java.util.TreeMap;
  * {@link #asKeyMap()} or a map it returned, fails with an
  * {@link IllegalStateException}. A closed instance is never given to another
  * request, so a kept reference never shows another request's values.
+ * <p>
+ * Keeping a reference to Element Data after the Flow Data that holds it is
+ * closed is not supported. Read the values needed before closing the Flow
+ * Data.
  * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/thread-safety.md#element-data">Specification</a>
  * @see <a href="https://github.com/51Degrees/specifications/blob/d79bbe3b2aef86273570742f6b660f29bfe72816/pipeline-specification/features/resource-cleanup.md#reusing-element-data">Reusing Element Data</a>
  */
