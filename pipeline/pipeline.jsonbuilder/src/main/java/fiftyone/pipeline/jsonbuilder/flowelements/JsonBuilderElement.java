@@ -333,22 +333,22 @@ public class JsonBuilderElement
                 // If the value is a list of complex types then
                 // recursively call this method for each instance
                 // in the list.
-                if (propertyValue instanceof List &&
-                    ((List<?>) propertyValue).size() > 0 &&
-                    ElementData.class.isAssignableFrom(((List<?>) propertyValue).get(0).getClass())) {
+                // The first item that is not null gives the type of the
+                // items, and a null item is written as null.
+                Object firstItem = propertyValue instanceof List ?
+                    firstNotNull((List<?>) propertyValue) : null;
+                if (firstItem instanceof ElementData) {
                     List<?> elementDatas = (List<?>) propertyValue;
                     List<Object> results = new ArrayList<>();
                     for (Object elementData : elementDatas) {
-                        results.add(getValues(
+                        results.add(elementData == null ? null : getValues(
                             dataPath + "." + value.getKey().toLowerCase(Locale.ROOT),
                             ((ElementData) elementData).asKeyMap(),
                             config));
                     }
                     propertyValue = results;
                 }
-                else if (propertyValue instanceof List &&
-                    ((List<?>) propertyValue).size() > 0 &&
-                    ((List<?>) propertyValue).get(0) instanceof IWeightedValue<?>) {
+                else if (firstItem instanceof IWeightedValue<?>) {
                     propertyValue = getWeightedValues((List<?>) propertyValue);
                 }
 
@@ -371,6 +371,15 @@ public class JsonBuilderElement
         return values;
     }
 
+    private static Object firstNotNull(List<?> items) {
+        for (Object item : items) {
+            if (item != null) {
+                return item;
+            }
+        }
+        return null;
+    }
+
     /**
      * Weighted values as objects with the lower-case keys rawweighting and
      * value, as the weighted values page of the specification shows, and also
@@ -382,6 +391,10 @@ public class JsonBuilderElement
     private static List<Object> getWeightedValues(List<?> weightedValues) {
         List<Object> results = new ArrayList<>();
         for (Object item : weightedValues) {
+            if (item == null) {
+                results.add(null);
+                continue;
+            }
             IWeightedValue<?> weighted = (IWeightedValue<?>) item;
             Map<String, Object> result = new LinkedHashMap<>();
             result.put(RAW_WEIGHTING_KEY, weighted.getRawWeighting());
