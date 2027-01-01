@@ -1544,6 +1544,53 @@ public class CloudRequestEngineLicenseKeyTests {
         }
     }
 
+    /**
+     * The message of a 429 has the value of its Retry-After header, in any
+     * letter case, and ends as the other messages do where there is none.
+     */
+    @Test
+    public void Process_TooManyRequests_MessageHasRetryAfter()
+        throws Exception {
+        String date = "Fri, 31 Dec 1999 23:59:59 GMT";
+        cloud.dataStatus = 429;
+        for (String answer : new String[] {
+                "{\"errors\":[\"Too many\"]}", "not json", "" }) {
+            cloud.dataResponse = answer;
+            cloud.headers = new HashMap<>();
+            cloud.headers.put(null, Arrays.asList("HTTP/1.1 429"));
+            String without = messageWith(ESCAPED_KEY, "sealed");
+            assertFalse(without.contains("Retry-After"), without);
+
+            for (String name : new String[] { "Retry-After", "retry-after" }) {
+                cloud.headers.put(name, Arrays.asList(date));
+                assertEquals(
+                    without + " (Retry-After: " + date + ")",
+                    messageWith(ESCAPED_KEY, "sealed"));
+                cloud.headers.remove(name);
+            }
+
+            StringBuilder longer = new StringBuilder();
+            for (int i = 0; i < 65; i++) {
+                longer.append('1');
+            }
+            for (String value : new String[] {
+                    "", longer.toString(), "1\u001b[31m" }) {
+                cloud.headers.put("Retry-After", Arrays.asList(value));
+                assertEquals(without, messageWith(ESCAPED_KEY, "sealed"));
+            }
+        }
+        cloud.dataResponse = "{\"errors\":[\"One\",\"Two\"]}";
+        cloud.headers = Collections.singletonMap(
+            "Retry-After", Arrays.asList("120"));
+        Throwable[] errors =
+            failureWith(ESCAPED_KEY, "sealed").getSuppressed();
+        assertEquals(2, errors.length);
+        for (Throwable error : errors) {
+            assertTrue(error.getMessage().endsWith(" (Retry-After: 120)"),
+                error.getMessage());
+        }
+    }
+
     /** A key with a quote mark is hidden in text that isn't JSON. */
     @Test
     public void Process_KeyHasAQuoteMark_Hidden() throws Exception {
