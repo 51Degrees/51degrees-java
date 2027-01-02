@@ -143,9 +143,9 @@ closed when the request ends, so work that outlives the request must not keep
 it either. A Flow Data is not safe to use from several threads at once, and an
 application that shares one across threads is responsible for any locking.
 
-Keeping a reference to Element Data, such as the `DeviceData` from
-`flowData.get(DeviceData.class)`, after the Flow Data that holds it is closed
-is not supported. Read the values you need before the Flow Data is closed.
+Keeping a reference to Element Data, such as the `StarSignData` in the example
+below, after the Flow Data that holds it is closed is not supported. Read the
+values you need before the Flow Data is closed.
 
 This controller, based on the
 [clientside-element-mvc](https://github.com/51Degrees/51degrees-java/tree/main/pipeline/pipeline.developer-examples/pipeline.developer-examples.clientside-element-mvc)
