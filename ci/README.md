@@ -147,6 +147,12 @@ repositories used to do for one package tree each.
   fetches a file the scripts read themselves, such as a package's list of
   versions, and asks again when Maven Central refuses. Their Pester 5 tests are
   [maven.Tests.ps1](maven.Tests.ps1).
+- [selenium-tests.ps1](selenium-tests.ps1) defines `Get-SeleniumTests`, which
+  clones the shared Selenium contract tests for
+  [run-integration-tests.ps1](run-integration-tests.ps1). It tries again after
+  any failure git reports, but not for a branch that isn't there. Its Pester 5
+  tests are
+  [selenium-tests.Tests.ps1](selenium-tests.Tests.ps1).
 - [publish-package.ps1](publish-package.ps1) uploads the one publishing
   bundle, then pushes every package's tag in one atomic push, so a publish
   that stops leaves every package tagged or none, and then makes one GitHub
