@@ -23,6 +23,8 @@
 package fiftyone.pipeline.cloudrequestengine.flowelements;
 
 import fiftyone.pipeline.cloudrequestengine.data.CloudPassThroughData;
+import fiftyone.pipeline.core.configuration.ElementOptions;
+import fiftyone.pipeline.core.configuration.PipelineOptions;
 import fiftyone.pipeline.core.data.EvidenceKeyFilter;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.data.types.JavaScript;
@@ -213,6 +215,41 @@ public class CloudPassThroughEngineTests extends CloudRequestEngineTestsBase {
             assertEquals(String.format(CloudPassThroughEngine.NOT_RETURNED,
                 "SomeCheckJavaScript", "browserderived"),
                 value.getNoValueMessage());
+        }
+    }
+
+    /**
+     * A configuration file names the builder in full and gives the part of
+     * the response as the Data Key.
+     */
+    @Test
+    public void builtFromConfiguration_ReadsItsPart() throws Exception {
+        configureMockedClient();
+        ElementOptions request = new ElementOptions();
+        request.builderName = "CloudRequestEngineBuilder";
+        request.buildParameters.put("ResourceKey", "resourcekey");
+        ElementOptions part = new ElementOptions();
+        part.builderName = CloudPassThroughEngineBuilder.class.getName();
+        part.buildParameters.put("ElementDataKey", "FODid");
+        PipelineOptions options = new PipelineOptions();
+        options.elements.add(request);
+        options.elements.add(part);
+
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+                .addElementBuilder(
+                    new CloudRequestEngineBuilder(loggerFactory, httpClient))
+                .buildFromConfiguration(options);
+             FlowData data = pipeline.createFlowData()) {
+            data.process();
+
+            CloudPassThroughEngine fodid =
+                pipeline.getElement(CloudPassThroughEngine.class);
+            assertEquals("fodid", fodid.getElementDataKey());
+            AspectPropertyValue<?> did = (AspectPropertyValue<?>)
+                data.get(fodid.getTypedDataKey()).get("idprobglobal");
+            assertTrue(did.getNoValueMessage().contains(
+                "browser test answers have not come back"),
+                did.getNoValueMessage());
         }
     }
 

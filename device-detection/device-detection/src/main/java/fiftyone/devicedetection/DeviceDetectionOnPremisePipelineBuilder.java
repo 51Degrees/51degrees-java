@@ -535,7 +535,7 @@ public class DeviceDetectionOnPremisePipelineBuilder
         builder.setPerformanceProfile(performanceProfile);
 
         // Configure the concurrency
-        if (concurrency > 1) {
+        if (concurrency > 0) {
             builder.setConcurrency(concurrency);
         }
         // Configure difference

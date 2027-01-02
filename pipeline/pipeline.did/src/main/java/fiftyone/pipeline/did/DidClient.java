@@ -1348,8 +1348,8 @@ public final class DidClient {
         FodIdParseResult read = FodId.tryFromBase64(fodId);
         if (read.isSuccess() == false) {
             throw new IllegalArgumentException(
-                "The value does not read as a 51Did: " + read.getStatus()
-                + ".");
+                "The value does not read as a 51Did: "
+                + read.describeStatus() + ".");
         }
     }
 

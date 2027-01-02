@@ -56,7 +56,8 @@ import static fiftyone.pipeline.util.StringManipulation.stringJoin;
  * Gives the HumanConfidence and HumanConfidenceSource Properties of the
  * {@code derived} Element Data from the Cloud Request Engine's JSON call,
  * and redeems a sealed Human Confidence result through that call. Add it to
- * the Pipeline after the Cloud Request Engine it is given.
+ * the Pipeline after the Cloud Request Engine it is given, or the one it
+ * finds there.
  * <p>
  * The Derived Property Element writes the same {@code derived} Element
  * Data. Where the Pipeline has one, add this element after it. This
@@ -234,7 +235,10 @@ public class HumanConfidenceElement
     private static final List<String> HUMAN_CONFIDENCE_VALUES =
         Arrays.asList("High", "Medium", "Low");
 
-    private final CloudRequestEngine requestEngine;
+    private final CloudRequestEngine givenRequestEngine;
+
+    /** Whether to read the Cloud Request Engine in the Pipeline. */
+    private final boolean findRequestEngine;
 
     /**
      * The two Properties, made on the first call to {@link #getProperties()}
@@ -251,14 +255,31 @@ public class HumanConfidenceElement
             String.CASE_INSENSITIVE_ORDER);
 
     /**
+     * An element that reads the JSON call of the Cloud Request Engine in the
+     * Pipeline of each Flow Data. That engine comes before this element, and
+     * is the only one in the Pipeline.
+     * @param logger the logger
+     */
+    public HumanConfidenceElement(Logger logger) {
+        this(logger, null, true);
+    }
+
+    /**
      * @param logger        the logger
      * @param requestEngine the Cloud Request Engine whose JSON call this
      *                      element reads, which comes before this element
      *                      in the Pipeline, or null where there is none
      */
     public HumanConfidenceElement(
-        final Logger logger,
+        Logger logger,
         CloudRequestEngine requestEngine) {
+        this(logger, requestEngine, false);
+    }
+
+    private HumanConfidenceElement(
+        final Logger logger,
+        CloudRequestEngine requestEngine,
+        boolean findRequestEngine) {
         super(logger, new ElementDataFactory<ElementData>() {
             @Override
             public ElementData create(
@@ -267,7 +288,19 @@ public class HumanConfidenceElement
                 return new Data(logger, flowData);
             }
         });
-        this.requestEngine = requestEngine;
+        this.givenRequestEngine = requestEngine;
+        this.findRequestEngine = findRequestEngine;
+    }
+
+    /**
+     * The Cloud Request Engine this element was given, or the one in the
+     * Flow Data's Pipeline where it is to find it, or null where there is
+     * none.
+     */
+    private CloudRequestEngine requestEngine(FlowData data) {
+        return findRequestEngine ?
+            data.getPipeline().getElement(CloudRequestEngine.class) :
+            givenRequestEngine;
     }
 
     @Override
@@ -287,7 +320,7 @@ public class HumanConfidenceElement
                 new AspectPropertyValueDefault<>(NOT_REDEEMED_VALUE));
             AspectPropertyValue<String> source =
                 new AspectPropertyValueDefault<>();
-            source.setNoValueMessage(sealedAnswerReason());
+            source.setNoValueMessage(sealedAnswerReason(data));
             result.put(HUMAN_CONFIDENCE_SOURCE, source);
             return;
         }
@@ -301,13 +334,13 @@ public class HumanConfidenceElement
                 new AspectPropertyValueDefault<>(NOT_REDEEMED_VALUE));
             AspectPropertyValue<String> source =
                 new AspectPropertyValueDefault<>();
-            source.setNoValueMessage(sealedAnswerReason());
+            source.setNoValueMessage(sealedAnswerReason(data));
             putUnlessWritten(result, HUMAN_CONFIDENCE_SOURCE, source);
         } else {
             putUnlessWritten(result, HUMAN_CONFIDENCE,
-                humanConfidenceFromResponse(derived));
+                humanConfidenceFromResponse(data, derived));
             putUnlessWritten(result, HUMAN_CONFIDENCE_SOURCE,
-                fromResponse(derived, HUMAN_CONFIDENCE_SOURCE));
+                fromResponse(data, derived, HUMAN_CONFIDENCE_SOURCE));
         }
     }
 
@@ -394,7 +427,8 @@ public class HumanConfidenceElement
      * redeemed. Such a request can't redeem it, and the cloud seals the
      * answer where the call has no License Key valid for Human Confidence.
      */
-    private String sealedAnswerReason() {
+    private String sealedAnswerReason(FlowData data) {
+        CloudRequestEngine requestEngine = requestEngine(data);
         if (requestEngine instanceof CloudRequestEngineDefault == false) {
             return SEALED_NOTHING_REDEEMS;
         }
@@ -419,10 +453,10 @@ public class HumanConfidenceElement
 
     /**
      * Whether this element was given a Cloud Request Engine and the
-     * Pipeline holds it.
+     * Pipeline holds it, or found one there.
      */
     private boolean hasRequestEngine(FlowData data) {
-        return hasRequestEngine(data, requestEngine);
+        return hasRequestEngine(data, requestEngine(data));
     }
 
     private static boolean hasRequestEngine(
@@ -517,7 +551,7 @@ public class HumanConfidenceElement
      * no request, and where the request failed.
      */
     private JSONObject derived(FlowData data) {
-        JSONObject response = answer(data, requestEngine).response;
+        JSONObject response = answer(data, requestEngine(data)).response;
         if (response == null) {
             return null;
         }
@@ -541,6 +575,7 @@ public class HumanConfidenceElement
     private void putRedemption(FlowData data, ElementData result) {
         // The answer is always read, so a failed request is recorded once
         // whatever the reason the sealed result was not redeemed.
+        CloudRequestEngine requestEngine = requestEngine(data);
         Answer answer = answer(data, requestEngine);
         String reason = notRedeemedReason(data, requestEngine, answer);
         if (reason == null) {
@@ -682,9 +717,10 @@ public class HumanConfidenceElement
      * no value and the reason for a Property the response leaves out.
      */
     private AspectPropertyValue<String> humanConfidenceFromResponse(
+        FlowData data,
         JSONObject derived) {
         AspectPropertyValue<String> value =
-            fromResponse(derived, HUMAN_CONFIDENCE);
+            fromResponse(data, derived, HUMAN_CONFIDENCE);
         if (value.hasValue()) {
             Object raw =
                 derived.get(keyIgnoringCase(derived, HUMAN_CONFIDENCE));
@@ -692,7 +728,8 @@ public class HumanConfidenceElement
                 canonicalLevel((String) raw) : null;
             if (level == null) {
                 value = new AspectPropertyValueDefault<>();
-                value.setNoValueMessage(missingReason(HUMAN_CONFIDENCE));
+                value.setNoValueMessage(
+                    missingReason(data, HUMAN_CONFIDENCE));
             } else {
                 value = new AspectPropertyValueDefault<>(level);
             }
@@ -707,6 +744,7 @@ public class HumanConfidenceElement
      * reason of this element's where there is no response.
      */
     private AspectPropertyValue<String> fromResponse(
+        FlowData data,
         JSONObject derived,
         String name) {
         AspectPropertyValue<String> value = new AspectPropertyValueDefault<>();
@@ -716,7 +754,7 @@ public class HumanConfidenceElement
         }
         String key = keyIgnoringCase(derived, name);
         if (key == null) {
-            value.setNoValueMessage(missingReason(name));
+            value.setNoValueMessage(missingReason(data, name));
         } else if (derived.isNull(key)) {
             String reason = member(derived, name + "nullreason");
             value.setNoValueMessage(reason == null ? NULL_NO_REASON : reason);
@@ -732,9 +770,9 @@ public class HumanConfidenceElement
      * engine's response leaves out. See
      * https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/properties.md#missing-properties
      */
-    private String missingReason(String name) {
+    private String missingReason(FlowData data, String name) {
         Map<String, AccessiblePropertyMetaData.ProductMetaData> products =
-            requestEngine.getPublicProperties();
+            requestEngine(data).getPublicProperties();
         String message = String.format(
             MissingPropertyMessages.PREFIX, name, ELEMENT_DATA_KEY);
         if (products == null) {

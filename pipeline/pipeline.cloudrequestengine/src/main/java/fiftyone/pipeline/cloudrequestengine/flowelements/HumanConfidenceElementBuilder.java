@@ -22,18 +22,24 @@
 
 package fiftyone.pipeline.cloudrequestengine.flowelements;
 
+import fiftyone.pipeline.annotations.DefaultValue;
 import org.slf4j.ILoggerFactory;
+import org.slf4j.Logger;
 
 /**
  * Builds a {@link HumanConfidenceElement}, which gives the HumanConfidence
  * and HumanConfidenceSource Properties from the Cloud Request Engine it is
- * given.
+ * given, or from the one in its Pipeline. A configuration file names this
+ * builder by its full class name and sets {@code FindRequestEngine} to
+ * {@code true}.
  */
 public class HumanConfidenceElementBuilder {
 
     private final ILoggerFactory loggerFactory;
 
     private CloudRequestEngine requestEngine;
+
+    private boolean findRequestEngine = false;
 
     /**
      * @param loggerFactory makes the element's logger
@@ -55,11 +61,27 @@ public class HumanConfidenceElementBuilder {
     }
 
     /**
+     * Sets whether the element reads the Cloud Request Engine it finds in
+     * its Pipeline, where {@link #setRequestEngine(CloudRequestEngine)} gives
+     * it none. The engine comes before the element in the Pipeline, and is
+     * the only one there.
+     * @param find true to find the engine in the Pipeline
+     * @return this builder
+     */
+    @DefaultValue(booleanValue = false)
+    public HumanConfidenceElementBuilder setFindRequestEngine(boolean find) {
+        this.findRequestEngine = find;
+        return this;
+    }
+
+    /**
      * @return a new element
      */
     public HumanConfidenceElement build() {
-        return new HumanConfidenceElement(
-            loggerFactory.getLogger(HumanConfidenceElement.class.getName()),
-            requestEngine);
+        Logger logger =
+            loggerFactory.getLogger(HumanConfidenceElement.class.getName());
+        return requestEngine == null && findRequestEngine ?
+            new HumanConfidenceElement(logger) :
+            new HumanConfidenceElement(logger, requestEngine);
     }
 }

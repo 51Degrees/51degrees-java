@@ -102,6 +102,14 @@ public class OnPremisePerformanceProfileTests {
         }
     }
 
+    /** A concurrency of 1 reaches the engine like any other. */
+    @Test
+    public void build_ConcurrencyOfOne_EngineIsGivenOne() throws Exception {
+        try (Pipeline pipeline = builder().setConcurrency(1).build()) {
+            assertEquals(1, configOf(pipeline).getConcurrency());
+        }
+    }
+
     /**
      * A pipeline builder with the profile and the concurrency left at their
      * defaults. Data updates and usage sharing are switched off, so that

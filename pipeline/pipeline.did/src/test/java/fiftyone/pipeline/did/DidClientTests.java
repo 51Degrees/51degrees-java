@@ -3275,6 +3275,26 @@ public class DidClientTests {
     }
 
     @Test
+    public void verifyAndRedeem_UnknownPayloadVersionIsNamed()
+            throws Exception {
+        byte[] payload = canonicalPayload();
+        payload[FodId.FLAGS_OFFSET] |= 2 << 4;
+        String versionTwo = key2.signedOwidAt(payload, WEEK2).asBase64();
+
+        for (IllegalArgumentException error : Arrays.asList(
+                failure(IllegalArgumentException.class,
+                    client.verify(versionTwo)),
+                failure(IllegalArgumentException.class,
+                    client.redeem(versionTwo, "sealed", "abc")))) {
+            assertEquals(
+                "The value does not read as a 51Did: "
+                    + "UNSUPPORTED_PAYLOAD_VERSION, payload version 2.",
+                error.getMessage());
+        }
+        assertEquals(0, transport.requests.size());
+    }
+
+    @Test
     public void redeem_MalformedStringIsRefusedBeforeTransport()
             throws Exception {
         String tooShort = key2.signedOwidAt(

@@ -24,6 +24,7 @@ package fiftyone.pipeline.core.configuration;
 
 import fiftyone.pipeline.annotations.AlternateName;
 import fiftyone.pipeline.annotations.ElementBuilder;
+import fiftyone.pipeline.annotations.RepeatableOption;
 import fiftyone.pipeline.core.flowelements.FlowElement;
 
 import jakarta.xml.bind.annotation.XmlElement;
@@ -70,6 +71,9 @@ public class ElementOptions {
      * 3. Matching on an {@link AlternateName}. e.g. a key value of
      * 'AutoUpdates' would match to 'setAutoUpdateEnabled' if that method was
      * also annotated with '@AlternateName("AutoUpdates")'.
+     * Where a file gives a name more than once, the value here is the last
+     * one. A method annotated with {@link RepeatableOption} is called with
+     * each of them.
      */
     @XmlElement(name = "BuildParameters")
     @XmlJavaTypeAdapter(MapAdapter.class)
