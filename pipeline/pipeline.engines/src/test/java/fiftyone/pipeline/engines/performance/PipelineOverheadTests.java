@@ -160,8 +160,8 @@ public class PipelineOverheadTests {
 
     /**
      * Fails when the median round is not below the limit. The message lists
-     * every round, because the build log shows only the message, and the
-     * rounds tell a runner slow for the whole test from a slow round or two.
+     * every round, so a failure shows them by itself. They tell a runner
+     * slow for the whole test from a slow round or two.
      */
     private void assertBelowLimit(double[] rounds) {
         assertTrue(
@@ -202,6 +202,10 @@ public class PipelineOverheadTests {
     public void PipelineOverhead_NoCache() throws Exception {
         double[] rounds = measureRounds("PipelineOverhead_NoCache",
             () -> processOnce(null));
+
+        // The engine ran in every call.
+        assertEquals((WarmUpRounds + MeasuredRounds) * Iterations,
+            engine.getProcessCount());
         assertBelowLimit(rounds);
     }
 
@@ -264,6 +268,9 @@ public class PipelineOverheadTests {
         }
         logger.info("Process cost {}", engine.getProcessCost());
         logger.info("Times were {}", stringJoin(times, ","));
+
+        // The engine ran in every call.
+        assertEquals(threads * iterations, engine.getProcessCount());
         assertEquals(
             "Pipeline overhead per Process call was too high for " +
                 overran + " out of " + threads + "threads. Maximum permitted " +
