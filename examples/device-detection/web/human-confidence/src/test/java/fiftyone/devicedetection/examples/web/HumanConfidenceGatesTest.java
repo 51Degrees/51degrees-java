@@ -64,6 +64,7 @@ import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assume.assumeTrue;
 
 /**
  * Starts each Human Confidence gate example as its own process, as a person
@@ -1033,16 +1034,26 @@ public class HumanConfidenceGatesTest {
 
     /**
      * With nothing set the gate listens on its default port and serves. No
-     * visitor is checked here, so the cloud isn't called.
+     * visitor is checked here, so the cloud isn't called. It's skipped where
+     * something else has the port.
      */
     @Test
     public void ja4_WithNothingSet_StartsOnItsDefaultPort() throws Exception {
+        assumeTrue("Port 5151 is in use.", isFree(5151));
         startWith(HumanConfidenceJa4Gate.class, 5151,
                 Collections.<String, String>emptyMap());
         waitFor(HumanConfidenceJa4Gate.FIND_OUT_MORE);
         assertEquals(200, visit("/challenge").status);
         assertEquals(403, visit("/api/prices/1").status);
         assertNoUnhandledError();
+    }
+
+    private static boolean isFree(int port) {
+        try (ServerSocket socket = new ServerSocket(port)) {
+            return socket.isBound();
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     private static List<String[]> parseForm(String body)

@@ -30,6 +30,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetAddress;
@@ -37,9 +38,12 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.regex.Pattern;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -54,6 +58,14 @@ public class HumanConfidenceCloudTest {
      */
     private static final String RESOURCE_KEY = "standInResourceKey000000";
 
+    private static final String LICENSE_KEY = "standInLicenseKey";
+
+    private static final String LICENSE_KEY_MESSAGE =
+        "No " + HumanConfidenceCloud.LICENSE_KEY_VARIABLE + " set.";
+
+    /** What the example sent, each address with its body. */
+    private final Queue<String> sent = new ConcurrentLinkedQueue<>();
+
     private volatile String properties;
     private volatile String json;
     private HttpServer cloud;
@@ -63,12 +75,14 @@ public class HumanConfidenceCloudTest {
         cloud = HttpServer.create(
             new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         cloud.createContext("/", exchange -> {
+            ByteArrayOutputStream read = new ByteArrayOutputStream();
             try (InputStream body = exchange.getRequestBody()) {
                 byte[] buffer = new byte[4096];
-                while (body.read(buffer) >= 0) {
-                    // Read the whole request before answering.
+                for (int count; (count = body.read(buffer)) >= 0; ) {
+                    read.write(buffer, 0, count);
                 }
             }
+            sent.add(exchange.getRequestURI() + " " + read.toString("UTF-8"));
             String path = exchange.getRequestURI().getPath();
             String answer = path.endsWith("accessibleproperties") ? properties :
                 path.endsWith("evidencekeys") ? "[\"header.user-agent\"]" :
@@ -94,9 +108,13 @@ public class HumanConfidenceCloudTest {
             "\",\"Category\":\"Test\",\"DelayExecution\":false}";
     }
 
-    private String run() throws Exception {
+    private String run(String licenseKey) throws Exception {
         Map<String, String> environment = new HashMap<>();
         environment.put(KeyHelper.RESOURCE_KEY_VARIABLE, RESOURCE_KEY);
+        if (licenseKey != null) {
+            environment.put(
+                HumanConfidenceCloud.LICENSE_KEY_VARIABLE, licenseKey);
+        }
         environment.put("_51DEGREES_CLOUD_ENDPOINT", "http://" +
             cloud.getAddress().getHostString() + ":" +
             cloud.getAddress().getPort() + "/api/v4/");
@@ -109,7 +127,8 @@ public class HumanConfidenceCloudTest {
     }
 
     /**
-     * With a key that has both properties the example prints their values.
+     * With a key that has both properties, and a License Key, which it
+     * sends, the example prints their values.
      */
     @Test
     public void printsTheValues() throws Exception {
@@ -120,16 +139,21 @@ public class HumanConfidenceCloudTest {
         json = "{\"derived\":{\"humanconfidence\":\"High\"," +
             "\"humanconfidencesource\":\"Passive\"}}";
 
-        String output = run();
+        String output = run(LICENSE_KEY);
 
+        assertTrue(sent.toString(), sent.stream().anyMatch(
+            request -> request.contains(LICENSE_KEY)));
+        assertFalse(output, output.contains(LICENSE_KEY));
+        assertFalse(output, output.contains(LICENSE_KEY_MESSAGE));
         assertTrue(output, output.contains("\tHumanConfidence: High"));
         assertTrue(output, output.contains(
             "\tHumanConfidenceSource: Passive"));
     }
 
     /**
-     * With a key that has neither property the example prints the message
-     * that says why each has no value.
+     * With a key that has neither property, and no License Key, the example
+     * says it has none and prints the message that says why each property has
+     * no value.
      */
     @Test
     public void printsWhyThereIsNoValue() throws Exception {
@@ -137,8 +161,9 @@ public class HumanConfidenceCloudTest {
             "\"Properties\":[" + property("IsMobile", "Boolean") + "]}}}";
         json = "{\"device\":{\"ismobile\":false}}";
 
-        String output = run();
+        String output = run(null);
 
+        assertTrue(output, output.contains(LICENSE_KEY_MESSAGE));
         for (String name : new String[]{
             "HumanConfidence", "HumanConfidenceSource"}) {
             assertTrue(output, Pattern.compile("\t" + name +

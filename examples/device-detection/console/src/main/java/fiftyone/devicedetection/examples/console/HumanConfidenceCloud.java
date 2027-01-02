@@ -49,6 +49,12 @@ import static fiftyone.pipeline.util.FileFinder.getFilePath;
  * HumanConfidence and HumanConfidenceSource need a Pro or Bespoke Resource
  * Key. With a key that doesn't include them, each has no value, and the
  * example prints the message that says why.
+ * <p>
+ * They need a License Key as well, in _51DEGREES_LICENSE_KEY. It has to be
+ * valid for Human Confidence, as the same variable can hold the key for data
+ * files. With a Resource Key that includes HumanConfidence and no License Key,
+ * the cloud seals its answer, so HumanConfidence is Medium on every request
+ * and HumanConfidenceSource has no value.
  */
 public class HumanConfidenceCloud {
     /**
@@ -57,6 +63,12 @@ public class HumanConfidenceCloud {
      */
     private static final String EXAMPLE_TAG =
             "console-src-main-java-fiftyone-devicedetection-examples-console-humanconfidencecloud.java";
+
+    /**
+     * The name of the License Key's environment variable or Java system
+     * property.
+     */
+    static final String LICENSE_KEY_VARIABLE = "_51DEGREES_LICENSE_KEY";
 
     /**
      * The resource key can be supplied as an argument to this program, or
@@ -77,7 +89,14 @@ public class HumanConfidenceCloud {
                     FindOutMore.link("contact-us", EXAMPLE_TAG,
                             "no-resource-key"));
         } else {
-            run(resourceKey, System.out);
+            String licenseKey = KeyHelper.getNamedKey(LICENSE_KEY_VARIABLE);
+            if (licenseKey == null || licenseKey.trim().isEmpty()) {
+                licenseKey = null;
+                System.out.println("No " + LICENSE_KEY_VARIABLE + " set. " +
+                        "Without one, a Resource Key that includes " +
+                        "HumanConfidence always gives Medium.");
+            }
+            run(resourceKey, licenseKey, System.out);
         }
         FindOutMore.write(System.out, EXAMPLE_TAG,
                 FindOutMore.CLOUD_REPOSITORIES);
@@ -86,15 +105,21 @@ public class HumanConfidenceCloud {
     /**
      * Run the example
      * @param resourceKey a 51Degrees "resource key"
+     * @param licenseKey a 51Degrees License Key, which goes to the cloud
+     *                   service only, or null for none
      * @param output where to write the results
      */
-    public static void run(String resourceKey, PrintStream output) throws Exception {
+    public static void run(
+            String resourceKey,
+            String licenseKey,
+            PrintStream output) throws Exception {
         ILoggerFactory loggerFactory = LoggerFactory.getILoggerFactory();
 
         // The cloud request engine calls the cloud service, and the human
         // confidence element, which comes after it, reads the answer.
         CloudRequestEngine requestEngine = new CloudRequestEngineBuilder(loggerFactory)
                 .setResourceKey(resourceKey)
+                .setLicenseKey(licenseKey)
                 .build();
         HumanConfidenceElement humanConfidence =
                 new HumanConfidenceElementBuilder(loggerFactory)
@@ -135,7 +160,9 @@ public class HumanConfidenceCloud {
  * This example shows how to read HumanConfidence and HumanConfidenceSource from the 51Degrees
  * Cloud service with a Pipeline, and the message each one gives when it has no value.
  *
- * Both need a Pro or Bespoke Resource Key. You can
+ * Both need a Pro or Bespoke Resource Key, and a License Key in `_51DEGREES_LICENSE_KEY`. Without a
+ * License Key, and with a Resource Key that includes them, HumanConfidence is always Medium and
+ * HumanConfidenceSource has no value. You can
  * [create a Resource Key](https://51degrees.com/configure?utm_source=code&utm_medium=example&utm_campaign=51degrees-java&utm_content=console-src-main-java-fiftyone-devicedetection-examples-console-humanconfidencecloud.java&utm_term=header), or
  * [contact us](https://51degrees.com/contact-us?utm_source=code&utm_medium=example&utm_campaign=51degrees-java&utm_content=console-src-main-java-fiftyone-devicedetection-examples-console-humanconfidencecloud.java&utm_term=header)
  * about which key you need.
