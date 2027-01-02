@@ -27,6 +27,7 @@ import com.sun.net.httpserver.HttpContext;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpPrincipal;
 import com.sun.net.httpserver.HttpServer;
+import fiftyone.devicedetection.examples.shared.ExampleProcess;
 import org.json.JSONObject;
 import org.junit.After;
 import org.junit.Test;
@@ -45,6 +46,8 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -61,6 +64,7 @@ import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assume.assumeTrue;
 
 /**
  * Starts each Human Confidence gate example as its own process, as a person
@@ -256,6 +260,25 @@ public class HumanConfidenceGatesTest {
         try (ServerSocket free = new ServerSocket(0)) {
             port = free.getLocalPort();
         }
+        Map<String, String> settings = new HashMap<>();
+        settings.put("_51DEGREES_CLOUD_ENDPOINT", endpoint);
+        settings.put("_51DEGREES_LICENSE_KEY", LICENSE);
+        settings.put("_51DEGREES_RESOURCE_KEY", RESOURCE);
+        settings.put("_51DEGREES_EXAMPLE_HTTP_PORTS", Integer.toString(port));
+        for (int i = 0; i + 1 < more.length; i += 2) {
+            settings.put(more[i], more[i + 1]);
+        }
+        startWith(example, port, settings);
+    }
+
+    /**
+     * Starts the example as its own process and waits for it to listen.
+     * @param example the example's class
+     * @param port the port the example listens on
+     * @param settings the only 51Degrees environment variables it has
+     */
+    private void startWith(Class<?> example, int port,
+            Map<String, String> settings) throws Exception {
         ProcessBuilder builder = new ProcessBuilder(
                 new File(new File(System.getProperty("java.home"), "bin"),
                         "java").getPath(),
@@ -263,13 +286,7 @@ public class HumanConfidenceGatesTest {
                 example.getName());
         Map<String, String> env = builder.environment();
         env.keySet().removeIf(name -> name.startsWith("_51DEGREES_"));
-        env.put("_51DEGREES_CLOUD_ENDPOINT", endpoint);
-        env.put("_51DEGREES_LICENSE_KEY", LICENSE);
-        env.put("_51DEGREES_RESOURCE_KEY", RESOURCE);
-        env.put("_51DEGREES_EXAMPLE_HTTP_PORTS", Integer.toString(port));
-        for (int i = 0; i + 1 < more.length; i += 2) {
-            env.put(more[i], more[i + 1]);
-        }
+        env.putAll(settings);
         this.example = builder.start();
         follow(this.example.getInputStream(), output);
         follow(this.example.getErrorStream(), errors);
@@ -532,6 +549,30 @@ public class HumanConfidenceGatesTest {
         start(HumanConfidenceGate.class, UNREACHABLE);
         waitFor(HumanConfidenceGate.FIND_OUT_MORE);
         assertTagged();
+    }
+
+    /**
+     * With no Resource Key the gate names the variable to set, links to
+     * where a key is created, and ends with exit code 0.
+     */
+    @Test
+    public void gate_WithoutAResourceKey_SaysHowToGetOneAndEnds()
+            throws Exception {
+        ExampleProcess.Result result =
+                ExampleProcess.runWithoutKeys(HumanConfidenceGate.class);
+        String text = result.output;
+        assertEquals(text, 0, result.exitCode);
+        assertTrue(text, text.contains(
+                "Set the _51DEGREES_RESOURCE_KEY environment variable"));
+        String tags = "?utm_source=code&utm_medium=example"
+                + "&utm_campaign=51degrees-java&utm_content="
+                + "web-human-confidence-src-main-java-fiftyone-"
+                + "devicedetection-examples-web-humanconfidencegate.java"
+                + "&utm_term=no-resource-key";
+        assertTrue(text, text.contains("https://51degrees.com/configure" + tags));
+        assertTrue(text, text.contains("https://51degrees.com/contact-us" + tags));
+        assertFalse(text, text.contains("Open http://localhost:"));
+        assertTrue(text, text.trim().endsWith(HumanConfidenceGate.FIND_OUT_MORE));
     }
 
     private void assertTagged() {
@@ -989,6 +1030,30 @@ public class HumanConfidenceGatesTest {
         startJa4(UNREACHABLE);
         waitFor(HumanConfidenceJa4Gate.FIND_OUT_MORE);
         assertTagged();
+    }
+
+    /**
+     * With nothing set the gate listens on its default port and serves. No
+     * visitor is checked here, so the cloud isn't called. It's skipped where
+     * something else has the port.
+     */
+    @Test
+    public void ja4_WithNothingSet_StartsOnItsDefaultPort() throws Exception {
+        assumeTrue("Port 5151 is in use.", isFree(5151));
+        startWith(HumanConfidenceJa4Gate.class, 5151,
+                Collections.<String, String>emptyMap());
+        waitFor(HumanConfidenceJa4Gate.FIND_OUT_MORE);
+        assertEquals(200, visit("/challenge").status);
+        assertEquals(403, visit("/api/prices/1").status);
+        assertNoUnhandledError();
+    }
+
+    private static boolean isFree(int port) {
+        try (ServerSocket socket = new ServerSocket(port)) {
+            return socket.isBound();
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     private static List<String[]> parseForm(String body)

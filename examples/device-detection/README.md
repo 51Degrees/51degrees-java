@@ -88,6 +88,7 @@ The tables below describe the examples available in this repository.
 | Metadata                               | How to access the meta-data that relates to things like the properties populated device detection                                                  |
 | TacLookup                              | How to get device details from a TAC (Type Allocation Code) using the 51Degrees cloud service.                                                     |
 | NativeModelLookup                      | How to get device details from a native model name using the 51Degrees cloud service.                                                              |
+| HumanConfidenceCloud                   | How to read HumanConfidence from the 51Degrees cloud service with a Pipeline. With a Resource Key that includes it and no License Key, it is always Medium. |
 
 ### On-Premise
 

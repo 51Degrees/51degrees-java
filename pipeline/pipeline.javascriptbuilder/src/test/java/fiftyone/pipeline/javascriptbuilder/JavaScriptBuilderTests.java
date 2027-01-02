@@ -22,22 +22,31 @@
 
 package fiftyone.pipeline.javascriptbuilder;
 
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
 import fiftyone.common.testhelpers.TestLoggerFactory;
+import fiftyone.pipeline.cloudrequestengine.flowelements.CloudPassThroughEngineBuilder;
+import fiftyone.pipeline.cloudrequestengine.flowelements.CloudRequestEngineBuilder;
 import fiftyone.pipeline.core.data.*;
+import fiftyone.pipeline.core.data.types.JavaScript;
 import fiftyone.pipeline.core.exceptions.PipelineConfigurationException;
 import fiftyone.pipeline.core.exceptions.PipelineDataException;
 import fiftyone.pipeline.core.flowelements.FlowElement;
+import fiftyone.pipeline.core.flowelements.Pipeline;
+import fiftyone.pipeline.core.flowelements.PipelineBuilder;
 import fiftyone.pipeline.engines.data.AspectPropertyValue;
 import fiftyone.pipeline.engines.data.AspectPropertyValueDefault;
 import fiftyone.pipeline.engines.exceptions.PropertyMissingException;
 import fiftyone.pipeline.engines.fiftyone.data.SequenceData;
 import fiftyone.pipeline.engines.fiftyone.flowelements.SequenceElement;
+import fiftyone.pipeline.engines.fiftyone.flowelements.SequenceElementBuilder;
 import fiftyone.pipeline.javascriptbuilder.data.JavaScriptBuilderData;
 import fiftyone.pipeline.javascriptbuilder.flowelements.JavaScriptBuilderElement;
 import fiftyone.pipeline.javascriptbuilder.flowelements.JavaScriptBuilderElementBuilder;
 import fiftyone.pipeline.javascriptbuilder.helpers.TestServer;
 import fiftyone.pipeline.jsonbuilder.data.JsonBuilderData;
 import fiftyone.pipeline.jsonbuilder.flowelements.JsonBuilder;
+import fiftyone.pipeline.jsonbuilder.flowelements.JsonBuilderElementBuilder;
 import org.json.JSONObject;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -57,12 +66,16 @@ import org.slf4j.ILoggerFactory;
 import org.slf4j.Logger;
 
 import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static fiftyone.pipeline.core.Constants.EVIDENCE_PROTOCOL;
 import static fiftyone.pipeline.core.Constants.EVIDENCE_QUERY_USERAGENT_KEY;
@@ -472,6 +485,218 @@ public class JavaScriptBuilderTests {
         javaScriptBuilderElement.process(flowData);
 
         driver.executeScript(result.getJavaScript() + "; window.testObj = testObj;");
+    }
+
+    /**
+     * A browser loads a page whose server makes the cloud call. The cloud
+     * service gives two browserderived Properties under names made up here,
+     * which only its accessible Properties give the javascript type. Both
+     * reach the Flow Data, the client script runs both, and the answers they
+     * work out come back together on the page's next request and go on to the
+     * cloud service. The cloud service is a stand-in on this machine.
+     */
+    @Test
+    public void ServerRoute_TheScriptRunsBothPropertiesAndSendsTheirAnswers()
+            throws Exception {
+        List<Map<String, String>> cloudCalls = new CopyOnWriteArrayList<>();
+        List<Map<String, Object>> browserDerived = new CopyOnWriteArrayList<>();
+        List<Throwable> problems = new CopyOnWriteArrayList<>();
+        HttpServer cloud = HttpServer.create(
+            new InetSocketAddress("127.0.0.1", 0), 0);
+        HttpServer site = HttpServer.create(
+            new InetSocketAddress("127.0.0.1", 0), 0);
+        cloud.createContext("/", exchange ->
+            answerAsCloud(exchange, cloudCalls));
+        cloud.start();
+        String siteHost = "localhost:" + site.getAddress().getPort();
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+                .addFlowElement(
+                    new SequenceElementBuilder(loggerFactory).build())
+                .addFlowElement(new CloudRequestEngineBuilder(loggerFactory)
+                    .setResourceKey("rk")
+                    .setEndpoint("http://127.0.0.1:"
+                        + cloud.getAddress().getPort() + "/api/v4/")
+                    .build())
+                .addFlowElement(new CloudPassThroughEngineBuilder(
+                    loggerFactory, "browserderived").build())
+                .addFlowElement(
+                    new JsonBuilderElementBuilder(loggerFactory).build())
+                .addFlowElement(
+                    new JavaScriptBuilderElementBuilder(loggerFactory)
+                        .setEndpoint("/json").build())
+                .build()) {
+            site.createContext("/", exchange -> respond(exchange, "text/html",
+                "<!DOCTYPE html><html><head><title>Loading</title>"
+                + "<script src='/script.js'></script><script>"
+                + "fod.complete(function () { document.title = 'Complete'; });"
+                + "</script></head><body></body></html>"));
+            site.createContext("/script.js", exchange -> serve(
+                exchange, pipeline, siteHost, browserDerived, problems));
+            site.createContext("/json", exchange -> serve(
+                exchange, pipeline, siteHost, browserDerived, problems));
+            site.start();
+
+            driver.navigate().to("http://" + siteHost + "/");
+            long start = System.nanoTime();
+            while ("Complete".equals(driver.getTitle()) == false
+                    && problems.isEmpty()
+                    && System.nanoTime() - start
+                        < PAGE_LOAD_TIMEOUT.toNanos()) {
+                Thread.sleep(50);
+            }
+
+            assertEquals(Collections.emptyList(), problems);
+            assertEquals("Complete", driver.getTitle(),
+                "The cloud service was sent " + cloudCalls);
+            assertEquals(2, browserDerived.size());
+            assertEquals(script("51D_first", "40 + 2"),
+                value(browserDerived.get(0), FIRST_CHECK));
+            assertEquals(script("51D_second", "50 + 7"),
+                value(browserDerived.get(0), SECOND_CHECK));
+            assertEquals(2, cloudCalls.size(), cloudCalls.toString());
+            assertNull(cloudCalls.get(0).get("51D_first"));
+            assertNull(cloudCalls.get(0).get("51D_second"));
+            assertEquals("42", cloudCalls.get(1).get("51D_first"),
+                cloudCalls.toString());
+            assertEquals("57", cloudCalls.get(1).get("51D_second"),
+                cloudCalls.toString());
+            assertEquals(cloudCalls.get(0).get("session-id"),
+                cloudCalls.get(1).get("session-id"));
+        } finally {
+            driver.manage().deleteAllCookies();
+            site.stop(0);
+            cloud.stop(0);
+        }
+    }
+
+    /** The names of the two Properties, which no package knows. */
+    private static final String FIRST_CHECK = "FirstMadeUpCheck";
+    private static final String SECOND_CHECK = "SecondMadeUpCheck";
+
+    /**
+     * A JavaScript Property that works out its answer in the browser and
+     * stores it under the name given.
+     */
+    private static String script(String name, String sum) {
+        return "var answer = " + sum + "; document.cookie = \"" + name
+            + "=\" + answer; "
+            + "// 51D replace this comment with callback function.";
+    }
+
+    /** The text of a Property's value, which has the javascript type. */
+    private static String value(Map<String, Object> values, String name) {
+        for (Map.Entry<String, Object> entry : values.entrySet()) {
+            if (entry.getKey().equalsIgnoreCase(name)) {
+                return assertInstanceOf(JavaScript.class,
+                    ((AspectPropertyValue<?>) entry.getValue()).getValue())
+                    .toString();
+            }
+        }
+        return null;
+    }
+
+    /** The stand-in for the cloud service, which keeps each JSON call. */
+    private static void answerAsCloud(
+            HttpExchange exchange,
+            List<Map<String, String>> cloudCalls) throws IOException {
+        String path = exchange.getRequestURI().getPath();
+        JSONObject answer = new JSONObject();
+        if (path.endsWith("evidencekeys")) {
+            respond(exchange, "application/json", "[\"header.User-Agent\"]");
+            return;
+        }
+        if (path.endsWith("accessibleproperties")) {
+            List<JSONObject> properties = new ArrayList<>();
+            for (String name : new String[] { FIRST_CHECK, SECOND_CHECK }) {
+                properties.add(new JSONObject()
+                    .put("Name", name)
+                    .put("Type", "JavaScript")
+                    .put("Category", "Browser"));
+            }
+            answer.put("Products", new JSONObject().put("browserderived",
+                new JSONObject()
+                    .put("DataTier", "t")
+                    .put("Properties", properties)));
+        } else {
+            Map<String, String> form = form(exchange);
+            cloudCalls.add(form);
+            JSONObject element = new JSONObject();
+            if (form.containsKey("51D_first") == false) {
+                element.put(FIRST_CHECK.toLowerCase(),
+                    script("51D_first", "40 + 2"));
+                element.put(SECOND_CHECK.toLowerCase(),
+                    script("51D_second", "50 + 7"));
+            }
+            answer.put("browserderived", element);
+        }
+        respond(exchange, "application/json", answer.toString());
+    }
+
+    /**
+     * Processes a request to the page's server, whose form is the Evidence
+     * as a web integration adds it, and sends the script or the JSON.
+     */
+    private static void serve(
+            HttpExchange exchange,
+            Pipeline pipeline,
+            String siteHost,
+            List<Map<String, Object>> browserDerived,
+            List<Throwable> problems) throws IOException {
+        try (FlowData data = pipeline.createFlowData()) {
+            data.addEvidence(EVIDENCE_HOST_KEY, siteHost);
+            data.addEvidence(EVIDENCE_PROTOCOL, "http");
+            data.addEvidence("header.user-agent",
+                exchange.getRequestHeaders().getFirst("User-Agent"));
+            for (Map.Entry<String, String> field
+                    : form(exchange).entrySet()) {
+                String key = "query." + field.getKey();
+                if (pipeline.getEvidenceKeyFilter().include(key)) {
+                    data.addEvidence(key, field.getValue());
+                }
+            }
+            data.process();
+            browserDerived.add(new HashMap<>(
+                data.get("browserderived").asKeyMap()));
+            if (exchange.getRequestURI().getPath().equals("/json")) {
+                respond(exchange, "application/json",
+                    data.get(JsonBuilderData.class).getJson());
+            } else {
+                respond(exchange, "text/javascript",
+                    data.get(JavaScriptBuilderData.class).getJavaScript());
+            }
+        } catch (Exception e) {
+            problems.add(e);
+            exchange.close();
+        }
+    }
+
+    private static void respond(
+            HttpExchange exchange,
+            String type,
+            String body) throws IOException {
+        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().set(
+            "Content-Type", type + "; charset=utf-8");
+        exchange.sendResponseHeaders(200, bytes.length);
+        exchange.getResponseBody().write(bytes);
+        exchange.close();
+    }
+
+    /** The fields of a request's form body. */
+    private static Map<String, String> form(HttpExchange exchange)
+            throws IOException {
+        Map<String, String> fields = new HashMap<>();
+        String body = new String(
+            exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+        for (String pair : body.split("&")) {
+            int equals = pair.indexOf('=');
+            if (equals > 0) {
+                fields.put(
+                    URLDecoder.decode(pair.substring(0, equals), "UTF-8"),
+                    URLDecoder.decode(pair.substring(equals + 1), "UTF-8"));
+            }
+        }
+        return fields;
     }
 
     private boolean isValidFodObject(String javaScript, String key, String property, Object value) {
