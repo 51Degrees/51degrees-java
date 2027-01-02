@@ -77,6 +77,8 @@ $script:CiNames = @(
     # The key that decrypts the licensed data files in common-ci's shared
     # copy, which its fetch-assets step reads.
     'CACHE_ENCRYPTION_KEY'
+    # What the git in selenium-tests.Tests.ps1 says in place of the real one.
+    'GIT_SAYS'
 )
 
 # The system properties the JDK defines start with one of these.
