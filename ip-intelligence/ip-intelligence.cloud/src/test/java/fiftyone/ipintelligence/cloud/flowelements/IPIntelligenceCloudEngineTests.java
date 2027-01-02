@@ -34,16 +34,20 @@ import fiftyone.pipeline.core.data.types.JavaScript;
 import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.engines.data.AspectPropertyValue;
 import fiftyone.pipeline.engines.services.MissingPropertyService;
+import org.json.JSONObject;
 import org.junit.Test;
 import org.slf4j.ILoggerFactory;
 import org.slf4j.LoggerFactory;
 
+import java.lang.reflect.Method;
 import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
@@ -141,6 +145,29 @@ public class IPIntelligenceCloudEngineTests {
     }
 
     /**
+     * Text that isn't an IP address is no value, with a reason, whether or not
+     * the metadata describes the property.
+     */
+    @Test
+    public void ipAddressProperty_otherText_noValue() throws Exception {
+        for (PropertyMetaData property : Arrays.asList(
+                new PropertyMetaData("ip", "IPAddress", "cat", null),
+                new PropertyMetaData("town", "String", "cat", null))) {
+            try (IPIntelligenceCloudEngine engine = buildEngine(property)) {
+                for (String text : new String[] {
+                        "", "bad.example", "1.2.3.400" }) {
+                    AspectPropertyValue<InetAddress> value = process(engine,
+                        "{ 'ip': { 'ip': '" + text + "' } }").getIp();
+                    assertFalse(text, value.hasValue());
+                    assertEquals(
+                        "Not an IP address: " + text,
+                        value.getNoValueMessage());
+                }
+            }
+        }
+    }
+
+    /**
      * A property the cloud reports with the {@code WktString} type (e.g.
      * {@code Areas}) is wrapped in a {@link WktString}. The cloud serializes it
      * as an object that holds the text under a {@code "value"} key, so this also
@@ -178,6 +205,84 @@ public class IPIntelligenceCloudEngineTests {
             assertTrue(value.hasValue());
             assertEquals(42.447f, value.getValue(), 0.0001f);
         }
+    }
+
+    /**
+     * Each value in the response is read, as the type its typed accessor
+     * gives where there is one, and otherwise as the type of the value itself.
+     */
+    @Test
+    public void values_areReadFromTheResponse() throws Exception {
+        try (IPIntelligenceCloudEngine engine = buildEngine()) {
+            assertTrue(engine.getProperties().isEmpty());
+
+            IPIntelligenceDataCloud data = process(engine, "{ 'ip': { " +
+                "'registeredname': 'Example', 'latitude': 42.5, " +
+                "'longitude': 7.5, 'accuracyradiusmax': 12, 'asn': 64496, " +
+                "'areas': { 'value': 'POINT(2 4)' }, 'ip': '1.2.3.4', " +
+                "'mcc': [{ 'rawweighting': 65535, 'value': '310' }], " +
+                "'town': null, 'townnullreason': 'no town', " +
+                "'anothernumber': 1.5, 'anotherlist': ['a', 'b'] } }");
+
+            assertEquals("Example", data.getRegisteredName().getValue());
+            assertEquals(42.5f, data.getLatitude().getValue(), 0);
+            assertEquals(7.5f, data.getLongitude().getValue(), 0);
+            assertEquals(
+                Integer.valueOf(12), data.getAccuracyRadiusMax().getValue());
+            assertEquals("64496", data.getAsn().getValue());
+            assertEquals("POINT(2 4)", data.getAreas().getValue().getValue());
+            assertEquals(
+                InetAddress.getByName("1.2.3.4"), data.getIp().getValue());
+            assertEquals(
+                Arrays.asList(new WeightedValue<>(65535, "310")),
+                data.getMcc().getValue());
+            assertFalse(data.getTown().hasValue());
+            assertEquals("no town", data.getTown().getNoValueMessage());
+            assertEquals(1.5, valueOf(data, "anothernumber"));
+            assertEquals(Arrays.asList("a", "b"), valueOf(data, "anotherlist"));
+        }
+    }
+
+    /**
+     * A value that is not of its accessor's type is no value, with a reason
+     * that names the property.
+     */
+    @Test
+    public void valueOfAnotherType_hasNoValue()
+        throws Exception {
+        try (IPIntelligenceCloudEngine engine = buildEngine()) {
+            List<Method> accessors = new ArrayList<>();
+            JSONObject ip = new JSONObject();
+            for (Method method : IPIntelligenceDataCloud.class.getMethods()) {
+                if (method.getParameterCount() == 0 &&
+                    AspectPropertyValue.class.equals(method.getReturnType())) {
+                    accessors.add(method);
+                    ip.put(
+                        method.getName().substring(3).toLowerCase(Locale.ROOT),
+                        new JSONObject().put("a", 1));
+                }
+            }
+            assertFalse(accessors.isEmpty());
+
+            IPIntelligenceDataCloud data = process(
+                engine, new JSONObject().put("ip", ip).toString());
+
+            for (Method accessor : accessors) {
+                AspectPropertyValue<?> value =
+                    (AspectPropertyValue<?>) accessor.invoke(data);
+                assertFalse(accessor.getName(), value.hasValue());
+                assertTrue(
+                    value.getNoValueMessage(),
+                    value.getNoValueMessage().contains(
+                        accessor.getName().substring(3)
+                            .toLowerCase(Locale.ROOT)));
+            }
+        }
+    }
+
+    private static Object valueOf(IPIntelligenceDataCloud data, String name)
+        throws Exception {
+        return ((AspectPropertyValue<?>) data.get(name)).getValue();
     }
 
     private static Class<?>[] weighted(Class<?> valueType) {

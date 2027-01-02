@@ -111,8 +111,9 @@ public interface DataUpdateService extends Closeable, PipelineService {
     }
 
     /**
-     * Update the Engine with the byte array provided. If the Engine is is using
-     * data on disk, then the file is replaced with the new data.
+     * Update the Engine with the byte array provided. If the Engine is using
+     * data on disk, then the file is replaced with the data once the Engine
+     * uses it.
      *
      * @param engine {@link AspectEngine} to try updating
      * @param data new data file in memory

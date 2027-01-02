@@ -113,16 +113,17 @@ final class SharedDataKeys {
     DataKey generate(FlowData flowData, EvidenceKeyFilter own) {
         DataKeyBuilder builder = new DataKeyBuilderDefault();
         builder.add(-1, null, mark);
-        for (Map.Entry<String, Object> evidence :
-            flowData.getEvidence().asKeyMap().entrySet()) {
+        Map<String, Object> values = flowData.getEvidence().asKeyMap();
+        EvidenceKeyFilter engine = own.forEvidence(values);
+        for (Map.Entry<String, Object> evidence : values.entrySet()) {
             String name = evidence.getKey();
             // Another element can use the whole value, where the engine may
             // only use a part of it.
             if (includedByAnother(name)) {
                 builder.add(0, name, evidence.getValue());
-            } else if (own.include(name)) {
+            } else if (engine.include(name)) {
                 builder.add(0, name,
-                    own.getDataKeyValue(name, evidence.getValue()));
+                    engine.getDataKeyValue(name, evidence.getValue()));
             }
         }
         return builder.build();

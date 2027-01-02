@@ -42,6 +42,7 @@ import org.slf4j.Logger;
 import fiftyone.pipeline.core.data.IWeightedValue;
 import fiftyone.pipeline.core.data.WeightedValue;
 import fiftyone.pipeline.core.data.WktString;
+import java.math.BigDecimal;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.util.ArrayList;
@@ -52,6 +53,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 import org.json.JSONArray;
 
 /**
@@ -67,6 +69,14 @@ public class IPIntelligenceCloudEngine
     protected Class<IPIntelligenceDataCloud> getDataType() {
         return IPIntelligenceDataCloud.class;
     }
+
+    /** The text of an IPv4 or an IPv6 address, which is never a name. */
+    private static final Pattern ADDRESS = Pattern.compile(
+        "(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9]?[0-9])(?:\\.(?!$)|$)){4}" +
+        "|[0-9a-fA-F]*:[0-9a-fA-F:.]*");
+
+    private static final Map<String, Class<?>> ACCESSOR_TYPES =
+        typesOfAccessors(IPIntelligenceDataCloud.class);
 
     volatile List<AspectPropertyMetaData> aspectProperties;
     private String dataSourceTier;
@@ -226,6 +236,15 @@ public class IPIntelligenceCloudEngine
                         property.getName(),
                         getStringAspectPropertyValue(ipiObj, property));
                         break;
+            }
+        }
+
+        // Any other value in the response takes its type from its accessor
+        // or from the value itself.
+        for (String key : ipiObj.keySet()) {
+            if (key.endsWith("nullreason") == false &&
+                propertyMap.containsKey(key) == false) {
+                propertyMap.put(key, getInferredAspectPropertyValue(ipiObj, key));
             }
         }
 
@@ -480,18 +499,95 @@ public class IPIntelligenceCloudEngine
             weightedValue.setNoValueMessage(getNoValueReason(deviceObj, key));
         }
         else {
-            JSONArray jsonArray = deviceObj.getJSONArray(key);
-            List<IWeightedValue<String>> values =
-                new ArrayList<>(jsonArray.length());
-            for (int i = 0; i < jsonArray.length(); i++) {
-                JSONObject element = jsonArray.getJSONObject(i);
-                values.add(new WeightedValue<String>(
-                    element.getInt("rawweighting"),
-                    Objects.toString(element.get("value"), null)));
-            }
-            weightedValue.setValue(values);
+            weightedValue.setValue(
+                getWeightedValues(deviceObj.getJSONArray(key)));
         }
         return weightedValue;
+    }
+
+    private static List<IWeightedValue<String>> getWeightedValues(
+        JSONArray jsonArray) {
+        List<IWeightedValue<String>> values =
+            new ArrayList<>(jsonArray.length());
+        for (int i = 0; i < jsonArray.length(); i++) {
+            JSONObject element = jsonArray.getJSONObject(i);
+            values.add(new WeightedValue<String>(
+                element.getInt("rawweighting"),
+                Objects.toString(element.get("value"), null)));
+        }
+        return values;
+    }
+
+    /**
+     * Get a value that the metadata does not describe. It is given as the
+     * type its typed accessor gives, where it has one. Otherwise its type
+     * comes from the value: text, a boolean, a number, weighted values, a
+     * list of text, WKT, or a map.
+     * @param ipiObj to get the value from
+     * @param key to get the value of
+     * @return {@link AspectPropertyValue} with the value, or the reason
+     * there is none
+     */
+    private AspectPropertyValue<?> getInferredAspectPropertyValue(
+        JSONObject ipiObj,
+        String key) {
+        AspectPropertyValue<Object> noValue =
+            new AspectPropertyValueDefault<>();
+        if (ipiObj.isNull(key)) {
+            noValue.setNoValueMessage(getNoValueReason(ipiObj, key));
+            return noValue;
+        }
+        Object value = ipiObj.get(key);
+        Class<?> type = ACCESSOR_TYPES.get(key.toLowerCase(Locale.ROOT));
+        if (value instanceof JSONArray) {
+            JSONArray array = (JSONArray) value;
+            if (isWeighted(array)) {
+                value = getWeightedValues(array);
+            } else {
+                List<String> strings = new ArrayList<>(array.length());
+                for (Object item : array.toList()) {
+                    strings.add(Objects.toString(item, null));
+                }
+                value = strings;
+                // Each accessor that gives a list gives weighted values.
+                if (List.class.equals(type)) {
+                    type = IWeightedValue.class;
+                }
+            }
+        } else if (value instanceof JSONObject) {
+            JSONObject object = (JSONObject) value;
+            value = object.length() == 1 &&
+                object.opt("value") instanceof String ?
+                new WktString(object.getString("value")) :
+                object.toMap();
+        } else if (value instanceof String && WktString.class.equals(type)) {
+            value = new WktString((String) value);
+        } else if (value instanceof String && InetAddress.class.equals(type)) {
+            try {
+                value = addressOf((String) value);
+            } catch (UnknownHostException e) {
+                noValue.setNoValueMessage(e.getMessage());
+                return noValue;
+            }
+        } else if (value instanceof BigDecimal && type == null) {
+            value = ((BigDecimal) value).doubleValue();
+        }
+        return inferValue(key, value, type);
+    }
+
+    /**
+     * Whether each item of an array is a value with its weighting.
+     */
+    private static boolean isWeighted(JSONArray array) {
+        for (Object item : array) {
+            if (item instanceof JSONObject == false ||
+                ((JSONObject) item).has("value") == false ||
+                ((JSONObject) item).opt("rawweighting")
+                    instanceof Integer == false) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -499,7 +595,8 @@ public class IPIntelligenceCloudEngine
      * engine's JSON response, and wrap it in an {@link AspectPropertyValue}.
      * The cloud reports IP addresses as plain strings; they are parsed with
      * {@link InetAddress#getByName(String)} (which parses an IP literal without
-     * a DNS lookup), mirroring the on-premise engine.
+     * a DNS lookup), mirroring the on-premise engine. Any other text gives no
+     * value.
      * @param deviceObj to get the value from
      * @param property to get the value of
      * @return {@link AspectPropertyValue} with a parsed value, or the reason
@@ -515,12 +612,20 @@ public class IPIntelligenceCloudEngine
         }
         else {
             try {
-                ipValue.setValue(InetAddress.getByName(deviceObj.getString(key)));
+                ipValue.setValue(addressOf(deviceObj.getString(key)));
             } catch (UnknownHostException e) {
                 ipValue.setNoValueMessage(e.getMessage());
             }
         }
         return ipValue;
+    }
+
+    private static InetAddress addressOf(String text)
+        throws UnknownHostException {
+        if (ADDRESS.matcher(text).matches() == false) {
+            throw new UnknownHostException("Not an IP address: " + text);
+        }
+        return InetAddress.getByName(text);
     }
 
     /**

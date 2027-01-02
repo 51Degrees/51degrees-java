@@ -456,7 +456,12 @@ public class HumanConfidenceElement
      * Pipeline holds it, or found one there.
      */
     private boolean hasRequestEngine(FlowData data) {
-        CloudRequestEngine requestEngine = requestEngine(data);
+        return hasRequestEngine(data, requestEngine(data));
+    }
+
+    private static boolean hasRequestEngine(
+        FlowData data,
+        CloudRequestEngine requestEngine) {
         return requestEngine != null &&
             data.getPipeline().getElement(requestEngine.getClass()) != null;
     }
@@ -495,9 +500,10 @@ public class HumanConfidenceElement
         JSONObject response = null;
     }
 
-    private Answer answer(FlowData data) {
+    private static Answer answer(
+        FlowData data,
+        CloudRequestEngine requestEngine) {
         Answer answer = new Answer();
-        CloudRequestEngine requestEngine = requestEngine(data);
         if (requestEngine == null) {
             return answer;
         }
@@ -545,7 +551,7 @@ public class HumanConfidenceElement
      * no request, and where the request failed.
      */
     private JSONObject derived(FlowData data) {
-        JSONObject response = answer(data).response;
+        JSONObject response = answer(data, requestEngine(data)).response;
         if (response == null) {
             return null;
         }
@@ -569,8 +575,9 @@ public class HumanConfidenceElement
     private void putRedemption(FlowData data, ElementData result) {
         // The answer is always read, so a failed request is recorded once
         // whatever the reason the sealed result was not redeemed.
-        Answer answer = answer(data);
-        String reason = notRedeemedReason(data, answer);
+        CloudRequestEngine requestEngine = requestEngine(data);
+        Answer answer = answer(data, requestEngine);
+        String reason = notRedeemedReason(data, requestEngine, answer);
         if (reason == null) {
             JSONObject derived = derivedMember(answer.response);
             result.put(HUMAN_CONFIDENCE, new AspectPropertyValueDefault<>(
@@ -579,13 +586,26 @@ public class HumanConfidenceElement
                 new AspectPropertyValueDefault<>(
                     member(derived, HUMAN_CONFIDENCE_SOURCE)));
         } else {
-            result.put(HUMAN_CONFIDENCE,
-                new AspectPropertyValueDefault<>(NOT_REDEEMED_VALUE));
-            AspectPropertyValue<String> source =
-                new AspectPropertyValueDefault<>();
-            source.setNoValueMessage(reason);
-            result.put(HUMAN_CONFIDENCE_SOURCE, source);
+            putNotRedeemed(result, reason);
         }
+    }
+
+    /** Writes the two Properties with the reason given. */
+    static void putNotRedeemed(ElementData result, String reason) {
+        result.put(HUMAN_CONFIDENCE,
+            new AspectPropertyValueDefault<>(NOT_REDEEMED_VALUE));
+        AspectPropertyValue<String> source =
+            new AspectPropertyValueDefault<>();
+        source.setNoValueMessage(reason);
+        result.put(HUMAN_CONFIDENCE_SOURCE, source);
+    }
+
+    /** Reads the answer and gives its reason, or null where it has none. */
+    static String notRedeemedReason(
+        FlowData data,
+        CloudRequestEngine requestEngine) {
+        return notRedeemedReason(
+            data, requestEngine, answer(data, requestEngine));
     }
 
     /**
@@ -595,12 +615,14 @@ public class HumanConfidenceElement
      * HumanConfidenceSource as null, the reason is the cloud's null reason,
      * as it gave it.
      */
-    private String notRedeemedReason(FlowData data, Answer answer) {
-        CloudRequestEngine requestEngine = requestEngine(data);
+    private static String notRedeemedReason(
+        FlowData data,
+        CloudRequestEngine requestEngine,
+        Answer answer) {
         // A Cloud Request Engine this element was not given, one that sends
         // no sealed result, and one that has not processed the request
         // before this element each leave nothing that redeems it.
-        if (hasRequestEngine(data) == false ||
+        if (hasRequestEngine(data, requestEngine) == false ||
             requestEngine instanceof CloudRequestEngineDefault == false ||
             answer.processStarted == false) {
             return SEALED_NOTHING_REDEEMS;

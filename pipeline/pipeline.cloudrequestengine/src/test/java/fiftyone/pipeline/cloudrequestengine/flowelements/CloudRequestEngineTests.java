@@ -27,6 +27,7 @@ import fiftyone.pipeline.cloudrequestengine.CloudRequestException;
 import fiftyone.pipeline.cloudrequestengine.Constants;
 import fiftyone.pipeline.core.data.AccessiblePropertyMetaData;
 import fiftyone.pipeline.core.data.EvidenceKeyFilter;
+import fiftyone.pipeline.core.data.EvidenceKeyFilterWhitelist;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.data.FlowError;
 import fiftyone.pipeline.core.exceptions.PropertyNotLoadedException;
@@ -1276,6 +1277,46 @@ public class CloudRequestEngineTests extends CloudRequestEngineTestsBase {
                 .build();
         EvidenceKeyFilter evidenceKeyFilter = engine.getEvidenceKeyFilter();
         assertTrue(evidenceKeyFilter.include("query.User-Agent"));
+    }
+
+    /**
+     * The filter includes the listed keys that the specification has the
+     * engine accept.
+     */
+    @Test
+    public void getEvidenceKeyFilter_IncludesTheKeysTheEngineAccepts()
+        throws Exception {
+        List<String> others = Arrays.asList(
+            "header.cookie", "cookie.other", "query.host", "query.Signature",
+            "query.values", "query.resource", "header.License",
+            "query.licence", "header.request-method", "server.request-path",
+            "server.http-request", "server.humanconfidencepage",
+            "header.humanconfidence", "header.authorization");
+        List<String> accepted = Arrays.asList(
+            "header.User-Agent", "header.host", "header.referer",
+            "cookie.51D_test", "query.id.email", "server.request-method",
+            "server.request-scheme", "query.humanconfidence",
+            "query.humanconfidencepage");
+        List<String> listed = new ArrayList<>(others);
+        listed.addAll(accepted);
+        acceptEvidence(listed);
+        configureMockedClient();
+
+        EvidenceKeyFilterWhitelist filter = (EvidenceKeyFilterWhitelist)
+            new CloudRequestEngineBuilder(loggerFactory, httpClient)
+                .setResourceKey("resource_key")
+                .build()
+                .getEvidenceKeyFilter();
+
+        for (String key : others) {
+            assertFalse(filter.include(key), key);
+            assertNull(filter.order(key), key);
+        }
+        for (String key : accepted) {
+            assertTrue(filter.include(key), key);
+        }
+        assertEquals(
+            new HashSet<>(accepted), filter.getWhitelist().keySet());
     }
 
     /**

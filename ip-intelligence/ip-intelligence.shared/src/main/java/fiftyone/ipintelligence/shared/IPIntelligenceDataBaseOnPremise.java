@@ -28,6 +28,8 @@ import fiftyone.pipeline.core.data.IWeightedValue;
 import fiftyone.pipeline.core.data.TryGetResult;
 import fiftyone.pipeline.core.data.WktString;
 import fiftyone.pipeline.core.data.types.JavaScript;
+import fiftyone.pipeline.core.flowelements.Pipeline;
+import fiftyone.pipeline.core.flowelements.PipelineInternal;
 import fiftyone.pipeline.engines.data.AspectData;
 import fiftyone.pipeline.engines.data.AspectPropertyMetaData;
 import fiftyone.pipeline.engines.data.AspectPropertyValue;
@@ -71,6 +73,12 @@ public abstract class IPIntelligenceDataBaseOnPremise extends IPIntelligenceData
     private boolean mapPopulated = false;
 
     /**
+     * The available properties of the engine that made this instance. Null
+     * where they are read from the Pipeline.
+     */
+    private final Map<String, ElementPropertyMetaData> engineProperties;
+
+    /**
      * Constructs a new instance.
      * @param logger used for logging
      * @param flowData the {@link FlowData} instance this element data will be
@@ -86,6 +94,30 @@ public abstract class IPIntelligenceDataBaseOnPremise extends IPIntelligenceData
         MissingPropertyService missingPropertyService) {
         super(logger, flowData, engine, missingPropertyService);
         primitiveTypes = getPrimitiveTypeMap();
+        engineProperties = loadedProperties(flowData.getPipeline(), engine);
+    }
+
+    private static Map<String, ElementPropertyMetaData> loadedProperties(
+        Pipeline pipeline,
+        AspectEngine<?, ?> engine) {
+        if (pipeline instanceof PipelineInternal == false || engine == null) {
+            return null;
+        }
+        Map<String, Map<String, ElementPropertyMetaData>> available =
+            ((PipelineInternal) pipeline)
+                .getLoadedElementAvailableProperties();
+        String key = engine.getElementDataKey();
+        return available == null || key == null ? null : available.get(key);
+    }
+
+    /**
+     * The available properties of the engine, keyed on name.
+     */
+    private Map<String, ElementPropertyMetaData> getEngineProperties() {
+        return engineProperties == null ?
+            getPipeline().getElementAvailableProperties()
+                .get(getEngines().get(0).getElementDataKey()) :
+            engineProperties;
     }
 
     /**
@@ -278,11 +310,8 @@ public abstract class IPIntelligenceDataBaseOnPremise extends IPIntelligenceData
         if (mapPopulated == false) {
             Map<String, Object> map = new TreeMap<>(
                 String.CASE_INSENSITIVE_ORDER);
-            final Map<String, Map<String, ElementPropertyMetaData>> allProps = getPipeline().getElementAvailableProperties();
-            final String key = getEngines().get(0).getElementDataKey();
-            final Map<String, ElementPropertyMetaData> keyedProps = allProps.get(key);
-            final java.util.Collection<ElementPropertyMetaData> relevantProps = keyedProps.values();
-            for (ElementPropertyMetaData property : relevantProps) {
+            for (ElementPropertyMetaData property :
+                getEngineProperties().values()) {
                 map.put(property.getName().toLowerCase(Locale.ROOT),
                     getAs(property.getName(),
                         AspectPropertyValue.class,
@@ -305,8 +334,7 @@ public abstract class IPIntelligenceDataBaseOnPremise extends IPIntelligenceData
     protected Class<?> getPropertyType(String propertyName) {
         Class<?> type = Object.class;
         Map<String, ElementPropertyMetaData> properties =
-            getPipeline().getElementAvailableProperties()
-                .get(getEngines().get(0).getElementDataKey());
+            getEngineProperties();
         if (properties != null) {
             ElementPropertyMetaData property = properties.get(propertyName);
             if (property != null) {

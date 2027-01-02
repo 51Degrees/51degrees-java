@@ -39,6 +39,7 @@ import org.slf4j.LoggerFactory;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -63,14 +64,22 @@ public class HardwareProfileCloudEngineTests {
         LoggerFactory.getILoggerFactory();
 
     private static HardwareProfileCloudEngine engine() throws Exception {
+        return engine(Arrays.asList(
+            new PropertyMetaData("profiles", "Array", "Device", Arrays.asList(
+                new PropertyMetaData("hardwarevendor", "String", "Device", null),
+                new PropertyMetaData("hardwarename", "Array", "Device", null),
+                new PropertyMetaData("backcameramegapixels", "Double", "Device", null),
+                new PropertyMetaData("pixelratio", "Double", "Device", null),
+                new PropertyMetaData("screenpixelswidth", "Int32", "Device", null)))));
+    }
+
+    private static HardwareProfileCloudEngine engine(
+        List<PropertyMetaData> properties) throws Exception {
         HardwareProfileCloudEngine engine =
             new HardwareProfileCloudEngineBuilder(loggerFactory).build();
         ProductMetaData product = new ProductMetaData();
         product.dataTier = "test";
-        product.properties = Arrays.asList(
-            new PropertyMetaData("profiles", "Array", "Device", Arrays.asList(
-                new PropertyMetaData("hardwarevendor", "String", "Device", null),
-                new PropertyMetaData("hardwarename", "Array", "Device", null))));
+        product.properties = properties;
         Map<String, ProductMetaData> products = new HashMap<>();
         products.put("hardware", product);
         CloudRequestEngine requestEngine = mock(CloudRequestEngine.class);
@@ -155,6 +164,55 @@ public class HardwareProfileCloudEngineTests {
                 profiles.get(1).getHardwareVendor().hasValue());
             assertEquals("No match",
                 profiles.get(1).getHardwareVendor().getNoValueMessage());
+        }
+    }
+
+    /**
+     * Each typed accessor of a profile gives the value of its property.
+     */
+    @Test
+    public void HardwareProfile_TypedAccessorsGiveTheValues()
+        throws Exception {
+        try (HardwareProfileCloudEngine engine = engine()) {
+            DeviceData profile = process(engine,
+                "{ 'hardware': { 'profiles': [" +
+                    "{ 'backcameramegapixels': 12.2, 'pixelratio': 3.5, " +
+                    "'screenpixelswidth': 1170 } ] } }")
+                .getProfiles().get(0);
+            assertEquals(Double.valueOf(12.2),
+                profile.getBackCameraMegaPixels().getValue());
+            assertEquals(Double.valueOf(3.5),
+                profile.getPixelRatio().getValue());
+            assertEquals(Integer.valueOf(1170),
+                profile.getScreenPixelsWidth().getValue());
+        }
+    }
+
+    /**
+     * The values of a profile are read from the response.
+     */
+    @Test
+    public void HardwareProfile_ValuesAreReadFromTheResponse()
+        throws Exception {
+        for (List<PropertyMetaData> properties : Arrays.asList(
+            Collections.<PropertyMetaData>emptyList(),
+            Collections.singletonList(
+                new PropertyMetaData("profiles", "Array", "Device", null)))) {
+            try (HardwareProfileCloudEngine engine = engine(properties)) {
+                DeviceData profile = process(engine,
+                    "{ 'hardware': { 'profiles': [" +
+                        "{ 'hardwarename': ['iPhone 12'], " +
+                        "'pixelratio': 3.5, " +
+                        "'hardwarevendor': null, " +
+                        "'hardwarevendornullreason': 'No match' } ] } }")
+                    .getProfiles().get(0);
+                assertEquals(Arrays.asList("iPhone 12"),
+                    profile.getHardwareName().getValue());
+                assertEquals(Double.valueOf(3.5),
+                    profile.getPixelRatio().getValue());
+                assertEquals("No match",
+                    profile.getHardwareVendor().getNoValueMessage());
+            }
         }
     }
 

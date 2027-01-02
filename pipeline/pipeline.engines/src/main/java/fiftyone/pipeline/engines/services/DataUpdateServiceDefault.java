@@ -722,30 +722,44 @@ public class DataUpdateServiceDefault implements DataUpdateService {
 
     @Override
     public AutoUpdateStatus updateFromMemory(AspectEngineDataFile dataFile, byte[] data) {
-        AutoUpdateStatus result;
-        if (dataFile.getDataFilePath() != null &&
-                dataFile.getDataFilePath().isEmpty() == false) {
-            // The engine has an associated data file so update it first.
+        AutoUpdateStatus result = AUTO_UPDATE_SUCCESS;
+        if (dataFile.getEngine() != null) {
+            try {
+                // Refresh the engine using the new data.
+                logger.info("Attempting to refresh Engine '{}' with new data",
+                        getEngineType(dataFile));
+                dataFile.getEngine().refreshData(dataFile.getIdentifier(), data);
+            } catch (Exception ex) {
+                addRefreshFailure(logFailures, dataFile, ex, null);
+                result = AutoUpdateStatus.AUTO_UPDATE_REFRESH_FAILED;
+            }
+        }
+
+        // The data file holds the data the engine uses. With no engine yet,
+        // it is written for the engine to load, or kept in the configuration
+        // where there is no data file.
+        if (result == AUTO_UPDATE_SUCCESS &&
+                (dataFile.getDataFilePath() == null ||
+                dataFile.getDataFilePath().isEmpty())) {
+            if (dataFile.getEngine() == null) {
+                dataFile.getConfiguration().setData(data);
+            }
+        } else if (result == AUTO_UPDATE_SUCCESS) {
             try {
                 fileWrapperFactory.build(dataFile.getDataFilePath()).getWriter()
                         .writeBytes(data);
             } catch (Exception ex) {
+                if (dataFile.getEngine() == null) {
+                    addCheckFailure(logFailures, "An error occurred when " +
+                            "copying a data file to replace the existing " +
+                            "one at '" + dataFile.getDataFilePath() + "'.", ex);
+                    return AutoUpdateStatus.AUTO_UPDATE_NEW_FILE_CANT_RENAME;
+                }
                 logger.warn("An error occurred when writing to '" +
                         dataFile.getDataFilePath() + "'. The engine will be " +
                         "updated to use the new data but the file on disk " +
                         "will still contain old data.", ex);
             }
-        }
-
-        try {
-            // Refresh the engine using the new data.
-            logger.info("Attempting to refresh Engine '{}' with new data",
-                    getEngineType(dataFile));
-            dataFile.getEngine().refreshData(dataFile.getIdentifier(), data);
-            result = AUTO_UPDATE_SUCCESS;
-        } catch (Exception ex) {
-            addRefreshFailure(logFailures, dataFile, ex, null);
-            result = AutoUpdateStatus.AUTO_UPDATE_REFRESH_FAILED;
         }
 
         return result;
@@ -1056,12 +1070,28 @@ public class DataUpdateServiceDefault implements DataUpdateService {
     private static List<String> licenseKeysToMask(
             AspectEngineDataFile dataFile,
             String url) {
-        List<String> keys = new ArrayList<>();
         List<String> configured =
                 dataFile.getConfiguration().getDataUpdateLicenseKeys();
+        List<String> keys = new ArrayList<>();
         if (configured != null) {
-            keys.addAll(configured);
+            for (String key : configured) {
+                if (key != null) {
+                    keys.addAll(Arrays.asList(key.split("\\|")));
+                }
+            }
         }
+        return withKeysOf(url, keys);
+    }
+
+    /**
+     * The keys given, with any in the URL's LicenseKeys parameter, as
+     * written and decoded.
+     * @param url the URL
+     * @param given the keys to start with
+     * @return the keys in a new list
+     */
+    private static List<String> withKeysOf(String url, List<String> given) {
+        List<String> keys = new ArrayList<>(given);
         int query = url == null ? -1 : url.indexOf('?');
         if (query < 0) {
             return keys;
@@ -1071,6 +1101,7 @@ public class DataUpdateServiceDefault implements DataUpdateService {
             if (equals > 0 && parameter.substring(0, equals)
                     .equalsIgnoreCase(LICENSE_KEYS_PARAMETER)) {
                 String value = parameter.substring(equals + 1);
+                keys.addAll(Arrays.asList(value.split("(?i)\\||%7C")));
                 try {
                     value = URLDecoder.decode(value, "UTF-8");
                 } catch (UnsupportedEncodingException |
@@ -1097,8 +1128,12 @@ public class DataUpdateServiceDefault implements DataUpdateService {
             FileWrapper tempFile,
             Failures failures) {
 
-        return downloadFile(dataFile, tempFile, dataFile.getFormattedUrl(),
-                true, MAX_REDIRECTS, true, failures);
+        // A product is configured when the data update URL names one.
+        String url = dataFile.getFormattedUrl();
+        return downloadFile(dataFile, tempFile, url,
+                url == null ? null : productOf(url), true,
+                licenseKeysToMask(dataFile, url), MAX_REDIRECTS, true,
+                failures);
     }
 
     /**
@@ -1107,9 +1142,14 @@ public class DataUpdateServiceDefault implements DataUpdateService {
      * @param dataFile       the data file to use
      * @param tempFile       the temp file to write the data to
      * @param url            the URL to request
+     * @param product        the product that is configured or has been
+     *                       chosen, or null to choose the one the data file
+     *                       needs when the response lists one URI for each
+     *                       product the license key holds
      * @param chooseProduct  true to ask again for the product the data
-     *                       file needs when the response lists one URI for
-     *                       each product the license key holds
+     *                       file needs
+     * @param setKeys        the license keys configured and those in the
+     *                       data update URL
      * @param redirects      the number of redirects that may still be
      *                       followed to the location a response names
      * @param firstRequest   true for a request to the data update URL or
@@ -1121,7 +1161,9 @@ public class DataUpdateServiceDefault implements DataUpdateService {
             AspectEngineDataFile dataFile,
             FileWrapper tempFile,
             String url,
+            String product,
             boolean chooseProduct,
+            List<String> setKeys,
             int redirects,
             boolean firstRequest,
             Failures failures) {
@@ -1129,7 +1171,7 @@ public class DataUpdateServiceDefault implements DataUpdateService {
         String engineType = getEngineType(dataFile);
         // The URL carries the license keys, so every message names it with
         // each key masked.
-        List<String> licenseKeys = licenseKeysToMask(dataFile, url);
+        List<String> licenseKeys = withKeysOf(url, setKeys);
         String loggedUrl = LicenseKeyMask.maskIn(url, licenseKeys);
         logger.debug("downloadFile from {}", loggedUrl);
 
@@ -1165,23 +1207,23 @@ public class DataUpdateServiceDefault implements DataUpdateService {
                     if (location != null) {
                         logger.debug("Redirected from '{}' to '{}'",
                                 loggedUrl, LicenseKeyMask.maskIn(location,
-                                        licenseKeysToMask(dataFile, location)));
+                                        withKeysOf(location, setKeys)));
                         connection.disconnect();
                         return downloadFile(dataFile, tempFile, location,
-                                chooseProduct, redirects - 1, false, failures);
+                                product, chooseProduct, setKeys,
+                                redirects - 1, false, failures);
                     }
                 }
                 switch (status) {
                     case HTTP_MULTIPLE_CHOICES:
-                        // A URL that names a product already, as it does
-                        // when a product is configured, is not asked for
-                        // another one.
+                        // A URL that names a product already is not asked
+                        // for another one.
                         List<String> offered = new ArrayList<>();
                         if (chooseProduct && productOf(url) == null) {
                             for (String uri : availableUris(connection)) {
-                                String product = productOf(uri);
-                                if (product != null) {
-                                    offered.add(product);
+                                String name = productOf(uri);
+                                if (name != null) {
+                                    offered.add(name);
                                 }
                             }
                         }
@@ -1192,19 +1234,21 @@ public class DataUpdateServiceDefault implements DataUpdateService {
                                     engineType + "'", null);
                             return AutoUpdateStatus.AUTO_UPDATE_HTTPS_ERR;
                         }
-                        String needed = productNeeded(dataFile);
-                        for (String product : offered) {
-                            if (product.equalsIgnoreCase(needed)) {
+                        String needed = product == null ?
+                                productNeeded(dataFile) : product;
+                        for (String name : offered) {
+                            if (name.equalsIgnoreCase(needed)) {
                                 // Only the product name is taken from the
                                 // response. The request is the first one
                                 // with the product added.
                                 logger.info("Requesting product '{}' from " +
                                         "'{}' for Engine '{}'",
-                                        product, loggedUrl, engineType);
+                                        name, loggedUrl, engineType);
                                 connection.disconnect();
                                 return downloadFile(dataFile, tempFile,
-                                        withProduct(url.trim(), product),
-                                        false, redirects, true, failures);
+                                        withProduct(url.trim(), name), name,
+                                        false, setKeys, redirects, true,
+                                        failures);
                             }
                         }
                         addCheckFailure(failures, productNotOffered(
@@ -1284,8 +1328,7 @@ public class DataUpdateServiceDefault implements DataUpdateService {
 
     /**
      * The location a redirect names, made absolute against the URL that was
-     * requested. It is null if the response names none, or names one of
-     * another protocol, which is not followed.
+     * requested. It is null if there is none to follow.
      */
     private static String redirectLocation(
             HttpURLConnection connection,
@@ -1297,11 +1340,11 @@ public class DataUpdateServiceDefault implements DataUpdateService {
         try {
             URI from = new URI(url.trim());
             URI to = from.resolve(location.trim());
-            if (to.getScheme() == null ||
-                    to.getScheme().equalsIgnoreCase(from.getScheme()) == false) {
-                return null;
-            }
-            return to.toString();
+            boolean followed = to.getScheme() != null &&
+                    (to.getScheme().equalsIgnoreCase(from.getScheme()) ||
+                            ("http".equalsIgnoreCase(from.getScheme()) &&
+                                    "https".equalsIgnoreCase(to.getScheme())));
+            return followed ? to.toString() : null;
         } catch (URISyntaxException | IllegalArgumentException e) {
             return null;
         }
@@ -1366,8 +1409,8 @@ public class DataUpdateServiceDefault implements DataUpdateService {
     }
 
     /**
-     * The value of the Product parameter in the query of the URI, or null
-     * if it has none.
+     * The value of the first Product parameter in the query of the URI that
+     * has a value, or null if none does.
      */
     private static String productOf(String uri) {
         int query = uri.indexOf('?');
@@ -1385,14 +1428,17 @@ public class DataUpdateServiceDefault implements DataUpdateService {
                          IllegalArgumentException e) {
                     // Used as it is written.
                 }
-                return value.isEmpty() ? null : value;
+                if (value.isEmpty() == false) {
+                    return value;
+                }
             }
         }
         return null;
     }
 
     /**
-     * The URL with the product added to its query.
+     * The URL with the product as the last parameter of its query, in place
+     * of any Product parameter with an empty value.
      */
     private static String withProduct(String url, String product) {
         String value = product;
@@ -1401,8 +1447,20 @@ public class DataUpdateServiceDefault implements DataUpdateService {
         } catch (UnsupportedEncodingException e) {
             // Used as it is written.
         }
-        return url + (url.indexOf('?') < 0 ? "?" : "&") +
-                PRODUCT_PARAMETER + "=" + value;
+        int query = url.indexOf('?');
+        StringBuilder result = new StringBuilder(
+                query < 0 ? url : url.substring(0, query)).append('?');
+        if (query >= 0) {
+            for (String parameter : url.substring(query + 1).split("&")) {
+                if (parameter.isEmpty() == false &&
+                        parameter.equalsIgnoreCase(
+                                PRODUCT_PARAMETER + "=") == false) {
+                    result.append(parameter).append('&');
+                }
+            }
+        }
+        return result.append(PRODUCT_PARAMETER).append('=').append(value)
+                .toString();
     }
 
     /**
@@ -1616,15 +1674,15 @@ public class DataUpdateServiceDefault implements DataUpdateService {
     /**
      * Give the Errors table's message for a refresh that failed, with the
      * number of tries for a refresh from the file and without it for one
-     * from data held in memory. The exception goes with it, so its
-     * detail is kept beside the message.
+     * from data held in memory. The exception is the cause of the error
+     * that carries the message.
      */
     private void addRefreshFailure(
         Failures failures,
         AspectEngineDataFile dataFile,
         Exception ex,
         Integer tries) {
-        failures.add("An error occurred when applying a data update to " +
+        addCheckFailure(failures, "An error occurred when applying a data update to " +
                 "engine '" + getEngineType(dataFile) + "'" +
                 (tries == null ? "." : " after " + tries + " tries."), ex);
     }
@@ -1985,7 +2043,7 @@ public class DataUpdateServiceDefault implements DataUpdateService {
                         logger.debug("Reading file {}", d.read());
                     }
                 } catch (Exception ex) {
-                    failures.add("An error occurred when copying a data file to " +
+                    addCheckFailure(failures, "An error occurred when copying a data file to " +
                             "replace the existing one at '" +
                             dataFile.getDataFilePath() + "'.", ex);
                     result = AutoUpdateStatus.AUTO_UPDATE_NEW_FILE_CANT_RENAME;

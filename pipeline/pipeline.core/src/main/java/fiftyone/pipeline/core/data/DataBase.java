@@ -80,6 +80,14 @@ public abstract class DataBase implements Data {
     }
 
     /**
+     * Remove the value of a key.
+     * @param key to remove
+     */
+    protected void removeValue(String key) {
+        data.remove(key);
+    }
+
+    /**
      * Remove every value, so a pooled instance holds nothing of the request
      * it served before.
      */

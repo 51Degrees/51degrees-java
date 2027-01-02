@@ -873,6 +873,22 @@ public class FlowDataTests {
     }
 
     /**
+     * The keys of the map that GetWhere returns match in any letter case.
+     */
+    @Test
+    public void FlowData_GetWhere_KeysInAnyLetterCase() {
+        configureGetWhere();
+        flowData.process();
+
+        Map<String, String> values = flowData.getWhere(property -> true);
+
+        assertEquals("a value", values.get("element1.available"));
+        assertEquals("a value", values.get("Element1.Available"));
+        assertTrue(values.containsKey("ELEMENT1.AVAILABLE"));
+        assertNull(values.get(null));
+    }
+
+    /**
      * Test that when calling the GetWhere method, filtering on all
      * properties so that unavailable properties are also included, the
      * unavailable property is not returned and does not throw an

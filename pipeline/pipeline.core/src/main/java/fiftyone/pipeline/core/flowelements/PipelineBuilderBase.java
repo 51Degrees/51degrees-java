@@ -257,7 +257,8 @@ public abstract class PipelineBuilderBase<T extends PipelineBuilderBase<T>> {
         }
         ParallelElements parallelElements = new ParallelElements(
             loggerFactory.getLogger(ParallelElements.class.getName()),
-            Arrays.asList(elements));
+            // The group holds a list of its own.
+            new ArrayList<>(Arrays.asList(elements)));
         flowElements.add(parallelElements);
         return self();
     }
