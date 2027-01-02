@@ -27,7 +27,6 @@ import org.junit.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import static fiftyone.ipintelligence.examples.shared.DataFileHelper.ENTERPRISE_DATA_FILE_REL_PATH;
 import static org.junit.Assume.assumeTrue;
 
 public class CompareOnPremTest {
@@ -35,12 +34,15 @@ public class CompareOnPremTest {
 
     @Test
     public void compareOnPremTest() throws Exception {
-        assumeTrue("Skipping test, no IP Intelligence data file found",
-                SuspiciousOnPremTest.dataFileAvailable());
+        String dataFile = SuspiciousOnPremTest.findDataFile();
+        if (SuspiciousOnPremTest.stopsOnFreeDataFile(
+                CompareOnPrem.class, dataFile)) {
+            return;
+        }
         assumeTrue("Skipping test, no truth CSV file found",
                 truthFileAvailable());
         try (LoggerOutputStream outStream = new LoggerOutputStream(logger)) {
-            CompareOnPrem.run(ENTERPRISE_DATA_FILE_REL_PATH,
+            CompareOnPrem.run(dataFile,
                     CompareOnPrem.GEOIP_COMPARISON_EVIDENCE_REL_PATH,
                     outStream);
         }
