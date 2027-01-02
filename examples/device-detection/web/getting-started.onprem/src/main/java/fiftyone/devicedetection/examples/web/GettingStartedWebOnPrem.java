@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -59,6 +59,12 @@ import static fiftyone.pipeline.util.FileFinder.getFilePath;
  * which is how automated tests start it.
  */
 public class GettingStartedWebOnPrem extends HttpServlet {
+    /**
+     * This example's tag in the links at the end of its page.
+     */
+    private static final String EXAMPLE_TAG =
+            "web-getting-started.onprem-src-main-java-fiftyone-devicedetection-examples-web-gettingstartedwebonprem.java";
+
     private static final long serialVersionUID = 1734154705981153540L;
     /**
      * The port the example listens on when the
@@ -163,7 +169,7 @@ public class GettingStartedWebOnPrem extends HttpServlet {
             doStaticText(out, resourceBase + "/WEB-INF/html/apple-detection.html");
             doEvidence(out, request, flowData);
             doResponseHeaders(out, response);
-            doHtmlPostamble(out, flowData);
+            doHtmlPostamble(out, flowData, EXAMPLE_TAG);
         }
     }
 
@@ -212,7 +218,7 @@ public class GettingStartedWebOnPrem extends HttpServlet {
  *
  * Results can also be accessed in client-side code by using the `fod` object. Note that the global
  * object name can be changed by using the setObjectName option on the
- * [JavaScriptBuilderElementBuilder](/documentation/4.5/apis/pipeline-java/classfiftyone_1_1pipeline_1_1javascriptbuilder_1_1flowelements_1_1_java_script_builder_element_builder.html)
+ * [JavaScriptBuilderElementBuilder](/documentation/apis/pipeline-java/classfiftyone_1_1pipeline_1_1javascriptbuilder_1_1flowelements_1_1_java_script_builder_element_builder.html)
  *
  * ```{java}
  * window.onload = function () {

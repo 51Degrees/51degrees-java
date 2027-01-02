@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -398,18 +398,20 @@ public class DataUpdateServiceCheckFailureTests {
         RuntimeException failure =
             new IllegalStateException("The file system failed");
         FileWrapperFactory fileWrapperFactory = fileWrapperFactory();
-        when(fileWrapperFactory.getLastModified(anyString()))
-            .thenThrow(failure);
-        DataUpdateService dataUpdate = new DataUpdateServiceDefault(
+        when(fileWrapperFactory.build(anyString())).thenThrow(failure);
+        DataUpdateServiceDefault dataUpdate = new DataUpdateServiceDefault(
             logger,
             mock(HttpClient.class),
             fileWrapperFactory,
             timerFactory(new ArrayList<>()));
+        dataUpdate.refreshPauseMillis = 1;
         List<String> statuses = new ArrayList<>();
         dataUpdate.onUpdateComplete((sender, args) ->
             statuses.add(args.getStatus().name()));
 
         OnPremiseAspectEngine<?, ?> engine = engine();
+        when(engine.getPublishedDateFromFile(any(), anyString()))
+            .thenThrow(new IllegalStateException("The header is broken"));
         Path directory = Files.createTempDirectory("checked");
         Path dataFile = directory.resolve("data.dat");
         Files.write(dataFile, "Old".getBytes());

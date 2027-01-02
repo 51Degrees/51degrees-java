@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -70,6 +70,28 @@ public class CloudRequestDataInternal extends AspectDataBase
     private volatile boolean heldBack = false;
 
     /**
+     * The transaction kept for the request's page where the request carries
+     * a sealed result and the engine has a License Key, or null, as it is
+     * once the Flow Data is closed.
+     */
+    private volatile String transaction = null;
+
+    /**
+     * @return the transaction kept for the request's page, or null
+     */
+    String getTransaction() {
+        return transaction;
+    }
+
+    /**
+     * Set the transaction kept for the request's page.
+     * @param transaction the transaction
+     */
+    void setTransaction(String transaction) {
+        this.transaction = transaction;
+    }
+
+    /**
      * @return true if the engine made no request because discovery is held
      * back for its recovery period
      */
@@ -119,7 +141,11 @@ public class CloudRequestDataInternal extends AspectDataBase
                 if (cause instanceof RuntimeException) {
                     throw (RuntimeException) cause;
                 }
-                throw new PipelineDataException(cause.getMessage(), cause);
+                throw new PipelineDataException(
+                    e instanceof RequestFailure ?
+                        e.getMessage() :
+                        cause.getMessage(),
+                    cause);
             }
         }
     	if(super.get(JSON_RESPONSE_KEY) != null)
@@ -174,12 +200,14 @@ public class CloudRequestDataInternal extends AspectDataBase
     }
 
     /**
-     * Clear the redeeming flag, so a reused instance starts as a new one.
+     * Clear the redeeming flag and the transaction, so a reused instance
+     * starts as a new one.
      */
     @Override
     protected void onReuse() {
         super.onReuse();
         redeeming = false;
+        transaction = null;
     }
 
     /**
@@ -196,6 +224,7 @@ public class CloudRequestDataInternal extends AspectDataBase
                 // Left to the readers.
             }
         }
+        transaction = null;
     }
 
     /**

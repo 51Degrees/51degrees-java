@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -54,7 +54,7 @@ import java.util.concurrent.CompletionException;
 /**
  * 51Did creator context demo server. Serves a page that runs the 51Did
  * flow the way production does, and redeems the encrypted result server
- * side with {@link DidClient}, adding the licence key the browser never
+ * side with {@link DidClient}, adding the License Key the browser never
  * sees.
  * <p>
  * Every 51Did the 51Degrees cloud issues carries a creator context, which
@@ -75,14 +75,14 @@ import java.util.concurrent.CompletionException;
  * service compares this browser against the creator from those values
  * and gives no verdict without them.</li>
  * <li><b>Redeem</b> the encrypted result with {@code redeem}, presenting
- * the 51Did, the encrypted result and the account's licence key, and
+ * the 51Did, the encrypted result and the account's License Key, and
  * receive the {@code status} of the redemption, the true creator context
  * verdict, when the verification happened ({@code verifiedAt}) and how
  * long ago that was ({@code secondsSinceVerified}).</li>
  * </ol>
  * The browser creates the 51Did and calls {@code verify-full}, so the
  * cloud observes the browser's live connection, then the page hands the
- * encrypted result to this server, which redeems it with the licence key.
+ * encrypted result to this server, which redeems it with the License Key.
  * This server makes a random transaction value for each session, keeps
  * it, and puts it in the page, which sends it in the client script request
  * and in {@code verify-full}. The cloud binds the sealed result to it. The
@@ -110,7 +110,7 @@ import java.util.concurrent.CompletionException;
  * <ul>
  * <li>{@code _51DEGREES_RESOURCE_KEY}, required. The resource key of the
  * page, public by nature.</li>
- * <li>{@code _51DEGREES_LICENSE_KEY}, optional. A licence key of the same
+ * <li>{@code _51DEGREES_LICENSE_KEY}, optional. A License Key of the same
  * account, server side only.</li>
  * <li>{@code _51DEGREES_CLOUD_ENDPOINT}, optional. The cloud API base including
  * the {@code /api/v4/} segment, defaulting to
@@ -188,8 +188,8 @@ public class CreatorContextDemoServer {
             return;
         }
         if (LICENCE == null) {
-            // Only an account that holds licence keys needs one to
-            // redeem, because the licence key is what keeps redemption to
+            // Only an account that holds License Keys needs one to
+            // redeem, because the License Key is what keeps redemption to
             // the acting party's own servers. An account holding none has
             // nothing to check against, so the demo runs without it.
             // Saying so here means an account that DOES hold licence
@@ -197,7 +197,7 @@ public class CreatorContextDemoServer {
             // by an unreadable verdict three steps later that looks like
             // a cryptographic failure.
             System.out.println("No _51DEGREES_LICENSE_KEY set. Redemption "
-                + "will work where the account holds no licence keys, and "
+                + "will work where the account holds no License Keys, and "
                 + "will report the context unreadable where it holds "
                 + "some.");
         }
@@ -365,7 +365,7 @@ public class CreatorContextDemoServer {
      * alphabet, which {@link FodId#fromBase64(String)} accepts. The
      * signature is checked offline first, against the cloud's published
      * key for the identifier's date, then the encrypted result is redeemed
-     * with the licence key, which is added by the client here and only
+     * with the License Key, which is added by the client here and only
      * here, so the browser never sees it.
      * <p>
      * Both client calls answer through a {@link CompletableFuture}, so the

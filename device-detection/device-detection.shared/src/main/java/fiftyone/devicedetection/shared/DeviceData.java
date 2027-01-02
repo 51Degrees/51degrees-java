@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -188,7 +188,7 @@ public interface DeviceData extends AspectData
 	 */
 	AspectPropertyValue<String> getBrowserVendor();
 	/**
-	 * Indicates the version or subversion of the browser.
+	 * Indicates the version or subversion of the browser or app. Where the publicly known version of the browser cannot be determined from the evidence, the build number from the evidence will be used. Unknown is returned where it is not possible to determine a browser version from the evidence or where the browser is seen in low volumes.
 	 *
 	 * @return the value of the BrowserVersion property
 	 * @see <a href="http://www.webdevelopersnotes.com/how-do-i/check-browser-version.php">More information</a>
@@ -271,6 +271,19 @@ public interface DeviceData extends AspectData
 	 */
 	AspectPropertyValue<Double> getCPUMaximumFrequency();
 	/**
+	 * A list of logos associated with the Crawler. The string contains the caption, followed by the full image URL separated with a tab character.
+	 *
+	 * @return the value of the CrawlerLogos property
+	 */
+	default AspectPropertyValue<List<String>> getCrawlerLogos() {
+		// A default, so a class that implements this interface directly
+		// still compiles without the getter.
+		return AspectPropertyValues.checkedList(
+			"crawlerlogos",
+			get("crawlerlogos"),
+			String.class);
+	}
+	/**
 	 * Indicates the crawler name when applicable. Returns NotCrawler when the device is not a crawler.
 	 *
 	 * @return the value of the CrawlerName property
@@ -326,7 +339,7 @@ public interface DeviceData extends AspectData
 	 * Indicates if the browser supports CSS3 columns for setting column- width and column-count.
 	 *
 	 * @return the value of the CssColumn property
-	 * @see <a href="http://www.w3schools.com/css3/css3_multiple_columns.asp">More information</a>
+	 * @see <a href="https://www.w3schools.com/css/css3_multiple_columns.asp">More information</a>
 	 */
 	AspectPropertyValue<Boolean> getCssColumn();
 	/**
@@ -402,7 +415,7 @@ public interface DeviceData extends AspectData
 	 * Indicates if the browser supports CSS3 transitions elements, used for animating changes to properties.
 	 *
 	 * @return the value of the CssTransitions property
-	 * @see <a href="http://www.w3schools.com/css3/css3_transitions.asp">More information</a>
+	 * @see <a href="https://www.w3schools.com/css/css3_transitions.asp">More information</a>
 	 */
 	AspectPropertyValue<Boolean> getCssTransitions();
 	/**
@@ -760,7 +773,7 @@ public interface DeviceData extends AspectData
 	/**
 	 * Indicates if the browser is able to use media inputs, e.g. webcam and microphone, in a script and as an input for forms, e.g. '&lt;input type=&quot;file&quot; accept=&quot;image/*&quot; id=&quot;capture&quot;&gt;' would prompt image- capturing software to open.
 	 *
-	 * @return the value of the Html-Media-Capture property
+	 * @return the value of the HtmlMediaCapture property
 	 * @see <a href="http://www.w3.org/TR/html-media-capture/">More information</a>
 	 */
 	AspectPropertyValue<Boolean> getHtmlMediaCapture();
@@ -775,21 +788,21 @@ public interface DeviceData extends AspectData
 	 * Lists what audio formats, if any, the browser supports using the HTML5 &lt;audio&gt; tag.
 	 *
 	 * @return the value of the Html5Audio property
-	 * @see <a href="http://www.w3schools.com/html5/html5_audio.asp">More information</a>
+	 * @see <a href="https://www.w3schools.com/html/html5_audio.asp">More information</a>
 	 */
 	AspectPropertyValue<List<String>> getHtml5Audio();
 	/**
 	 * Lists what video formats, if any, the browser supports using the HTLM5 &lt;video&gt; tag.
 	 *
 	 * @return the value of the Html5Video property
-	 * @see <a href="http://www.w3schools.com/html5/html5_video.asp">More information</a>
+	 * @see <a href="https://www.w3schools.com/html/html5_video.asp">More information</a>
 	 */
 	AspectPropertyValue<List<String>> getHtml5Video();
 	/**
 	 * Refers to the latest version of HyperText Markup Language (HTML) supported by the browser.
 	 *
 	 * @return the value of the HtmlVersion property
-	 * @see <a href="http://www.w3schools.com/w3c/w3c_html.asp">More information</a>
+	 * @see <a href="https://www.w3schools.com/html/html_intro.asp">More information</a>
 	 */
 	AspectPropertyValue<Double> getHtmlVersion();
 	/**
@@ -831,7 +844,7 @@ public interface DeviceData extends AspectData
 	 */
 	AspectPropertyValue<Boolean> getInVRMode();
 	/**
-	 * Indicates whether the crawler operates for an AI related purpose, as defined by the values in the CrawlerUsage property. This is based on our judgement of information available from the crawler controller or other trusted research.
+	 * Indicates whether the crawler operates for at least one AI related purpose, as defined by the values in the CrawlerUsage property. This is based on our judgement of information available from the crawler controller or other trusted research.
 	 *
 	 * @return the value of the IsArtificialIntelligence property
 	 */
@@ -1077,7 +1090,7 @@ public interface DeviceData extends AspectData
 	 * Indicates if the browser supports the 'JSON' object. This property may need a vendor prefix, e.g. webkit, moz, etc.
 	 *
 	 * @return the value of the Json property
-	 * @see <a href="http://es5.github.com/x15.12.html">More information</a>
+	 * @see <a href="https://262.ecma-international.org/5.1/#sec-15.12">More information</a>
 	 */
 	AspectPropertyValue<Boolean> getJson();
 	/**
@@ -1322,8 +1335,7 @@ public interface DeviceData extends AspectData
 	 */
 	AspectPropertyValue<String> getPriceBand();
 	/**
-	 * Gets the Profiles property.
-	 *
+	 * 
 	 * @return the value of the Profiles property
 	 */
 	AspectPropertyValue<String> getProfiles();
@@ -1587,21 +1599,21 @@ public interface DeviceData extends AspectData
 	/**
 	 * Contains the Accept-CH HTTP header values to add to the HTTP response for the browser component. UACH values Sec-CH-UA, and Sec-CH-UA-Full-Version are relevant. The default value is Unknown if the browser does not fully support UACH.
 	 *
-	 * @return the value of the SetHeaderBrowserAccept-CH property
+	 * @return the value of the SetHeaderBrowserAcceptCH property
 	 * @see <a href="https://learnclienthints.com">More information</a>
 	 */
 	AspectPropertyValue<String> getSetHeaderBrowserAcceptCH();
 	/**
 	 * Contains the Accept-CH HTTP header values to add to the HTTP response for the hardware component. UACH values Sec-CH-UA-Model, and Sec-CH-UA-Mobile are relevant. The default value is Unknown if the browser does not fully support UACH.
 	 *
-	 * @return the value of the SetHeaderHardwareAccept-CH property
+	 * @return the value of the SetHeaderHardwareAcceptCH property
 	 * @see <a href="https://learnclienthints.com">More information</a>
 	 */
 	AspectPropertyValue<String> getSetHeaderHardwareAcceptCH();
 	/**
 	 * Contains the Accept-CH HTTP header values to add to the HTTP response for the platform component. UACH values Sec-CH-UA-Platform, and Sec-CH-UA-Platform-Version are relevant. The default value is Unknown if the browser does not fully support UACH.
 	 *
-	 * @return the value of the SetHeaderPlatformAccept-CH property
+	 * @return the value of the SetHeaderPlatformAcceptCH property
 	 * @see <a href="https://learnclienthints.com">More information</a>
 	 */
 	AspectPropertyValue<String> getSetHeaderPlatformAcceptCH();
@@ -1731,7 +1743,7 @@ public interface DeviceData extends AspectData
 	/**
 	 * Indicates the list of input and output communications the device can support, for example 3.5mm jack, micro-USB etc.
 	 *
-	 * @return the value of the SupportedI/O property
+	 * @return the value of the SupportedIO property
 	 */
 	AspectPropertyValue<List<String>> getSupportedIO();
 	/**
@@ -1761,7 +1773,7 @@ public interface DeviceData extends AspectData
 	/**
 	 * Indicates if the browser supports TLS or SSL, essential for secure protocols such as HTTPS.
 	 *
-	 * @return the value of the SupportsTls/Ssl property
+	 * @return the value of the SupportsTlsSsl property
 	 */
 	AspectPropertyValue<Boolean> getSupportsTlsSsl();
 	/**

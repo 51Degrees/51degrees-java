@@ -65,3 +65,8 @@ if ($found.Count -gt 0) {
     exit 1
 }
 Write-Output "Every case change in $($files.Count) main source files names its locale."
+
+# This is the check that runs for every pull request, so PMD runs here too.
+if ($env:GITHUB_ACTIONS -eq 'true' -and -not $PSBoundParameters.ContainsKey('RepoRoot')) {
+    & "$PSScriptRoot/check-pmd.ps1"
+}

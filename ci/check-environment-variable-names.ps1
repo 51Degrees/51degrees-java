@@ -57,6 +57,9 @@ $script:PlatformNames = @(
     # GraalVM, which runs the JavaScript the tests of the JavaScript builder
     # check.
     'polyglot.engine.WarnInterpreterOnly'
+    # The JDK's networking properties, which the tests of the agent signature
+    # element's own client set to show it connects without a proxy.
+    'https.proxyHost', 'https.proxyPort'
     # GitHub Actions and its runners.
     'CI', 'GITHUB_ACTIONS', 'GITHUB_ENV', 'GITHUB_STEP_SUMMARY', 'GITHUB_TOKEN',
     'CHROME_BIN', 'CHROMEWEBDRIVER'
@@ -74,6 +77,8 @@ $script:CiNames = @(
     # The key that decrypts the licensed data files in common-ci's shared
     # copy, which its fetch-assets step reads.
     'CACHE_ENCRYPTION_KEY'
+    # What the git in selenium-tests.Tests.ps1 says in place of the real one.
+    'GIT_SAYS'
 )
 
 # The system properties the JDK defines start with one of these.

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -155,7 +155,9 @@ public final class HumanConfidenceRedeemResult {
 
     /**
      * What happened at redemption, read from {@code status}, with the same
-     * values as a 51Did redemption gives.
+     * values as a 51Did redemption gives. Where it is not
+     * {@link Outcome#SUCCESS}, HumanConfidence is
+     * {@link HumanConfidence#MEDIUM} and HumanConfidenceSource has no value.
      * @return the outcome, never null
      */
     public Outcome getOutcome() {
@@ -163,7 +165,7 @@ public final class HumanConfidenceRedeemResult {
     }
 
     /**
-     * @return the {@code status} word exactly as the cloud sent it, or null
+     * @return the {@code status} word as the cloud sent it, or null
      *         where it sent none
      */
     public String getStatusValue() {
@@ -172,9 +174,7 @@ public final class HumanConfidenceRedeemResult {
 
     /**
      * HumanConfidence, being {@link HumanConfidence#HIGH},
-     * {@link HumanConfidence#MEDIUM} or {@link HumanConfidence#LOW}. It is
-     * {@link HumanConfidence#MEDIUM} wherever the outcome is not
-     * {@link Outcome#SUCCESS}.
+     * {@link HumanConfidence#MEDIUM} or {@link HumanConfidence#LOW}.
      * @return the Value, never null
      */
     public HumanConfidence getHumanConfidence() {
@@ -183,8 +183,7 @@ public final class HumanConfidenceRedeemResult {
 
     /**
      * HumanConfidenceSource, being {@code Passive} or {@code Active} as the
-     * sealed result carries it, where the outcome is
-     * {@link Outcome#SUCCESS}.
+     * sealed result carries it.
      * @return the source, or null where the outcome is not success
      */
     public String getHumanConfidenceSource() {

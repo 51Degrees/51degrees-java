@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -22,21 +22,21 @@
 
 package fiftyone.pipeline.cloudrequestengine.flowelements;
 
+import fiftyone.pipeline.core.Constants;
 import fiftyone.pipeline.core.data.EvidenceKeyFilterWhitelist;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The Evidence keys the cloud service accepts, from its evidencekeys
- * request. It includes nothing until the keys are known, and reads them on
- * each call, so a filter that holds this one sees the keys as soon as they
- * arrive. It derives from {@link EvidenceKeyFilterWhitelist} so that the
- * Pipeline's filter keeps it rather than copying its keys once, and so
- * that the web integration lists its headers in the Vary header.
+ * request, apart from those that are never sent to it. The web integration
+ * lists its headers in the Vary header.
  * <p>
  * It also includes every query and cookie key whose name starts with
  * {@link #BROWSER_ANSWER_PREFIX}, once the keys are known. The cloud
@@ -62,7 +62,21 @@ class CloudEvidenceKeyFilter extends EvidenceKeyFilterWhitelist {
         "query.", "cookie."
     };
 
+    private static final String COOKIE_HEADER_KEY = "header.Cookie";
+
     private volatile EvidenceKeyFilterWhitelist keys = null;
+
+    /**
+     * The keys the cloud service lists.
+     */
+    private volatile List<String> listed = Collections.emptyList();
+
+    private volatile List<String> unlistedVaryKeys = Collections.emptyList();
+
+    /**
+     * The names of the listed keys, without their prefixes and in lower case.
+     */
+    private volatile Set<String> names = Collections.emptySet();
 
     CloudEvidenceKeyFilter() {
         super(new ArrayList<String>(), String.CASE_INSENSITIVE_ORDER);
@@ -76,23 +90,48 @@ class CloudEvidenceKeyFilter extends EvidenceKeyFilterWhitelist {
     }
 
     /**
-     * Set the keys the cloud service accepts.
+     * Set the keys the cloud service lists.
      * @param evidenceKeys the keys
      */
     void setKeys(List<String> evidenceKeys) {
-        keys = new EvidenceKeyFilterWhitelist(
+        EvidenceKeyFilterWhitelist all = new EvidenceKeyFilterWhitelist(
             evidenceKeys,
+            String.CASE_INSENSITIVE_ORDER);
+        Set<String> found = new HashSet<>();
+        List<String> accepted = new ArrayList<>();
+        for (String key : all.getWhitelist().keySet()) {
+            found.add(nameOf(key));
+            if (CloudRequestEngineDefault.isNeverSent(key) == false ||
+                CloudRequestEngineDefault.HUMAN_CONFIDENCE_PAGE_EVIDENCE
+                    .equalsIgnoreCase(key)) {
+                accepted.add(key);
+            }
+        }
+        names = found;
+        listed = new ArrayList<>(all.getWhitelist().keySet());
+        unlistedVaryKeys = all.include(COOKIE_HEADER_KEY) ?
+            Collections.singletonList(COOKIE_HEADER_KEY) :
+            Collections.<String>emptyList();
+        keys = new EvidenceKeyFilterWhitelist(
+            accepted,
             String.CASE_INSENSITIVE_ORDER);
     }
 
     /**
-     * @return the keys, or null if they are not known
+     * @return the keys the cloud service lists, or null if they are not
+     * known
      */
     List<String> getKeys() {
-        EvidenceKeyFilterWhitelist current = keys;
-        return current == null ?
-            null :
-            new ArrayList<>(current.getWhitelist().keySet());
+        return isKnown() ? new ArrayList<>(listed) : null;
+    }
+
+    /**
+     * By its page in the specification.
+     * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/advertize-accepted-evidence.md#vary-header">Specification</a>
+     */
+    @Override
+    public List<String> getUnlistedVaryKeys() {
+        return unlistedVaryKeys;
     }
 
     @Override
@@ -109,7 +148,28 @@ class CloudEvidenceKeyFilter extends EvidenceKeyFilterWhitelist {
             return null;
         }
         Integer order = current.order(key);
-        return order == null && isBrowserAnswer(key) ? 0 : order;
+        if (order == null && isBrowserAnswer(key)) {
+            return 0;
+        }
+        return order;
+    }
+
+    /**
+     * Whether a key has the name of one the cloud service accepts, or a name
+     * that starts with {@link #BROWSER_ANSWER_PREFIX}, under any prefix and
+     * compared without regard to case.
+     * @param key the Evidence key
+     * @return true if the key has such a name
+     */
+    boolean hasListedName(String key) {
+        String name = nameOf(key);
+        return names.contains(name) || name.startsWith(
+            BROWSER_ANSWER_PREFIX.toLowerCase(Locale.ROOT));
+    }
+
+    private static String nameOf(String key) {
+        return key.substring(key.indexOf(Constants.EVIDENCE_SEPERATOR) + 1)
+            .toLowerCase(Locale.ROOT);
     }
 
     /**

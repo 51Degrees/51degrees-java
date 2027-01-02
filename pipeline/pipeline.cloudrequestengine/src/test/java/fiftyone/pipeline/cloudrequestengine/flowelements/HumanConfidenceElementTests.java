@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -23,6 +23,8 @@
 package fiftyone.pipeline.cloudrequestengine.flowelements;
 
 import fiftyone.common.testhelpers.TestLogger;
+import fiftyone.pipeline.core.configuration.ElementOptions;
+import fiftyone.pipeline.core.configuration.PipelineOptions;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.data.FlowError;
 import fiftyone.pipeline.core.flowelements.Pipeline;
@@ -238,6 +240,37 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
         assertNotNull(calls.get(0).get("transaction"));
         assertNull(calls.get(0).get("humanconfidencepage"));
         assertTrue(read.errors.isEmpty(), read.errors.toString());
+    }
+
+    /**
+     * The page id is for the browser, so Evidence whose key strips to
+     * humanconfidencepage is never sent, under any prefix and in any case,
+     * whether or not the request carries a sealed result.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "query.humanconfidencepage, true", "cookie.humanconfidencepage, true",
+        "header.HumanConfidencePage, true", "humanconfidencepage, true",
+        "query.humanconfidencepage, false", "cookie.humanconfidencepage, false",
+        "header.HumanConfidencePage, false", "humanconfidencepage, false" })
+    public void pageIdIsNeverSent(String key, boolean withSealedResult)
+        throws Exception {
+        answer = "{'derived':{'humanconfidence':'High',"
+            + "'humanconfidencesource':'Active'}}";
+        answerJsonCalls();
+        Map<String, String> evidence = withSealedResult ?
+            sealed() : new LinkedHashMap<>();
+        evidence.put("query.User-Agent", "iPhone");
+        evidence.put(key, "page-id");
+
+        process(builder().setLicenseKey(LICENSE).build(), evidence);
+
+        assertEquals(1, calls.size());
+        for (Map.Entry<String, String> field : calls.get(0).entrySet()) {
+            assertFalse("humanconfidencepage".equalsIgnoreCase(field.getKey()),
+                field.toString());
+            assertFalse("page-id".equals(field.getValue()), field.toString());
+        }
     }
 
     /** Each answer that does not redeem, with the message it gives. */
@@ -516,6 +549,50 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
     }
 
     /**
+     * A configuration file names the builder in full and asks the element to
+     * find the Cloud Request Engine in its Pipeline.
+     */
+    @Test
+    public void builtFromConfigurationReadsThePipelinesEngine()
+        throws Exception {
+        answer = "{'derived':{'humanconfidence':'High',"
+            + "'humanconfidencesource':'Passive'}}";
+        answerJsonCalls();
+        ElementOptions request = new ElementOptions();
+        request.builderName = "CloudRequestEngineBuilder";
+        request.buildParameters.put("LicenseKey", LICENSE);
+        ElementOptions confidence = new ElementOptions();
+        confidence.builderName =
+            HumanConfidenceElementBuilder.class.getName();
+        confidence.buildParameters.put("FindRequestEngine", "true");
+        PipelineOptions options = new PipelineOptions();
+        options.elements.add(request);
+        options.elements.add(confidence);
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+                .addElementBuilder(builder())
+                .buildFromConfiguration(options)) {
+            CloudRequestEngineDefault engine =
+                pipeline.getElement(CloudRequestEngineDefault.class);
+            Map<String, String> sealed = sealed();
+            sealed.put("query.humanconfidencepage",
+                engine.newHumanConfidencePage().getId());
+            Map<String, String> plain = new LinkedHashMap<>();
+            plain.put("query.User-Agent", "iPhone");
+            for (Map<String, String> evidence :
+                Arrays.asList(plain, sealed)) {
+                try (FlowData data = pipeline.createFlowData()) {
+                    data.addEvidence(evidence);
+                    data.process();
+                    Read read = new Read();
+                    read(data, read);
+                    assertEquals("High", read.humanConfidence);
+                    assertEquals("Passive", read.source, read.sourceReason);
+                }
+            }
+        }
+    }
+
+    /**
      * In a recovery period the engine makes no request, so a sealed result
      * that could otherwise be redeemed gives the recovery period's reason,
      * and the transaction kept for its page stays kept for a later request.
@@ -742,6 +819,8 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
      */
     @Test
     public void sealedCallHoldsNoTransactionFromTheRequest() throws Exception {
+        // The cloud service lists query.transaction as Evidence it accepts.
+        evidenceKeysResponse = "['query.User-Agent','query.transaction']";
         answer = "{'derived':{'humanconfidence':'High',"
             + "'humanconfidencesource':'Active'}}";
         answerJsonCalls();

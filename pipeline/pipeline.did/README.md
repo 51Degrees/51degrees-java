@@ -56,8 +56,9 @@ and no presence flag exists. See the terms section below.
 
 Bits 4 and 5 of the Flags byte say which payload layout the identifier
 follows, and this package reads version 0. A payload naming version 1, 2
-or 3 is refused with `FodIdParseStatus.UNSUPPORTED_PAYLOAD_VERSION`, and
-the throwing readers name the version they found in the message.
+or 3 is refused with `FodIdParseStatus.UNSUPPORTED_PAYLOAD_VERSION`. The
+throwing readers and `DidClient` name the version they found in the message,
+and so does the `toString()` of a `FodIdParseResult`.
 
 The fields are never read under the layout this package knows once the
 version says otherwise. A later version exists precisely because a field
@@ -65,7 +66,7 @@ moved, so reading such a payload here would answer with values that are
 wrong rather than absent, which is worse than refusing. A version that
 nothing checks protects nothing.
 
-The version is not exposed. Either this package read the layout, in which
+No getter gives the version. Either this package read the layout, in which
 case the accessors are the answer, or it did not, in which case there is
 no identifier to read fields from.
 
@@ -556,6 +557,16 @@ schedules its own work. An
 `HttpTransport` is one method, `send(Request)`, answering a
 `CompletableFuture<Response>`.
 
+An error of your own transport is given to you as it is, as the same object. In
+the errors the client makes, the License Key, the sealed result, and the
+transaction you gave the call read `[hidden]`, in the message and in the body.
+That includes the message of the `CompletionException` the client makes to hold
+your transport's error. Where your transport's future fails with a
+`CompletionException` that has a cause, as a stage after `sendAsync` does, that
+cause is the error you're given. The raw body of a result has the License Key
+hidden. The reason `getHumanConfidenceNullReason()` gives has the sealed result
+and the transaction hidden too.
+
 `verify-context` and `verify-full` are browser calls rather than client
 methods, because the creator context describes the browser's own
 connection, so only the browser being judged can make that call. Creating a
@@ -588,8 +599,9 @@ client.redeem(sealedResult, transaction).thenAccept(redeemed -> {
 
 The outcomes are the ones `DidClient.redeem` gives, a 503 is `UNCONFIRMED`,
 and any other status, or a request that does not complete, fails the future
-as it does for `DidClient`. The License Key, the sealed result and the
-transaction are each hidden in full in every error message.
+as it does for `DidClient`. The License Key, the sealed result, and the
+transaction are each hidden in full in every error message the client makes.
+An error of your own transport is given as it is, as the same object.
 
 ## Migrating from the blocking client
 

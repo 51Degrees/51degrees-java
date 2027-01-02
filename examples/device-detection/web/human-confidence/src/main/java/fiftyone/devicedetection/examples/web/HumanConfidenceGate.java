@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -28,7 +28,8 @@
 //     java -cp json-20231013.jar HumanConfidenceGate.java
 //
 // Environment variables:
-//   _51DEGREES_RESOURCE_KEY        goes in the holding page
+//   _51DEGREES_RESOURCE_KEY        goes in the holding page. With none, the
+//                                  example says how to get one and ends
 //   _51DEGREES_LICENSE_KEY         stays on the server, and redeems
 //   _51DEGREES_CLOUD_ENDPOINT      the API base, ending /api/v4/
 //   _51DEGREES_EXAMPLE_HTTP_PORTS  the port, 5151 unless set
@@ -57,9 +58,10 @@ import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -105,6 +107,7 @@ public class HumanConfidenceGate {
         try {
             HttpURLConnection connection = (HttpURLConnection)
                     URI.create(CLOUD + "hc/redeem").toURL().openConnection();
+            connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(TIMEOUT_MS);
             connection.setReadTimeout(TIMEOUT_MS);
             connection.setRequestMethod("POST");
@@ -281,8 +284,17 @@ public class HumanConfidenceGate {
         }
     }
 
-    // Each session is kept on the server, under a random id in its cookie.
-    static final Map<String, Session> SESSIONS = new ConcurrentHashMap<>();
+    // Each session is kept on the server, under a random id in its cookie. At
+    // most this many are kept, and the oldest goes first.
+    static final int MAX_SESSIONS = 10000;
+    static final Map<String, Session> SESSIONS = Collections.synchronizedMap(
+            new LinkedHashMap<String, Session>() {
+                @Override
+                protected boolean removeEldestEntry(
+                        Map.Entry<String, Session> eldest) {
+                    return size() > MAX_SESSIONS;
+                }
+            });
     static final Pattern SESSION_ID =
             Pattern.compile("(?:^|;\\s*)sid=([0-9a-f]{64})");
     static final SecureRandom RANDOM = new SecureRandom();
@@ -296,8 +308,9 @@ public class HumanConfidenceGate {
     static Session sessionOf(HttpExchange exchange) {
         String cookie = exchange.getRequestHeaders().getFirst("Cookie");
         Matcher id = SESSION_ID.matcher(cookie == null ? "" : cookie);
-        if (id.find() && SESSIONS.containsKey(id.group(1))) {
-            return SESSIONS.get(id.group(1));
+        Session known = id.find() ? SESSIONS.get(id.group(1)) : null;
+        if (known != null) {
+            return known;
         }
         String fresh = randomHex();
         Session session = new Session();
@@ -366,10 +379,13 @@ public class HumanConfidenceGate {
             exchange.getResponseHeaders().set(headers[i], headers[i + 1]);
         }
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-        // An empty answer, such as a 204, has no body.
+        // An empty answer, such as a 204, has no body. The -1 says so
+        // and ends the exchange, so its body is never opened.
         exchange.sendResponseHeaders(status, bytes.length == 0 ? -1 : bytes.length);
-        try (OutputStream out = exchange.getResponseBody()) {
-            out.write(bytes);
+        if (bytes.length > 0) {
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(bytes);
+            }
         }
     }
 
@@ -459,6 +475,14 @@ public class HumanConfidenceGate {
             "\tHuman Confidence quick start: https://51degrees.com/documentation/_human_confidence__quickstart.html?utm_source=code&utm_medium=example&utm_campaign=51degrees-java&utm_content=web-human-confidence-src-main-java-fiftyone-devicedetection-examples-web-humanconfidencegate.java&utm_term=find-out-more-quickstart",
             "\tContact us: https://51degrees.com/contact-us?utm_source=code&utm_medium=example&utm_campaign=51degrees-java&utm_content=web-human-confidence-src-main-java-fiftyone-devicedetection-examples-web-humanconfidencegate.java&utm_term=find-out-more-contact");
 
+    // Printed when there is no Resource Key.
+    static final String NO_RESOURCE_KEY = String.join("\n",
+            "This example needs a Resource Key, and none is set.",
+            "Set the _51DEGREES_RESOURCE_KEY environment variable to a Resource Key, and run the example again.",
+            "Create a Resource Key with the HumanConfidence property at https://51degrees.com/configure?utm_source=code&utm_medium=example&utm_campaign=51degrees-java&utm_content=web-human-confidence-src-main-java-fiftyone-devicedetection-examples-web-humanconfidencegate.java&utm_term=no-resource-key",
+            "HumanConfidence needs a Pro or Bespoke Resource Key. Contact us about one at https://51degrees.com/contact-us?utm_source=code&utm_medium=example&utm_campaign=51degrees-java&utm_content=web-human-confidence-src-main-java-fiftyone-devicedetection-examples-web-humanconfidencegate.java&utm_term=no-resource-key",
+            "");
+
     /**
      * Answers one request.
      *
@@ -541,12 +565,18 @@ public class HumanConfidenceGate {
     }
 
     /**
-     * Starts the server, which runs until the process is stopped.
+     * Starts the server, which runs until the process is stopped. With no
+     * Resource Key, it says how to get one and ends.
      *
      * @param args not used
      * @throws IOException when the port can't be used
      */
     public static void main(String[] args) throws IOException {
+        if (RESOURCE.trim().isEmpty()) {
+            System.out.println(NO_RESOURCE_KEY);
+            System.out.println(FIND_OUT_MORE);
+            return;
+        }
         HttpServer server = HttpServer.create(new InetSocketAddress(
                 InetAddress.getLoopbackAddress(), PORT), 0);
         server.createContext("/", HumanConfidenceGate::handle);

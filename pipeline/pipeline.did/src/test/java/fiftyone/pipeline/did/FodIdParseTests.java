@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -551,6 +551,26 @@ public class FodIdParseTests {
                     thrown.getMessage().contains("version " + version));
             }
         }
+    }
+
+    /**
+     * The result's text names the version, for a caller that logs a refused
+     * read. Any other result's text is the status alone.
+     */
+    @Test
+    public void version_NotZero_ResultTextNamesTheVersion() throws Exception {
+        for (int version : new int[] { 1, 2, 3 }) {
+            FodIdParseResult result = FodId.tryFromByteArray(factory
+                .signedOwidAt(withVersion(canonicalPayload(), version), DATE)
+                .asByteArray());
+
+            assertEquals(
+                "FodIdParseResult{UNSUPPORTED_PAYLOAD_VERSION, "
+                    + "payload version " + version + "}",
+                result.toString());
+        }
+        assertEquals("FodIdParseResult{MISSING_INPUT}",
+            FodId.tryFromBase64("").toString());
     }
 
     /**

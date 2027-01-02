@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -44,10 +44,10 @@ import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 
 /**
@@ -182,8 +182,18 @@ public class HumanConfidence {
         volatile String address;
     }
 
+    /** The most sessions kept at once. The oldest goes first. */
+    static final int MAX_SESSIONS = 10000;
+
     /** The sessions, kept in memory for the demo, by session id. */
-    private final Map<String, Session> sessions = new ConcurrentHashMap<>();
+    private final Map<String, Session> sessions = Collections.synchronizedMap(
+            new LinkedHashMap<String, Session>() {
+                @Override
+                protected boolean removeEldestEntry(
+                        Map.Entry<String, Session> eldest) {
+                    return size() > MAX_SESSIONS;
+                }
+            });
     private final String api;
     private final String resource;
     private final String license;
@@ -561,7 +571,7 @@ public class HumanConfidence {
     }
 
     /** The session the request's cookie names, or a new one. */
-    private Session session(HttpExchange exchange) {
+    Session session(HttpExchange exchange) {
         String id = cookie(exchange, SESSION_COOKIE);
         Session session = id == null ? null : sessions.get(id);
         if (session == null) {

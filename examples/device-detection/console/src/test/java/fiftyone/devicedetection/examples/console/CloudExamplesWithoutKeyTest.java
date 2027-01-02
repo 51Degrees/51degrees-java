@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -78,6 +78,14 @@ public class CloudExamplesWithoutKeyTest {
     @Test
     public void minimalExample() throws Exception {
         runWithoutKey(MinimalExample.class, "_51DEGREES_RESOURCE_KEY");
+    }
+
+    @Test
+    public void humanConfidenceCloud() throws Exception {
+        String output = runWithoutKey(HumanConfidenceCloud.class,
+            "_51DEGREES_RESOURCE_KEY");
+        assertTrue("The output should link to the contact page",
+            output.contains(CONTACT_US));
     }
 
     @Test

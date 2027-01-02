@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -42,7 +42,9 @@ public final class AspectPropertyValues {
 
     /**
      * Get the stored value of a property whose values are of a single type,
-     * for example {@link String} or {@link Integer}.
+     * for example {@link String} or {@link Integer}. A number of another
+     * type is given as the {@link Double}, {@link Float}, or {@link Integer}
+     * asked for, except that only a whole number is given as an Integer.
      * @param key name of the property
      * @param stored the stored {@link AspectPropertyValue}
      * @param type the type of the value
@@ -62,7 +64,8 @@ public final class AspectPropertyValues {
         AspectPropertyValueDefault<V> result =
             new AspectPropertyValueDefault<>();
         if (value.hasValue()) {
-            result.setValue(cast(key, type, value.getValue()));
+            result.setValue(
+                cast(key, type, asNumberType(type, value.getValue())));
         } else {
             result.setNoValueMessage(value.getNoValueMessage());
         }
@@ -152,6 +155,30 @@ public final class AspectPropertyValues {
             result.setNoValueMessage(value.getNoValueMessage());
         }
         return result;
+    }
+
+    /**
+     * A number as the type of number asked for.
+     * @param type the type asked for
+     * @param value the value, which may be null
+     * @return the number as the type, to the precision the type has, or the
+     * value as it is where it is not a number, or is asked for as an Integer
+     * and is not one
+     */
+    private static Object asNumberType(Class<?> type, Object value) {
+        if (value instanceof Number && type.isInstance(value) == false) {
+            double number = ((Number) value).doubleValue();
+            if (type.equals(Double.class)) {
+                return number;
+            }
+            if (type.equals(Float.class)) {
+                return ((Number) value).floatValue();
+            }
+            if (type.equals(Integer.class) && number == (int) number) {
+                return (int) number;
+            }
+        }
+        return value;
     }
 
     /**

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -75,6 +75,11 @@ import java.util.TreeSet;
  * Every Derived Property Element in a Pipeline writes into the same Element
  * Data, so two of them must not be members of the same parallel group.
  * Whoever builds the Pipeline keeps them apart, as nothing checks it.
+ * <p>
+ * This element reads the Element Data of the elements before it. The data
+ * of an on-premise Engine is not safe to use from several threads at once,
+ * so do not put this element in a parallel group with another that reads
+ * the same Engine's data.
  * <p>
  * See the
  * <a href="https://github.com/51Degrees/specifications/blob/52e9b047743db365592f9bd1c737fc7ddb6a2de4/pipeline-specification/pipeline-elements/derived-property-element.md">Derived

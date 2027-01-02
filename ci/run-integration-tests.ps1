@@ -21,6 +21,7 @@ $ErrorActionPreference = "Stop"
 $PSNativeCommandUseErrorActionPreference = $false
 
 . "$PSScriptRoot/packages.ps1"
+. "$PSScriptRoot/selenium-tests.ps1"
 
 $results = "$RepoName/test-results/integration"
 $compileJavaHome = Get-CompileJavaHome $JavaSDKEnvVar
@@ -47,7 +48,7 @@ try {
     # the key from _51DEGREES_RESOURCE_KEY_BESPOKE and gives it to the example
     # as _51DEGREES_RESOURCE_KEY.
     Invoke-WithJavaHome $compileJavaHome {
-        mvn test @MavenOptions $testJvm -DfailIfNoTests=false "-Dsurefire.failIfNoSpecifiedTests=false" -Dtest=ExampleTests
+        Invoke-Maven test @MavenOptions $testJvm -DfailIfNoTests=false "-Dsurefire.failIfNoSpecifiedTests=false" -Dtest=ExampleTests
     }
     if ($LASTEXITCODE -ne 0) { $failed += 'pipeline developer examples' }
 } finally {
@@ -67,7 +68,7 @@ if ($Version) {
         Push-Location "$RepoName/$example"
         try {
             Invoke-WithJavaHome $compileJavaHome {
-                mvn clean test @MavenOptions $testJvm @versionArgs
+                Invoke-Maven clean test @MavenOptions $testJvm @versionArgs
             }
             if ($LASTEXITCODE -ne 0) { $failed += $example }
         } finally {
@@ -97,7 +98,7 @@ function Invoke-ContractTests {
     Push-Location "$RepoName/examples/device-detection"
     try {
         Invoke-WithJavaHome $compileJavaHome {
-            mvn @MavenOptions -pl $Module -am package -DskipTests @versionArgs
+            Invoke-Maven @MavenOptions -pl $Module -am package -DskipTests @versionArgs
         }
         if ($LASTEXITCODE -ne 0) { throw "Building the $Label web example failed." }
         $jar = (Get-ChildItem "$Module/target/*-jar-with-dependencies.jar" | Select-Object -First 1).FullName
@@ -144,6 +145,7 @@ function Invoke-ContractTests {
 }
 
 Write-Host "::group::Selenium contract tests"
+$runContract = $false
 if (-not $SeleniumContract) {
     Write-Host "Another entry runs the Selenium contract tests for this pull request."
 } elseif (-not $env:_51DEGREES_RESOURCE_KEY_BESPOKE) {
@@ -151,12 +153,20 @@ if (-not $SeleniumContract) {
 } elseif ($IsLinux -and [System.Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -eq [System.Runtime.InteropServices.Architecture]::Arm64) {
     Write-Host "::warning title=Selenium skipped::Selenium contract skipped on linux-arm64, which has no selenium-manager build. It runs on x64 and macOS arm64."
 } else {
-    # Get the shared contract tests.
-    if (-not (Test-Path selenium-api-tests)) {
-        Write-Host "Cloning the Selenium contract tests from '$SeleniumTestsRef'"
-        git clone --depth 1 --branch $SeleniumTestsRef https://github.com/51Degrees/selenium-api-tests.git
+    # Get the shared contract tests. Nothing below runs without them.
+    try {
+        if (-not (Test-Path selenium-api-tests)) {
+            Write-Host "Cloning the Selenium contract tests from '$SeleniumTestsRef'"
+            Get-SeleniumTests $SeleniumTestsRef
+        }
+        $runContract = $true
+    } catch {
+        Write-Host "::error title=Selenium contract failed::$_"
+        $failed += 'Selenium contract tests, cloning them'
     }
+}
 
+if ($runContract) {
     # Chrome's first start on a fresh runner is many times slower than the
     # starts after it, so it is made here rather than inside the first test.
     # The tests still run when it cannot be made.

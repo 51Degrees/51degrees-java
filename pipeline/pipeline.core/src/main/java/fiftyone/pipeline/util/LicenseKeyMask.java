@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -74,9 +74,9 @@ public final class LicenseKeyMask {
 
     /**
      * The text with every occurrence of each key masked, both as the key is
-     * written and as it is encoded in a URL, with upper or lower case
-     * hexadecimal digits. An encoded key is replaced by the encoded form of
-     * its masked plain form, so it shows the same last 4 characters. Every
+     * written and as it is encoded in a URL, in any letter case. An encoded
+     * key is replaced by the encoded form of its masked plain form, so it
+     * shows the same last 4 characters. Every
      * occurrence of a key's text is masked, so a key of only a few
      * characters also masks those characters wherever else they appear.
      * @param text the text, such as a URL or an error message, or null
@@ -89,18 +89,48 @@ public final class LicenseKeyMask {
         }
         String result = text;
         for (String key : longestFirst(keys)) {
-            String masked = mask(key);
-            result = result.replace(key, masked);
+            int visible = key.length() > VISIBLE_CHARACTERS ?
+                VISIBLE_CHARACTERS : 0;
+            int hidden = key.length() - visible;
+            result = maskEach(result, key, hidden, visible);
             String encoded = urlEncode(key);
             if (encoded.equals(key) == false) {
-                String maskedEncoded = urlEncode(masked);
-                result = result.replace(encoded, maskedEncoded);
-                result = result.replace(
-                    lowerCaseEscapes(encoded),
-                    lowerCaseEscapes(maskedEncoded));
+                result = maskEach(result, encoded, hidden,
+                    urlEncode(key.substring(hidden)).length());
             }
         }
         return result;
+    }
+
+    /**
+     * The text with each place that holds the written key, in any letter
+     * case, replaced by the hidden characters and its own last characters.
+     */
+    private static String maskEach(
+        String text,
+        String written,
+        int hidden,
+        int visible) {
+        StringBuilder result = null;
+        int from = 0;
+        int last = text.length() - written.length();
+        for (int i = 0; i <= last; i++) {
+            if (text.regionMatches(true, i, written, 0, written.length())) {
+                if (result == null) {
+                    result = new StringBuilder(text.length());
+                }
+                int end = i + written.length();
+                result.append(text, from, i);
+                for (int j = 0; j < hidden; j++) {
+                    result.append(MASK_CHARACTER);
+                }
+                result.append(text, Math.max(i, end - visible), end);
+                from = end;
+                i = end - 1;
+            }
+        }
+        return result == null ? text :
+            result.append(text, from, text.length()).toString();
     }
 
     /**
@@ -188,21 +218,6 @@ public final class LicenseKeyMask {
         }
         Collections.sort(result, (a, b) -> b.length() - a.length());
         return result;
-    }
-
-    /**
-     * The text with the two hexadecimal digits after each '%' in lower
-     * case.
-     */
-    private static String lowerCaseEscapes(String text) {
-        StringBuilder result = new StringBuilder(text);
-        for (int i = text.indexOf('%');
-             i >= 0 && i + 2 < text.length();
-             i = text.indexOf('%', i + 1)) {
-            result.setCharAt(i + 1, Character.toLowerCase(text.charAt(i + 1)));
-            result.setCharAt(i + 2, Character.toLowerCase(text.charAt(i + 2)));
-        }
-        return result.toString();
     }
 
     private static String urlEncode(String key) {

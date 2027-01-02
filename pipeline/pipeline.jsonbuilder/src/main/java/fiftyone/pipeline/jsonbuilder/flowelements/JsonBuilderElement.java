@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -35,6 +35,7 @@ import fiftyone.pipeline.core.data.TryGetResult;
 import fiftyone.pipeline.core.data.factories.ElementDataFactory;
 import fiftyone.pipeline.core.data.types.JavaScript;
 import fiftyone.pipeline.core.exceptions.PipelineConfigurationException;
+import fiftyone.pipeline.core.flowelements.FlowElement;
 import fiftyone.pipeline.core.flowelements.FlowElementBase;
 import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.engines.data.AspectPropertyValue;
@@ -149,15 +150,7 @@ public class JsonBuilderElement
 
     @Override
     protected void processInternal(FlowData data) throws Exception {
-        PipelineConfig config;
-        if (pipelineConfigs.containsKey(data.getPipeline())) {
-            config = pipelineConfigs.get(data.getPipeline());
-        }
-        else {
-            config = populateMetaDataCollections(data.getPipeline());
-            pipelineConfigs.putIfAbsent(data.getPipeline(), config);
-            config = pipelineConfigs.get(data.getPipeline());
-        }
+        PipelineConfig config = getConfig(data.getPipeline());
 
         JsonBuilderDataInternal elementData =
             (JsonBuilderDataInternal)data.getOrAdd(
@@ -167,6 +160,38 @@ public class JsonBuilderElement
         String jsonString = buildJson(data, config);
         
         elementData.setJson(jsonString);
+    }
+
+    /**
+     * The configuration for a Pipeline. It is kept once every element of the
+     * Pipeline knows its properties, and is read again on each call until
+     * then.
+     */
+    private PipelineConfig getConfig(Pipeline pipeline) {
+        PipelineConfig config = pipelineConfigs.get(pipeline);
+        if (config == null) {
+            // Asked before the properties are read, so that a configuration
+            // that is kept was read from complete properties.
+            boolean loaded = allPropertiesLoaded(pipeline);
+            config = populateMetaDataCollections(pipeline);
+            if (loaded) {
+                PipelineConfig kept =
+                    pipelineConfigs.putIfAbsent(pipeline, config);
+                if (kept != null) {
+                    config = kept;
+                }
+            }
+        }
+        return config;
+    }
+
+    private static boolean allPropertiesLoaded(Pipeline pipeline) {
+        for (FlowElement<?, ?> element : pipeline.getFlowElements()) {
+            if (element.hasLoadedProperties() == false) {
+                return false;
+            }
+        }
+        return true;
     }
 
     @Override
@@ -333,22 +358,22 @@ public class JsonBuilderElement
                 // If the value is a list of complex types then
                 // recursively call this method for each instance
                 // in the list.
-                if (propertyValue instanceof List &&
-                    ((List<?>) propertyValue).size() > 0 &&
-                    ElementData.class.isAssignableFrom(((List<?>) propertyValue).get(0).getClass())) {
+                // The first item that is not null gives the type of the
+                // items, and a null item is written as null.
+                Object firstItem = propertyValue instanceof List ?
+                    firstNotNull((List<?>) propertyValue) : null;
+                if (firstItem instanceof ElementData) {
                     List<?> elementDatas = (List<?>) propertyValue;
                     List<Object> results = new ArrayList<>();
                     for (Object elementData : elementDatas) {
-                        results.add(getValues(
+                        results.add(elementData == null ? null : getValues(
                             dataPath + "." + value.getKey().toLowerCase(Locale.ROOT),
                             ((ElementData) elementData).asKeyMap(),
                             config));
                     }
                     propertyValue = results;
                 }
-                else if (propertyValue instanceof List &&
-                    ((List<?>) propertyValue).size() > 0 &&
-                    ((List<?>) propertyValue).get(0) instanceof IWeightedValue<?>) {
+                else if (firstItem instanceof IWeightedValue<?>) {
                     propertyValue = getWeightedValues((List<?>) propertyValue);
                 }
 
@@ -371,6 +396,15 @@ public class JsonBuilderElement
         return values;
     }
 
+    private static Object firstNotNull(List<?> items) {
+        for (Object item : items) {
+            if (item != null) {
+                return item;
+            }
+        }
+        return null;
+    }
+
     /**
      * Weighted values as objects with the lower-case keys rawweighting and
      * value, as the weighted values page of the specification shows, and also
@@ -382,6 +416,10 @@ public class JsonBuilderElement
     private static List<Object> getWeightedValues(List<?> weightedValues) {
         List<Object> results = new ArrayList<>();
         for (Object item : weightedValues) {
+            if (item == null) {
+                results.add(null);
+                continue;
+            }
             IWeightedValue<?> weighted = (IWeightedValue<?>) item;
             Map<String, Object> result = new LinkedHashMap<>();
             result.put(RAW_WEIGHTING_KEY, weighted.getRawWeighting());
@@ -473,12 +511,8 @@ public class JsonBuilderElement
         }
         List<String> messages = new ArrayList<>();
         for (FlowError error : flowErrors) {
-            Throwable throwable = error.getThrowable();
-            if (throwable != null) {
-                String message = throwable.getMessage();
-                messages.add(message != null ?
-                    message :
-                    throwable.getClass().getName());
+            if (error.getThrowable() != null) {
+                messages.add(errorMessage(error, data));
             }
         }
         if (messages.isEmpty() == false) {
@@ -523,6 +557,9 @@ public class JsonBuilderElement
      * Every other value is wrapped as org.json wraps it.
      */
     private static Object toJsonValue(Object value) {
+        if (value instanceof JavaScript) {
+            return value.toString();
+        }
         if (value == null) {
             return JSONObject.NULL;
         }
@@ -547,8 +584,7 @@ public class JsonBuilderElement
 
 
     /**
-     * Executed on first request in order to build some collections
-     * from the meta-data exposed by the Pipeline.
+     * Builds some collections from the meta-data exposed by the Pipeline.
      */
     private PipelineConfig populateMetaDataCollections(Pipeline pipeline) {
         PipelineConfig config = new PipelineConfig();
@@ -607,7 +643,7 @@ public class JsonBuilderElement
                 property.getItemProperties().size() > 0) {
                 for (String propertyName : getDelayedPropertyNames(dataPath +
                     EVIDENCE_SEPERATOR +
-                    property.getName(),
+                    property.getName().toLowerCase(Locale.ROOT),
                     property.getItemProperties())) {
                     result.add(propertyName);
                 }
@@ -652,7 +688,7 @@ public class JsonBuilderElement
                     delayedExecutionProperties,
                     elementDataKey,
                     propertyDataPath + EVIDENCE_SEPERATOR +
-                        property.getName(),
+                        property.getName().toLowerCase(Locale.ROOT),
                     property.getItemProperties()));
                 }
             }

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -97,6 +97,22 @@ final class HumanConfidencePages {
             return kept == null || expired(kept, nanoClock.getAsLong()) ?
                 null :
                 kept.transaction;
+        }
+    }
+
+    /**
+     * The transaction kept for a page, leaving it kept.
+     * @param key the page id, or null
+     * @return the transaction, expired or not, or null where none is kept
+     * for the key
+     */
+    String peek(String key) {
+        if (key == null) {
+            return null;
+        }
+        synchronized (pages) {
+            Kept kept = pages.get(key);
+            return kept == null ? null : kept.transaction;
         }
     }
 

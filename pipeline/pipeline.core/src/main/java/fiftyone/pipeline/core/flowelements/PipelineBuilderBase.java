@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -240,6 +240,11 @@ public abstract class PipelineBuilderBase<T extends PipelineBuilderBase<T>> {
     /**
      * Add an array of {@link FlowElement}s to the {@link Pipeline} to be run in
      * parallel. Must contain more than 1 element.
+     * <p>
+     * Do not put two elements that read the same on-premise Engine's data in
+     * one group, as that data is not safe to use from several threads at once.
+     * The JSON Builder, the JavaScript Builder, the Set Headers Element, the
+     * Derived Property Element, and the translation engines can all read it.
      * @param elements to add
      * @return this builder
      */
@@ -252,7 +257,8 @@ public abstract class PipelineBuilderBase<T extends PipelineBuilderBase<T>> {
         }
         ParallelElements parallelElements = new ParallelElements(
             loggerFactory.getLogger(ParallelElements.class.getName()),
-            Arrays.asList(elements));
+            // The group holds a list of its own.
+            new ArrayList<>(Arrays.asList(elements)));
         flowElements.add(parallelElements);
         return self();
     }

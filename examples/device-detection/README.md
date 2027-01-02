@@ -36,6 +36,11 @@ a link to ask for a copy. [Contact us](https://51degrees.com/contact-us?utm_sour
 for a copy of the Enterprise data file, and pass its path as the first
 argument to use it.
 
+The PerformanceBenchmark test is skipped unless `_51DEGREES_PERFORMANCE_RUN`
+is `true`, as the performance step sets it. It then needs `TAC-HashV41.hash`
+or `Enterprise-HashV41.hash` and fails without one, rather than using the
+Lite data file.
+
 ## Cloud resource keys
 
 You will require [resource keys](https://51degrees.com/documentation/_services__cloud__resource_keys.html?utm_source=github&utm_medium=readme&utm_campaign=51degrees-java&utm_content=readme.md&utm_term=cloud-resource-keys)
@@ -83,6 +88,7 @@ The tables below describe the examples available in this repository.
 | Metadata                               | How to access the meta-data that relates to things like the properties populated device detection                                                  |
 | TacLookup                              | How to get device details from a TAC (Type Allocation Code) using the 51Degrees cloud service.                                                     |
 | NativeModelLookup                      | How to get device details from a native model name using the 51Degrees cloud service.                                                              |
+| HumanConfidenceCloud                   | How to read HumanConfidence from the 51Degrees cloud service with a Pipeline. With a Resource Key that includes it and no License Key, it is always Medium. |
 
 ### On-Premise
 

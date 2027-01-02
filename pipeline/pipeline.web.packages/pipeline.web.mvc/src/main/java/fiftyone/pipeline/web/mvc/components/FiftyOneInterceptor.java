@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -23,6 +23,7 @@
 package fiftyone.pipeline.web.mvc.components;
 
 import fiftyone.pipeline.core.configuration.PipelineOptions;
+import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.core.flowelements.PipelineBuilder;
 import fiftyone.pipeline.engines.services.DataUpdateService;
@@ -35,12 +36,16 @@ import fiftyone.pipeline.web.mvc.services.ClientsidePropertyService;
 import fiftyone.pipeline.web.mvc.services.FiftyOneJSService;
 import fiftyone.pipeline.web.mvc.services.PipelineResultService;
 import fiftyone.pipeline.web.mvc.services.UACHService;
+import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
 
+import javax.servlet.AsyncEvent;
+import javax.servlet.AsyncListener;
+import javax.servlet.DispatcherType;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import jakarta.xml.bind.JAXBContext;
@@ -48,10 +53,13 @@ import jakarta.xml.bind.Unmarshaller;
 import org.springframework.web.servlet.handler.HandlerInterceptorAdapter;
 
 import java.io.File;
+import java.util.ArrayDeque;
+import java.util.Deque;
 
 import static fiftyone.pipeline.web.Constants.CORE_JS_NAME;
 import static fiftyone.pipeline.web.Constants.CORE_JSON_NAME;
 import static fiftyone.pipeline.web.Constants.DEFAULT_JSON_PATH;
+import static fiftyone.pipeline.web.Constants.HTTPCONTEXT_FLOWDATA;
 
 /**
  * The 51Degrees middleware component.
@@ -66,6 +74,9 @@ import static fiftyone.pipeline.web.Constants.DEFAULT_JSON_PATH;
  */
 @Component
 public class FiftyOneInterceptor extends HandlerInterceptorAdapter {
+    private static final Logger logger =
+        LoggerFactory.getLogger(FiftyOneInterceptor.class);
+
     /** The Pipeline built from the options file. */
     public Pipeline pipeline;
 
@@ -78,6 +89,14 @@ public class FiftyOneInterceptor extends HandlerInterceptorAdapter {
     private final FiftyOneJSService fiftyOneJsService;
     
     private final UACHService uachService;
+
+    /**
+     * The request attribute that holds the {@link Pass} of each handler the
+     * request is in, the latest first. A request is in more than one while
+     * it is forwarded or included, or where there are two interceptors.
+     */
+    private static final String ATTRIBUTE_PASSES =
+        FiftyOneInterceptor.class.getName() + ".passes";
 
     /**
      * Create the interceptor and build the Pipeline from the options file the
@@ -189,6 +208,36 @@ public class FiftyOneInterceptor extends HandlerInterceptorAdapter {
         HttpServletRequest request,
         HttpServletResponse response,
         Object handler) throws Exception {
+        Deque<Pass> passes = getPasses(request);
+        if (request.getDispatcherType() == DispatcherType.ASYNC &&
+            passes != null) {
+            // Spring dispatches the request again to handle the result of
+            // its asynchronous handling. The FlowData is the one of the
+            // handler that started it.
+            request.setAttribute(
+                HTTPCONTEXT_FLOWDATA, passes.peek().flowData);
+            return true;
+        }
+        Object outer = request.getAttribute(HTTPCONTEXT_FLOWDATA);
+        try {
+            return processRequest(request, response, handler);
+        } catch (RuntimeException e) {
+            if (isSuppressProcessExceptions() == false) {
+                throw e;
+            }
+            logger.error("The 51Degrees Pipeline reported an error.", e);
+            // The handler finds no FlowData, and afterCompletion has none to
+            // close for it.
+            addPass(request, null, outer);
+            request.removeAttribute(HTTPCONTEXT_FLOWDATA);
+            return true;
+        }
+    }
+
+    private boolean processRequest(
+        HttpServletRequest request,
+        HttpServletResponse response,
+        Object handler) throws Exception {
         // A request for the 51Degrees JavaScript or JSON whose If-None-Match
         // matches the ETag of its Evidence is answered without processing,
         // because that Evidence alone decides the content. Nothing is left
@@ -197,7 +246,9 @@ public class FiftyOneInterceptor extends HandlerInterceptorAdapter {
             request, response, resultService)) {
             return false;
         }
+        Object outer = request.getAttribute(HTTPCONTEXT_FLOWDATA);
         resultService.process(request);
+        addPass(request, flowDataProvider.getFlowData(request), outer);
 
         boolean proceed = false;
         try {
@@ -209,11 +260,128 @@ public class FiftyOneInterceptor extends HandlerInterceptorAdapter {
                 super.preHandle(request, response, handler);
             return proceed;
         } finally {
-            // Spring calls afterCompletion, which closes the FlowData, only
-            // when preHandle returns true. In every other case, serving the
-            // JavaScript or JSON included, the FlowData is closed here.
+            // Spring calls afterCompletion, or afterConcurrentHandlingStarted
+            // for an asynchronous request, only when preHandle returns true.
+            // In every other case, serving the JavaScript or JSON included,
+            // the FlowData is closed here.
             if (proceed == false) {
-                flowDataProvider.getFlowData(request).close();
+                closeFlowData(request);
+            }
+        }
+    }
+
+    /**
+     * Spring calls this when the handler starts asynchronous handling. The
+     * FlowData is kept for the dispatch that follows, whose afterCompletion
+     * closes it. Any that is still there when the request completes is
+     * closed then, such as that of a handler which forwarded the request.
+     */
+    @Override
+    public void afterConcurrentHandlingStarted(
+        HttpServletRequest request,
+        HttpServletResponse response,
+        Object handler) {
+        Deque<Pass> passes = getPasses(request);
+        if (passes == null || passes.peekLast().closesWhenComplete) {
+            return;
+        }
+        Pass first = passes.peekLast();
+        first.closesWhenComplete = true;
+        try {
+            request.getAsyncContext().addListener(
+                new CloseWhenComplete(request));
+        } catch (RuntimeException e) {
+            // The request is no longer asynchronous, so nothing would say
+            // when it completes.
+            closeAll(request);
+            throw e;
+        }
+        if (first.outer != null) {
+            // Whatever put this one in the request closes the one it finds.
+            request.setAttribute(HTTPCONTEXT_FLOWDATA, first.outer);
+        }
+    }
+
+    /**
+     * Closes each FlowData the request still has when it completes. The
+     * container calls onComplete after a timeout or an error too.
+     */
+    private final class CloseWhenComplete implements AsyncListener {
+
+        private final HttpServletRequest request;
+
+        private CloseWhenComplete(HttpServletRequest request) {
+            this.request = request;
+        }
+
+        @Override
+        public void onComplete(AsyncEvent event) {
+            closeAll(request);
+        }
+
+        @Override
+        public void onTimeout(AsyncEvent event) {
+            // onComplete follows.
+        }
+
+        @Override
+        public void onError(AsyncEvent event) {
+            // onComplete follows.
+        }
+
+        @Override
+        public void onStartAsync(AsyncEvent event) {
+            // A new asynchronous cycle drops the listeners of the last one.
+            event.getAsyncContext().addListener(this);
+        }
+    }
+
+    /** What the interceptor keeps for one handler of a request. */
+    private static final class Pass {
+
+        /** The FlowData of the handler, or null if it has none. */
+        private final FlowData flowData;
+
+        /** What the request had in its place, or null if nothing. */
+        private final Object outer;
+
+        /** True once the request's completion closes what is left. */
+        private boolean closesWhenComplete = false;
+
+        private Pass(FlowData flowData, Object outer) {
+            this.flowData = flowData;
+            this.outer = outer;
+        }
+    }
+
+    /**
+     * The request's passes.
+     * @return the passes, of which there is at least one, or null
+     */
+    @SuppressWarnings("unchecked")
+    private static Deque<Pass> getPasses(HttpServletRequest request) {
+        return (Deque<Pass>) request.getAttribute(ATTRIBUTE_PASSES);
+    }
+
+    private static void addPass(
+        HttpServletRequest request,
+        FlowData flowData,
+        Object outer) {
+        Deque<Pass> passes = getPasses(request);
+        if (passes == null) {
+            passes = new ArrayDeque<>();
+            request.setAttribute(ATTRIBUTE_PASSES, passes);
+        }
+        passes.push(new Pass(flowData, outer));
+    }
+
+    /** Close each FlowData the request still has. */
+    private void closeAll(HttpServletRequest request) {
+        while (getPasses(request) != null) {
+            try {
+                closeFlowData(request);
+            } catch (RuntimeException e) {
+                logger.error("FlowData could not be disposed of.", e);
             }
         }
     }
@@ -225,10 +393,50 @@ public class FiftyOneInterceptor extends HandlerInterceptorAdapter {
         Object handler,
         Exception ex) throws Exception {
         try {
-            flowDataProvider.getFlowData(request).close();
+            closeFlowData(request);
         } catch (Exception e) {
             throw new Exception("FlowData could not be disposed of.", e);
         }
+    }
+
+    /**
+     * Close the FlowData of the request's latest pass, and give the request
+     * back the one it had in its place.
+     * @param request the request
+     */
+    private void closeFlowData(HttpServletRequest request) {
+        try {
+            FlowData flowData;
+            Deque<Pass> passes = getPasses(request);
+            if (passes == null) {
+                flowData = flowDataProvider.getFlowData(request);
+            } else {
+                Pass pass = passes.pop();
+                if (passes.isEmpty()) {
+                    request.removeAttribute(ATTRIBUTE_PASSES);
+                }
+                if (pass.outer != null) {
+                    request.setAttribute(HTTPCONTEXT_FLOWDATA, pass.outer);
+                }
+                flowData = pass.flowData;
+            }
+            if (flowData != null) {
+                flowData.close();
+            }
+        } catch (RuntimeException e) {
+            if (isSuppressProcessExceptions() == false) {
+                throw e;
+            }
+            logger.error("FlowData could not be disposed of.", e);
+        }
+    }
+
+    /**
+     * The Pipeline's setting for process exceptions.
+     * @return the setting
+     */
+    private boolean isSuppressProcessExceptions() {
+        return pipeline != null && pipeline.isSuppressProcessExceptions();
     }
 
     /**

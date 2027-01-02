@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -22,7 +22,12 @@
 
 package fiftyone.devicedetection.examples.web;
 
+import com.sun.net.httpserver.Headers;
+import com.sun.net.httpserver.HttpContext;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpPrincipal;
 import com.sun.net.httpserver.HttpServer;
+import fiftyone.devicedetection.examples.shared.ExampleProcess;
 import org.json.JSONObject;
 import org.junit.After;
 import org.junit.Test;
@@ -41,6 +46,8 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -53,8 +60,11 @@ import java.util.regex.Pattern;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assume.assumeTrue;
 
 /**
  * Starts each Human Confidence gate example as its own process, as a person
@@ -74,10 +84,13 @@ public class HumanConfidenceGatesTest {
     private static final String UNREACHABLE = "http://127.0.0.1:9/api/v4/";
     private static final String EVIDENCE_KEYS = "[\"query.user-agent\","
             + "\"header.User-Agent\",\"header.accept-language\","
-            + "\"header.protocol\",\"header.signature\","
+            + "\"header.protocol\",\"header.request-method\","
+            + "\"header.signature\","
             + "\"header.signature-input\",\"header.signature-agent\","
             + "\"header.id.usage\",\"header.ja4\",\"header.h2\","
-            + "\"header.client-ip\",\"cookie.x\"]";
+            + "\"header.client-ip\",\"header.Referer\",\"header.cookie\","
+            + "\"header.authorization\",\"header.proxy-authorization\","
+            + "\"cookie.x\"]";
 
     /** The five UTM parameters, in the order the link check expects. */
     private static final Pattern TAGGED = Pattern.compile(
@@ -193,8 +206,10 @@ public class HumanConfidenceGatesTest {
                         "application/json");
                 exchange.sendResponseHeaders(reply.status,
                         bytes.length == 0 ? -1 : bytes.length);
-                try (OutputStream out = exchange.getResponseBody()) {
-                    out.write(bytes);
+                if (bytes.length > 0) {
+                    try (OutputStream out = exchange.getResponseBody()) {
+                        out.write(bytes);
+                    }
                 }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -245,6 +260,25 @@ public class HumanConfidenceGatesTest {
         try (ServerSocket free = new ServerSocket(0)) {
             port = free.getLocalPort();
         }
+        Map<String, String> settings = new HashMap<>();
+        settings.put("_51DEGREES_CLOUD_ENDPOINT", endpoint);
+        settings.put("_51DEGREES_LICENSE_KEY", LICENSE);
+        settings.put("_51DEGREES_RESOURCE_KEY", RESOURCE);
+        settings.put("_51DEGREES_EXAMPLE_HTTP_PORTS", Integer.toString(port));
+        for (int i = 0; i + 1 < more.length; i += 2) {
+            settings.put(more[i], more[i + 1]);
+        }
+        startWith(example, port, settings);
+    }
+
+    /**
+     * Starts the example as its own process and waits for it to listen.
+     * @param example the example's class
+     * @param port the port the example listens on
+     * @param settings the only 51Degrees environment variables it has
+     */
+    private void startWith(Class<?> example, int port,
+            Map<String, String> settings) throws Exception {
         ProcessBuilder builder = new ProcessBuilder(
                 new File(new File(System.getProperty("java.home"), "bin"),
                         "java").getPath(),
@@ -252,26 +286,29 @@ public class HumanConfidenceGatesTest {
                 example.getName());
         Map<String, String> env = builder.environment();
         env.keySet().removeIf(name -> name.startsWith("_51DEGREES_"));
-        env.put("_51DEGREES_CLOUD_ENDPOINT", endpoint);
-        env.put("_51DEGREES_LICENSE_KEY", LICENSE);
-        env.put("_51DEGREES_RESOURCE_KEY", RESOURCE);
-        env.put("_51DEGREES_EXAMPLE_HTTP_PORTS", Integer.toString(port));
-        for (int i = 0; i + 1 < more.length; i += 2) {
-            env.put(more[i], more[i + 1]);
-        }
+        env.putAll(settings);
         this.example = builder.start();
         follow(this.example.getInputStream(), output);
         follow(this.example.getErrorStream(), errors);
-        long until = System.currentTimeMillis() + 30000;
-        while (output.indexOf("Open http://localhost:" + port + "/products/1")
-                < 0) {
-            assertTrue("The example didn't start. It wrote:\n" + output
-                    + errors, System.currentTimeMillis() < until
-                    && this.example.isAlive());
-            Thread.sleep(50);
-        }
+        waitFor("Open http://localhost:" + port + "/products/1");
         base = "http://127.0.0.1:" + port;
         cookie = null;
+    }
+
+    /**
+     * Waits for the example to write the text. What it writes comes through a
+     * pipe, so it can come after an answer the example gave later.
+     */
+    private void waitFor(String text) throws InterruptedException {
+        long start = System.nanoTime();
+        while (output.indexOf(text) < 0) {
+            assertTrue("The example " + (example.isAlive() ? "runs" : "ended")
+                    + " and didn't write:\n" + text + "\nIt wrote:\n" + output
+                    + "\nand as errors:\n" + errors,
+                    System.nanoTime() - start < TimeUnit.SECONDS.toNanos(30)
+                    && example.isAlive());
+            Thread.sleep(50);
+        }
     }
 
     private static void follow(InputStream in, StringBuffer into) {
@@ -434,7 +471,7 @@ public class HumanConfidenceGatesTest {
     @Test
     public void gate_Low_GoesToAutomatedAccess() throws Exception {
         gateGives(redeemed("Low"), "/automated-access");
-        assertTrue(output.toString(), output.indexOf("Low: 127.0.0.1") >= 0);
+        waitFor("Low: 127.0.0.1");
     }
 
     @Test
@@ -510,7 +547,32 @@ public class HumanConfidenceGatesTest {
     @Test
     public void gate_PrintsWhereToStartAndTaggedLinks() throws Exception {
         start(HumanConfidenceGate.class, UNREACHABLE);
+        waitFor(HumanConfidenceGate.FIND_OUT_MORE);
         assertTagged();
+    }
+
+    /**
+     * With no Resource Key the gate names the variable to set, links to
+     * where a key is created, and ends with exit code 0.
+     */
+    @Test
+    public void gate_WithoutAResourceKey_SaysHowToGetOneAndEnds()
+            throws Exception {
+        ExampleProcess.Result result =
+                ExampleProcess.runWithoutKeys(HumanConfidenceGate.class);
+        String text = result.output;
+        assertEquals(text, 0, result.exitCode);
+        assertTrue(text, text.contains(
+                "Set the _51DEGREES_RESOURCE_KEY environment variable"));
+        String tags = "?utm_source=code&utm_medium=example"
+                + "&utm_campaign=51degrees-java&utm_content="
+                + "web-human-confidence-src-main-java-fiftyone-"
+                + "devicedetection-examples-web-humanconfidencegate.java"
+                + "&utm_term=no-resource-key";
+        assertTrue(text, text.contains("https://51degrees.com/configure" + tags));
+        assertTrue(text, text.contains("https://51degrees.com/contact-us" + tags));
+        assertFalse(text, text.contains("Open http://localhost:"));
+        assertTrue(text, text.trim().endsWith(HumanConfidenceGate.FIND_OUT_MORE));
     }
 
     private void assertTagged() {
@@ -634,6 +696,184 @@ public class HumanConfidenceGatesTest {
                 + HumanConfidenceGate.encode("x\"><script>"));
     }
 
+    /** A request with a cookie, or none, and the headers of its response. */
+    private static final class Exchange extends HttpExchange {
+        private final Headers request = new Headers();
+        private final Headers response = new Headers();
+        /** The length given with the response's headers. */
+        private long length;
+        /** The response's body, or null when it was never opened. */
+        private ByteArrayOutputStream body;
+
+        Exchange(String cookie) {
+            if (cookie != null) {
+                request.set("Cookie", cookie);
+            }
+        }
+
+        @Override
+        public Headers getRequestHeaders() {
+            return request;
+        }
+
+        @Override
+        public Headers getResponseHeaders() {
+            return response;
+        }
+
+        @Override
+        public URI getRequestURI() {
+            return URI.create("/");
+        }
+
+        @Override
+        public String getRequestMethod() {
+            return "GET";
+        }
+
+        @Override
+        public HttpContext getHttpContext() {
+            return null;
+        }
+
+        @Override
+        public void close() {
+            // Nothing is open.
+        }
+
+        @Override
+        public InputStream getRequestBody() {
+            return null;
+        }
+
+        @Override
+        public OutputStream getResponseBody() {
+            body = new ByteArrayOutputStream();
+            return body;
+        }
+
+        @Override
+        public void sendResponseHeaders(int status, long length) {
+            this.length = length;
+        }
+
+        @Override
+        public InetSocketAddress getRemoteAddress() {
+            return null;
+        }
+
+        @Override
+        public int getResponseCode() {
+            return -1;
+        }
+
+        @Override
+        public InetSocketAddress getLocalAddress() {
+            return null;
+        }
+
+        @Override
+        public String getProtocol() {
+            return "HTTP/1.1";
+        }
+
+        @Override
+        public Object getAttribute(String name) {
+            return null;
+        }
+
+        @Override
+        public void setAttribute(String name, Object value) {
+            // No attributes are kept.
+        }
+
+        @Override
+        public void setStreams(InputStream in, OutputStream out) {
+            // No streams are used.
+        }
+
+        @Override
+        public HttpPrincipal getPrincipal() {
+            return null;
+        }
+    }
+
+    /** Sends an answer, as each gate does. */
+    private interface Sender {
+        void send(HttpExchange exchange, int status, String body)
+                throws IOException;
+    }
+
+    /**
+     * An empty answer has the length -1, which ends the exchange, so its body
+     * is never opened. Opening and closing it as well ends the exchange twice,
+     * and the server can then answer the connection's next request twice.
+     */
+    private static void emptyAnswerOpensNoBody(Sender sender)
+            throws IOException {
+        Exchange empty = new Exchange(null);
+        sender.send(empty, 403, "");
+        assertEquals(-1, empty.length);
+        assertNull(empty.body);
+        Exchange page = new Exchange(null);
+        sender.send(page, 200, "page");
+        assertEquals(4, page.length);
+        assertEquals("page", page.body.toString("UTF-8"));
+    }
+
+    @Test
+    public void gate_AnEmptyAnswerOpensNoBody() throws IOException {
+        emptyAnswerOpensNoBody((exchange, status, body) ->
+                HumanConfidenceGate.send(exchange, status, body));
+    }
+
+    @Test
+    public void ja4_AnEmptyAnswerOpensNoBody() throws IOException {
+        emptyAnswerOpensNoBody((exchange, status, body) ->
+                HumanConfidenceJa4Gate.send(exchange, status, body));
+    }
+
+    /**
+     * A new session takes the place of the oldest one once 10,000 are kept,
+     * and every session is kept until then.
+     * @param sessionOf gives the session of a request
+     */
+    static void keepsSessionsUpToTheLimit(
+            Function<HttpExchange, Object> sessionOf) {
+        Exchange first = new Exchange(null);
+        Object oldest = sessionOf.apply(first);
+        String cookie = first.getResponseHeaders().getFirst("Set-Cookie")
+                .split(";")[0];
+        for (int i = 1; i < 10000; i++) {
+            sessionOf.apply(new Exchange(null));
+        }
+        assertSame("The oldest session is kept until the limit.", oldest,
+                sessionOf.apply(new Exchange(cookie)));
+        Exchange last = new Exchange(null);
+        Object newest = sessionOf.apply(last);
+        assertSame("The newest session is kept.", newest,
+                sessionOf.apply(new Exchange(last.getResponseHeaders()
+                        .getFirst("Set-Cookie").split(";")[0])));
+        assertNotSame("The oldest session made room.", oldest,
+                sessionOf.apply(new Exchange(cookie)));
+    }
+
+    @Test
+    public void gate_NewSession_TakesThePlaceOfTheOldest() {
+        keepsSessionsUpToTheLimit(HumanConfidenceGate::sessionOf);
+    }
+
+    @Test
+    public void ja4_NewSession_TakesThePlaceOfTheOldest() {
+        keepsSessionsUpToTheLimit(HumanConfidenceJa4Gate::sessionOf);
+    }
+
+    @Test
+    public void example_NewSession_TakesThePlaceOfTheOldest() {
+        keepsSessionsUpToTheLimit(new HumanConfidence(
+                "http://127.0.0.1/", RESOURCE, LICENSE)::session);
+    }
+
     // The JA4 gate.
 
     private void startJa4(String endpoint) throws Exception {
@@ -656,6 +896,7 @@ public class HumanConfidenceGatesTest {
                 "User-Agent", "A browser",
                 "Accept-Language", "en-GB",
                 "Protocol", "HTTP/1.1",
+                "Request-Method", "PUT",
                 "Signature", "sig1",
                 "Signature-Input", "sig1=()",
                 "Signature-Agent", "agent",
@@ -664,6 +905,9 @@ public class HumanConfidenceGatesTest {
                 "h2", "from-the-visitor",
                 "Client-IP", "203.0.113.9",
                 "Authorization", "Bearer secret",
+                "Proxy-Authorization", "Basic secret",
+                "Cookie", "a=b",
+                "Referer", "https://example.com/a?b=c?d",
                 "X-Other", "other",
                 "x-ja4", JA4,
                 "x-h2", H2);
@@ -675,9 +919,10 @@ public class HumanConfidenceGatesTest {
         assertEquals("/api/v4/json", call.path);
         assertEquals("A browser", call.get("user-agent"));
         assertEquals("en-GB", call.get("accept-language"));
-        for (String name : new String[]{"protocol", "signature",
+        assertEquals("https://example.com/a", call.get("referer"));
+        for (String name : new String[]{"protocol", "request-method", "signature",
                 "signature-input", "signature-agent", "id.usage",
-                "authorization", "x-other", "x-ja4", "x-h2"}) {
+                "authorization", "proxy-authorization", "cookie", "x-other", "x-ja4", "x-h2"}) {
             assertNull(name, call.get(name));
         }
         List<String> names = new ArrayList<>();
@@ -728,8 +973,7 @@ public class HumanConfidenceGatesTest {
     @Test
     public void ja4_Low_GoesToAutomatedAccess() throws Exception {
         ja4Gives(level("Low"), "/automated-access");
-        assertTrue(output.toString(),
-                output.indexOf("Low: 127.0.0.1 A browser") >= 0);
+        waitFor("Low: 127.0.0.1 A browser");
     }
 
     @Test
@@ -784,7 +1028,32 @@ public class HumanConfidenceGatesTest {
     @Test
     public void ja4_PrintsWhereToStartAndTaggedLinks() throws Exception {
         startJa4(UNREACHABLE);
+        waitFor(HumanConfidenceJa4Gate.FIND_OUT_MORE);
         assertTagged();
+    }
+
+    /**
+     * With nothing set the gate listens on its default port and serves. No
+     * visitor is checked here, so the cloud isn't called. It's skipped where
+     * something else has the port.
+     */
+    @Test
+    public void ja4_WithNothingSet_StartsOnItsDefaultPort() throws Exception {
+        assumeTrue("Port 5151 is in use.", isFree(5151));
+        startWith(HumanConfidenceJa4Gate.class, 5151,
+                Collections.<String, String>emptyMap());
+        waitFor(HumanConfidenceJa4Gate.FIND_OUT_MORE);
+        assertEquals(200, visit("/challenge").status);
+        assertEquals(403, visit("/api/prices/1").status);
+        assertNoUnhandledError();
+    }
+
+    private static boolean isFree(int port) {
+        try (ServerSocket socket = new ServerSocket(port)) {
+            return socket.isBound();
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     private static List<String[]> parseForm(String body)

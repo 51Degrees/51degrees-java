@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -25,6 +25,8 @@ package fiftyone.pipeline.core.flowelements;
 import fiftyone.pipeline.core.data.ElementPropertyMetaData;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.exceptions.PipelineDataException;
+
+import java.util.Map;
 
 /**
  * Internal interface for a pipeline.
@@ -52,4 +54,16 @@ public interface PipelineInternal extends Pipeline {
      * zero or multiple elements.
      */
     ElementPropertyMetaData getMetaDataForProperty(String propertyName) throws PipelineDataException;
+
+    /**
+     * Get the available properties the Pipeline holds for each element,
+     * without making an element load its properties. On-premise Element Data
+     * holds those of its engine.
+     * @return the available properties, keyed on element data key then
+     * property name, or null where the Pipeline holds none
+     */
+    default Map<String, Map<String, ElementPropertyMetaData>>
+    getLoadedElementAvailableProperties() {
+        return null;
+    }
 }

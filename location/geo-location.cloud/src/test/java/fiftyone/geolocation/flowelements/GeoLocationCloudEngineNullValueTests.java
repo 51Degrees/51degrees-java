@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -30,6 +30,7 @@ import fiftyone.pipeline.cloudrequestengine.flowelements.CloudRequestEngine;
 import fiftyone.pipeline.core.data.AccessiblePropertyMetaData.ProductMetaData;
 import fiftyone.pipeline.core.data.AccessiblePropertyMetaData.PropertyMetaData;
 import fiftyone.pipeline.core.data.FlowData;
+import fiftyone.pipeline.core.data.types.JavaScript;
 import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.engines.data.AspectPropertyValue;
 import fiftyone.pipeline.engines.exceptions.PropertyMissingException;
@@ -40,7 +41,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
@@ -133,6 +136,35 @@ public class GeoLocationCloudEngineNullValueTests {
         }
     }
 
+    /**
+     * Each value in the response is read, as the type its typed getter gives
+     * where there is one. A value that can't be given as that type is no
+     * value, with a reason.
+     */
+    @Test
+    public void Values_AreReadFromTheResponse()
+        throws Exception {
+        try (GeoLocationCloudEngine engine = buildEngine(
+            loggerFactory, Collections.emptyList())) {
+            CloudGeoData data = process(
+                engine,
+                "{ 'location': { 'town': 'Reading', 'streetnumber': 12, " +
+                    "'timezoneoffset': 60, 'javascript': 'run();', " +
+                    "'suburb': null, " +
+                    "'suburbnullreason': '" + SUBURB_NULL_REASON + "', " +
+                    "'road': { 'a': 1 }, 'another': ['a', 'b'] } }");
+
+            assertValue("Reading", data.getTown());
+            assertValue("12", data.getStreetNumber());
+            assertValue(60, data.getTimeZoneOffset());
+            assertValue(new JavaScript("run();"), data.getJavaScript());
+            assertNoValue(SUBURB_NULL_REASON, data.getSuburb());
+            assertFalse(data.getRoad().hasValue());
+            assertTrue(data.getRoad().getNoValueMessage().contains("road"));
+            assertValue(Arrays.asList("a", "b"), data.get("another"));
+        }
+    }
+
     @Test
     public void SetNoValueReasons_ChangesNothing() throws Exception {
         try (GeoLocationCloudEngine engine = buildEngine()) {
@@ -219,15 +251,21 @@ public class GeoLocationCloudEngineNullValueTests {
      */
     private GeoLocationCloudEngine buildEngine(ILoggerFactory engineLoggers)
         throws Exception {
+        return buildEngine(engineLoggers, Arrays.asList(
+            new PropertyMetaData("Suburb", "String", "Location", null),
+            new PropertyMetaData("Town", "String", "Location", null)));
+    }
+
+    private GeoLocationCloudEngine buildEngine(
+        ILoggerFactory engineLoggers,
+        List<PropertyMetaData> properties) throws Exception {
         GeoLocationCloudEngine engine =
             new GeoLocationCloudEngineBuilder(engineLoggers)
                 .build(Enums.GeoLocationProvider.FiftyOneDegrees);
 
         ProductMetaData product = new ProductMetaData();
         product.dataTier = "test";
-        product.properties = Arrays.asList(
-            new PropertyMetaData("Suburb", "String", "Location", null),
-            new PropertyMetaData("Town", "String", "Location", null));
+        product.properties = properties;
         Map<String, ProductMetaData> publicProperties = new HashMap<>();
         publicProperties.put("location", product);
 

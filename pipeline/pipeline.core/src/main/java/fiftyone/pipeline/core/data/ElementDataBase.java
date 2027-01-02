@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -42,9 +42,7 @@ import java.util.TreeMap;
  * it, while that element processes. It is not intended to be written
  * from several threads at once, nor read while it is being written.
  * </p>
- * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/conceptual-overview.md#element-data">Specification</a>
- * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/thread-safety.md#element-data">Thread safety</a>
-  * <p>
+ * <p>
  * Element Data is written only by the Flow Element that provides it, or the
  * Flow Elements that share it, and only while they process. Once a Flow
  * Element that writes it has finished, {@link #put(String, Object)},
@@ -58,7 +56,12 @@ import java.util.TreeMap;
  * {@link #asKeyMap()} or a map it returned, fails with an
  * {@link IllegalStateException}. A closed instance is never given to another
  * request, so a kept reference never shows another request's values.
- * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/thread-safety.md#element-data">Specification</a>
+ * <p>
+ * Keeping a reference to Element Data after the Flow Data that holds it is
+ * closed is not supported. Read the values needed before closing the Flow
+ * Data.
+ * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/conceptual-overview.md#element-data">Specification</a>
+ * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/thread-safety.md#element-data">Thread safety</a>
  * @see <a href="https://github.com/51Degrees/specifications/blob/d79bbe3b2aef86273570742f6b660f29bfe72816/pipeline-specification/features/resource-cleanup.md#reusing-element-data">Reusing Element Data</a>
  */
 public abstract class ElementDataBase extends DataBase implements ElementData {

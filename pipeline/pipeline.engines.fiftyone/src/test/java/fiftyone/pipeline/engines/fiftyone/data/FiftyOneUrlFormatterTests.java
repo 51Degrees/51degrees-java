@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -31,6 +31,7 @@ import fiftyone.pipeline.engines.data.AspectPropertyMetaData;
 import fiftyone.pipeline.engines.flowelements.OnPremiseAspectEngine;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
 import java.util.Collections;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -48,6 +49,7 @@ import static org.mockito.Mockito.when;
 public class FiftyOneUrlFormatterTests {
 
     private static final String KEY = "TESTKEYNOTREALABCDEFGHIJ1234";
+    private static final String OTHER_KEY = "OTHERTESTKEYNOTREALXYZ5678";
     private static final String URL =
         "https://distributor.example/api/v2/download";
 
@@ -57,6 +59,83 @@ public class FiftyOneUrlFormatterTests {
             URL + "?LicenseKeys=" + KEY + "&Download=True&Type=HashV41",
             new FiftyOneUrlFormatter().getFormattedDataUpdateUrl(
                 dataFile("HashV41", "TAC")));
+    }
+
+    /**
+     * The separator between license keys is percent-encoded, as a URI has to
+     * be.
+     */
+    @Test
+    public void Url_SeparatesLicenseKeysWithAnEncodedBar() {
+        FiftyOneDataFile file = dataFile("HashV41", "TAC");
+        String expected = URL + "?LicenseKeys=" + KEY + "%7C" + OTHER_KEY +
+            "&Download=True&Type=HashV41";
+
+        file.getConfiguration().setDataUpdateLicenseKeys(
+            Arrays.asList(KEY, OTHER_KEY));
+        assertEquals(expected,
+            new FiftyOneUrlFormatter().getFormattedDataUpdateUrl(file));
+
+        // Keys given together as one value.
+        file.getConfiguration().setDataUpdateLicenseKeys(
+            Collections.singletonList(KEY + "|" + OTHER_KEY));
+        assertEquals(expected,
+            new FiftyOneUrlFormatter().getFormattedDataUpdateUrl(file));
+    }
+
+    /**
+     * The parameters follow the ones the data update URL already has.
+     */
+    @Test
+    public void Url_WithAQuery_KeepsOneQuery() {
+        String added = "LicenseKeys=" + KEY + "&Download=True&Type=HashV41";
+        FiftyOneDataFile file = dataFile("HashV41", "TAC");
+
+        file.getConfiguration().setDataUpdateUrl(URL + "?a=b");
+        assertEquals(URL + "?a=b&" + added,
+            new FiftyOneUrlFormatter().getFormattedDataUpdateUrl(file));
+
+        file.getConfiguration().setDataUpdateUrl(URL + "?a=b&");
+        assertEquals(URL + "?a=b&" + added,
+            new FiftyOneUrlFormatter().getFormattedDataUpdateUrl(file));
+
+        file.getConfiguration().setDataUpdateUrl(URL + "?");
+        assertEquals(URL + "?" + added,
+            new FiftyOneUrlFormatter().getFormattedDataUpdateUrl(file));
+    }
+
+    /**
+     * A product named in the data update URL is the one asked for, whatever
+     * product the formatter is given.
+     */
+    @Test
+    public void Url_NamesAProduct_NoneIsAdded() {
+        FiftyOneDataFile file = dataFile("HashV41", "TAC");
+        file.getConfiguration().setDataUpdateUrl(URL + "?product=V4TAC");
+
+        assertEquals(
+            URL + "?product=V4TAC&LicenseKeys=" + KEY +
+                "&Download=True&Type=HashV41",
+            new FiftyOneUrlFormatter("V4Enterprise")
+                .getFormattedDataUpdateUrl(file));
+    }
+
+    /**
+     * A product parameter with no value, and a parameter whose name only
+     * ends in product, name no product.
+     */
+    @Test
+    public void Url_NamesNoProductInItsQuery_TheProductGivenIsAdded() {
+        FiftyOneDataFile file = dataFile("HashV41", "TAC");
+        for (String query : Arrays.asList("?Product=", "?MyProduct=x")) {
+            file.getConfiguration().setDataUpdateUrl(URL + query);
+
+            assertEquals(
+                URL + query + "&LicenseKeys=" + KEY +
+                    "&Download=True&Type=HashV41&Product=V4TAC",
+                new FiftyOneUrlFormatter("V4TAC")
+                    .getFormattedDataUpdateUrl(file));
+        }
     }
 
     @Test

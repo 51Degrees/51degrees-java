@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -73,9 +73,24 @@ public class DataUploaderHttp implements DataUploader{
         return new GZIPOutputStream(connection.getOutputStream());
     }
 
+    /**
+     * The HTTP status code of the answer to the upload.
+     * @throws IOException if the answer could not be read, or is not for the
+     * data
+     */
     @Override
     public int getResponseCode() throws IOException {
-        return connection.getResponseCode();
+        int code = connection.getResponseCode();
+        // Usage is sent with POST.
+        if (code == 200 && "GET".equals(connection.getRequestMethod())) {
+            String address = connection.getURL().toString();
+            connection.disconnect();
+            throw new IOException(String.format(
+                "The answer %d from '%s' is not for the data",
+                code,
+                address));
+        }
+        return code;
     }
 
     /**

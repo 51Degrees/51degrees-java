@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -29,6 +29,7 @@ import fiftyone.pipeline.core.data.EvidenceKeyFilter;
 import fiftyone.pipeline.core.data.EvidenceKeyFilterWhitelist;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.data.factories.ElementDataFactory;
+import fiftyone.pipeline.core.exceptions.PipelineConfigurationException;
 import fiftyone.pipeline.engines.data.AspectPropertyValue;
 import fiftyone.pipeline.engines.data.AspectPropertyValueDefault;
 import org.json.JSONObject;
@@ -47,12 +48,12 @@ import java.util.TreeMap;
  * name. The JSON and JavaScript builders then pass them on to the page.
  * <p>
  * This is how a server passes the cloud service's page scripts on to the
- * browser. A script the cloud service hands out, such as the browser tests
- * in {@code browserderived.BrowserTestsJavaScript}, is a JavaScript
- * property, so the JavaScript builder runs it in the page, and the page
- * sends its answers back to the server with the session id and the
- * sequence. The Cloud Request Engine sends them on to the cloud service on
- * the next iteration.
+ * browser. A script the cloud service hands out, such as a browser test, is
+ * a JavaScript property of its element, so the JavaScript builder runs it in
+ * the page, and the page sends its answers back to the server with the
+ * session id and the sequence. The Cloud Request Engine sends them on to the
+ * cloud service on the next iteration. The specification names no property
+ * of the element: the metadata type says which are JavaScript.
  * <p>
  * The engine takes its property metadata from the products the Cloud
  * Request Engine reports for the resource key, matching its Data Key to a
@@ -119,6 +120,38 @@ public class CloudPassThroughEngine
             }
         }
         return super.findProduct(products);
+    }
+
+    @Override
+    protected void processEngine(
+        FlowData data,
+        CloudPassThroughData aspectData) {
+        try {
+            super.processEngine(data, aspectData);
+        } finally {
+            if (HumanConfidenceElement.ELEMENT_DATA_KEY.equals(
+                    elementDataKey) &&
+                CloudRequestEngineDefault.carriesSealedResult(data)) {
+                putHumanConfidence(data, aspectData);
+            }
+        }
+    }
+
+    /** Writes the two Human Confidence Properties where there is a reason. */
+    private void putHumanConfidence(
+        FlowData data,
+        CloudPassThroughData aspectData) {
+        CloudRequestEngine requestEngine;
+        try {
+            requestEngine = getRequestEngine().getInstance();
+        } catch (PipelineConfigurationException e) {
+            requestEngine = null;
+        }
+        String reason = HumanConfidenceElement.notRedeemedReason(
+            data, requestEngine);
+        if (reason != null) {
+            HumanConfidenceElement.putNotRedeemed(aspectData, reason);
+        }
     }
 
     @Override

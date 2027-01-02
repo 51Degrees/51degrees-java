@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -28,7 +28,11 @@ public class Constants {
     public Constants() {
     }
 
-    /** Evidence key of the Host header. */
+    /**
+     * Evidence key of the host. It is the one in a request target in
+     * absolute form, or in the Host header. For an HTTP/2 request it is the
+     * one the web server gives.
+     */
     public static final String EVIDENCE_HOST_KEY = 
             fiftyone.pipeline.core.Constants.EVIDENCE_HTTPHEADER_PREFIX +
             fiftyone.pipeline.core.Constants.EVIDENCE_SEPERATOR +

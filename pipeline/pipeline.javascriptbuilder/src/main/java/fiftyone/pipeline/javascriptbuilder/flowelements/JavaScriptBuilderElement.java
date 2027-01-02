@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -29,7 +29,10 @@ import fiftyone.pipeline.core.data.*;
 import fiftyone.pipeline.core.data.factories.ElementDataFactory;
 import fiftyone.pipeline.core.exceptions.PipelineConfigurationException;
 import fiftyone.pipeline.core.exceptions.PipelineDataException;
+import fiftyone.pipeline.core.flowelements.FlowElement;
 import fiftyone.pipeline.core.flowelements.FlowElementBase;
+import fiftyone.pipeline.core.flowelements.ParallelElements;
+import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.engines.data.AspectPropertyValue;
 import fiftyone.pipeline.engines.exceptions.PropertyMissingException;
 import fiftyone.pipeline.engines.fiftyone.data.SequenceData;
@@ -71,7 +74,7 @@ public class JavaScriptBuilderElement
         return JavaScriptBuilderData.class;
     }
 
-    /** Host of the callback URL, or empty to use the Host header. */
+    /** Host of the callback URL, or empty to use the host of the request. */
     protected String host;
     /** Path of the callback endpoint. */
     protected String endpoint;
@@ -133,6 +136,12 @@ public class JavaScriptBuilderElement
      * misconfigured element would otherwise log on every request.
      */
     private final AtomicBoolean invalidUrlLogged = new AtomicBoolean(false);
+
+    /**
+     * Set once Evidence keys that could not be read have been logged, because
+     * they would otherwise be logged on every request.
+     */
+    private final AtomicBoolean keysNotReadLogged = new AtomicBoolean(false);
 
     /**
      * The object name is written into the script as the name of a global
@@ -539,16 +548,30 @@ public class JavaScriptBuilderElement
      * A sealed Human Confidence result is left out too, as the
      * specification says a package never puts it in the JavaScript
      * Builder's output. So is the page id sent beside it, which only names
-     * the page the result came from. See
+     * the page the result came from. The query keys in
+     * {@link PassedOnEvidence#NEVER_PASSED_ON} are left out as well. See
      * <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#what-a-package-never-exposes">human-confidence.md</a>.
      */
     private static final Set<String> EXCLUDED_PARAMETERS =
-            Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
-                    EVIDENCE_SESSIONID,
-                    EVIDENCE_SEQUENCE,
-                    "query.humanconfidence",
-                    "query.humanconfidencepage")));
+            excludedParameters();
 
+    private static Set<String> excludedParameters() {
+        Set<String> excluded = new HashSet<>(Arrays.asList(
+            EVIDENCE_SESSIONID,
+            EVIDENCE_SEQUENCE,
+            "query.humanconfidence",
+            "query.humanconfidencepage"));
+        excluded.addAll(PassedOnEvidence.NEVER_PASSED_ON);
+        return Collections.unmodifiableSet(excluded);
+    }
+
+    /**
+     * The query Evidence the script is configured with, being each value
+     * whose key an element in the Pipeline accepts, other than those in
+     * {@link #EXCLUDED_PARAMETERS}. An element whose keys cannot be read
+     * accepts none, which is logged as a warning the first time only. See
+     * <a href="https://github.com/51Degrees/specifications/blob/4f84037bbbeaa2253681e3f3c0b913b42c244755/pipeline-specification/pipeline-elements/javascript-builder.md#process">javascript-builder.md</a>.
+     */
     private Map<String, String> getParameters(FlowData data) throws UnsupportedEncodingException {
         HashMap<String, String> parameters = new HashMap<>();
 
@@ -556,16 +579,20 @@ public class JavaScriptBuilderElement
                 .getEvidence()
                 .asKeyMap();
 
+        Set<String> notRead = new LinkedHashSet<>();
         // The prefix with its separator, so that a key such as "querystring"
         // is not taken for a query parameter.
         String queryPrefix = EVIDENCE_QUERY_PREFIX + EVIDENCE_SEPERATOR;
         for(Map.Entry<String, Object> entry : queryEvidence.entrySet()){
             // Evidence keys ignore case, so the prefix and the excluded
-            // keys are matched whatever the case the key was added in.
-            if(entry.getKey().regionMatches(true, 0,
+            // keys are matched whatever the case the key was added in. A value
+            // that is null is left out, as it is from the ETag.
+            if(entry.getValue() != null &&
+                    entry.getKey().regionMatches(true, 0,
                     queryPrefix, 0, queryPrefix.length()) &&
                     EXCLUDED_PARAMETERS.contains(
-                        entry.getKey().toLowerCase(Locale.ROOT)) == false){
+                        entry.getKey().toLowerCase(Locale.ROOT)) == false &&
+                    isAccepted(entry.getKey(), data, notRead)){
                 String key = entry.getKey().substring(entry.getKey().indexOf(EVIDENCE_SEPERATOR) + 1);
                 key = URLEncoder.encode(key, "UTF-8");
                 String value = URLEncoder.encode(entry.getValue().toString(), "UTF-8");
@@ -573,7 +600,85 @@ public class JavaScriptBuilderElement
             }
         }
 
+        if (notRead.isEmpty() == false &&
+            keysNotReadLogged.compareAndSet(false, true)) {
+            logger.warn("The evidence accepted by " +
+                String.join(", ", notRead) + " could not be read, so the " +
+                "JavaScript has no parameters that only it accepts. This is " +
+                "reported once.");
+        }
+
         return parameters;
+    }
+
+    /**
+     * Whether an element in the Pipeline accepts the key. The Pipeline's
+     * filter gives the answer. Where it cannot, each element is asked.
+     * @param key the Evidence key
+     * @param data the Flow Data of the request
+     * @param notRead gets the data key of each element that gives no answer
+     */
+    private boolean isAccepted(
+        String key,
+        FlowData data,
+        Set<String> notRead) {
+        try {
+            EvidenceKeyFilter filter = data.getEvidenceKeyFilter();
+            if (filter != null) {
+                return filter.include(key);
+            }
+        } catch (RuntimeException e) {
+            logger.debug("The Pipeline's filter gave no answer.", e);
+        }
+        boolean accepted = isAcceptedBy(this, key, notRead);
+        Pipeline pipeline = data.getPipeline();
+        if (pipeline != null) {
+            accepted |= isAcceptedByAny(
+                pipeline.getFlowElements(), key, notRead);
+        }
+        return accepted;
+    }
+
+    /**
+     * Whether one of the elements accepts the key. The members of a parallel
+     * group are asked in place of the group.
+     */
+    private boolean isAcceptedByAny(
+        List<FlowElement<?, ?>> elements,
+        String key,
+        Set<String> notRead) {
+        boolean accepted = false;
+        for (FlowElement<?, ?> element : elements) {
+            if (element instanceof ParallelElements) {
+                accepted |= isAcceptedByAny(
+                    ((ParallelElements) element).getFlowElements(),
+                    key,
+                    notRead);
+                continue;
+            }
+            accepted |= isAcceptedBy(element, key, notRead);
+        }
+        return accepted;
+    }
+
+    /**
+     * Whether the element accepts the key. One whose filter is missing or
+     * gives no answer accepts nothing.
+     */
+    private boolean isAcceptedBy(
+        FlowElement<?, ?> element,
+        String key,
+        Set<String> notRead) {
+        try {
+            EvidenceKeyFilter filter = element.getEvidenceKeyFilter();
+            if (filter != null) {
+                return filter.include(key);
+            }
+        } catch (RuntimeException e) {
+            logger.debug("An element's filter gave no answer.", e);
+        }
+        notRead.add(element.getElementDataKey());
+        return false;
     }
 
     private String serializeParameters(Map<String, String> parameters) {

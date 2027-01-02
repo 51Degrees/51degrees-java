@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -35,6 +35,11 @@ import java.util.concurrent.CompletableFuture;
  * {@link java.net.HttpURLConnection}, which only blocks, so it runs the
  * exchange on a background thread. On Java 11 and later a transport over
  * {@code java.net.http.HttpClient.sendAsync} needs no thread per request.
+ * <p>
+ * An error of a transport is given to the caller of the client as it is, as
+ * the same object. Where the future fails with a
+ * {@link java.util.concurrent.CompletionException} that has a cause, as a
+ * stage after another future does, the error is that cause.
  */
 public interface HttpTransport {
 

@@ -32,7 +32,7 @@ Describe 'the workflows' {
         $workflows = Join-Path $PSScriptRoot '../.github/workflows'
         foreach ($file in Get-ChildItem $workflows -Filter *.yml) {
             $text = Get-Content -Raw $file.FullName
-            if ($text -match '(?m)^\s*(run:\s*)?mvn\s') {
+            if ($text -match '(?m)^\s*(run:\s*)?(mvn|Invoke-Maven)\s') {
                 $text | Should -MatchExactly (
                     '(?m)^env[:]\s*\n\s+_51DEGREES_WARNINGS_AS_ERRORS:\s*''true''') `
                     -Because "$($file.Name) runs Maven"
@@ -120,6 +120,9 @@ Describe 'the workflows' {
             $env:_51DEGREES_LICENSE_KEY_51DID = 'license-51did'
             $env:_51DEGREES_LICENSE_KEY_BESPOKE = 'license-bespoke'
             Push-Location TestDrive:
+            # The step loads ci/maven.ps1 from the folder it runs in.
+            New-Item -ItemType Directory -Force ci | Out-Null
+            Copy-Item (Join-Path $PSScriptRoot 'maven.ps1') ci
         }
 
         AfterEach {
@@ -264,6 +267,9 @@ Describe 'the workflows' {
             $env:_51DEGREES_RESOURCE_KEY_BASIC = 'resource-basic'
             $env:CLOUD_STAGING_ENDPOINT = 'endpoint-staging'
             Push-Location TestDrive:
+            # The step loads ci/maven.ps1 from the folder it runs in.
+            New-Item -ItemType Directory -Force ci | Out-Null
+            Copy-Item (Join-Path $PSScriptRoot 'maven.ps1') ci
         }
 
         AfterEach {

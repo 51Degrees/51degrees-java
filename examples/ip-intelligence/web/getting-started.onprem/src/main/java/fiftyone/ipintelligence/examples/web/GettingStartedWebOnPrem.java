@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -87,6 +87,7 @@ import static fiftyone.common.testhelpers.LogbackHelper.configureLogback;
 import static fiftyone.ipintelligence.examples.shared.DataFileHelper.LITE_DATA_FILE_REL_PATH;
 import static fiftyone.ipintelligence.examples.shared.DataFileHelper.IPI_PATH_VARIABLE;
 import static fiftyone.ipintelligence.examples.shared.PropertyHelper.asString;
+import static fiftyone.ipintelligence.examples.web.HtmlContentHelper.escape;
 import static fiftyone.pipeline.util.FileFinder.getFilePath;
 
 /**
@@ -222,7 +223,7 @@ public class GettingStartedWebOnPrem extends HttpServlet {
             flowData.getPipeline().getElement(IPIntelligenceOnPremiseEngine.class);
         return template
             .replace("${DATA_FILE_WARNING}", HtmlContentHelper.getDataFileAgeWarning(flowData))
-            .replace("${INPUT_IP_ADDRESS}", inputIp != null ? inputIp : "")
+            .replace("${INPUT_IP_ADDRESS}", inputIp != null ? escape(inputIp) : "")
             .replace("${REGISTERED_NAME}", value(ipiEngine, "RegisteredName", ipiData::getRegisteredName))
             .replace("${REGISTERED_OWNER}", value(ipiEngine, "RegisteredOwner", ipiData::getRegisteredOwner))
             .replace("${REGISTERED_COUNTRY}", value(ipiEngine, "RegisteredCountry", ipiData::getRegisteredCountry))
@@ -249,7 +250,8 @@ public class GettingStartedWebOnPrem extends HttpServlet {
             // Enterprise data file when running on a free data file.
             .replace("${CONTACT_MESSAGE}", HtmlContentHelper.getContactMessage(
                 HtmlContentHelper.ContactMessageVariant.ON_PREMISE,
-                DataFileHelper.isFreeDataFile(ipiEngine)));
+                DataFileHelper.isFreeDataFile(ipiEngine),
+                EXAMPLE_TAG));
     }
 
     /**
@@ -261,7 +263,7 @@ public class GettingStartedWebOnPrem extends HttpServlet {
                                 String property,
                                 Supplier<AspectPropertyValue<?>> value) {
         return DataFileHelper.hasProperty(engine, property) ?
-                asString(value.get()) :
+                escape(asString(value.get())) :
                 DataFileHelper.NEEDS_ENTERPRISE;
     }
     
@@ -288,7 +290,7 @@ public class GettingStartedWebOnPrem extends HttpServlet {
                 "<tr class=\"c-eg-table__row %s\">" +
                     "<td class=\"c-eg-table__cell c-eg-table__cell--key\">%s</td>" +
                     "<td class=\"c-eg-table__cell\">%s</td></tr>",
-                rowClass, key, valueStr));
+                rowClass, escape(key), escape(valueStr)));
         }
         
         return evidenceRows.toString();

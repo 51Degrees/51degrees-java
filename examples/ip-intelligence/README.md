@@ -41,9 +41,11 @@ machine with memory to hold the whole file.
 The `ExamplesWithoutSettingsTest` tests run each console example as a fresh clone does. The
 other tests use the Enterprise data file, `51Degrees-EnterpriseIpiV41.ipi`, when it is in
 `cxx/data/ip-intelligence`. When it is absent, the tests for examples that work with any data
-file fall back to the ASN file and then the Lite file. The OfflineProcessing and
-PerformanceBenchmark tests fall back to the Lite file only, and the tests of the Metrics,
-Compare and Suspicious examples with the Enterprise data file are skipped.
+file fall back to the ASN file and then the Lite file. The OfflineProcessing test falls
+back to the Lite file only, and the tests of the Metrics, Compare, and Suspicious examples
+with the Enterprise data file are skipped. The PerformanceBenchmark test is skipped unless
+`_51DEGREES_PERFORMANCE_RUN` is `true`, as the performance step sets it, and then it needs
+the Enterprise data file and fails without it.
 
 ```
 51degrees-java/
@@ -140,9 +142,9 @@ https://51degrees.com/pricing?utm_source=github&utm_medium=readme&utm_campaign=5
 | CompareOnPrem            | Compares the results of IP intelligence lookups across multiple data files or configurations for the same set of IP addresses.                                                                                                |
 | SuspiciousOnPrem         | How to use IP intelligence results to identify potentially suspicious traffic, using geometric calculations on the location areas returned.                                                                                   |
 | GettingStartedApi (Web)  | Hosts a local HTTP API mirroring the endpoints of the 51Degrees cloud service, backed by the on-premise engine. Cloud examples can be pointed at it as a custom endpoint.                                                      |
-| OfflineProcessing        | Example showing how to ingest a file containing IP addresses and perform IP intelligence processing against the entries. It is intentionally minimal and outputs only a small subset of properties; see the [Property Dictionary](https://51degrees.com/developers/property-dictionary?utm_source=github&utm_medium=readme&utm_campaign=51degrees-java&utm_content=readme.md&utm_term=offline-processing) for the full set you can enable. |
-| PerformanceBenchmark     | How to configure the various performance options and run some simple performance tests for IP intelligence.                                                                                                                    |
-| UpdateDataFile           | How to configure the Pipeline to automatically update the IP intelligence data file on startup. Also illustrates 'file watcher'. This will refresh the IP intelligence engine if the specified data file is updated on disk. |
+| OfflineProcessing        | Example showing how to ingest a file containing IP addresses and perform IP intelligence processing against the entries. It is intentionally minimal and outputs only a small subset of properties; see the [Property Dictionary](https://51degrees.com/developers/property-dictionary?utm_source=github&utm_medium=readme&utm_campaign=51degrees-java&utm_content=readme.md&utm_term=offline-processing) for the full set you can enable. It ends with the time the LowMemory and Balanced performance profiles take for the same records. |
+| PerformanceBenchmark     | How to configure the various performance options and run some simple performance tests for IP intelligence. It reports the lookup rate and the memory in use. |
+| UpdateDataFile           | How to configure the Pipeline to automatically update the IP intelligence data file on startup. Also illustrates 'file watcher'. This will refresh the IP intelligence engine if the specified data file is updated on disk. Ends with an update asked for from code. |
 
 ### Mixed
 

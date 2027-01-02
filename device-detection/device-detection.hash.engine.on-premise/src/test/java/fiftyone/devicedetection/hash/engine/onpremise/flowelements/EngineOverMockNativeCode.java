@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -33,6 +33,7 @@ import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Map;
+import java.util.Random;
 import java.util.TreeMap;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
@@ -72,15 +73,16 @@ class EngineOverMockNativeCode {
             DeviceDetectionHashEngine.class,
             withSettings().defaultAnswer(CALLS_REAL_METHODS));
         set("engine", nativeEngine);
-        set("properties", new ArrayList<>());
+        set("propertyListLock", new Object());
         set("logger", mock(Logger.class));
         // No data file, so a refresh from memory updates no file metadata.
         set("dataFiles", new ArrayList<>());
         // The property indexes are fixed, as they are after the first load.
         set("propertyIndexes", Collections.emptyMap());
         set("propertyIndexesFixed", true);
-        // The mock skips field initializers, so the lock is set here.
+        // The mock skips field initializers, so these are set here.
         set("nativeObjects", new ReentrantReadWriteLock());
+        set("rand", new Random());
         setKeys();
     }
 

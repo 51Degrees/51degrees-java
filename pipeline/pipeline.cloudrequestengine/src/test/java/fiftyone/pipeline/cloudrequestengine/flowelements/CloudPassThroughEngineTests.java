@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -23,6 +23,8 @@
 package fiftyone.pipeline.cloudrequestengine.flowelements;
 
 import fiftyone.pipeline.cloudrequestengine.data.CloudPassThroughData;
+import fiftyone.pipeline.core.configuration.ElementOptions;
+import fiftyone.pipeline.core.configuration.PipelineOptions;
 import fiftyone.pipeline.core.data.EvidenceKeyFilter;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.data.types.JavaScript;
@@ -52,9 +54,13 @@ import static org.mockito.Mockito.verify;
  */
 public class CloudPassThroughEngineTests extends CloudRequestEngineTestsBase {
 
-    /** The browser tests' script, as the cloud service hands it out. */
+    /** A JavaScript Property, as the cloud service hands it out. */
     private static final String SCRIPT =
         "window.__tests={token:'t'};/*51D replace this comment*/";
+
+    /** A second JavaScript Property, to show any number are read. */
+    private static final String SCRIPT2 =
+        "window.__more={token:'u'};/*51D replace this comment*/";
 
     public CloudPassThroughEngineTests() throws MalformedURLException {
         super();
@@ -63,7 +69,9 @@ public class CloudPassThroughEngineTests extends CloudRequestEngineTestsBase {
             "cookie.51D_ProfileIds")).toString();
         accessiblePropertiesResponse = "{'Products': {"
             + "'browserderived': {'DataTier': 'tier','Properties': ["
-            + "{'Name': 'BrowserTestsJavaScript','Type': 'JavaScript',"
+            + "{'Name': 'SomeCheckJavaScript','Type': 'JavaScript',"
+            + "'Category': 'Browser'},"
+            + "{'Name': 'AnotherCheckJavaScript','Type': 'JavaScript',"
             + "'Category': 'Browser'}]},"
             + "'derived': {'DataTier': 'tier','Properties': ["
             + "{'Name': 'HumanConfidence','Type': 'String',"
@@ -72,15 +80,18 @@ public class CloudPassThroughEngineTests extends CloudRequestEngineTestsBase {
             + "{'Name': 'IdProbGlobal','Type': 'String',"
             + "'Category': 'Id'}]}}}";
         jsonResponse = "{"
-            + "\"browserderived\":{\"browsertestsjavascript\":"
+            + "\"browserderived\":{\"somecheckjavascript\":"
             + JSONObject.quote(SCRIPT)
+            + ",\"anothercheckjavascript\":"
+            + JSONObject.quote(SCRIPT2)
             + "},"
             + "\"derived\":{\"humanconfidence\":\"Low\"},"
             + "\"fodid\":{\"idprobglobal\":null,"
             + "\"idprobglobalnullreason\":\"Can not form IdProbGlobal. The "
             + "browser test answers have not come back yet.\"},"
             + "\"javascriptProperties\":"
-            + "[\"browserderived.browsertestsjavascript\"]}";
+            + "[\"browserderived.somecheckjavascript\","
+            + "\"browserderived.anothercheckjavascript\"]}";
     }
 
     @Test
@@ -118,6 +129,13 @@ public class CloudPassThroughEngineTests extends CloudRequestEngineTestsBase {
     @Test
     public void process_PostsTheAnswersAndTheSuppliedValues()
             throws Exception {
+        // The session id and the sequence are accepted by the Sequence
+        // Element in a web Pipeline. The cloud service's list stands in for
+        // it here.
+        evidenceKeysResponse = new JSONArray(Arrays.asList(
+            "query.User-Agent", "query.ja4", "query.h2", "query.client-ip",
+            "cookie.51D_ProfileIds", "query.session-id", "query.sequence"))
+            .toString();
         configureMockedClient();
         CloudRequestEngine engine =
             new CloudRequestEngineBuilder(loggerFactory, httpClient)
@@ -192,11 +210,46 @@ public class CloudPassThroughEngineTests extends CloudRequestEngineTestsBase {
 
             AspectPropertyValue<?> value = (AspectPropertyValue<?>)
                 data.get(tests.getTypedDataKey())
-                    .get("BrowserTestsJavaScript");
+                    .get("SomeCheckJavaScript");
             assertFalse(value.hasValue());
             assertEquals(String.format(CloudPassThroughEngine.NOT_RETURNED,
-                "BrowserTestsJavaScript", "browserderived"),
+                "SomeCheckJavaScript", "browserderived"),
                 value.getNoValueMessage());
+        }
+    }
+
+    /**
+     * A configuration file names the builder in full and gives the part of
+     * the response as the Data Key.
+     */
+    @Test
+    public void builtFromConfiguration_ReadsItsPart() throws Exception {
+        configureMockedClient();
+        ElementOptions request = new ElementOptions();
+        request.builderName = "CloudRequestEngineBuilder";
+        request.buildParameters.put("ResourceKey", "resourcekey");
+        ElementOptions part = new ElementOptions();
+        part.builderName = CloudPassThroughEngineBuilder.class.getName();
+        part.buildParameters.put("ElementDataKey", "FODid");
+        PipelineOptions options = new PipelineOptions();
+        options.elements.add(request);
+        options.elements.add(part);
+
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+                .addElementBuilder(
+                    new CloudRequestEngineBuilder(loggerFactory, httpClient))
+                .buildFromConfiguration(options);
+             FlowData data = pipeline.createFlowData()) {
+            data.process();
+
+            CloudPassThroughEngine fodid =
+                pipeline.getElement(CloudPassThroughEngine.class);
+            assertEquals("fodid", fodid.getElementDataKey());
+            AspectPropertyValue<?> did = (AspectPropertyValue<?>)
+                data.get(fodid.getTypedDataKey()).get("idprobglobal");
+            assertTrue(did.getNoValueMessage().contains(
+                "browser test answers have not come back"),
+                did.getNoValueMessage());
         }
     }
 
@@ -227,23 +280,31 @@ public class CloudPassThroughEngineTests extends CloudRequestEngineTestsBase {
             data.process();
 
             assertEquals("fodid", fodid.getElementDataKey());
-            AspectPropertyMetaData script = null;
+            // The element names no Property itself: each is read from the
+            // metadata, and any number are JavaScript.
+            int javaScript = 0;
             for (AspectPropertyMetaData property : tests.getProperties()) {
-                if (property.getName().equals("BrowserTestsJavaScript")) {
-                    script = property;
+                if (property.getType() == JavaScript.class) {
+                    javaScript++;
                 }
             }
-            assertNotNull(script);
-            assertEquals(JavaScript.class, script.getType());
+            assertEquals(2, javaScript,
+                "Both made-up JavaScript Properties are read from metadata.");
             assertEquals(1, fodid.getProperties().size(),
                 "The FODid product is matched without regard to case.");
 
             CloudPassThroughData testsData = data.get(tests.getTypedDataKey());
             AspectPropertyValue<?> value = (AspectPropertyValue<?>)
-                testsData.get("browsertestsjavascript");
+                testsData.get("somecheckjavascript");
             assertTrue(value.hasValue());
             assertTrue(value.getValue() instanceof JavaScript);
             assertEquals(SCRIPT, value.getValue().toString());
+            // The second JavaScript Property reaches the Flow Data too.
+            AspectPropertyValue<?> second = (AspectPropertyValue<?>)
+                testsData.get("anothercheckjavascript");
+            assertTrue(second.hasValue(), "Both Properties reach the data.");
+            assertTrue(second.getValue() instanceof JavaScript);
+            assertEquals(SCRIPT2, second.getValue().toString());
 
             AspectPropertyValue<?> confidence = (AspectPropertyValue<?>)
                 data.get(derived.getTypedDataKey()).get("humanconfidence");

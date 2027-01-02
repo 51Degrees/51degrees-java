@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -22,6 +22,7 @@
 
 package fiftyone.pipeline.cloudrequestengine.flowelements;
 
+import fiftyone.pipeline.annotations.DefaultValue;
 import fiftyone.pipeline.cloudrequestengine.data.CloudPassThroughData;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.data.factories.ElementDataFactory;
@@ -35,16 +36,29 @@ import java.util.List;
 /**
  * Builds a {@link CloudPassThroughEngine} for one part of the cloud
  * service's response. Add one after the Cloud Request Engine for each part
- * no other engine reads, for example {@code browserderived} for the browser
- * tests' script, {@code derived} for HumanConfidence and {@code fodid} for
- * the 51Did.
+ * no other engine reads, for example {@code browserderived}, whose
+ * JavaScript Properties the browser runs, {@code derived} for
+ * HumanConfidence and {@code fodid} for the 51Did. The cloud pipeline
+ * builders add the {@code browserderived} one, so its Properties reach the
+ * Flow Data without a package naming any of them.
  */
 public class CloudPassThroughEngineBuilder
     extends CloudAspectEngineBuilderBase<
         CloudPassThroughEngineBuilder,
         CloudPassThroughEngine> {
 
-    private final String elementDataKey;
+    private String elementDataKey;
+
+    /**
+     * Construct a new instance. Name the part of the cloud response with
+     * {@link #setElementDataKey(String)} before building. A configuration
+     * file uses this one, where the builder is named by its full class name
+     * and the part is given as {@code ElementDataKey}.
+     * @param loggerFactory creates the engine's logger
+     */
+    public CloudPassThroughEngineBuilder(ILoggerFactory loggerFactory) {
+        this(loggerFactory, null);
+    }
 
     /**
      * Construct a new instance.
@@ -57,6 +71,19 @@ public class CloudPassThroughEngineBuilder
         String elementDataKey) {
         super(loggerFactory);
         this.elementDataKey = elementDataKey;
+    }
+
+    /**
+     * Set the part of the cloud response the engine reads.
+     * @param elementDataKey the name of the part, which is also the engine's
+     *                       Data Key
+     * @return this builder
+     */
+    @DefaultValue("No default, must be set here or in the constructor")
+    public CloudPassThroughEngineBuilder setElementDataKey(
+        String elementDataKey) {
+        this.elementDataKey = elementDataKey;
+        return this;
     }
 
     @Override

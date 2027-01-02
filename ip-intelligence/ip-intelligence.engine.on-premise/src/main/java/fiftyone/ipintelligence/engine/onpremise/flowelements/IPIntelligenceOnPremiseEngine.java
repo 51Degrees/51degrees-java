@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -46,7 +46,6 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.Function;
 
 import static fiftyone.pipeline.util.Check.notFileExists;
-import static org.apache.commons.lang3.BooleanUtils.isFalse;
 
 /**
  * On-premise IP Intelligence engine. This engine takes an IP address as
@@ -75,12 +74,20 @@ public class IPIntelligenceOnPremiseEngine
     // closing frees it, so the native objects are freed only once the calls
     // using them have finished.
     private final ReadWriteLock nativeObjects = new ReentrantReadWriteLock();
-    private final List<FiftyOneAspectPropertyMetaData> properties = new ArrayList<>();
+    private final Object propertyListLock = new Object();
+    // The properties of the data set last asked for them, or null where they
+    // haven't been asked for. A list is never changed once it is here.
+    private volatile PropertyList propertyList;
+    // Set, with the lock above held, once the engine is closing. It has no
+    // properties from then on, whatever data it loads.
+    private volatile boolean propertiesClosed;
+    // Counts the data sets the engine has loaded. Written only with this
+    // engine's monitor held.
+    private volatile int dataSetCount;
     private final ConfigIpiSwig config;
     private final RequiredPropertiesConfigSwig propertiesConfigSwig;
     private List<String> evidenceKeys;
     private EvidenceKeyFilter evidenceKeyFilter;
-    private volatile boolean propertiesPopulated = false;
     private final Random rand = new Random();
 
     /**
@@ -222,10 +229,22 @@ public class IPIntelligenceOnPremiseEngine
 
     @Override
     public List<FiftyOneAspectPropertyMetaData> getProperties() {
-        if (isFalse(propertiesPopulated)) {
-            synchronized (properties) {
-                if (isFalse(propertiesPopulated)) {
-                    properties.clear();
+        if (propertiesClosed) {
+            return new ArrayList<>();
+        }
+        PropertyList list = propertyList;
+        if (list == null || list.dataSet != dataSetCount) {
+            synchronized (propertyListLock) {
+                if (propertiesClosed) {
+                    return new ArrayList<>();
+                }
+                list = propertyList;
+                if (list == null || list.dataSet != dataSetCount) {
+                    // Read before the properties are, so a list made while
+                    // the data is refreshed is made again at the next call.
+                    int dataSet = dataSetCount;
+                    List<FiftyOneAspectPropertyMetaData> properties =
+                        new ArrayList<>();
                     List<FiftyOneAspectPropertyMetaData> newProperties =
                         new ArrayList<>();
 
@@ -243,11 +262,27 @@ public class IPIntelligenceOnPremiseEngine
                             e);
                     }
 
-                    propertiesPopulated = true;
+                    list = new PropertyList(dataSet, properties);
+                    propertyList = list;
                 }
             }
         }
-        return properties;
+        return list.properties;
+    }
+
+    /**
+     * The properties of one of the data sets the engine has loaded.
+     */
+    private static class PropertyList {
+        private final int dataSet;
+        private final List<FiftyOneAspectPropertyMetaData> properties;
+
+        private PropertyList(
+            int dataSet,
+            List<FiftyOneAspectPropertyMetaData> properties) {
+            this.dataSet = dataSet;
+            this.properties = properties;
+        }
     }
 
     @Override
@@ -308,17 +343,39 @@ public class IPIntelligenceOnPremiseEngine
 
     @Override
     public java.util.Date getDataFilePublishedDate(String dataFileIdentifier) {
+        return publishedDate(callEngine(EngineBaseSwig::getPublishedTime));
+    }
+
+    /**
+     * {@inheritDoc}
+     * The date is read by the native code from the header of the file. No
+     * data is loaded, and the data this engine has loaded is not used.
+     * @throws RuntimeException if the file cannot be opened, is not a data
+     * file this engine reads, or has a published date that is empty or is not
+     * a day of the calendar
+     */
+    @Override
+    public java.util.Date getPublishedDateFromFile(
+        String dataFileIdentifier,
+        String filePath) {
+        return publishedDate(EngineIpiSwig.getPublishedTimeFromFile(filePath));
+    }
+
+    /**
+     * The published date as the start of that day in the local time zone,
+     * whatever the time of day it is read, so two dates read from the same
+     * data file are equal.
+     * @param value the published date from the native engine
+     * @return the published date
+     */
+    static java.util.Date publishedDate(Date value) {
         Calendar calendar = Calendar.getInstance();
-        Date value = callEngine(EngineBaseSwig::getPublishedTime);
+        calendar.clear();
         // java.util.Calendar month is 0 based where January = 0
         calendar.set(
             value.getYear(),
             value.getMonth() - 1,
             value.getDay());
-        calendar.set(Calendar.MILLISECOND, 0);
-        calendar.set(Calendar.SECOND, 0);
-        calendar.set(Calendar.MINUTE, 0);
-        calendar.set(Calendar.HOUR, 0);
         return calendar.getTime();
     }
 
@@ -334,7 +391,7 @@ public class IPIntelligenceOnPremiseEngine
         calendar.set(Calendar.MILLISECOND, 0);
         calendar.set(Calendar.SECOND, 0);
         calendar.set(Calendar.MINUTE, rand.nextInt(60));
-        calendar.set(Calendar.HOUR, 12);
+        calendar.set(Calendar.HOUR_OF_DAY, 12);
         return calendar.getTime();
     }
 
@@ -588,12 +645,9 @@ public class IPIntelligenceOnPremiseEngine
 
     @Override
     protected void unmanagedResourcesCleanup() {
-        if (propertiesPopulated) {
-            synchronized (properties) {
-                if (propertiesPopulated) {
-                    properties.clear();
-                }
-            }
+        synchronized (propertyListLock) {
+            propertiesClosed = true;
+            propertyList = null;
         }
         // A refresh holds this engine's monitor while it uses the native
         // objects, so taking it here waits for a refresh that is running
@@ -628,7 +682,7 @@ public class IPIntelligenceOnPremiseEngine
         evidenceKeyFilter = new EvidenceKeyFilterWhitelist(
             evidenceKeys,
             String.CASE_INSENSITIVE_ORDER);
-        propertiesPopulated = false;
+        dataSetCount++;
         // Populate these data file properties from the native engine.
         FiftyOneDataFile dataFileMetaData =
             (FiftyOneDataFile)getDataFileMetaData();

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -54,12 +54,15 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.*;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.zip.GZIPInputStream;
 
 import static fiftyone.pipeline.engines.services.DataUpdateService.AutoUpdateStatus.AUTO_UPDATE_REFRESH_FAILED;
@@ -130,6 +133,17 @@ public class DataUpdateServiceDefault implements DataUpdateService {
      */
     long watchedFileOpenTimeoutMillis = WATCHED_FILE_OPEN_TIMEOUT_MILLIS;
 
+    /**
+     * How many times a refresh from a new data file is tried, and the
+     * reading of its header before that.
+     */
+    static final int REFRESH_TRIES = 10;
+
+    /**
+     * The pause between those tries, which tests shorten.
+     */
+    long refreshPauseMillis = 200;
+
     final List<AspectEngineDataFile> configurations = new ArrayList<>();
     /**
      * The watch service of each watched data file, held under the
@@ -139,6 +153,16 @@ public class DataUpdateServiceDefault implements DataUpdateService {
     private final Map<AspectEngineDataFile, WatchService> watchServices =
             new IdentityHashMap<>();
     private final Logger logger;
+
+    /**
+     * Logs each failure at Error, for a check nobody asked for errors from.
+     */
+    private final Failures logFailures = new Failures() {
+        @Override
+        public void add(String message, Throwable error) {
+            logger.error(message, error);
+        }
+    };
     private final boolean closeFutureFactory;
     private final List<OnUpdateComplete> onUpdateCompleteList = new ArrayList<>();
     private final Object configLock = new Object();
@@ -241,10 +265,65 @@ public class DataUpdateServiceDefault implements DataUpdateService {
         return checkForUpdate(engine.getDataFileMetaData(identifier), true);
     }
 
+    @Override
+    public AutoUpdateStatus checkForUpdate(
+            OnPremiseAspectEngine<? extends AspectData, ? extends AspectPropertyMetaData> engine,
+            String identifier,
+            Consumer<? super Exception> onError) {
+        if (onError == null) {
+            throw new IllegalArgumentException("onError");
+        }
+        AspectEngineDataFile dataFile = identifier == null ?
+                engine.getDataFileMetaData() :
+                engine.getDataFileMetaData(identifier);
+        // Kept until the check has ended, so that nothing onError throws can be
+        // taken for a failure of the check itself.
+        List<Exception> failures = new ArrayList<>();
+        AutoUpdateStatus result = checkForUpdate(dataFile, true, failures);
+        failures.forEach(onError);
+        return result;
+    }
+
+    /**
+     * Run a check whose failures are kept for its caller and are not logged.
+     *
+     * @param failures given each failure. They are the suppressed ones of
+     *                 what the check throws, if it throws
+     */
+    private AutoUpdateStatus checkForUpdate(
+            Object state,
+            boolean manualUpdate,
+            List<Exception> failures) {
+        try {
+            return checkForUpdate(state, manualUpdate, (message, error) ->
+                    failures.add(CHECK_FAILED.equals(message) &&
+                            error instanceof Exception ?
+                            (Exception) error :
+                            new IOException(message, error)));
+        } catch (RuntimeException | Error ex) {
+            failures.forEach(ex::addSuppressed);
+            throw ex;
+        }
+    }
+
+    /**
+     * Where the failures of a check go, being the log or the caller of a
+     * programmatic check.
+     */
+    private interface Failures {
+
+        /**
+         * @param message what the log entry reads
+         * @param error   the error to attach to it
+         */
+        void add(String message, Throwable error);
+    }
+
     /**
      * Private method that performs the following actions:
-     * 1. Checks for an update to the data file on disk.
-     * 2. Checks for an update using the update URL.
+     * 1. Checks for an update to the data file on disk. A programmatic check
+     *    does that only where there is no update URL.
+     * 2. Checks for an update using the update URL, if there is one.
      * 3. Refresh engine with new data if available.
      * 4. Schedule the next update check if needed.
      * 5. Report the check to the update callbacks, a check that failed with
@@ -288,13 +367,25 @@ public class DataUpdateServiceDefault implements DataUpdateService {
     }
 
     private AutoUpdateStatus checkForUpdate(Object state, boolean manualUpdate) {
+        return checkForUpdate(state, manualUpdate, logFailures);
+    }
+
+    private AutoUpdateStatus checkForUpdate(
+            Object state,
+            boolean manualUpdate,
+            Failures failures) {
+        if (state == null && manualUpdate) {
+            // The engine has no such data file, so there is nothing to
+            // check and nothing to report.
+            return AutoUpdateStatus.AUTO_UPDATE_NO_CONFIGURATION;
+        }
         AspectEngineDataFile dataFile =
                 state instanceof AspectEngineDataFileDefault ?
                         (AspectEngineDataFileDefault) state :
                         null;
         AutoUpdateStatus result;
         try {
-            result = runCheck(state, manualUpdate);
+            result = runCheck(state, manualUpdate, failures);
         } catch (RuntimeException | Error ex) {
             report(state, AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR, dataFile);
             throw ex;
@@ -315,7 +406,7 @@ public class DataUpdateServiceDefault implements DataUpdateService {
     private void checkForUpdateOnTimer(AspectEngineDataFileDefault dataFile) {
         AutoUpdateStatus result;
         try {
-            result = runCheck(dataFile, false);
+            result = runCheck(dataFile, false, logFailures);
         } catch (RuntimeException | Error ex) {
             logUnhandledError(dataFile, ex);
             result = AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR;
@@ -330,9 +421,13 @@ public class DataUpdateServiceDefault implements DataUpdateService {
      *
      * @param state        the data file meta data
      * @param manualUpdate true if the check was called programmatically
+     * @param failures     where a failure goes
      * @return the status of the check
      */
-    private AutoUpdateStatus runCheck(Object state, boolean manualUpdate) {
+    private AutoUpdateStatus runCheck(
+            Object state,
+            boolean manualUpdate,
+            Failures failures) {
 
         AutoUpdateStatus result = AutoUpdateStatus.AUTO_UPDATE_IN_PROGRESS;
         final AspectEngineDataFileDefault dataFile =
@@ -343,46 +438,50 @@ public class DataUpdateServiceDefault implements DataUpdateService {
         if (dataFile != null) {
             logger.info("Checking for update");
             logger.debug("CheckForUpdate {}", dataFile.getDataFilePath());
-            // Compare the data file with the temporary file the engine uses.
-            // A programmatic update always does, whether or not Automatic
-            // Update from File is enabled. The timer does only when no file
-            // system watcher exists to notice a new file. Before an engine
-            // exists, as at the update on start-up, no engine uses a
-            // temporary file, so the check goes on to the data update URL.
+            boolean hasUrl = dataFile.hasDataUpdateUrl();
+            // A programmatic update looks at the data file only where there is
+            // no data update URL to ask. The timer looks at it first, where
+            // no file system watcher exists to notice a new file. Before an
+            // engine exists, as at the update on start-up, no data is loaded,
+            // so the check goes on to the data update URL.
             if (dataFile.getEngine() != null &&
-                    (manualUpdate ||
-                    dataFile.getConfiguration().getWatchKey() == null) &&
                     dataFile.getDataFilePath() != null &&
-                    dataFile.getDataFilePath().isEmpty() == false &&
-                    dataFile.getTempDataFilePath() != null &&
-                    dataFile.getTempDataFilePath().isEmpty() == false) {
-                long fileModified = fileWrapperFactory.getLastModified(
-                        dataFile.getDataFilePath());
-                long tempFileModified = fileWrapperFactory.getLastModified(
-                        dataFile.getTempDataFilePath());
-
-                // If the data file is newer than the temp file currently
-                // being used by the engine then we need to tell the engine
-                // to refresh itself.
-                if (fileModified > tempFileModified) {
-                    logger.debug("Specified file is newer than existing temp file");
-                    newDataAvailable = true;
+                    dataFile.getDataFilePath().isEmpty() == false) {
+                // A data file is loaded when its data is later than the data
+                // loaded.
+                if (manualUpdate ?
+                        hasUrl == false :
+                        changedSinceTempFile(dataFile)) {
+                    AutoUpdateStatus compared = compareWithLoaded(
+                            dataFile, dataFile.getDataFilePath(), false, failures);
+                    newDataAvailable = compared ==
+                            AutoUpdateStatus.AUTO_UPDATE_IN_PROGRESS;
+                    if (compared == AUTO_UPDATE_REFRESH_FAILED ||
+                            compared == AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR) {
+                        // The check has failed, so it ends here.
+                        result = compared;
+                    }
                 }
             }
             if (newDataAvailable == false &&
-                    dataFile.getConfiguration().getDataUpdateUrl() != null &&
-                    dataFile.getConfiguration().getDataUpdateUrl().isEmpty() == false) {
-                result = checkForUpdateFromUrl(dataFile);
+                    result == AutoUpdateStatus.AUTO_UPDATE_IN_PROGRESS &&
+                    hasUrl) {
+                result = checkForUpdateFromUrl(dataFile, failures);
                 newDataAvailable =
                         result == AutoUpdateStatus.AUTO_UPDATE_IN_PROGRESS ||
                                 result == AutoUpdateStatus.AUTO_UPDATE_SUCCESS;
+            }
+            if (newDataAvailable == false &&
+                    result == AutoUpdateStatus.AUTO_UPDATE_IN_PROGRESS) {
+                // No later file and no update URL to check.
+                result = AutoUpdateStatus.AUTO_UPDATE_NOT_NEEDED;
             }
             if (newDataAvailable &&
                     result == AutoUpdateStatus.AUTO_UPDATE_IN_PROGRESS) {
                 // Data update was available but engine has not
                 // yet been refreshed.
                 logger.debug("Calling updatedFileAvailable");
-                result = updatedFileAvailable(dataFile);
+                result = updatedFileAvailable(dataFile, failures);
             } else if (result == AUTO_UPDATE_SUCCESS) {
                 // The update was applied in memory. Clear the timer, as
                 // updatedFileAvailable does, so a new one is registered.
@@ -432,6 +531,21 @@ public class DataUpdateServiceDefault implements DataUpdateService {
     }
 
     /**
+     * Whether the timer is to look at the data file, being one that no file
+     * system watcher watches and that changed since the temporary file the
+     * engine uses.
+     */
+    private boolean changedSinceTempFile(AspectEngineDataFileDefault dataFile) {
+        if (dataFile.getConfiguration().getWatchKey() != null ||
+                dataFile.getTempDataFilePath() == null ||
+                dataFile.getTempDataFilePath().isEmpty()) {
+            return false;
+        }
+        return fileWrapperFactory.getLastModified(dataFile.getDataFilePath()) >
+                fileWrapperFactory.getLastModified(dataFile.getTempDataFilePath());
+    }
+
+    /**
      * Called when a data update is available and the file at
      * engine.DataFilePath contains this new data.
      * 1. Dispose of the existing update timer if there is one.
@@ -443,7 +557,9 @@ public class DataUpdateServiceDefault implements DataUpdateService {
      * @return {@link AutoUpdateStatus#AUTO_UPDATE_SUCCESS} if the data file was
      * successfully updated
      */
-    private AutoUpdateStatus updatedFileAvailable(AspectEngineDataFile dataFile) {
+    private AutoUpdateStatus updatedFileAvailable(
+            AspectEngineDataFile dataFile,
+            Failures failures) {
         AspectEngineDataFileDefault aspectDataFile = (AspectEngineDataFileDefault) dataFile;
 
         synchronized (futureLock) {
@@ -466,7 +582,7 @@ public class DataUpdateServiceDefault implements DataUpdateService {
         // Try to update the file multiple times to ensure the file is not locked.
         int tries = 0;
         Exception lastFailure = null;
-        while (tries < 10) {
+        while (tries < REFRESH_TRIES) {
             try {
                 dataFile.getEngine().refreshData(dataFile.getIdentifier());
                 return AUTO_UPDATE_SUCCESS;
@@ -474,13 +590,13 @@ public class DataUpdateServiceDefault implements DataUpdateService {
                 lastFailure = ex;
                 logger.debug("Refresh attempt {} failed", tries + 1, ex);
                 try {
-                    Thread.sleep(200);
+                    Thread.sleep(refreshPauseMillis);
                 } catch (InterruptedException ignored) {
                 }
             }
             tries++;
         }
-        logRefreshFailure(dataFile, lastFailure, tries);
+        addRefreshFailure(failures, dataFile, lastFailure, tries);
         return AUTO_UPDATE_REFRESH_FAILED;
     }
 
@@ -488,8 +604,8 @@ public class DataUpdateServiceDefault implements DataUpdateService {
      * Event handler that is called when the data file is updated. The
      * {@link WatchKey} will raise multiple events in many cases, for example,
      * if a file is copied over an existing file then 3 'changed' events will be
-     * raised. This handler deals with the extra events by using synchronisation
-     * with a double-check lock to ensure that the update will only be done once.
+     * raised. The events found at one time are given as one call, and a later
+     * event for a file already loaded does nothing.
      *
      * @param sender the {@link AspectEngineDataFile}
      */
@@ -514,8 +630,9 @@ public class DataUpdateServiceDefault implements DataUpdateService {
     }
 
     /**
-     * Apply the data file the file watcher found changed, once however many
-     * events it raised.
+     * Apply the data file the file watcher found changed. A file that is
+     * loaded, or is not later, is not checked again until its modification
+     * time is later. One whose check failed is checked again at its next event.
      *
      * @param dataFile the registered data file, or null if there is none
      * @return the status of the check
@@ -539,16 +656,17 @@ public class DataUpdateServiceDefault implements DataUpdateService {
                         // may still be in progress.
                         boolean fileLockable = false;
                         boolean interrupted = false;
+                        boolean failed = true;
                         long deadline = System.nanoTime() +
                                 TimeUnit.MILLISECONDS.toNanos(
                                         watchedFileOpenTimeoutMillis);
                         while (fileLockable == false &&
                                 System.nanoTime() - deadline < 0) {
                             try {
-                                BinaryReader reader = fileWrapperFactory.build(
-                                    aspectDataFile.getDataFilePath()).getReader();
+                                fileWrapperFactory.build(
+                                        aspectDataFile.getDataFilePath())
+                                        .checkReadable();
                                 fileLockable = true;
-                                reader.close();
                             } catch (IOException ignored) {
                                 try {
                                     Thread.sleep(WATCHED_FILE_OPEN_PAUSE_MILLIS);
@@ -561,21 +679,37 @@ public class DataUpdateServiceDefault implements DataUpdateService {
                                 }
                             }
                         }
-                        if (fileLockable) {
-                            // Complete the update. The refresh cancels the
-                            // polling timer first, so the file is registered
-                            // again to set a new one however the refresh
-                            // ends, an Error included.
-                            try {
-                                status = updatedFileAvailable(dataFile);
-                            } finally {
-                                if (dataFile.getIsRegistered()) {
-                                    registerDataFile(dataFile);
+                        try {
+                            if (fileLockable) {
+                                status = compareWithLoaded(dataFile,
+                                        dataFile.getDataFilePath(), true, logFailures);
+                                if (status == AutoUpdateStatus.AUTO_UPDATE_IN_PROGRESS) {
+                                    // Complete the update. The refresh cancels
+                                    // the polling timer first, so the file is
+                                    // registered again to set a new one however
+                                    // the refresh ends, an Error included.
+                                    try {
+                                        status = updatedFileAvailable(
+                                                dataFile, logFailures);
+                                    } finally {
+                                        if (dataFile.getIsRegistered()) {
+                                            registerDataFile(dataFile);
+                                        }
+                                    }
                                 }
+                            } else if (interrupted == false) {
+                                status = AutoUpdateStatus.AUTO_UPDATE_TIMEOUT;
                             }
-                        } else if (interrupted == false) {
-                            // The polling timer is left as it was.
-                            status = AutoUpdateStatus.AUTO_UPDATE_TIMEOUT;
+                            failed = status == AUTO_UPDATE_REFRESH_FAILED ||
+                                    status == AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR ||
+                                    status == AutoUpdateStatus.AUTO_UPDATE_TIMEOUT;
+                        } finally {
+                            if (failed) {
+                                // An event during a check that failed, such as
+                                // the last one of a copy, still has something to
+                                // do, whatever modification time the file has.
+                                aspectDataFile.setLastUpdateFileCreateTime(0);
+                            }
                         }
                         // An interrupted wait leaves the update unfinished,
                         // so the status stays AUTO_UPDATE_IN_PROGRESS.
@@ -588,30 +722,44 @@ public class DataUpdateServiceDefault implements DataUpdateService {
 
     @Override
     public AutoUpdateStatus updateFromMemory(AspectEngineDataFile dataFile, byte[] data) {
-        AutoUpdateStatus result;
-        if (dataFile.getDataFilePath() != null &&
-                dataFile.getDataFilePath().isEmpty() == false) {
-            // The engine has an associated data file so update it first.
+        AutoUpdateStatus result = AUTO_UPDATE_SUCCESS;
+        if (dataFile.getEngine() != null) {
+            try {
+                // Refresh the engine using the new data.
+                logger.info("Attempting to refresh Engine '{}' with new data",
+                        getEngineType(dataFile));
+                dataFile.getEngine().refreshData(dataFile.getIdentifier(), data);
+            } catch (Exception ex) {
+                addRefreshFailure(logFailures, dataFile, ex, null);
+                result = AutoUpdateStatus.AUTO_UPDATE_REFRESH_FAILED;
+            }
+        }
+
+        // The data file holds the data the engine uses. With no engine yet,
+        // it is written for the engine to load, or kept in the configuration
+        // where there is no data file.
+        if (result == AUTO_UPDATE_SUCCESS &&
+                (dataFile.getDataFilePath() == null ||
+                dataFile.getDataFilePath().isEmpty())) {
+            if (dataFile.getEngine() == null) {
+                dataFile.getConfiguration().setData(data);
+            }
+        } else if (result == AUTO_UPDATE_SUCCESS) {
             try {
                 fileWrapperFactory.build(dataFile.getDataFilePath()).getWriter()
                         .writeBytes(data);
             } catch (Exception ex) {
+                if (dataFile.getEngine() == null) {
+                    addCheckFailure(logFailures, "An error occurred when " +
+                            "copying a data file to replace the existing " +
+                            "one at '" + dataFile.getDataFilePath() + "'.", ex);
+                    return AutoUpdateStatus.AUTO_UPDATE_NEW_FILE_CANT_RENAME;
+                }
                 logger.warn("An error occurred when writing to '" +
                         dataFile.getDataFilePath() + "'. The engine will be " +
                         "updated to use the new data but the file on disk " +
                         "will still contain old data.", ex);
             }
-        }
-
-        try {
-            // Refresh the engine using the new data.
-            logger.info("Attempting to refresh Engine '{}' with new data",
-                    getEngineType(dataFile));
-            dataFile.getEngine().refreshData(dataFile.getIdentifier(), data);
-            result = AUTO_UPDATE_SUCCESS;
-        } catch (Exception ex) {
-            logRefreshFailure(dataFile, ex, null);
-            result = AutoUpdateStatus.AUTO_UPDATE_REFRESH_FAILED;
         }
 
         return result;
@@ -633,11 +781,30 @@ public class DataUpdateServiceDefault implements DataUpdateService {
         if (dataFile.getConfiguration().getUpdateOnStartup() && isFalse(alreadyRegistered)) {
             logger.info("Updating on start-up");
             logger.debug("Checking for Update on Startup {}", dataFile.getDataFilePath());
-            AutoUpdateStatus status = checkForUpdate(dataFile, false);
-            if (ObjectUtils.notEqual(status, AUTO_UPDATE_SUCCESS) &&
-                    Check.notFileExists(dataFile.getDataFilePath())){
-                throw new IllegalStateException("Update on start up failed and there is no " +
-                        "existing data file. Status was " + status);
+            List<Exception> failures = new ArrayList<>();
+            AutoUpdateStatus status = checkForUpdate(dataFile, false, failures);
+            Exception failure = failures.isEmpty() ?
+                    null : failures.get(failures.size() - 1);
+            if (ObjectUtils.notEqual(status, AUTO_UPDATE_SUCCESS)) {
+                if (Check.notFileExists(dataFile.getDataFilePath())) {
+                    // There is no data to start with, so the failure goes to
+                    // the caller and is not logged.
+                    throw new IllegalStateException("Update on start up failed and there is no " +
+                            "existing data file. Status was " + status, failure);
+                }
+                if (status != AutoUpdateStatus.AUTO_UPDATE_NOT_NEEDED) {
+                    IOException unopened =
+                            openFailure(dataFile.getDataFilePath());
+                    if (unopened == null) {
+                        logger.warn("Update on startup failed for " +
+                                dataFile.getIdentifier() + " with status " + status +
+                                ". The engine uses its local data", failure);
+                    } else {
+                        // Loading the file gives the caller its own error.
+                        logger.debug("'{}' cannot be opened",
+                                dataFile.getDataFilePath(), unopened);
+                    }
+                }
             }
         } else {
             final AspectEngineDataFileDefault aspectDataFile =
@@ -741,12 +908,18 @@ public class DataUpdateServiceDefault implements DataUpdateService {
                                         if (watchKey == null) {
                                             return;
                                         }
+                                        boolean changed = false;
                                         for (WatchEvent<?> event : watchKey.pollEvents()) {
                                             if (event.kind() == StandardWatchEventKinds.ENTRY_MODIFY) {
                                                 if (((Path) event.context()).endsWith(aspectDataFilePath.getFileName())) {
-                                                    dataFileUpdated(aspectDataFile);
+                                                    changed = true;
                                                 }
                                             }
+                                        }
+                                        if (changed) {
+                                            // Once for all of the events, as each
+                                            // was raised before this check.
+                                            dataFileUpdated(aspectDataFile);
                                         }
                                         // make sure to reset the watch key or we are not called again
                                         watchKey.reset();
@@ -897,12 +1070,28 @@ public class DataUpdateServiceDefault implements DataUpdateService {
     private static List<String> licenseKeysToMask(
             AspectEngineDataFile dataFile,
             String url) {
-        List<String> keys = new ArrayList<>();
         List<String> configured =
                 dataFile.getConfiguration().getDataUpdateLicenseKeys();
+        List<String> keys = new ArrayList<>();
         if (configured != null) {
-            keys.addAll(configured);
+            for (String key : configured) {
+                if (key != null) {
+                    keys.addAll(Arrays.asList(key.split("\\|")));
+                }
+            }
         }
+        return withKeysOf(url, keys);
+    }
+
+    /**
+     * The keys given, with any in the URL's LicenseKeys parameter, as
+     * written and decoded.
+     * @param url the URL
+     * @param given the keys to start with
+     * @return the keys in a new list
+     */
+    private static List<String> withKeysOf(String url, List<String> given) {
+        List<String> keys = new ArrayList<>(given);
         int query = url == null ? -1 : url.indexOf('?');
         if (query < 0) {
             return keys;
@@ -912,6 +1101,7 @@ public class DataUpdateServiceDefault implements DataUpdateService {
             if (equals > 0 && parameter.substring(0, equals)
                     .equalsIgnoreCase(LICENSE_KEYS_PARAMETER)) {
                 String value = parameter.substring(equals + 1);
+                keys.addAll(Arrays.asList(value.split("(?i)\\||%7C")));
                 try {
                     value = URLDecoder.decode(value, "UTF-8");
                 } catch (UnsupportedEncodingException |
@@ -935,10 +1125,15 @@ public class DataUpdateServiceDefault implements DataUpdateService {
      */
     private AutoUpdateStatus downloadFile(
             AspectEngineDataFile dataFile,
-            FileWrapper tempFile) {
+            FileWrapper tempFile,
+            Failures failures) {
 
-        return downloadFile(dataFile, tempFile, dataFile.getFormattedUrl(),
-                true, MAX_REDIRECTS, true);
+        // A product is configured when the data update URL names one.
+        String url = dataFile.getFormattedUrl();
+        return downloadFile(dataFile, tempFile, url,
+                url == null ? null : productOf(url), true,
+                licenseKeysToMask(dataFile, url), MAX_REDIRECTS, true,
+                failures);
     }
 
     /**
@@ -947,9 +1142,14 @@ public class DataUpdateServiceDefault implements DataUpdateService {
      * @param dataFile       the data file to use
      * @param tempFile       the temp file to write the data to
      * @param url            the URL to request
+     * @param product        the product that is configured or has been
+     *                       chosen, or null to choose the one the data file
+     *                       needs when the response lists one URI for each
+     *                       product the license key holds
      * @param chooseProduct  true to ask again for the product the data
-     *                       file needs when the response lists one URI for
-     *                       each product the license key holds
+     *                       file needs
+     * @param setKeys        the license keys configured and those in the
+     *                       data update URL
      * @param redirects      the number of redirects that may still be
      *                       followed to the location a response names
      * @param firstRequest   true for a request to the data update URL or
@@ -961,14 +1161,17 @@ public class DataUpdateServiceDefault implements DataUpdateService {
             AspectEngineDataFile dataFile,
             FileWrapper tempFile,
             String url,
+            String product,
             boolean chooseProduct,
+            List<String> setKeys,
             int redirects,
-            boolean firstRequest) {
+            boolean firstRequest,
+            Failures failures) {
 
         String engineType = getEngineType(dataFile);
         // The URL carries the license keys, so every message names it with
         // each key masked.
-        List<String> licenseKeys = licenseKeysToMask(dataFile, url);
+        List<String> licenseKeys = withKeysOf(url, setKeys);
         String loggedUrl = LicenseKeyMask.maskIn(url, licenseKeys);
         logger.debug("downloadFile from {}", loggedUrl);
 
@@ -979,7 +1182,7 @@ public class DataUpdateServiceDefault implements DataUpdateService {
             }
             HttpURLConnection connection = httpClient.connect(new URI(url.trim()).toURL());
             if (connection == null) {
-                logCheckFailure("No response from data update service at '" +
+                addCheckFailure(failures, "No response from data update service at '" +
                         loggedUrl + "' for engine '" + engineType + "'", null);
                 return AutoUpdateStatus.AUTO_UPDATE_HTTPS_ERR;
             }
@@ -1004,74 +1207,83 @@ public class DataUpdateServiceDefault implements DataUpdateService {
                     if (location != null) {
                         logger.debug("Redirected from '{}' to '{}'",
                                 loggedUrl, LicenseKeyMask.maskIn(location,
-                                        licenseKeysToMask(dataFile, location)));
+                                        withKeysOf(location, setKeys)));
                         connection.disconnect();
                         return downloadFile(dataFile, tempFile, location,
-                                chooseProduct, redirects - 1, false);
+                                product, chooseProduct, setKeys,
+                                redirects - 1, false, failures);
                     }
                 }
                 switch (status) {
                     case HTTP_MULTIPLE_CHOICES:
-                        // A URL that names a product already, as it does
-                        // when a product is configured, is not asked for
-                        // another one.
+                        // A URL that names a product already is not asked
+                        // for another one.
                         List<String> offered = new ArrayList<>();
                         if (chooseProduct && productOf(url) == null) {
                             for (String uri : availableUris(connection)) {
-                                String product = productOf(uri);
-                                if (product != null) {
-                                    offered.add(product);
+                                String name = productOf(uri);
+                                if (name != null) {
+                                    offered.add(name);
                                 }
                             }
                         }
                         if (offered.isEmpty()) {
-                            logCheckFailure("HTTP status code '" + status +
+                            addCheckFailure(failures, "HTTP status code '" + status +
                                     "' from data update service at '" +
                                     loggedUrl + "' for engine '" +
                                     engineType + "'", null);
                             return AutoUpdateStatus.AUTO_UPDATE_HTTPS_ERR;
                         }
-                        String needed = productNeeded(dataFile);
-                        for (String product : offered) {
-                            if (product.equalsIgnoreCase(needed)) {
+                        String needed = product == null ?
+                                productNeeded(dataFile) : product;
+                        for (String name : offered) {
+                            if (name.equalsIgnoreCase(needed)) {
                                 // Only the product name is taken from the
                                 // response. The request is the first one
                                 // with the product added.
                                 logger.info("Requesting product '{}' from " +
                                         "'{}' for Engine '{}'",
-                                        product, loggedUrl, engineType);
+                                        name, loggedUrl, engineType);
                                 connection.disconnect();
                                 return downloadFile(dataFile, tempFile,
-                                        withProduct(url.trim(), product),
-                                        false, redirects, true);
+                                        withProduct(url.trim(), name), name,
+                                        false, setKeys, redirects, true,
+                                        failures);
                             }
                         }
-                        logCheckFailure(productNotOffered(
+                        addCheckFailure(failures, productNotOffered(
                                 needed, offered, loggedUrl, engineType), null);
                         return AutoUpdateStatus.AUTO_UPDATE_HTTPS_ERR;
                     case (HttpURLConnection.HTTP_OK):
                         AutoUpdateStatus downloaded;
                         try {
                             downloaded = downloadOkResponse(
-                                    connection, dataFile, tempFile, loggedUrl);
+                                    connection, dataFile, tempFile, loggedUrl, failures);
                         } catch (Exception e) {
                             // A download cut short is the access error, as
                             // a failure to connect is. An HTTP library's
                             // exception often names the URL it requested.
-                            logCheckFailure(accessFailure(loggedUrl, engineType),
+                            addCheckFailure(failures, accessFailure(loggedUrl, engineType),
                                     LicenseKeyMask.maskIn(e, licenseKeys));
                             return AutoUpdateStatus.AUTO_UPDATE_HTTPS_ERR;
                         }
                         if (downloaded == AutoUpdateStatus.AUTO_UPDATE_IN_PROGRESS) {
                             logger.info("Downloaded new data from '{}' for Engine '{}'",
                                     loggedUrl, engineType);
+                            // A downloaded file that is not later than the
+                            // data loaded, or whose header cannot be read,
+                            // does not replace the data file.
+                            if (tempFile.getPath() != null) {
+                                return compareWithLoaded(
+                                        dataFile, tempFile.getPath(), false, failures);
+                            }
                         }
                         return downloaded;
 
                     // Note: needed because TooManyRequests is not available
                     // in some versions of the HttpStatusCode enum.
                     case (429):
-                        logCheckFailure("Too many requests to '" + loggedUrl +
+                        addCheckFailure(failures, "Too many requests to '" + loggedUrl +
                                 "' for engine '" + engineType + "'", null);
                         return AutoUpdateStatus.AUTO_UPDATE_ERR_429_TOO_MANY_ATTEMPTS;
                     case HttpURLConnection.HTTP_NOT_MODIFIED:
@@ -1080,12 +1292,12 @@ public class DataUpdateServiceDefault implements DataUpdateService {
                                 engineType);
                         return AutoUpdateStatus.AUTO_UPDATE_NOT_NEEDED;
                     case HttpURLConnection.HTTP_FORBIDDEN:
-                        logCheckFailure("Access denied to data update service " +
+                        addCheckFailure(failures, "Access denied to data update service " +
                                 "at '" + loggedUrl + "' for engine '" +
                                 engineType + "'", null);
                         return AutoUpdateStatus.AUTO_UPDATE_ERR_403_FORBIDDEN;
                     default:
-                        logCheckFailure("HTTP status code '" +
+                        addCheckFailure(failures, "HTTP status code '" +
                                 connection.getResponseCode() + "' from data " +
                                 "update service at '" + loggedUrl +
                                 "' for engine '" + engineType + "'", null);
@@ -1096,7 +1308,7 @@ public class DataUpdateServiceDefault implements DataUpdateService {
             }
         } catch (Exception e) {
             // An HTTP library's exception often names the URL it requested.
-            logCheckFailure(accessFailure(loggedUrl, engineType),
+            addCheckFailure(failures, accessFailure(loggedUrl, engineType),
                     LicenseKeyMask.maskIn(e, licenseKeys));
             return AutoUpdateStatus.AUTO_UPDATE_HTTPS_ERR;
         }
@@ -1116,8 +1328,7 @@ public class DataUpdateServiceDefault implements DataUpdateService {
 
     /**
      * The location a redirect names, made absolute against the URL that was
-     * requested. It is null if the response names none, or names one of
-     * another protocol, which is not followed.
+     * requested. It is null if there is none to follow.
      */
     private static String redirectLocation(
             HttpURLConnection connection,
@@ -1129,11 +1340,11 @@ public class DataUpdateServiceDefault implements DataUpdateService {
         try {
             URI from = new URI(url.trim());
             URI to = from.resolve(location.trim());
-            if (to.getScheme() == null ||
-                    to.getScheme().equalsIgnoreCase(from.getScheme()) == false) {
-                return null;
-            }
-            return to.toString();
+            boolean followed = to.getScheme() != null &&
+                    (to.getScheme().equalsIgnoreCase(from.getScheme()) ||
+                            ("http".equalsIgnoreCase(from.getScheme()) &&
+                                    "https".equalsIgnoreCase(to.getScheme())));
+            return followed ? to.toString() : null;
         } catch (URISyntaxException | IllegalArgumentException e) {
             return null;
         }
@@ -1198,8 +1409,8 @@ public class DataUpdateServiceDefault implements DataUpdateService {
     }
 
     /**
-     * The value of the Product parameter in the query of the URI, or null
-     * if it has none.
+     * The value of the first Product parameter in the query of the URI that
+     * has a value, or null if none does.
      */
     private static String productOf(String uri) {
         int query = uri.indexOf('?');
@@ -1217,14 +1428,17 @@ public class DataUpdateServiceDefault implements DataUpdateService {
                          IllegalArgumentException e) {
                     // Used as it is written.
                 }
-                return value.isEmpty() ? null : value;
+                if (value.isEmpty() == false) {
+                    return value;
+                }
             }
         }
         return null;
     }
 
     /**
-     * The URL with the product added to its query.
+     * The URL with the product as the last parameter of its query, in place
+     * of any Product parameter with an empty value.
      */
     private static String withProduct(String url, String product) {
         String value = product;
@@ -1233,8 +1447,20 @@ public class DataUpdateServiceDefault implements DataUpdateService {
         } catch (UnsupportedEncodingException e) {
             // Used as it is written.
         }
-        return url + (url.indexOf('?') < 0 ? "?" : "&") +
-                PRODUCT_PARAMETER + "=" + value;
+        int query = url.indexOf('?');
+        StringBuilder result = new StringBuilder(
+                query < 0 ? url : url.substring(0, query)).append('?');
+        if (query >= 0) {
+            for (String parameter : url.substring(query + 1).split("&")) {
+                if (parameter.isEmpty() == false &&
+                        parameter.equalsIgnoreCase(
+                                PRODUCT_PARAMETER + "=") == false) {
+                    result.append(parameter).append('&');
+                }
+            }
+        }
+        return result.append(PRODUCT_PARAMETER).append('=').append(value)
+                .toString();
     }
 
     /**
@@ -1255,21 +1481,170 @@ public class DataUpdateServiceDefault implements DataUpdateService {
     }
 
     /**
-     * Get the time to send as If-Modified-Since. This is the publication date
-     * of the data file, or the last modified time of the data file on disk
-     * where the data file has no publication date.
+     * Get the time to send as If-Modified-Since, being the published date of
+     * the data the engine has loaded, or zero where that is not known, so the
+     * header is not sent. Before there is an engine, as at the update on
+     * start-up, it is the published date in the header of the data file on
+     * disk, so a restart does not download the same file again.
      */
     private long getIfModifiedSince(AspectEngineDataFile dataFile) {
         Date published = dataFile.getDataPublishedDateTime();
-        long publishedMillis = published == null ? 0 : published.getTime();
-        if (publishedMillis > 0) {
-            return publishedMillis;
+        if (published != null && published.getTime() > 0) {
+            return published.getTime();
         }
+        if (dataFile.getEngine() == null) {
+            published = localPublishedDate(dataFile);
+            if (published != null && published.getTime() > 0) {
+                return published.getTime();
+            }
+        }
+        return 0;
+    }
+
+    /**
+     * The published date in the header of the data file on disk, for use
+     * before there is an engine. It is null where there is no such file, or
+     * its date cannot be read.
+     */
+    private Date localPublishedDate(AspectEngineDataFile dataFile) {
         String path = dataFile.getDataFilePath();
-        if (path != null && path.isEmpty() == false) {
-            return fileWrapperFactory.getLastModified(path);
+        if (path == null || path.isEmpty() || new File(path).isFile() == false) {
+            return null;
         }
-        return publishedMillis;
+        try {
+            return publishedDateFromFile(dataFile, path);
+        } catch (RuntimeException ex) {
+            logger.debug("The header of '{}' cannot be read", path, ex);
+            return null;
+        }
+    }
+
+    /**
+     * The published date in the header of a file, read by the engine, or
+     * before there is one by the reader its builder gave the data file. It is
+     * null where there is no way to read one.
+     */
+    private static Date publishedDateFromFile(
+            AspectEngineDataFile dataFile,
+            String path) {
+        if (dataFile.getEngine() != null) {
+            return dataFile.getEngine().getPublishedDateFromFile(
+                    dataFile.getIdentifier(), path);
+        }
+        return dataFile instanceof AspectEngineDataFileDefault ?
+                ((AspectEngineDataFileDefault) dataFile)
+                        .readPublishedDateFromFile(path) :
+                null;
+    }
+
+    /**
+     * Compare the published day in the header of a new data file with that
+     * of the data the engine has loaded, or before there is an engine with
+     * that of the data file on disk. Only the day counts, taken in the
+     * default time zone, in which the engines give the start of the
+     * published day. A header that cannot be read is tried again as a
+     * refresh is, so a file that is still being written can be completed.
+     * <p>
+     * There is nothing to compare, so the file is to be loaded, when there is
+     * no date for the file, or none for the data to compare it with. A file
+     * that cannot be opened is not loaded, as its date is not known.
+     *
+     * @param dataFile the data file the file is for
+     * @param path     the path of the file to read
+     * @param watched  true if the file watcher found the file
+     * @param failures where a failure goes
+     * @return {@link AutoUpdateStatus#AUTO_UPDATE_IN_PROGRESS} if the file is
+     * to be loaded, {@link AutoUpdateStatus#AUTO_UPDATE_NOT_NEEDED} if it is
+     * not later, {@link AutoUpdateStatus#AUTO_UPDATE_UNKNOWN_ERROR} if its
+     * header cannot be read, or if it cannot be opened,
+     * {@link AutoUpdateStatus#AUTO_UPDATE_TIMEOUT} for a watched file and
+     * {@link AutoUpdateStatus#AUTO_UPDATE_REFRESH_FAILED} for any other
+     */
+    private AutoUpdateStatus compareWithLoaded(
+            AspectEngineDataFile dataFile,
+            String path,
+            boolean watched,
+            Failures failures) {
+        if (dataFile.getEngine() == null &&
+                Check.notFileExists(dataFile.getDataFilePath()) == false) {
+            // A download does not replace a data file that cannot be opened.
+            IOException unopened = openFailure(dataFile.getDataFilePath());
+            if (unopened != null) {
+                addRefreshFailure(failures, dataFile, unopened, 1);
+                return AUTO_UPDATE_REFRESH_FAILED;
+            }
+        }
+        Date published = null;
+        RuntimeException unreadable = null;
+        int tries = 0;
+        do {
+            if (tries > 0) {
+                try {
+                    Thread.sleep(refreshPauseMillis);
+                } catch (InterruptedException ex) {
+                    // Interrupted, as unregistering the data file does, so
+                    // stop trying.
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+            tries++;
+            try {
+                published = publishedDateFromFile(dataFile, path);
+                unreadable = null;
+            } catch (RuntimeException ex) {
+                unreadable = ex;
+                logger.debug("Attempt {} to read the header of '{}' failed",
+                        tries, path, ex);
+            }
+        } while (unreadable != null && tries < REFRESH_TRIES);
+        if (unreadable != null) {
+            IOException unopened = openFailure(path);
+            if (unopened != null) {
+                logger.debug("'{}' cannot be opened", path, unopened);
+                if (watched) {
+                    return AutoUpdateStatus.AUTO_UPDATE_TIMEOUT;
+                }
+                addRefreshFailure(failures, dataFile, unopened, tries);
+                return AUTO_UPDATE_REFRESH_FAILED;
+            }
+            addCheckFailure(failures, "An error occurred when " +
+                    "reading the header of a new data file for engine '" +
+                    getEngineType(dataFile) + "' after " + tries + " tries.",
+                    unreadable);
+            return AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR;
+        }
+        Date loaded = dataFile.getEngine() == null ?
+                localPublishedDate(dataFile) :
+                dataFile.getDataPublishedDateTime();
+        if (published != null && loaded != null) {
+            ZoneId zone = ZoneId.systemDefault();
+            LocalDate publishedDay =
+                    published.toInstant().atZone(zone).toLocalDate();
+            LocalDate loadedDay =
+                    loaded.toInstant().atZone(zone).toLocalDate();
+            if (publishedDay.isAfter(loadedDay) == false) {
+                logger.info("'{}' was not loaded. It was published on {}, " +
+                        "which is not later than the data in use, " +
+                        "published on {}. To load it anyway, refresh the " +
+                        "engine with it.",
+                        path, publishedDay, loadedDay);
+                return AutoUpdateStatus.AUTO_UPDATE_NOT_NEEDED;
+            }
+        }
+        return AutoUpdateStatus.AUTO_UPDATE_IN_PROGRESS;
+    }
+
+    /**
+     * Why the file cannot be opened, or null where it can.
+     */
+    private IOException openFailure(String path) {
+        try {
+            fileWrapperFactory.build(path).checkReadable();
+            return null;
+        } catch (IOException ex) {
+            return ex;
+        }
     }
 
     /**
@@ -1283,27 +1658,31 @@ public class DataUpdateServiceDefault implements DataUpdateService {
     }
 
     /**
-     * Log an Error row of the Errors table as the specification asks, at
-     * Error, reading "Error during check for data update", with an error
+     * Give an Error row of the Errors table as the specification asks. Its log
+     * entry is at Error, reading "Error during check for data update", with an error
      * attached that carries the row's message and the cause when there is
      * one. The message and the cause are given with each license key
      * already masked.
      */
-    private void logCheckFailure(String message, Throwable cause) {
-        logger.error(CHECK_FAILED, new IOException(message, cause));
+    private static void addCheckFailure(
+        Failures failures,
+        String message,
+        Throwable cause) {
+        failures.add(CHECK_FAILED, new IOException(message, cause));
     }
 
     /**
-     * Log the Errors table's message for a refresh that failed, with the
+     * Give the Errors table's message for a refresh that failed, with the
      * number of tries for a refresh from the file and without it for one
-     * from data held in memory. The exception is passed to the logger, so
-     * its detail is kept beside the message.
+     * from data held in memory. The exception is the cause of the error
+     * that carries the message.
      */
-    private void logRefreshFailure(
+    private void addRefreshFailure(
+        Failures failures,
         AspectEngineDataFile dataFile,
         Exception ex,
         Integer tries) {
-        logger.error("An error occurred when applying a data update to " +
+        addCheckFailure(failures, "An error occurred when applying a data update to " +
                 "engine '" + getEngineType(dataFile) + "'" +
                 (tries == null ? "." : " after " + tries + " tries."), ex);
     }
@@ -1318,7 +1697,14 @@ public class DataUpdateServiceDefault implements DataUpdateService {
     private void logUnhandledError(
         AspectEngineDataFile dataFile,
         Throwable ex) {
-        logger.error("An unhandled error occurred while checking for " +
+        addUnhandledError(logFailures, dataFile, ex);
+    }
+
+    private void addUnhandledError(
+        Failures failures,
+        AspectEngineDataFile dataFile,
+        Throwable ex) {
+        failures.add("An unhandled error occurred while checking for " +
                 "automatic updates for engine '" +
                 (dataFile == null ? "No Engine" : getEngineType(dataFile)) +
                 "'", ex);
@@ -1393,7 +1779,9 @@ public class DataUpdateServiceDefault implements DataUpdateService {
      * every JDK from 7 upwards. See that method for the gory details.
      * <p>
      * A failure reading the download is thrown, for the caller to report.
-     * A failure writing {@code tempFile} is logged here as the
+     * A whole download that does not decompress is given to {@code failures}
+     * as an error no other row covers, once its MD5 hash is checked. A
+     * failure writing {@code tempFile} is given to {@code failures} as the
      * specification's write error. With MD5 verification on, a response
      * with no Content-MD5 header is warned about and applied, and one whose
      * hash does not match is the Errors table's integrity row.
@@ -1402,38 +1790,56 @@ public class DataUpdateServiceDefault implements DataUpdateService {
             HttpURLConnection connection,
             AspectEngineDataFile dataFile,
             FileWrapper tempFile,
-            String loggedUrl) throws IOException {
+            String loggedUrl,
+            Failures failures) throws IOException {
         logger.debug("HTTP Status is OK");
         boolean verifyMd5 = dataFile.getConfiguration().getVerifyMd5();
         boolean decompress = dataFile.getConfiguration().getDecompressContent();
 
-        InputStream src = openResponseStream(connection);
+        ReadFailureRecorder response =
+                new ReadFailureRecorder(openResponseStream(connection));
+        InputStream src = response;
 
         MessageDigest md = null;
         if (verifyMd5) {
             try {
                 md = MessageDigest.getInstance("MD5");
             } catch (NoSuchAlgorithmException e) {
-                logger.error("MD5 Algorithm not found");
+                failures.add("MD5 Algorithm not found", e);
                 return AutoUpdateStatus.AUTO_UPDATE_ERR_MD5_VALIDATION_FAILED;
             }
             src = new DigestInputStream(src, md);
         }
-        if (decompress) {
-            src = new GZIPInputStream(src);
-        }
 
-        ReadFailureRecorder body = new ReadFailureRecorder(src);
+        IOException notDecompressed = null;
+        ReadFailureRecorder body = null;
+        InputStream unzipped = null;
         try {
+            if (decompress) {
+                unzipped = new GZIPInputStream(src);
+            }
+            body = new ReadFailureRecorder(decompress ? unzipped : src);
             writeBodyTo(tempFile, body);
         } catch (IOException e) {
-            if (body.readFailed) {
+            if (response.readFailed) {
                 // The download failed, which the caller reports.
                 throw e;
             }
-            logger.error("An error occurred when writing to " +
-                    tempFile.getPath() + ". Error detail: " + e.getMessage(), e);
-            return AutoUpdateStatus.AUTO_UPDATE_ERR_READING_STREAM;
+            if (body != null && body.readFailed == false) {
+                failures.add("An error occurred when writing to " +
+                        tempFile.getPath() + ". Error detail: " + e.getMessage(), e);
+                return AutoUpdateStatus.AUTO_UPDATE_ERR_READING_STREAM;
+            }
+            notDecompressed = e;
+            if (verifyMd5) {
+                // The hash is of the whole response, so read the rest of it.
+                byte[] rest = new byte[8192];
+                while (src.read(rest) != -1) {
+                    continue;
+                }
+            }
+        } finally {
+            closeUnzipped(unzipped);
         }
 
         if (verifyMd5) {
@@ -1444,13 +1850,17 @@ public class DataUpdateServiceDefault implements DataUpdateService {
                 logger.warn("No MD5 hash included in data update response " +
                         "for '{}'. Unable to verify data integrity", loggedUrl);
             } else if (header.equalsIgnoreCase(computed) == false) {
-                logCheckFailure("Integrity check failed. MD5 hash in HTTP " +
+                addCheckFailure(failures, "Integrity check failed. MD5 hash in HTTP " +
                         "response '" + header + "' for '" +
                         getEngineType(dataFile) + "'data update does not " +
                         "match calculated hash for the downloaded file '" +
                         computed + "'.", null);
                 return AutoUpdateStatus.AUTO_UPDATE_ERR_MD5_VALIDATION_FAILED;
             }
+        }
+        if (notDecompressed != null) {
+            addUnhandledError(failures, dataFile, notDecompressed);
+            return AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR;
         }
         return AutoUpdateStatus.AUTO_UPDATE_IN_PROGRESS;
     }
@@ -1519,6 +1929,17 @@ public class DataUpdateServiceDefault implements DataUpdateService {
         }
     }
 
+    /** Release what the decompression holds, once the response was read. */
+    private void closeUnzipped(InputStream unzipped) {
+        if (unzipped != null) {
+            try {
+                unzipped.close();
+            } catch (IOException e) {
+                logger.debug("The downloaded stream did not close", e);
+            }
+        }
+    }
+
     private void writeBodyTo(FileWrapper tempFile, InputStream body) throws IOException {
         if (tempFile.getPath() != null) {
             logger.debug("Copying download stream");
@@ -1547,7 +1968,8 @@ public class DataUpdateServiceDefault implements DataUpdateService {
     }
 
     private AutoUpdateStatus checkForUpdateFromUrl(
-            AspectEngineDataFile dataFile) {
+            AspectEngineDataFile dataFile,
+            Failures failures) {
         if (dataFile.getDataFilePath() == null || dataFile.getDataFilePath().isEmpty()) {
             // There is no data file path specified so perform the
             // update entirely in memory.
@@ -1555,7 +1977,7 @@ public class DataUpdateServiceDefault implements DataUpdateService {
                 FileWrapper uncompressedData = new FileWrapperMemory();
 
                 AutoUpdateStatus memoryDownloadResult =
-                        downloadFile(dataFile, uncompressedData);
+                        downloadFile(dataFile, uncompressedData, failures);
                 if (memoryDownloadResult != AutoUpdateStatus.AUTO_UPDATE_IN_PROGRESS) {
                     return memoryDownloadResult;
                 }
@@ -1576,14 +1998,14 @@ public class DataUpdateServiceDefault implements DataUpdateService {
                 // The engine, or the configuration, now holds the new data.
                 return AUTO_UPDATE_SUCCESS;
             } catch (Exception ex) {
-                logRefreshFailure(dataFile, ex, null);
+                addRefreshFailure(failures, dataFile, ex, null);
                 return AutoUpdateStatus.AUTO_UPDATE_REFRESH_FAILED;
             }
         }
 
         if (dataFile.getTempDataDirPath() == null ||
                 dataFile.getTempDataDirPath().isEmpty()) {
-            logCheckFailure("The data file '" + dataFile.getIdentifier() +
+            addCheckFailure(failures, "The data file '" + dataFile.getIdentifier() +
                     "' is checking for updates but does not have a temporary " +
                     "file path configured.", null);
             return AutoUpdateStatus.AUTO_UPDATE_TEMP_PATH_NOT_SET;
@@ -1595,7 +2017,7 @@ public class DataUpdateServiceDefault implements DataUpdateService {
         try {
             // Check if there is an update and download it if there is
             AutoUpdateStatus result =
-                    downloadFile(dataFile, uncompressedData);
+                    downloadFile(dataFile, uncompressedData, failures);
 
             if (result == AutoUpdateStatus.AUTO_UPDATE_IN_PROGRESS) {
                 WatchKey watchKey = dataFile.getConfiguration().getWatchKey();
@@ -1621,9 +2043,9 @@ public class DataUpdateServiceDefault implements DataUpdateService {
                         logger.debug("Reading file {}", d.read());
                     }
                 } catch (Exception ex) {
-                    logger.error("An error occurred when copying a data file to " +
-                                    "replace the existing one at '{}'.",
-                            dataFile.getDataFilePath(), ex);
+                    addCheckFailure(failures, "An error occurred when copying a data file to " +
+                            "replace the existing one at '" +
+                            dataFile.getDataFilePath() + "'.", ex);
                     result = AutoUpdateStatus.AUTO_UPDATE_NEW_FILE_CANT_RENAME;
                 }
                 // Make sure to enable the file watcher again if needed. The
@@ -1644,7 +2066,7 @@ public class DataUpdateServiceDefault implements DataUpdateService {
             }
             return result;
         } catch (Throwable e) {
-            logUnhandledError(dataFile, e);
+            addUnhandledError(failures, dataFile, e);
             return AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR;
         } finally {
             // Make sure the temp files are cleaned up

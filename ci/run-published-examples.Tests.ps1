@@ -17,7 +17,7 @@ BeforeAll {
     # trees and a commit with one package's tag on it in origin.
     $script:Root = Join-Path $TestDrive 'repository'
     New-Item -ItemType Directory (Join-Path $Root 'ci') -Force | Out-Null
-    foreach ($file in 'run-published-examples.ps1', 'packages.ps1') {
+    foreach ($file in 'run-published-examples.ps1', 'packages.ps1', 'maven.ps1') {
         Copy-Item (Join-Path $PSScriptRoot $file) (Join-Path $Root 'ci')
     }
     foreach ($tree in 'examples/device-detection', 'examples/ip-intelligence') {
@@ -114,7 +114,8 @@ exit $settings.Exit
     # stand-in first on the PATH, and returns the exit code, the output and
     # the stand-in's calls.
     function Invoke-Script([string[]]$Arguments, [int]$Tests = 3, [string[]]$Skips = @(),
-            [int]$Exit = 0, [string]$Remote = 'central') {
+            [int]$Exit = 0, [string]$Remote = 'central', [string]$Repository = $Central,
+            [int]$WaitSeconds = 0) {
         @{ Tests = $Tests; Skips = $Skips; Exit = $Exit; Remote = $Remote } |
             ConvertTo-Json | Set-Content $Settings
         Remove-Item $Calls -ErrorAction SilentlyContinue
@@ -125,7 +126,7 @@ exit $settings.Exit
         try {
             $env:PATH = $Bin + [IO.Path]::PathSeparator + $path
             $output = & $Pwsh -NoProfile -NonInteractive -File (Join-Path $Root 'ci/run-published-examples.ps1') `
-                -Repository $Central -Summary $summary -WaitSeconds 0 -RetrySeconds 0 @Arguments 2>&1 |
+                -Repository $Repository -Summary $summary -WaitSeconds $WaitSeconds -RetrySeconds 0 @Arguments 2>&1 |
                 ForEach-Object { "$_" }
             [pscustomobject]@{
                 Code = $LASTEXITCODE
@@ -147,6 +148,48 @@ AfterAll {
 }
 
 Describe 'run-published-examples.ps1' {
+    # Maven Central refusing the first requests for a tagged package, each
+    # after all the tries of Get-MavenFile, and then answering.
+    Context 'when Maven Central refuses' {
+        BeforeAll {
+            $script:MavenScript = Join-Path $Root 'ci/maven.ps1'
+            $script:MavenText = Get-Content -Raw $MavenScript
+            function Set-Refusals([int]$Count) {
+                Set-Content -LiteralPath $MavenScript -Value ($MavenText + @"
+
+`$script:Refusals = $Count
+function Get-MavenFile([string]`$Uri) {
+    if (`$Uri -like '*/4.6.3/*' -and `$script:Refusals-- -gt 0) { throw "Could not fetch `$Uri in 6 tries: Refused with 429" }
+    `$file = `$Uri.Replace('https://repo.example', '$Central')
+    if (Test-Path -LiteralPath `$file) { Get-Content -Raw -LiteralPath `$file }
+}
+"@)
+            }
+            Add-Pom 'device-detection' '4.6.3'
+            Add-Pom 'pipeline.jsonbuilder' '4.6.3'
+            Add-Pom 'ip-intelligence' '4.6.10'
+        }
+
+        AfterAll {
+            Set-Content -LiteralPath $MavenScript -Value $MavenText -NoNewline
+        }
+
+        It 'waits for a tagged version until Maven Central answers' {
+            Set-Refusals 3
+            $run = Invoke-Script @('-PublishedCommit', $Commit) -Repository 'https://repo.example' -WaitSeconds 2700
+            $run.Code | Should -Be 0 -Because $run.Text
+            $run.Calls[0] | Should -BeLike '*-Ddevice-detection.version=4.6.3*'
+        }
+
+        It 'says what Maven Central answered when the wait is over' {
+            Set-Refusals 1000
+            $run = Invoke-Script @('-PublishedCommit', $Commit) -Repository 'https://repo.example'
+            $run.Code | Should -Not -Be 0
+            $run.Text | Should -Match 'did not list within 0 seconds\. Could not fetch \S+ in 6 tries: Refused with 429'
+            $run.Calls.Count | Should -Be 0
+        }
+    }
+
 
     It 'pins every package to the latest release on Maven Central and tests both trees' {
         $run = Invoke-Script @()
@@ -219,6 +262,14 @@ Describe 'run-published-examples.ps1' {
         $run.Code | Should -Be 0 -Because $run.Text
         $run.Text | Should -Match "::warning title=Test skipped::$([regex]::Escape($expected)) skipped, as expected, because it checks the key lookup"
         $run.Summary | Should -Match "- $([regex]::Escape($expected)): a key is set"
+    }
+
+    It 'passes, with a warning, when the benchmarks skip outside the performance step' {
+        $run = Invoke-Script @() -Skips @(
+            'fiftyone.devicedetection.examples.console.PerformanceBenchmarkTest.benchmarkTest|Skipping test, _51DEGREES_PERFORMANCE_RUN is not true'
+            'fiftyone.ipintelligence.examples.console.PerformanceBenchmarkTest.benchmarkTest|Skipping test, _51DEGREES_PERFORMANCE_RUN is not true')
+        $run.Code | Should -Be 0 -Because $run.Text
+        $run.Text | Should -Match 'benchmarkTest skipped, as expected, because it is measured only in the performance step'
     }
 
     It 'passes, with a warning, when a test skips naming a setting of the staging cloud, whichever test it is' {

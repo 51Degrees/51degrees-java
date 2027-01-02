@@ -171,7 +171,8 @@ also for the JA4 and HTTP/2 settings. Each call to the cloud has a 2 second
 limit, and a cloud that can't be reached gives `Medium`.
 
 `HumanConfidenceGate` needs `_51DEGREES_RESOURCE_KEY` and
-`_51DEGREES_LICENSE_KEY`. `HumanConfidenceJa4Gate` needs
+`_51DEGREES_LICENSE_KEY`. With no Resource Key it says how to get one and
+ends. `HumanConfidenceJa4Gate` needs
 `_51DEGREES_LICENSE_KEY`, and `_51DEGREES_JA4_HEADER` and
 `_51DEGREES_H2_HEADER` naming the request headers that hold the JA4 and
 HTTP/2 settings. Each file runs on its own with JDK 11 or later and the

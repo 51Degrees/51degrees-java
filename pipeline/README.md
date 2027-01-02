@@ -29,6 +29,7 @@ but additional caution should be applied.
 - pipeline.engines.fiftyone - Functionality that is specific to 51Degrees engines.
 - pipeline.cloudrequestengine - An engine that is used to retrieve data from 51Degrees' cloud API.
 - pipeline.derivedproperty - The Derived Property Element, which produces new properties from the properties other elements produce, following rules written in a script. Every Derived Property Element in a Pipeline writes into the same Element Data, so two of them must not be members of the same parallel group.
+- pipeline.agentsignature - The Agent Signature Element, which checks the Web Bot Auth signature an automated agent sends with its request against the key the agent publishes. Where a gateway takes HTTPS and calls the site over HTTP, set the fixed scheme of the element to https, because a signature is checked with the scheme of the connection otherwise. Each agent card registry it is given is kept for an hour, with the cards it lists, and is then read again once a signature that names a key directory or a jwks_uri arrives. A registry or card that cannot be fetched is not tried again before that.
 
 ## Installation
 
@@ -122,6 +123,15 @@ Each creates one Flow Data for each request, processes it, and closes it when
 the request ends. Application code reads it through `FlowDataProviderCore` or
 `FlowDataProvider`.
 
+Both also serve the client-side script. Its callbacks carry a value from the
+script's address, such as `?tenant=acme`, only where a Flow Element in the
+Pipeline accepts its key, which is `query.tenant`. The same is true of a
+`query.` value that an application adds to the Flow Data itself. The script
+adds its own session id and sequence, so those are left out. So are
+`query.humanconfidence`, `query.humanconfidencepage`, and the
+[eight keys](https://github.com/51Degrees/specifications/blob/4f84037bbbeaa2253681e3f3c0b913b42c244755/pipeline-specification/features/advertize-accepted-evidence.md#passing-evidence-on)
+for the signature, the host, and the request line.
+
 ### Flow Data and threads
 
 A Flow Data cannot be used by two threads at once. A servlet or a controller
@@ -132,6 +142,10 @@ own variables, and passes those values, not the Flow Data. The Flow Data is
 closed when the request ends, so work that outlives the request must not keep
 it either. A Flow Data is not safe to use from several threads at once, and an
 application that shares one across threads is responsible for any locking.
+
+Keeping a reference to Element Data, such as the `StarSignData` in the example
+below, after the Flow Data that holds it is closed is not supported. Read the
+values you need before the Flow Data is closed.
 
 This controller, based on the
 [clientside-element-mvc](https://github.com/51Degrees/51degrees-java/tree/main/pipeline/pipeline.developer-examples/pipeline.developer-examples.clientside-element-mvc)
@@ -149,6 +163,32 @@ public String get(ModelMap model, HttpServletRequest request) {
     return "example";
 }
 ```
+
+### Errors and log entries
+
+An error of an `HttpClient` you give the Cloud Request Engine is in the Flow
+Data's errors as it is, as the same object. The JSON Builder writes its message
+for a page with the same text left out as in a log entry.
+
+The log entry for an error is text where the Pipeline has a Cloud Request
+Engine. The License Key of each such engine, the sealed Human Confidence
+result, and the transaction are left out of it, whichever element recorded the
+error. The transaction is the one kept for the request's page, whether or not
+it is sent, and any in the Evidence. The reason a Property has no value has the
+same values left out. Where another value overlaps a License Key, the key alone
+is replaced. With a `HumanConfidenceElement` and no Cloud Request Engine, the
+entry is text too, with each sealed result and transaction in the Evidence left
+out.
+
+A request with a value named `humanconfidence`, `transaction`, or `challenge`,
+under any prefix, is not cached. It is neither served from the results cache nor
+stored in it. A blank value isn't counted. The same goes for a request with the
+page id of a transaction the engine keeps.
+
+An element of your own can change that text, and the message for a page, by
+overriding `errorLogText` of `FlowElementBase`. Every element of the Pipeline
+that extends it is given the text in turn, and one that throws leaves it as it
+was.
 
 ## Tests
 

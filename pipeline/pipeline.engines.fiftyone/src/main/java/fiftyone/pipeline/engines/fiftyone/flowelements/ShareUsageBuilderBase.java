@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -198,10 +198,11 @@ public abstract class ShareUsageBuilderBase<T extends ShareUsageBase> {
      * If set to true, all Evidence is shared, which overrides the blocked
      * HTTP headers and the rule for session values. The keys that are never
      * shared (an email address, the salt for hashed email identifiers, the
-     * whole query string, the path and the Cookie header) are still not
-     * shared, and nor is any cookie whose name does not start with 51D_, or
-     * any query string or form parameter whose name does not start with 51D_
-     * and which the Pipeline does not use.
+     * whole query string, the path, the Cookie header, and a sealed Human
+     * Confidence result and its page id) are still not shared, and nor is
+     * any cookie whose name does not start with 51D_, or any query string or
+     * form parameter whose name does not start with 51D_ and which the
+     * Pipeline does not use.
      * <p>
      * Default value is false
      * @param shareAll true to share all Evidence

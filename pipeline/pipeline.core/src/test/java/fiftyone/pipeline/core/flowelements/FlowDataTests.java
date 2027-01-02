@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -416,6 +416,162 @@ public class FlowDataTests {
         verify(logger).error(anyString(), same(cause));
     }
 
+    /**
+     * With debug on, the log entry for Evidence that is replaced gives its
+     * key.
+     */
+    @Test
+    public void FlowData_EvidenceReplaced_KeyIsLogged()
+        throws Exception {
+        Logger logger = mock(Logger.class);
+        when(logger.isDebugEnabled()).thenReturn(true);
+        try (FlowData data = new FlowDataDefault(
+            logger, pipeline, new EvidenceDefault(logger))) {
+            data.addEvidence("query.humanconfidence", "First-Sealed");
+            data.addEvidence("query.HumanConfidence", "Second-Sealed");
+            assertEquals(
+                "Second-Sealed",
+                data.getEvidence().get("query.humanconfidence"));
+        }
+        StringBuilder entries = new StringBuilder();
+        mockingDetails(logger).getInvocations().forEach(i ->
+            entries.append(Arrays.toString(i.getArguments())).append('\n'));
+        String logged = entries.toString();
+        assertTrue(logged, logged.contains(
+            "overwriting existing value for 'query.HumanConfidence'."));
+        assertFalse(logged, logged.contains("Sealed"));
+    }
+
+    /** An element that gives a text for a log entry about an error. */
+    private static class LogTextElement extends TestElement {
+
+        private final java.util.function.UnaryOperator<String> change;
+
+        LogTextElement(java.util.function.UnaryOperator<String> change) {
+            super(
+                mock(Logger.class),
+                (data, e) -> new TestElementData(mock(Logger.class), data));
+            this.change = change;
+        }
+
+        @Override
+        protected String errorLogText(
+            String text,
+            FlowData data,
+            Throwable error,
+            FlowElement<?, ?> element) {
+            // What is given with the text is the error as recorded.
+            FlowError recorded = data.getErrors().iterator().next();
+            assertSame(recorded.getThrowable(), error);
+            assertSame(recorded.getFlowElement(), element);
+            return change.apply(text);
+        }
+    }
+
+    /** An error that throws when it is read. */
+    private static class UnreadableError extends RuntimeException {
+
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        public String getMessage() {
+            throw new IllegalStateException("No message.");
+        }
+
+        @Override
+        public String toString() {
+            throw new IllegalStateException("No text.");
+        }
+    }
+
+    /**
+     * Records an error of an element and checks that it is the same object
+     * in the errors.
+     * @return the logger the error was logged to
+     */
+    private Logger logged(Throwable error, FlowElement<?, ?>... elements)
+        throws Exception {
+        Logger logger = mock(Logger.class);
+        when(logger.isErrorEnabled()).thenReturn(true);
+        when(pipeline.getFlowElements()).thenReturn(Arrays.asList(elements));
+        try (FlowData data = new FlowDataDefault(
+            logger,
+            pipeline,
+            new EvidenceDefault(mock(Logger.class)))) {
+            data.addError(error, new LogTextElement(text -> null));
+            assertSame(
+                error, data.getErrors().iterator().next().getThrowable());
+        }
+        return logger;
+    }
+
+    /**
+     * Every element of the Pipeline changes the text of an error in turn,
+     * members of a parallel group included, whichever element recorded it.
+     */
+    @Test
+    public void FlowData_AddError_EveryElementChangesTheText()
+        throws Exception {
+        ParallelElements group = new ParallelElements(
+            mock(Logger.class),
+            Arrays.asList(
+                new LogTextElement(text -> text.replace("two", "2"))));
+        try {
+            Logger logger = logged(
+                new Exception("one two three"),
+                new LogTextElement(text -> text.replace("one", "1")),
+                group,
+                new LogTextElement(text -> null));
+
+            verify(logger).error(contains("java.lang.Exception: 1 2 three"));
+            verify(logger, never()).error(anyString(), any(Throwable.class));
+        } finally {
+            group.close();
+        }
+    }
+
+    /**
+     * An element that throws leaves the text as it was, and the elements
+     * after it still change it.
+     */
+    @Test
+    public void FlowData_AddError_ElementThatThrowsLeavesTheText()
+        throws Exception {
+        LogTextElement throwing = new LogTextElement(text -> {
+            throw new IllegalStateException("No text.");
+        });
+
+        Logger logger = logged(
+            new Exception("one two"),
+            throwing,
+            new LogTextElement(text -> text.replace("two", "2")));
+        verify(logger).error(contains("java.lang.Exception: one 2"));
+
+        logger = logged(new Exception("one two"), throwing);
+        verify(logger).error(contains("java.lang.Exception: one two"));
+        verify(logger, never()).error(anyString(), any(Throwable.class));
+    }
+
+    /** An error that can't be printed is logged with a fixed text. */
+    @Test
+    public void FlowData_AddError_UnreadableErrorHasAFixedText()
+        throws Exception {
+        Logger logger = logged(new UnreadableError());
+        verify(logger).error(endsWith(": The error could not be printed."));
+
+        logger = logged(new Exception("Failed", new UnreadableError()));
+        verify(logger).error(endsWith(": The error could not be printed."));
+    }
+
+    /** Where no element gives a text, the error itself is logged. */
+    @Test
+    public void FlowData_AddError_LogsTheErrorWhereNoElementGivesAText()
+        throws Exception {
+        Exception error = new Exception("The cause of the failure.");
+        Logger logger = logged(error, new LogTextElement(text -> null));
+        verify(logger).error(anyString(), same(error));
+    }
+
     @Test(expected = IllegalStateException.class)
     public void FlowData_PipelineDisposed() throws Exception {
         when(pipeline.isClosed()).thenReturn(true);
@@ -714,6 +870,22 @@ public class FlowDataTests {
         }
 
         assertEquals(2, values.size());
+    }
+
+    /**
+     * The keys of the map that GetWhere returns match in any letter case.
+     */
+    @Test
+    public void FlowData_GetWhere_KeysInAnyLetterCase() {
+        configureGetWhere();
+        flowData.process();
+
+        Map<String, String> values = flowData.getWhere(property -> true);
+
+        assertEquals("a value", values.get("element1.available"));
+        assertEquals("a value", values.get("Element1.Available"));
+        assertTrue(values.containsKey("ELEMENT1.AVAILABLE"));
+        assertNull(values.get(null));
     }
 
     /**

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -67,15 +67,13 @@ class PipelineDefault implements PipelineInternal {
     private final boolean suppressProcessExceptions;
 
     /**
-     * Map of {@link ElementPropertyMetaData}s keyed first on the data key of
-     * the element which they belong to, then by the property name.
+     * The properties of the elements, or null until every element has loaded
+     * its properties.
      */
-    private volatile Map<String, Map<String, ElementPropertyMetaData>>
-        elementAvailableProperties;
+    private volatile PipelineProperties loadedProperties;
 
     /**
-     * Held while the map of available properties is built after an element
-     * had not loaded its properties when the Pipeline was built.
+     * Held while the properties of the elements are read.
      */
     private final Object availablePropertiesLock = new Object();
 
@@ -83,6 +81,11 @@ class PipelineDefault implements PipelineInternal {
      * Lock used for synchronised blocks.
      */
     private final Object lock = new Object();
+
+    /**
+     * The calls to {@link #process(FlowData)}.
+     */
+    private final RunningCalls runningCalls = new RunningCalls();
 
     /**
      * True if the instance has been closed. This is used as part of the
@@ -121,8 +124,9 @@ class PipelineDefault implements PipelineInternal {
     private final Map<Class<?>, List<FlowElement<?, ?>>> elementsByType = new HashMap<>();
 
     /**
-     * The pipeline maintains a map of property meta data indexed by property
-     * name. This is used by the {@link #getMetaDataForProperty(String)} method.
+     * The property meta data found by name before every element had loaded its
+     * properties. This is used by the {@link #getMetaDataForProperty(String)}
+     * method.
      */
     private final ConcurrentMap<String, ElementPropertyMetaData> metaDataByPropertyName =
         new ConcurrentHashMap<>();
@@ -158,7 +162,12 @@ class PipelineDefault implements PipelineInternal {
         this.autoDisposeElements = autoDisposeElements;
         this.suppressProcessExceptions = suppressProcessExceptions;
 
-        addElementsByType(flowElements);
+        try {
+            addElementsByType(flowElements);
+        } catch (RuntimeException e) {
+            removeFromElements(flowElements);
+            throw e;
+        }
 
         isConcurrent = false;
         for (FlowElement<?, ?> element : this.flowElements) {
@@ -221,59 +230,6 @@ class PipelineDefault implements PipelineInternal {
     }
 
     /**
-     * Construct the map of available properties for the elements in the
-     * pipeline.
-     * @param elements the elements to get the available properties from
-     * @return map of available properties for elements
-     */
-    private Map<String, Map<String, ElementPropertyMetaData>>
-    getElementAvailableProperties(List<FlowElement<?, ?>> elements) {
-        Map<String, Map<String, ElementPropertyMetaData>> map =
-            new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
-
-        addAvailableProperties(elements, map);
-        Map<String, Map<String, ElementPropertyMetaData>> mapOfReadonly =
-            new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
-        for (Map.Entry<String, Map<String, ElementPropertyMetaData>> entry : map.entrySet()) {
-            mapOfReadonly.put(entry.getKey(),
-                Collections.unmodifiableMap(entry.getValue()));
-        }
-        return Collections.unmodifiableMap(mapOfReadonly);
-    }
-
-    /**
-     * Add all the properties which are marked as available to the map, keyed on
-     * the element's data key then the property name.
-     * @param elements list of elements to get the available properties for
-     * @param map to add the properties to
-     */
-    private void addAvailableProperties(
-        List<FlowElement<?, ?>> elements,
-        Map<String, Map<String, ElementPropertyMetaData>> map) {
-        for (FlowElement<?, ?> element : elements) {
-            if (element instanceof ParallelElements) {
-                addAvailableProperties(((ParallelElements) element).getFlowElements(), map);
-            } else {
-                if (map.containsKey(element.getElementDataKey()) == false) {
-                    map.put(element.getElementDataKey(),
-                        new TreeMap<String, ElementPropertyMetaData>(
-                            String.CASE_INSENSITIVE_ORDER));
-                }
-                Map<String, ElementPropertyMetaData> availableElementProperties =
-                    map.get(element.getElementDataKey());
-                for (ElementPropertyMetaData property : element.getProperties()) {
-                    if (property.isAvailable() &&
-                        availableElementProperties.containsKey(property.getName()) == false) {
-                        availableElementProperties.put(
-                            property.getName(),
-                            property);
-                    }
-                }
-            }
-        }
-    }
-
-    /**
      * Add the specified flow elements to the {@link #elementsByType} map, which
      * contains a list of all the elements in the pipeline indexed by type.
      * @param elements the {@link FlowElement}s to add
@@ -295,6 +251,23 @@ class PipelineDefault implements PipelineInternal {
             }
         }
 
+    }
+
+    /**
+     * Take this Pipeline out of the elements, and the members of their
+     * groups, after a Flow Element refused to be added to it.
+     * @param elements the {@link FlowElement}s to take it out of
+     */
+    private void removeFromElements(List<FlowElement<?, ?>> elements) {
+        for (FlowElement<?, ?> element : elements) {
+            if (element instanceof FlowElementBase) {
+                ((FlowElementBase<?, ?>) element).removePipeline(this);
+            }
+            if (element instanceof ParallelElements) {
+                removeFromElements(
+                    ((ParallelElements) element).getFlowElements());
+            }
+        }
     }
 
     /**
@@ -367,7 +340,8 @@ class PipelineDefault implements PipelineInternal {
 
     /**
      * The available properties of each element. The map is kept once every
-     * element has loaded its properties. Until then, as after a cloud
+     * element has loaded its properties, and follows the lists the elements
+     * give. Until every element has loaded them, as after a cloud
      * element could not reach its service when it was built, it is built
      * again on each call, so it gains the properties once they are known.
      * @return the available properties, keyed on element data key then
@@ -376,21 +350,54 @@ class PipelineDefault implements PipelineInternal {
     @Override
     public Map<String, Map<String, ElementPropertyMetaData>>
     getElementAvailableProperties() {
-        Map<String, Map<String, ElementPropertyMetaData>> properties =
-            elementAvailableProperties;
+        PipelineProperties properties = getLoadedProperties();
         if (properties == null) {
             synchronized (availablePropertiesLock) {
-                properties = elementAvailableProperties;
+                properties = loadedProperties;
                 if (properties == null) {
-                    boolean loaded = allPropertiesLoaded();
-                    properties = getElementAvailableProperties(flowElements);
-                    if (loaded) {
-                        elementAvailableProperties = properties;
+                    if (allPropertiesLoaded() == false) {
+                        return PipelineProperties.readAvailable(flowElements);
                     }
+                    properties = PipelineProperties.read(flowElements);
+                    loadedProperties = properties;
                 }
             }
         }
-        return Collections.unmodifiableMap(properties);
+        return properties.getAvailable();
+    }
+
+    @Override
+    public Map<String, Map<String, ElementPropertyMetaData>>
+    getLoadedElementAvailableProperties() {
+        PipelineProperties properties = getLoadedProperties();
+        return properties == null ? null : properties.getAvailable();
+    }
+
+    /**
+     * The properties the Pipeline holds for its elements. An element is never
+     * made to load its properties.
+     * @return the properties, or null where the Pipeline holds none
+     */
+    PipelineProperties getLoadedProperties() {
+        PipelineProperties properties = loadedProperties;
+        if (properties == null || isClosed) {
+            return properties;
+        }
+        try {
+            if (properties.isCurrent() == false) {
+                synchronized (availablePropertiesLock) {
+                    properties = loadedProperties;
+                    if (properties.isCurrent() == false) {
+                        properties = properties.refreshed();
+                        loadedProperties = properties;
+                    }
+                }
+            }
+        } catch (RuntimeException e) {
+            // The properties already read are used.
+            logger.debug("The properties could not be read.", e);
+        }
+        return properties;
     }
 
     private boolean allPropertiesLoaded() {
@@ -402,54 +409,62 @@ class PipelineDefault implements PipelineInternal {
         return true;
     }
 
+    /**
+     * Close the Pipeline once, with its elements and services where it is set
+     * to close them.
+     * @param closing true to close the elements and services, where the
+     *                Pipeline is set to
+     */
     public void close(boolean closing) {
-        if (isClosed == false) {
-            synchronized (lock) {
-                if (isClosed == false) {
-                    isClosed = true;
-                    if (closing && autoDisposeElements) {
-                    	// Dispose all elements
-                        List<Exception> exceptions = new ArrayList<>();
-                        for (FlowElement<?, ?> element : flowElements) {
-                            try {
-                                element.close();
-                            } catch (Exception e) {
-                                exceptions.add(e);
-                            }
-                        }
-                        
-                        // Dispose the services after all elements have been
-                        // disposed.
-                        for (PipelineService service : services) {
-                            if (service instanceof AutoCloseable) {
-                                try {
-                                    ((AutoCloseable) service).close();
-                                } catch (Exception e) {
-                                    exceptions.add(e);
-                                }
-                            }
-                        }
+        // The lock covers the flag alone.
+        synchronized (lock) {
+            if (isClosed) {
+                return;
+            }
+            isClosed = true;
+        }
+        if (closing == false || autoDisposeElements == false) {
+            return;
+        }
+        runningCalls.awaitOthers();
 
-                        // Once everything is closed, throw with the first
-                        // failure as the cause and the others suppressed.
-                        if (exceptions.size() > 0) {
-                            CloseException failure = new CloseException(
-                                "One or more exceptions occurred while " +
-                                "closing the pipeline",
-                                exceptions.get(0));
-                            for (Exception e : exceptions) {
-                                if (e instanceof InterruptedException) {
-                                    Thread.currentThread().interrupt();
-                                }
-                                if (e != exceptions.get(0)) {
-                                    failure.addSuppressed(e);
-                                }
-                            }
-                            throw failure;
-                        }
-                    }
+        // Dispose all elements
+        List<Exception> exceptions = new ArrayList<>();
+        for (FlowElement<?, ?> element : flowElements) {
+            try {
+                element.close();
+            } catch (Exception e) {
+                exceptions.add(e);
+            }
+        }
+
+        // Dispose the services after all elements have been disposed.
+        for (PipelineService service : services) {
+            if (service instanceof AutoCloseable) {
+                try {
+                    ((AutoCloseable) service).close();
+                } catch (Exception e) {
+                    exceptions.add(e);
                 }
             }
+        }
+
+        // Once everything is closed, throw with the first failure as the
+        // cause and the others suppressed.
+        if (exceptions.size() > 0) {
+            CloseException failure = new CloseException(
+                "One or more exceptions occurred while " +
+                "closing the pipeline",
+                exceptions.get(0));
+            for (Exception e : exceptions) {
+                if (e instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
+                }
+                if (e != exceptions.get(0)) {
+                    failure.addSuppressed(e);
+                }
+            }
+            throw failure;
         }
     }
 
@@ -461,12 +476,28 @@ class PipelineDefault implements PipelineInternal {
 
     @Override
     public void process(FlowData data) {
-        logger.debug("Pipeline '" + hashCode() + "' started processing.");
-
-        if (isClosed) {
-
-            throw new RuntimeException("Pipeline is closed");
+        // Log strings are built only when they will be written, as this
+        // runs for every request.
+        if (logger.isDebugEnabled()) {
+            logger.debug("Pipeline '" + hashCode() + "' started processing.");
         }
+
+        RunningCalls.Call call = runningCalls.start();
+        try {
+            if (isClosed) {
+                throw new RuntimeException("Pipeline is closed");
+            }
+            processElements(data);
+        } finally {
+            runningCalls.finish(call);
+        }
+
+        if (logger.isDebugEnabled()) {
+            logger.debug("Pipeline '" + hashCode() + "' finished processing.");
+        }
+    }
+
+    private void processElements(FlowData data) {
         for (FlowElement<?, ?> element : flowElements) {
             try {
                 element.process(data);
@@ -489,46 +520,114 @@ class PipelineDefault implements PipelineInternal {
                 .map(FlowError::getThrowable)
                 .collect(Collectors.toList()));
         }
-
-        logger.debug("Pipeline '" + hashCode() + "' finished processing.");
     }
 
     @Override
     public ElementPropertyMetaData getMetaDataForProperty(String propertyName)
         throws PipelineDataException {
-        ElementPropertyMetaData result;
-
-        if (metaDataByPropertyName.containsKey(propertyName)) {
-            result = metaDataByPropertyName.get(propertyName);
+        PipelineProperties properties = getLoadedProperties();
+        if (properties != null) {
+            return getMetaDataForProperty(propertyName, properties);
         }
-        else {
-            List<ElementPropertyMetaData> properties = new ArrayList<>();
-            for (FlowElement<?, ?> element : flowElements) {
-                for (Object property : element.getProperties()) {
-                    if (((ElementPropertyMetaData) property).getName()
-                        .equalsIgnoreCase(propertyName)) {
-                        properties.add((ElementPropertyMetaData) property);
-                    }
-                }
-            }
-            if (properties.size() > 1) {
-                String message = "Multiple matches for property '" +
-                    propertyName + "'. Flow elements that populate this " +
-                    "property are: '" +
-                    Arrays.toString(properties.toArray()) + "'";
-                logger.debug(message);
-                throw new PipelineDataException(message);
-            }
-            if (properties.size() == 0) {
-                String message = "Could not find property '" + propertyName +
-                    "'.";
-                logger.debug(message);
-                throw new PipelineDataException(message);
-            }
-            result = properties.get(0);
+        ElementPropertyMetaData result =
+            metaDataByPropertyName.get(propertyName);
+        if (result == null) {
+            List<ElementPropertyMetaData> matches = new ArrayList<>();
+            addPropertiesByName(flowElements, propertyName, matches);
+            result = onlyMatch(propertyName, matches);
             metaDataByPropertyName.putIfAbsent(propertyName, result);
         }
-
         return result;
+    }
+
+    /**
+     * Get the meta data for the property name from the properties given, such
+     * as those a Flow Data was processed with.
+     * @param propertyName the name of the property, in any letter case
+     * @param properties the properties to look in
+     * @return the meta data for the property
+     * @throws PipelineDataException if no element, or more than one, has a
+     * property with the name
+     */
+    ElementPropertyMetaData getMetaDataForProperty(
+        String propertyName,
+        PipelineProperties properties) throws PipelineDataException {
+        ElementPropertyMetaData result =
+            properties.getByName().get(propertyName);
+        if (result == null) {
+            List<ElementPropertyMetaData> matches = new ArrayList<>();
+            for (int i = 0; i < properties.getElements().size(); i++) {
+                addMatches(
+                    properties.getList(i),
+                    propertyName,
+                    matches);
+            }
+            result = onlyMatch(propertyName, matches);
+            properties.getByName().putIfAbsent(propertyName, result);
+        }
+        return result;
+    }
+
+    /**
+     * The one property in the list, which fails where there is not exactly
+     * one.
+     */
+    private ElementPropertyMetaData onlyMatch(
+        String propertyName,
+        List<ElementPropertyMetaData> properties)
+        throws PipelineDataException {
+        if (properties.size() > 1) {
+            String message = "Multiple matches for property '" +
+                propertyName + "'. Flow elements that populate this " +
+                "property are: '" +
+                Arrays.toString(properties.toArray()) + "'";
+            logger.debug(message);
+            throw new PipelineDataException(message);
+        }
+        if (properties.size() == 0) {
+            String message = "Could not find property '" + propertyName +
+                "'.";
+            logger.debug(message);
+            throw new PipelineDataException(message);
+        }
+        return properties.get(0);
+    }
+
+    /**
+     * Add the properties with the name given that the elements given
+     * populate. A parallel group has no properties of its own, so its
+     * members are looked at instead.
+     * @param elements the elements to look at
+     * @param propertyName the name of the property, in any letter case
+     * @param properties the list to add the properties to
+     */
+    private static void addPropertiesByName(
+        List<FlowElement<?, ?>> elements,
+        String propertyName,
+        List<ElementPropertyMetaData> properties) {
+        for (FlowElement<?, ?> element : elements) {
+            if (element instanceof ParallelElements) {
+                addPropertiesByName(
+                    ((ParallelElements) element).getFlowElements(),
+                    propertyName,
+                    properties);
+            } else {
+                addMatches(
+                    element.getProperties(),
+                    propertyName,
+                    properties);
+            }
+        }
+    }
+
+    private static void addMatches(
+        List<? extends ElementPropertyMetaData> from,
+        String propertyName,
+        List<ElementPropertyMetaData> properties) {
+        for (ElementPropertyMetaData property : from) {
+            if (property.getName().equalsIgnoreCase(propertyName)) {
+                properties.add(property);
+            }
+        }
     }
 }

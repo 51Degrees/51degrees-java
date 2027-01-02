@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -27,7 +27,7 @@
  * On-premise API to see how fast IP address lookups can be performed.
  *
  * The example will process a list of IP addresses and output performance metrics including
- * lookup rate and processing time per IP address.
+ * lookup rate, processing time per IP address and the memory in use.
  *
  * This can help you optimize your IP Intelligence configuration for your specific use case
  * and understand the performance characteristics of different settings.
@@ -106,12 +106,16 @@ public class PerformanceBenchmark {
     // true when the data file has RegisteredName, which the free Asn data
     // file does not, having AsnName in its place
     private boolean readRegisteredName;
+    // the Java heap in use after a benchmark, with the pipeline still open
+    private long heapBytes;
 
     // where the results of the tests are gathered
     private List<Future<BenchmarkResult>> resultList;
     private int numberOfThreads = DEFAULT_NUMBER_OF_THREADS;
     private List<Map<String, String>> evidence;
     private String dataFileLocation;
+    // true when only the Enterprise data file may be measured
+    private boolean enterpriseOnly;
     // the properties asked for when not asking for all of them
     private List<String> properties;
     private PrintWriter writer;
@@ -138,7 +142,8 @@ public class PerformanceBenchmark {
                 dataFilename,
                 evidenceFilename,
                 numberOfThreads,
-                new PrintWriter(System.out,true));
+                new PrintWriter(System.out,true),
+                false);
         FindOutMore.write(System.out, EXAMPLE_TAG,
                 FindOutMore.ON_PREMISE_REPOSITORIES);
     }
@@ -149,17 +154,31 @@ public class PerformanceBenchmark {
      * @param dataFilename     path to the 51Degrees IP Intelligence data file for testing
      * @param evidenceFilename path to a text file of evidence
      * @param numberOfThreads  number of concurrent threads
+     * @param enterpriseOnly   true to fail, rather than measure, unless the
+     *                         data file is the Enterprise file. When no data
+     *                         file is given, the Enterprise file is used.
      * @throws Exception as a catch all
      */
     protected void runBenchmarks(PerformanceConfiguration[] performanceConfigurations,
                                  String dataFilename,
                                  String evidenceFilename,
                                  int numberOfThreads,
-                                 PrintWriter writer) throws Exception {
+                                 PrintWriter writer,
+                                 boolean enterpriseOnly) throws Exception {
 
         logger.info("Running Performance example");
 
+        this.enterpriseOnly = enterpriseOnly;
+        if (enterpriseOnly && Objects.isNull(dataFilename)) {
+            dataFilename = DataFileHelper.findEnterpriseDataFile();
+        }
         this.dataFileLocation = getDataFileLocation(dataFilename);
+        if (enterpriseOnly) {
+            // Fail before the first benchmark rather than after it.
+            DataFileHelper.requireEnterpriseTier(
+                    DataFileHelper.getDatafileMetaData(dataFileLocation).getTier(),
+                    dataFileLocation);
+        }
         this.properties = benchmarkProperties(dataFileLocation);
 
         File evidenceFile = getEvidenceFile(evidenceFilename);
@@ -209,6 +228,11 @@ public class PerformanceBenchmark {
             IPIntelligenceOnPremiseEngine engine =
                     pipeline.getElement(IPIntelligenceOnPremiseEngine.class);
             DataFileHelper.logDataFileInfo(engine);
+            if (enterpriseOnly) {
+                // The tier of the data file that was loaded
+                DataFileHelper.requireEnterpriseTier(
+                        engine.getDataSourceTier(), dataFileLocation);
+            }
             usedFreeDataFile = DataFileHelper.isFreeDataFile(engine);
             readRegisteredName = DataFileHelper.hasProperty(engine, "RegisteredName");
 
@@ -221,6 +245,11 @@ public class PerformanceBenchmark {
             logger.info("Running");
             long executionTime = runTests(pipeline);
             logger.info("Finished - Execution time was {} ms", executionTime);
+
+            // the heap in use once the benchmark's garbage is collected
+            System.gc();
+            Runtime runtime = Runtime.getRuntime();
+            heapBytes = runtime.totalMemory() - runtime.freeMemory();
         } finally {
             if (Objects.nonNull(pipeline)) {
                 pipeline.close();
@@ -291,7 +320,7 @@ public class PerformanceBenchmark {
     }
 
     /**
-     * Report per thread and overall lookup performance
+     * Report per thread and overall lookup performance, and memory use
      * @throws Exception to satisfy needs of called APIs
      */
     private void doReport() throws Exception {
@@ -316,7 +345,20 @@ public class PerformanceBenchmark {
         writer.format("Overall: %,d detections, Average millisecs per detection: %f, Detections per second: %,d\n",
                 totalChecks, millisPerTest, Math.round(1000.0/millisPerTest));
         writer.format("Overall: Concurrent threads: %d, Checksum: %x \n", numberOfThreads, checksum);
+        // MaxPerformance loads the whole data file into native memory, which
+        // is outside the Java heap, so allow for both when sizing a machine.
+        writer.format("Memory: %,d MB of Java heap in use, %,d MB data file held outside the heap%n",
+                toMegabytes(heapBytes),
+                toMegabytes(new File(dataFileLocation).length()));
         writer.println();
+    }
+
+    /**
+     * @param bytes a number of bytes
+     * @return the number of whole megabytes, rounded up
+     */
+    private static long toMegabytes(long bytes) {
+        return (bytes + 1024 * 1024 - 1) / (1024 * 1024);
     }
 
     /**
