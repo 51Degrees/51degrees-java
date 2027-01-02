@@ -43,6 +43,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
 
+import javax.servlet.AsyncEvent;
+import javax.servlet.AsyncListener;
+import javax.servlet.DispatcherType;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import jakarta.xml.bind.JAXBContext;
@@ -84,6 +87,13 @@ public class FiftyOneInterceptor extends HandlerInterceptorAdapter {
     private final FiftyOneJSService fiftyOneJsService;
     
     private final UACHService uachService;
+
+    /**
+     * The request attribute that holds the FlowData of a request that is
+     * being handled asynchronously, until that FlowData is closed.
+     */
+    private static final String ATTRIBUTE_ASYNC_FLOWDATA =
+        FiftyOneInterceptor.class.getName() + ".asyncFlowData";
 
     /**
      * Create the interceptor and build the Pipeline from the options file the
@@ -195,6 +205,13 @@ public class FiftyOneInterceptor extends HandlerInterceptorAdapter {
         HttpServletRequest request,
         HttpServletResponse response,
         Object handler) throws Exception {
+        if (request.getDispatcherType() == DispatcherType.ASYNC &&
+            request.getAttribute(ATTRIBUTE_ASYNC_FLOWDATA) != null) {
+            // Spring dispatches the request again to handle the result of
+            // its asynchronous handling. The FlowData is the one that was
+            // processed when the request arrived.
+            return true;
+        }
         try {
             return processRequest(request, response, handler);
         } catch (RuntimeException e) {
@@ -231,12 +248,98 @@ public class FiftyOneInterceptor extends HandlerInterceptorAdapter {
                 super.preHandle(request, response, handler);
             return proceed;
         } finally {
-            // Spring calls afterCompletion, which closes the FlowData, only
-            // when preHandle returns true. In every other case, serving the
-            // JavaScript or JSON included, the FlowData is closed here.
+            // Spring calls afterCompletion, or afterConcurrentHandlingStarted
+            // for an asynchronous request, only when preHandle returns true.
+            // In every other case, serving the JavaScript or JSON included,
+            // the FlowData is closed here.
             if (proceed == false) {
                 closeFlowData(request);
             }
+        }
+    }
+
+    /**
+     * Spring calls this in place of afterCompletion when the handler starts
+     * asynchronous handling. The FlowData is kept for the dispatch that
+     * follows, whose afterCompletion closes it. If the request completes
+     * with no such dispatch, the FlowData is closed then.
+     */
+    @Override
+    public void afterConcurrentHandlingStarted(
+        HttpServletRequest request,
+        HttpServletResponse response,
+        Object handler) {
+        if (request.getAttribute(ATTRIBUTE_ASYNC_FLOWDATA) != null) {
+            // The request was already being handled asynchronously, and its
+            // listener is there.
+            return;
+        }
+        FlowData flowData = flowDataProvider.getFlowData(request);
+        if (flowData == null) {
+            return;
+        }
+        request.setAttribute(ATTRIBUTE_ASYNC_FLOWDATA, flowData);
+        try {
+            request.getAsyncContext().addListener(
+                new CloseWhenComplete(request));
+        } catch (RuntimeException e) {
+            // The request is no longer asynchronous, so nothing would say
+            // when it completes.
+            closeAsyncFlowData(request);
+            throw e;
+        }
+    }
+
+    /**
+     * Closes the request's FlowData when the request completes, if that
+     * hasn't been done. The container calls onComplete after a timeout or an
+     * error too.
+     */
+    private final class CloseWhenComplete implements AsyncListener {
+
+        private final HttpServletRequest request;
+
+        private CloseWhenComplete(HttpServletRequest request) {
+            this.request = request;
+        }
+
+        @Override
+        public void onComplete(AsyncEvent event) {
+            closeAsyncFlowData(request);
+        }
+
+        @Override
+        public void onTimeout(AsyncEvent event) {
+            // onComplete follows.
+        }
+
+        @Override
+        public void onError(AsyncEvent event) {
+            // onComplete follows.
+        }
+
+        @Override
+        public void onStartAsync(AsyncEvent event) {
+            // A new asynchronous cycle drops the listeners of the last one.
+            event.getAsyncContext().addListener(this);
+        }
+    }
+
+    /**
+     * Close the FlowData of a request handled asynchronously, unless it has
+     * been closed.
+     */
+    private void closeAsyncFlowData(HttpServletRequest request) {
+        FlowData flowData =
+            (FlowData) request.getAttribute(ATTRIBUTE_ASYNC_FLOWDATA);
+        if (flowData == null) {
+            return;
+        }
+        request.removeAttribute(ATTRIBUTE_ASYNC_FLOWDATA);
+        try {
+            flowData.close();
+        } catch (Exception e) {
+            logger.error("FlowData could not be disposed of.", e);
         }
     }
 
@@ -261,6 +364,10 @@ public class FiftyOneInterceptor extends HandlerInterceptorAdapter {
         try {
             FlowData flowData = flowDataProvider.getFlowData(request);
             if (flowData != null) {
+                if (flowData ==
+                    request.getAttribute(ATTRIBUTE_ASYNC_FLOWDATA)) {
+                    request.removeAttribute(ATTRIBUTE_ASYNC_FLOWDATA);
+                }
                 flowData.close();
             }
         } catch (RuntimeException e) {
