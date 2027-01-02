@@ -46,6 +46,9 @@ repositories used to do for one package tree each.
   [select-options.Tests.ps1](select-options.Tests.ps1), which
   [ci-script-tests.yml](../.github/workflows/ci-script-tests.yml) runs on
   Linux and Windows for each pull request that changes this folder.
+- [check-pmd.ps1](check-pmd.ps1) runs PMD on every pull request, through
+  [check-root-locale.ps1](check-root-locale.ps1). It compiles everything but
+  the native libraries and runs no tests. The full build runs PMD too.
 - [options.json](options.json) tests on JDK 8, 11, 17 and 21 on Linux x64,
   Linux ARM and Windows. The macOS entries test on JDK 11, 17 and 21 only,
   because the GitHub macOS images (`macos-15` and `macos-15-intel`) have no
