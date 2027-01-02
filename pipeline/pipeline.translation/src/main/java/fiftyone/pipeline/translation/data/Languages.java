@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -117,6 +117,39 @@ public class Languages {
     public Translator getTranslator(String language) {
         Match m = match(language);
         return m == null ? null : m.getTranslator();
+    }
+
+    /**
+     * The available locale that a fixed language means. That is the locale
+     * itself, or else the first locale of its language in alphabetical order,
+     * so "fr" and "fr-CA" are both "fr_FR" where that is the only French
+     * locale. Letter case doesn't matter, and a dash is the same as an
+     * underscore.
+     * @param language a locale such as "fr_FR", or a language such as "fr"
+     * @return the locale key, or null where there is no locale of the language
+     */
+    public String fixedLocale(String language) {
+        if (language == null) {
+            return null;
+        }
+        String wanted = language.trim().replace('-', '_');
+        int end = wanted.indexOf('_');
+        String base = end < 0 ? wanted : wanted.substring(0, end);
+        if (base.isEmpty()) {
+            return null;
+        }
+        String first = null;
+        // The keys are in alphabetical order.
+        for (String locale : translators.keySet()) {
+            if (locale.equalsIgnoreCase(wanted)) {
+                return locale;
+            }
+            if (first == null && (locale.equalsIgnoreCase(base) ||
+                startsWithIgnoreCase(locale, base + "_"))) {
+                first = locale;
+            }
+        }
+        return first;
     }
 
     /**

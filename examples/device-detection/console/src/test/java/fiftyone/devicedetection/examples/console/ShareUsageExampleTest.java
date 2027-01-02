@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -23,17 +23,31 @@
 package fiftyone.devicedetection.examples.console;
 
 import com.sun.net.httpserver.HttpServer;
+import fiftyone.devicedetection.examples.shared.ExampleProcess;
+import fiftyone.devicedetection.examples.shared.FindOutMore;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -102,5 +116,75 @@ public class ShareUsageExampleTest {
         assertTrue("The example should send its evidence to the usage " +
                 "sharing endpoint it is given, and it sent nothing",
                 messages.get() > 0);
+    }
+
+    /**
+     * Runs the example's main with no arguments and nothing set, in its own
+     * process. Java in that process is told to use a proxy the test starts on
+     * this machine, which notes where the example wants to send its messages
+     * and refuses, so nothing leaves the machine. The name of the 51Degrees
+     * endpoint is also given this machine's address.
+     */
+    @Test
+    public void mainWithNothingSet() throws Exception {
+        String endpoint = "devices-v4.51degrees.com";
+        List<String> requests = new CopyOnWriteArrayList<>();
+        Path hosts = Files.createTempFile("hosts", ".txt");
+        try (ServerSocket proxy = new ServerSocket(
+                0, 50, InetAddress.getByName("127.0.0.1"))) {
+            Files.write(hosts, ("127.0.0.1 localhost " + endpoint + "\n")
+                    .getBytes(StandardCharsets.UTF_8));
+            Thread refuser = new Thread(() -> refuseAll(proxy, requests));
+            refuser.setDaemon(true);
+            refuser.start();
+
+            ExampleProcess.Result result = ExampleProcess.runWith(
+                    ShareUsageExample.class,
+                    Collections.singletonMap("JAVA_TOOL_OPTIONS",
+                            "-Dhttps.proxyHost=127.0.0.1" +
+                                    " -Dhttps.proxyPort=" + proxy.getLocalPort() +
+                                    " -Djdk.net.hosts.file=" + hosts));
+
+            System.out.println(result.output);
+            assertEquals(result.output, 0, result.exitCode);
+            assertTrue(result.output,
+                    result.output.contains(FindOutMore.HEADING));
+            assertFalse("The example should try to share usage\n" +
+                    result.output, requests.isEmpty());
+            for (String request : requests) {
+                assertEquals("CONNECT " + endpoint + ":443 HTTP/1.1", request);
+            }
+        } finally {
+            Files.deleteIfExists(hosts);
+        }
+    }
+
+    /**
+     * Answers each request to the proxy with 502, until it is closed.
+     * @param proxy the proxy's socket
+     * @param requests where to add the first line of each request
+     */
+    private static void refuseAll(ServerSocket proxy, List<String> requests) {
+        while (proxy.isClosed() == false) {
+            try (Socket socket = proxy.accept();
+                 BufferedReader reader = new BufferedReader(
+                         new InputStreamReader(socket.getInputStream(),
+                                 StandardCharsets.UTF_8))) {
+                String request = reader.readLine();
+                if (request != null) {
+                    requests.add(request);
+                }
+                for (String line = request;
+                     line != null && line.isEmpty() == false;
+                     line = reader.readLine()) {
+                    // Read the headers before answering.
+                }
+                socket.getOutputStream().write(("HTTP/1.1 502 Bad Gateway\r\n" +
+                        "Content-Length: 0\r\nConnection: close\r\n\r\n")
+                        .getBytes(StandardCharsets.UTF_8));
+            } catch (IOException e) {
+                // The example or the test closed the connection.
+            }
+        }
     }
 }

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -29,6 +29,7 @@ import fiftyone.pipeline.engines.data.DataUpdateUrlFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.regex.Pattern;
 
 import static fiftyone.pipeline.util.StringManipulation.stringJoin;
 
@@ -38,6 +39,12 @@ import static fiftyone.pipeline.util.StringManipulation.stringJoin;
  * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/data-updates.md#update-polling">Specification</a>
  */
 public class FiftyOneUrlFormatter implements DataUpdateUrlFormatter {
+
+    /**
+     * A product parameter with a value in the query of a URL.
+     */
+    private static final Pattern PRODUCT_IN_QUERY = Pattern.compile(
+        "\\?(.*&)?Product=[^&]", Pattern.CASE_INSENSITIVE);
 
     private final String product;
 
@@ -54,7 +61,8 @@ public class FiftyOneUrlFormatter implements DataUpdateUrlFormatter {
      * Construct a formatter that asks for the product given, for example
      * V4TAC. Use this when the license key holds several products and the
      * data file is downloaded before the engine has loaded any data, as
-     * update on start-up does.
+     * update on start-up does. A product named in the data update URL is the
+     * one asked for.
      * @param product the product name, or null to name no product
      */
     public FiftyOneUrlFormatter(String product) {
@@ -65,15 +73,24 @@ public class FiftyOneUrlFormatter implements DataUpdateUrlFormatter {
     public String getFormattedDataUpdateUrl(AspectEngineDataFile dataFile) {
         if (dataFile instanceof FiftyOneDataFile) {
             FiftyOneDataFile fiftyOneDataFile = (FiftyOneDataFile) dataFile;
+            // The separator between license keys is percent-encoded.
+            String licenseKeys = stringJoin(
+                dataFile.getConfiguration().getDataUpdateLicenseKeys(), "|")
+                .replace("|", "%7C");
             List<String> parameters = new ArrayList<>(Arrays.asList(
-                "LicenseKeys=" + stringJoin(dataFile.getConfiguration().getDataUpdateLicenseKeys(), "|"),
+                "LicenseKeys=" + licenseKeys,
                 "Download=True",
                 "Type=" + fiftyOneDataFile.getDataUpdateDownloadType()));
-            if (product != null) {
+            String url = String.valueOf(
+                dataFile.getConfiguration().getDataUpdateUrl());
+            // A product named in the data update URL is the one asked for.
+            if (product != null &&
+                PRODUCT_IN_QUERY.matcher(url).find() == false) {
                 parameters.add("Product=" + product);
             }
-            return dataFile.getConfiguration().getDataUpdateUrl() + "?" +
-                stringJoin(parameters, "&");
+            String separator = url.indexOf('?') < 0 ? "?" :
+                url.endsWith("?") || url.endsWith("&") ? "" : "&";
+            return url + separator + stringJoin(parameters, "&");
         }
         else {
             return dataFile.getConfiguration().getDataUpdateUrl();

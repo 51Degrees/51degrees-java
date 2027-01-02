@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -62,7 +62,7 @@ public class DidHttpException extends IOException {
 
     /**
      * The body the service answered with. Where {@link DidClient} made the
-     * request, the license key, sealed result and transaction it sent are
+     * request, the license key, sealed result, and transaction it sent are
      * each replaced in full by {@code [hidden]}.
      * @return the body, never null
      */

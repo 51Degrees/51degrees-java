@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -28,6 +28,8 @@ import fiftyone.pipeline.core.data.IWeightedValue;
 import fiftyone.pipeline.core.data.TryGetResult;
 import fiftyone.pipeline.core.data.WktString;
 import fiftyone.pipeline.core.data.types.JavaScript;
+import fiftyone.pipeline.core.flowelements.Pipeline;
+import fiftyone.pipeline.core.flowelements.PipelineInternal;
 import fiftyone.pipeline.engines.data.AspectData;
 import fiftyone.pipeline.engines.data.AspectPropertyMetaData;
 import fiftyone.pipeline.engines.data.AspectPropertyValue;
@@ -68,9 +70,13 @@ public abstract class IPIntelligenceDataBaseOnPremise extends IPIntelligenceData
      */
     @Deprecated
     protected final Map<Class<?>, Class<?>> primitiveTypes;
-    private final Object dataLock = new Object();
-    private final Object getLock = new Object();
     private boolean mapPopulated = false;
+
+    /**
+     * The available properties of the engine that made this instance. Null
+     * where they are read from the Pipeline.
+     */
+    private final Map<String, ElementPropertyMetaData> engineProperties;
 
     /**
      * Constructs a new instance.
@@ -88,6 +94,30 @@ public abstract class IPIntelligenceDataBaseOnPremise extends IPIntelligenceData
         MissingPropertyService missingPropertyService) {
         super(logger, flowData, engine, missingPropertyService);
         primitiveTypes = getPrimitiveTypeMap();
+        engineProperties = loadedProperties(flowData.getPipeline(), engine);
+    }
+
+    private static Map<String, ElementPropertyMetaData> loadedProperties(
+        Pipeline pipeline,
+        AspectEngine<?, ?> engine) {
+        if (pipeline instanceof PipelineInternal == false || engine == null) {
+            return null;
+        }
+        Map<String, Map<String, ElementPropertyMetaData>> available =
+            ((PipelineInternal) pipeline)
+                .getLoadedElementAvailableProperties();
+        String key = engine.getElementDataKey();
+        return available == null || key == null ? null : available.get(key);
+    }
+
+    /**
+     * The available properties of the engine, keyed on name.
+     */
+    private Map<String, ElementPropertyMetaData> getEngineProperties() {
+        return engineProperties == null ?
+            getPipeline().getElementAvailableProperties()
+                .get(getEngines().get(0).getElementDataKey()) :
+            engineProperties;
     }
 
     /**
@@ -278,24 +308,17 @@ public abstract class IPIntelligenceDataBaseOnPremise extends IPIntelligenceData
     @Override
     public Map<String, Object> asKeyMap() {
         if (mapPopulated == false) {
-            synchronized (dataLock) {
-                if (mapPopulated == false) {
-                    Map<String, Object> map = new TreeMap<>(
-                        String.CASE_INSENSITIVE_ORDER);
-                    final Map<String, Map<String, ElementPropertyMetaData>> allProps = getPipeline().getElementAvailableProperties();
-                    final String key = getEngines().get(0).getElementDataKey();
-                    final Map<String, ElementPropertyMetaData> keyedProps = allProps.get(key);
-                    final java.util.Collection<ElementPropertyMetaData> relevantProps = keyedProps.values();
-                    for (ElementPropertyMetaData property : relevantProps) {
-                        map.put(property.getName().toLowerCase(Locale.ROOT),
-                            getAs(property.getName(),
-                                AspectPropertyValue.class,
-                                toWeightedListType(property.getType(), false)));
-                    }
-                    keepValues(map);
-                    mapPopulated = true;
-                }
+            Map<String, Object> map = new TreeMap<>(
+                String.CASE_INSENSITIVE_ORDER);
+            for (ElementPropertyMetaData property :
+                getEngineProperties().values()) {
+                map.put(property.getName().toLowerCase(Locale.ROOT),
+                    getAs(property.getName(),
+                        AspectPropertyValue.class,
+                        toWeightedListType(property.getType(), false)));
             }
+            keepValues(map);
+            mapPopulated = true;
         }
         // Now that the base map has been populated,
         // we can return it.
@@ -311,8 +334,7 @@ public abstract class IPIntelligenceDataBaseOnPremise extends IPIntelligenceData
     protected Class<?> getPropertyType(String propertyName) {
         Class<?> type = Object.class;
         Map<String, ElementPropertyMetaData> properties =
-            getPipeline().getElementAvailableProperties()
-                .get(getEngines().get(0).getElementDataKey());
+            getEngineProperties();
         if (properties != null) {
             ElementPropertyMetaData property = properties.get(propertyName);
             if (property != null) {
@@ -345,49 +367,47 @@ public abstract class IPIntelligenceDataBaseOnPremise extends IPIntelligenceData
                     valueType = AspectPropertyValue.class;
                     parameterizedTypes = toWeightedListType(getPropertyType(key), false);
                 }
-                synchronized (getLock) {
-                    Object obj = null;
-                    if (valueType.equals(AspectPropertyValue.class)){
-                        if (parameterizedTypes.length > 0) {
-                            Class<?> innerType = parameterizedTypes[0];
-                            if (innerType.equals(String.class)) {
-                                obj = getValueAsString(key);
-                            } else if (innerType.equals(Boolean.class)) {
-                                obj = getValueAsBool(key);
-                            } else if (innerType.equals(Integer.class)) {
-                                obj = getValueAsInteger(key);
-                            } else if (innerType.equals(Double.class)) {
-                                obj = getValueAsDouble(key);
-                            } else if (innerType.equals(Float.class)) {
-                                obj = getValueAsFloat(key);
-                            } else if (InetAddress.class.isAssignableFrom(innerType)) {
-                                obj = getValueAsIpAddress(key);
-                            } else if (innerType.equals(WktString.class)) {
-                                obj = getValueAsWktString(key);
-                            } else if (innerType.equals(List.class)) {
-                                obj = getValues(key, parameterizedTypes);
-                            } else if (innerType.equals(JavaScript.class)) {
-                                obj = getValueAsJavaScript(key);
-                            } else {
-                                obj = getValueAsString(key);
-                            }
-                        }
-                        else {
+                Object obj = null;
+                if (valueType.equals(AspectPropertyValue.class)){
+                    if (parameterizedTypes.length > 0) {
+                        Class<?> innerType = parameterizedTypes[0];
+                        if (innerType.equals(String.class)) {
+                            obj = getValueAsString(key);
+                        } else if (innerType.equals(Boolean.class)) {
+                            obj = getValueAsBool(key);
+                        } else if (innerType.equals(Integer.class)) {
+                            obj = getValueAsInteger(key);
+                        } else if (innerType.equals(Double.class)) {
+                            obj = getValueAsDouble(key);
+                        } else if (innerType.equals(Float.class)) {
+                            obj = getValueAsFloat(key);
+                        } else if (InetAddress.class.isAssignableFrom(innerType)) {
+                            obj = getValueAsIpAddress(key);
+                        } else if (innerType.equals(WktString.class)) {
+                            obj = getValueAsWktString(key);
+                        } else if (innerType.equals(List.class)) {
+                            obj = getValues(key, parameterizedTypes);
+                        } else if (innerType.equals(JavaScript.class)) {
+                            obj = getValueAsJavaScript(key);
+                        } else {
                             obj = getValueAsString(key);
                         }
                     }
-                    try {
-                        // A primitive type's cast accepts only null, as
-                        // the value is always an AspectPropertyValue.
-                        result.setValue(type.cast(obj));
-                    } catch (ClassCastException e) {
-                        throw new ClassCastException(
-                            "Expected property '" + key + "' to be of " +
-                                "type '" + type.getSimpleName() + "' but it is " +
-                                "'" +
-                                (obj == null ? "null" : obj.getClass().getSimpleName()) +
-                                "'");
+                    else {
+                        obj = getValueAsString(key);
                     }
+                }
+                try {
+                    // A primitive type's cast accepts only null, as
+                    // the value is always an AspectPropertyValue.
+                    result.setValue(type.cast(obj));
+                } catch (ClassCastException e) {
+                    throw new ClassCastException(
+                        "Expected property '" + key + "' to be of " +
+                            "type '" + type.getSimpleName() + "' but it is " +
+                            "'" +
+                            (obj == null ? "null" : obj.getClass().getSimpleName()) +
+                            "'");
                 }
             }
         }

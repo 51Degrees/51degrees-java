@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -23,6 +23,7 @@
 package fiftyone.pipeline.web.mvc.components;
 
 import fiftyone.pipeline.core.configuration.PipelineOptions;
+import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.flowelements.Pipeline;
 import fiftyone.pipeline.core.flowelements.PipelineBuilder;
 import fiftyone.pipeline.engines.services.DataUpdateService;
@@ -35,6 +36,7 @@ import fiftyone.pipeline.web.mvc.services.ClientsidePropertyService;
 import fiftyone.pipeline.web.mvc.services.FiftyOneJSService;
 import fiftyone.pipeline.web.mvc.services.PipelineResultService;
 import fiftyone.pipeline.web.mvc.services.UACHService;
+import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -52,6 +54,7 @@ import java.io.File;
 import static fiftyone.pipeline.web.Constants.CORE_JS_NAME;
 import static fiftyone.pipeline.web.Constants.CORE_JSON_NAME;
 import static fiftyone.pipeline.web.Constants.DEFAULT_JSON_PATH;
+import static fiftyone.pipeline.web.Constants.HTTPCONTEXT_FLOWDATA;
 
 /**
  * The 51Degrees middleware component.
@@ -66,6 +69,9 @@ import static fiftyone.pipeline.web.Constants.DEFAULT_JSON_PATH;
  */
 @Component
 public class FiftyOneInterceptor extends HandlerInterceptorAdapter {
+    private static final Logger logger =
+        LoggerFactory.getLogger(FiftyOneInterceptor.class);
+
     /** The Pipeline built from the options file. */
     public Pipeline pipeline;
 
@@ -189,6 +195,22 @@ public class FiftyOneInterceptor extends HandlerInterceptorAdapter {
         HttpServletRequest request,
         HttpServletResponse response,
         Object handler) throws Exception {
+        try {
+            return processRequest(request, response, handler);
+        } catch (RuntimeException e) {
+            if (isSuppressProcessExceptions() == false) {
+                throw e;
+            }
+            logger.error("The 51Degrees Pipeline reported an error.", e);
+            request.removeAttribute(HTTPCONTEXT_FLOWDATA);
+            return true;
+        }
+    }
+
+    private boolean processRequest(
+        HttpServletRequest request,
+        HttpServletResponse response,
+        Object handler) throws Exception {
         // A request for the 51Degrees JavaScript or JSON whose If-None-Match
         // matches the ETag of its Evidence is answered without processing,
         // because that Evidence alone decides the content. Nothing is left
@@ -213,7 +235,7 @@ public class FiftyOneInterceptor extends HandlerInterceptorAdapter {
             // when preHandle returns true. In every other case, serving the
             // JavaScript or JSON included, the FlowData is closed here.
             if (proceed == false) {
-                flowDataProvider.getFlowData(request).close();
+                closeFlowData(request);
             }
         }
     }
@@ -225,10 +247,36 @@ public class FiftyOneInterceptor extends HandlerInterceptorAdapter {
         Object handler,
         Exception ex) throws Exception {
         try {
-            flowDataProvider.getFlowData(request).close();
+            closeFlowData(request);
         } catch (Exception e) {
             throw new Exception("FlowData could not be disposed of.", e);
         }
+    }
+
+    /**
+     * Close the request's FlowData.
+     * @param request the request
+     */
+    private void closeFlowData(HttpServletRequest request) {
+        try {
+            FlowData flowData = flowDataProvider.getFlowData(request);
+            if (flowData != null) {
+                flowData.close();
+            }
+        } catch (RuntimeException e) {
+            if (isSuppressProcessExceptions() == false) {
+                throw e;
+            }
+            logger.error("FlowData could not be disposed of.", e);
+        }
+    }
+
+    /**
+     * The Pipeline's setting for process exceptions.
+     * @return the setting
+     */
+    private boolean isSuppressProcessExceptions() {
+        return pipeline != null && pipeline.isSuppressProcessExceptions();
     }
 
     /**

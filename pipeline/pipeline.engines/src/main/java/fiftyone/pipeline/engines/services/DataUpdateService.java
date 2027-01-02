@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -30,6 +30,7 @@ import fiftyone.pipeline.engines.flowelements.AspectEngine;
 import fiftyone.pipeline.engines.flowelements.OnPremiseAspectEngine;
 
 import java.io.Closeable;
+import java.util.function.Consumer;
 
 /**
  * The data update service keeps {@link AspectEngine}’s data files up to date.
@@ -38,38 +39,81 @@ import java.io.Closeable;
 public interface DataUpdateService extends Closeable, PipelineService {
 
     /**
-     * Check for an available download of a new data file, or a local data file
-     * newer than the one currently in use. If either is the case, then the
-     * engine is updated with the new data.
+     * Check for a newer data file now, and update the engine with it if there
+     * is one. The data update URL is asked where one is set, whether or not
+     * automatic updates are on. The local data file is looked at only where no
+     * URL is set, or where the one set is the Distributor's and there is no
+     * license key. To load a file that your own code put in place, call the
+     * engine's refreshData.
      * The engine does not need to be registered with the service for this
      * method to be used.
+     * An error that makes the check fail is logged. To be given it instead, use
+     * {@link #checkForUpdate(OnPremiseAspectEngine, String, Consumer)}.
      *
      * @param engine {@link AspectEngine} to try updating
      * @param dataFileIdentifier the identifier of the data file to check for.
      *                           If the engine has only one data file then this
      *                           parameter is ignored
      * @return {@link AutoUpdateStatus#AUTO_UPDATE_SUCCESS} if the data file was
-     * successfully updated
-     * 
+     * successfully updated, and
+     * {@link AutoUpdateStatus#AUTO_UPDATE_NO_CONFIGURATION} if the engine has no
+     * such data file
      */
     AutoUpdateStatus checkForUpdate(OnPremiseAspectEngine<? extends AspectData, ? extends AspectPropertyMetaData> engine, String dataFileIdentifier);
 
     /**
-     * Check for an available download of a new data file, or a local data file
-     * newer than the one currently in use. If either is the case, then the
-     * engine is updated with the new data.
+     * Check for a newer data file now, and update the engine with it if there
+     * is one. The data update URL is asked where one is set, whether or not
+     * automatic updates are on. The local data file is looked at only where no
+     * URL is set, or where the one set is the Distributor's and there is no
+     * license key. To load a file that your own code put in place, call the
+     * engine's refreshData.
      * The engine does not need to be registered with the service for this
      * method to be used.
+     * An error that makes the check fail is logged. To be given it instead, use
+     * {@link #checkForUpdate(OnPremiseAspectEngine, String, Consumer)}.
      *
      * @param engine {@link AspectEngine} to try updating
      * @return {@link AutoUpdateStatus#AUTO_UPDATE_SUCCESS} if the data file was
-     * successfully updated
+     * successfully updated, and
+     * {@link AutoUpdateStatus#AUTO_UPDATE_NO_CONFIGURATION} if the engine has no
+     * such data file
      */
     AutoUpdateStatus checkForUpdate(OnPremiseAspectEngine<? extends AspectData, ? extends AspectPropertyMetaData> engine);
 
     /**
-     * Update the Engine with the byte array provided. If the Engine is is using
-     * data on disk, then the file is replaced with the new data.
+     * As {@link #checkForUpdate(OnPremiseAspectEngine, String)}, with each
+     * error that makes the check fail given to the caller. The error is not
+     * logged as well. The other two methods log it and return only the
+     * status, so prefer this one in new code.
+     *
+     * @param engine {@link AspectEngine} to try updating
+     * @param dataFileIdentifier the identifier of the data file to check for,
+     *                           or null for the engine's only data file
+     * @param onError called on this thread with an error that made the check
+     *                fail, after the check and before the method returns. What
+     *                onError throws passes to the caller. If the check itself
+     *                throws, onError isn't called, and the errors up to then are
+     *                the suppressed ones of what it throws
+     * @return {@link AutoUpdateStatus#AUTO_UPDATE_SUCCESS} if the data file was
+     * successfully updated, and
+     * {@link AutoUpdateStatus#AUTO_UPDATE_NO_CONFIGURATION} if the engine has no
+     * such data file
+     * @throws IllegalArgumentException if onError is null
+     * @throws UnsupportedOperationException if this service has no such check
+     */
+    default AutoUpdateStatus checkForUpdate(
+            OnPremiseAspectEngine<? extends AspectData, ? extends AspectPropertyMetaData> engine,
+            String dataFileIdentifier,
+            Consumer<? super Exception> onError) {
+        throw new UnsupportedOperationException(
+                "This service cannot give the errors of a check");
+    }
+
+    /**
+     * Update the Engine with the byte array provided. If the Engine is using
+     * data on disk, then the file is replaced with the data once the Engine
+     * uses it.
      *
      * @param engine {@link AspectEngine} to try updating
      * @param data new data file in memory
@@ -133,7 +177,12 @@ public interface DataUpdateService extends Closeable, PipelineService {
         /** The data file checking for updates has no temporary file path. */
         AUTO_UPDATE_TEMP_PATH_NOT_SET,
         /** A check failed with an error that no other status covers. */
-        AUTO_UPDATE_UNKNOWN_ERROR
+        AUTO_UPDATE_UNKNOWN_ERROR,
+        /**
+         * The engine has no data file with the identifier given, or none at
+         * all. It is returned to the caller and not reported to the callbacks.
+         */
+        AUTO_UPDATE_NO_CONFIGURATION
     }
 
     /** The result of an update, passed to those told when it completes. */

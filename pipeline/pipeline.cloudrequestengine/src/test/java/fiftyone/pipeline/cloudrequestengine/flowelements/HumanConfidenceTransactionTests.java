@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -769,6 +769,30 @@ public class HumanConfidenceTransactionTests
         assertEquals(1, calls.size());
     }
 
+    /**
+     * A transaction or a challenge of only white space leaves a request to
+     * use the cache.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = { "query.transaction", "query.challenge" })
+    public void blankTransactionOrChallenge_CacheIsUsed(String name)
+        throws Exception {
+        for (String blank : new String[] { "", " ", "\t " }) {
+            calls.clear();
+            try (Pipeline pipeline = pipeline(requestEngine(LICENSE)
+                    .setCacheSize(10))) {
+                for (int i = 0; i < 2; i++) {
+                    try (FlowData data = pipeline.createFlowData()) {
+                        data.addEvidence("header.user-agent", "Mozilla/5.0");
+                        data.addEvidence(name, blank);
+                        data.process();
+                    }
+                }
+            }
+            assertEquals(1, calls.size(), "'" + blank + "'");
+        }
+    }
+
     // Messages on any request.
 
     /**
@@ -935,6 +959,24 @@ public class HumanConfidenceTransactionTests
         assertEquals(first.getTransaction(), pages.take(first.getId()));
         assertNull(pages.take(first.getId()));
         assertNull(pages.take(null));
+    }
+
+    /** Reading a transaction leaves it kept, and finds an expired one. */
+    @Test
+    public void pages_PeekLeavesTheTransactionKept() {
+        AtomicLong now = new AtomicLong(0);
+        HumanConfidencePages pages = new HumanConfidencePages(now::get);
+        HumanConfidencePage page = pages.issue();
+        assertEquals(page.getTransaction(), pages.peek(page.getId()));
+        assertEquals(page.getTransaction(), pages.take(page.getId()));
+        assertNull(pages.peek(page.getId()));
+        assertNull(pages.peek(null));
+
+        page = pages.issue();
+        now.addAndGet(TimeUnit.MINUTES.toNanos(
+            HumanConfidencePages.PAGE_LIFETIME_MINUTES) + 1);
+        assertEquals(page.getTransaction(), pages.peek(page.getId()));
+        assertNull(pages.take(page.getId()));
     }
 
     @Test

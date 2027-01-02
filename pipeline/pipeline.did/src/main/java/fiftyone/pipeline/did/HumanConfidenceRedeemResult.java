@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -165,7 +165,7 @@ public final class HumanConfidenceRedeemResult {
     }
 
     /**
-     * @return the {@code status} word exactly as the cloud sent it, or null
+     * @return the {@code status} word as the cloud sent it, or null
      *         where it sent none
      */
     public String getStatusValue() {

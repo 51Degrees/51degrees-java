@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -236,11 +236,24 @@ public abstract class ShareUsageBase
         60L * 60L * 1000L;
 
     /**
-     * The time in milliseconds, which decides when the invariant values are
-     * written again. Tests replace it, so that the hour passes without
-     * waiting for it.
+     * The time in milliseconds since a moment of its own, which decides when
+     * the invariant values are written again. It goes on at the same rate
+     * when the time of the system is set. Tests replace it, so that the hour
+     * passes without waiting for it.
      */
-    LongSupplier clock = System::currentTimeMillis;
+    LongSupplier clock = () -> TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
+
+    /**
+     * Finds the address of the network interface this server sends from.
+     * Tests replace it, so that the lookup can fail as it does on a server
+     * with no route out.
+     */
+    HostAddressFinder hostAddressFinder = ShareUsageBase::findHostAddress;
+
+    /** Finds the address of the network interface this server sends from. */
+    interface HostAddressFinder {
+        String find() throws SocketException, UnknownHostException;
+    }
 
     /**
      * The process identifier, a version 4 UUID created when the element is
@@ -798,18 +811,33 @@ public abstract class ShareUsageBase
     protected String getHostAddress() {
         if (hostAddress == null) {
             String address = null;
-            try (final DatagramSocket socket = new DatagramSocket()) {
-                socket.connect(InetAddress.getByName("8.8.8.8"), 10002);
-                address = socket.getLocalAddress().getHostAddress();
-            } catch (UnknownHostException e) {
-                logger.debug("The host was unknown", e);
-            } catch (SocketException e) {
-                logger.debug("There was a socket exception", e);
+            try {
+                address = hostAddressFinder.find();
+            } catch (Exception e) {
+                // Any failure leaves the address empty, so the message is
+                // still sent. On a server with no route out, Java 17 and 21
+                // throw an UncheckedIOException here.
+                logger.debug("The address of this server wasn't found", e);
             }
 
             hostAddress = address == null ? "" : address;
         }
         return hostAddress;
+    }
+
+    /**
+     * Finds the address of the network interface that a message to a public
+     * address would leave from. Connecting a datagram socket sends nothing.
+     * @return the address
+     * @throws SocketException if the socket can't be opened
+     * @throws UnknownHostException never, as the address is given as digits
+     */
+    private static String findHostAddress()
+        throws SocketException, UnknownHostException {
+        try (final DatagramSocket socket = new DatagramSocket()) {
+            socket.connect(InetAddress.getByName("8.8.8.8"), 10002);
+            return socket.getLocalAddress().getHostAddress();
+        }
     }
 
     @Override
@@ -1126,7 +1154,11 @@ public abstract class ShareUsageBase
                     }
                     break;
                 default:
-                    shareUsageData.tryAddToData(entry.getKey(), entry.getValue());
+                    shareUsageData.tryAddToData(
+                        entry.getKey(),
+                        PassedOnEvidence.valueOf(
+                            entry.getKey(),
+                            entry.getValue()));
             }
         }
         return shareUsageData;

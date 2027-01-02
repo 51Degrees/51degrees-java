@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -25,8 +25,8 @@ package fiftyone.common.testhelpers;
 import org.slf4j.Logger;
 import org.slf4j.Marker;
 
-import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.junit.Assert.fail;
 
@@ -35,8 +35,8 @@ public class TestLogger implements Logger {
     private final Logger internalLogger;
     private final String name;
 
-    public List<String> warningsLogged = new ArrayList<>();
-    public List<String> errorsLogged = new ArrayList<>();
+    public List<String> warningsLogged = new CopyOnWriteArrayList<>();
+    public List<String> errorsLogged = new CopyOnWriteArrayList<>();
 
     public TestLogger(String name, Logger internalLogger) {
         this.name = name;

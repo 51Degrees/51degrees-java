@@ -38,6 +38,7 @@ on:
       - 'ci/run-published-examples.ps1'
       - 'ci/run-published-examples.Tests.ps1'
       - 'ci/packages.ps1'
+      - 'ci/maven.ps1'
 
 permissions:
   contents: read

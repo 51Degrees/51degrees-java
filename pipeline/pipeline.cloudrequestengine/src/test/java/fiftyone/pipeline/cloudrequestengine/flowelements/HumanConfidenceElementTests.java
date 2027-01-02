@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -23,6 +23,8 @@
 package fiftyone.pipeline.cloudrequestengine.flowelements;
 
 import fiftyone.common.testhelpers.TestLogger;
+import fiftyone.pipeline.core.configuration.ElementOptions;
+import fiftyone.pipeline.core.configuration.PipelineOptions;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.data.FlowError;
 import fiftyone.pipeline.core.flowelements.Pipeline;
@@ -543,6 +545,50 @@ public class HumanConfidenceElementTests extends CloudRequestEngineTestsBase {
             assertEquals(
                 "No value: nothing in the Pipeline redeems the sealed result. Add a Cloud Request Engine with a License Key valid for Human Confidence, as the package documentation shows.",
                 read.sourceReason);
+        }
+    }
+
+    /**
+     * A configuration file names the builder in full and asks the element to
+     * find the Cloud Request Engine in its Pipeline.
+     */
+    @Test
+    public void builtFromConfigurationReadsThePipelinesEngine()
+        throws Exception {
+        answer = "{'derived':{'humanconfidence':'High',"
+            + "'humanconfidencesource':'Passive'}}";
+        answerJsonCalls();
+        ElementOptions request = new ElementOptions();
+        request.builderName = "CloudRequestEngineBuilder";
+        request.buildParameters.put("LicenseKey", LICENSE);
+        ElementOptions confidence = new ElementOptions();
+        confidence.builderName =
+            HumanConfidenceElementBuilder.class.getName();
+        confidence.buildParameters.put("FindRequestEngine", "true");
+        PipelineOptions options = new PipelineOptions();
+        options.elements.add(request);
+        options.elements.add(confidence);
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+                .addElementBuilder(builder())
+                .buildFromConfiguration(options)) {
+            CloudRequestEngineDefault engine =
+                pipeline.getElement(CloudRequestEngineDefault.class);
+            Map<String, String> sealed = sealed();
+            sealed.put("query.humanconfidencepage",
+                engine.newHumanConfidencePage().getId());
+            Map<String, String> plain = new LinkedHashMap<>();
+            plain.put("query.User-Agent", "iPhone");
+            for (Map<String, String> evidence :
+                Arrays.asList(plain, sealed)) {
+                try (FlowData data = pipeline.createFlowData()) {
+                    data.addEvidence(evidence);
+                    data.process();
+                    Read read = new Read();
+                    read(data, read);
+                    assertEquals("High", read.humanConfidence);
+                    assertEquals("Passive", read.source, read.sourceReason);
+                }
+            }
         }
     }
 

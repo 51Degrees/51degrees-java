@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -57,7 +57,7 @@ public final class Verification {
      * which carries {@code valid}. Only a 200 can say valid.
      *
      * @param json the body parsed as a JSON object
-     * @param raw  the body as received
+     * @param raw  the body with the License Key hidden
      * @return the typed answer
      */
     static Verification parse(JSONObject json, String raw) {
@@ -75,7 +75,7 @@ public final class Verification {
      * cloud answers a signature that fails. It is invalid whatever
      * {@code valid} says, and nothing else is read from the body.
      *
-     * @param raw the body as received
+     * @param raw the body with the License Key hidden
      * @return the invalid answer
      */
     static Verification invalid(String raw) {
@@ -106,7 +106,7 @@ public final class Verification {
     }
 
     /**
-     * @return the {@code humanConfidence} word exactly as the cloud sent
+     * @return the {@code humanConfidence} word as the cloud sent
      *         it, or null where it sent none
      */
     public String getHumanConfidenceValue() {
@@ -132,7 +132,9 @@ public final class Verification {
         return statusCode;
     }
 
-    /** @return the response body as received */
+    /**
+     * @return the response body as received, with the License Key hidden
+     */
     public String getRaw() {
         return raw;
     }

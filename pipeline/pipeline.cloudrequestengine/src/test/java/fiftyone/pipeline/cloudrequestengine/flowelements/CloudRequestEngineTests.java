@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -27,6 +27,7 @@ import fiftyone.pipeline.cloudrequestengine.CloudRequestException;
 import fiftyone.pipeline.cloudrequestengine.Constants;
 import fiftyone.pipeline.core.data.AccessiblePropertyMetaData;
 import fiftyone.pipeline.core.data.EvidenceKeyFilter;
+import fiftyone.pipeline.core.data.EvidenceKeyFilterWhitelist;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.data.FlowError;
 import fiftyone.pipeline.core.exceptions.PropertyNotLoadedException;
@@ -437,8 +438,7 @@ public class CloudRequestEngineTests extends CloudRequestEngineTestsBase {
                 assertEquals(
                         String.format(Constants.Messages.EvidenceConflict,
                                 evidence1Parts[0],
-                                evidence1Parts[1],
-                                String.format("%s:%s", evidence2Parts[0], evidence2Parts[1])),
+                                evidence2Parts[0]),
                         warning);
             } else {
                 loggerFactory.assertMaxWarnings(0);
@@ -763,6 +763,83 @@ public class CloudRequestEngineTests extends CloudRequestEngineTestsBase {
             new HashSet<>(items),
             "The request did not carry only the Evidence usage sharing " +
                 "can share: " + items);
+    }
+
+    /**
+     * The eight query keys, a Request-Method header, and the headers that
+     * hold credentials are left out even where the cloud service lists them.
+     * The same names from the request itself are sent.
+     */
+    @Test
+    public void process_ListedKeysThatAreNeverPassedOnAreLeftOut()
+        throws Exception {
+        Map<String, Object> evidence = new HashMap<>();
+        for (String key : Arrays.asList(
+            "query.signature", "query.signature-input",
+            "query.signature-agent", "query.host", "query.protocol",
+            "query.request-method", "query.request-path",
+            "query.request-query", "header.Request-Method",
+            "header.Authorization", "header.Proxy-Authorization")) {
+            evidence.put(key, "left-out");
+        }
+        acceptEvidence(evidence.keySet());
+        evidence.put("header.host", "example.com");
+        evidence.put("header.signature", "sig");
+        evidence.put("server.request-method", "POST");
+
+        assertEquals(
+            new HashSet<>(Arrays.asList(
+                "resource=resourcekey",
+                "host=example.com",
+                "signature=sig",
+                "request-method=POST")),
+            new HashSet<>(postedItems(null, evidence)));
+    }
+
+    /**
+     * The scheme of the connection and the three headers a proxy writes about
+     * it are sent only where the cloud service lists them.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    public void process_ConnectionKeysAreSentOnlyWhereListed(boolean listed)
+        throws Exception {
+        Map<String, Object> evidence = new HashMap<>();
+        evidence.put("server.request-scheme", "https");
+        evidence.put("header.Forwarded", "f");
+        evidence.put("header.X-Origin-Proto", "o");
+        evidence.put("header.X-Forwarded-Proto", "p");
+        acceptEvidence(listed ?
+            Arrays.asList("SERVER.request-scheme", "header.forwarded",
+                "header.x-origin-proto", "header.x-forwarded-proto") :
+            Arrays.asList("query.User-Agent"));
+
+        List<String> expected = new ArrayList<>(
+            Arrays.asList("resource=resourcekey"));
+        if (listed) {
+            expected.addAll(Arrays.asList("request-scheme=https",
+                "Forwarded=f", "X-Origin-Proto=o", "X-Forwarded-Proto=p"));
+        }
+        assertEquals(
+            new HashSet<>(expected),
+            new HashSet<>(postedItems(null, evidence)));
+    }
+
+    /**
+     * The Referer header is sent up to its first '?', whether or not the
+     * cloud service lists it.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"header.referer", "query.User-Agent"})
+    public void process_RefererIsSentWithoutItsQueryString(String listed)
+        throws Exception {
+        acceptEvidence(Arrays.asList(listed));
+        Map<String, Object> evidence = new HashMap<>();
+        evidence.put("header.Referer", "page?q=1?r=2");
+
+        assertEquals(
+            new HashSet<>(Arrays.asList("resource=resourcekey", "Referer=page")),
+            new HashSet<>(postedItems(null, evidence)));
     }
 
     /**
@@ -1200,6 +1277,46 @@ public class CloudRequestEngineTests extends CloudRequestEngineTestsBase {
                 .build();
         EvidenceKeyFilter evidenceKeyFilter = engine.getEvidenceKeyFilter();
         assertTrue(evidenceKeyFilter.include("query.User-Agent"));
+    }
+
+    /**
+     * The filter includes the listed keys that the specification has the
+     * engine accept.
+     */
+    @Test
+    public void getEvidenceKeyFilter_IncludesTheKeysTheEngineAccepts()
+        throws Exception {
+        List<String> others = Arrays.asList(
+            "header.cookie", "cookie.other", "query.host", "query.Signature",
+            "query.values", "query.resource", "header.License",
+            "query.licence", "header.request-method", "server.request-path",
+            "server.http-request", "server.humanconfidencepage",
+            "header.humanconfidence", "header.authorization");
+        List<String> accepted = Arrays.asList(
+            "header.User-Agent", "header.host", "header.referer",
+            "cookie.51D_test", "query.id.email", "server.request-method",
+            "server.request-scheme", "query.humanconfidence",
+            "query.humanconfidencepage");
+        List<String> listed = new ArrayList<>(others);
+        listed.addAll(accepted);
+        acceptEvidence(listed);
+        configureMockedClient();
+
+        EvidenceKeyFilterWhitelist filter = (EvidenceKeyFilterWhitelist)
+            new CloudRequestEngineBuilder(loggerFactory, httpClient)
+                .setResourceKey("resource_key")
+                .build()
+                .getEvidenceKeyFilter();
+
+        for (String key : others) {
+            assertFalse(filter.include(key), key);
+            assertNull(filter.order(key), key);
+        }
+        for (String key : accepted) {
+            assertTrue(filter.include(key), key);
+        }
+        assertEquals(
+            new HashSet<>(accepted), filter.getWhitelist().keySet());
     }
 
     /**

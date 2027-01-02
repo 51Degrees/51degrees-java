@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -1416,9 +1416,7 @@ public class DataUpdateServiceTests {
         assertEquals(
             DataUpdateService.AutoUpdateStatus.AUTO_UPDATE_REFRESH_FAILED,
             status);
-        String expected = "An error occurred when applying a data update " +
-            "to engine '" + engine.getClass().getSimpleName() +
-            "' after 10 tries.";
+        String expected = "Error during check for data update";
         assertTrue(
             "Expected '" + expected + "' but got " + logger.errorsLogged,
             logger.errorsLogged.contains(expected));

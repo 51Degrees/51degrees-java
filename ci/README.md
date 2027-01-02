@@ -62,6 +62,13 @@ repositories used to do for one package tree each.
   of cxx. No test job downloads a data file, so a file added to the data
   repository needs an entry in common-ci's `steps/fetch-assets.ps1` before CI
   can use it.
+- [.mvn/maven.config](../.mvn/maven.config) has Maven try a download six times.
+  Each try waits up to 60 seconds for an answer. After a 429, or an answer
+  that says the server is down, the next try is 30 seconds later. It uses the
+  wagon transport, which tries again after a timeout, where Maven's default
+  one doesn't. Where Maven Central can't be reached at all, each file takes
+  about six minutes to fail. `maxBackoffSeconds` is 0 because wagon's own wait
+  after a 429 gives Maven an empty file first.
 - [run-fresh-clone-example.ps1](run-fresh-clone-example.ps1) runs a
   product's console example jar from the repository root for
   [examples-fresh-clone.yml](../.github/workflows/examples-fresh-clone.yml).
@@ -106,6 +113,15 @@ repositories used to do for one package tree each.
   API, Device Detection and IP Intelligence and writes one results file per
   configuration. The Device Detection and IP Intelligence metrics are prefixed
   with the product, as both use the same names.
+- [generate-accessors.ps1](generate-accessors.ps1) copies the typed
+  property accessors that the generator in the
+  [tools](https://github.com/51Degrees/tools) repository writes into the two
+  shared modules. It adds the `@return` tag to each getter's comment, and
+  keeps the class comment the generator leaves out, so javadoc builds them.
+  A new getter is a default method in the interface, and one that is a
+  default stays one. Each getter in a base class checks its value's type.
+  The Data File Change workflow runs it. Its Pester tests are
+  [generate-accessors.Tests.ps1](generate-accessors.Tests.ps1).
 - Each package has its own version, tagged `<package>/<version>`, such as
   `pipeline.core/4.5.131`. A publish releases a package when a file under its
   folders changed since its last tag, and every package that depends on it,
@@ -125,6 +141,12 @@ repositories used to do for one package tree each.
   [check-release-interval.ps1](check-release-interval.ps1) check each package
   against its own tags, for a major or minor move and for a release less than
   a week after its last.
+- [maven.ps1](maven.ps1) defines `Invoke-Maven`, which every script and
+  workflow here uses to run Maven. It runs Maven again when a file could not be
+  fetched. common-ci's own Java scripts run Maven without it. `Get-MavenFile`
+  fetches a file the scripts read themselves, such as a package's list of
+  versions, and asks again when Maven Central refuses. Their Pester 5 tests are
+  [maven.Tests.ps1](maven.Tests.ps1).
 - [publish-package.ps1](publish-package.ps1) uploads the one publishing
   bundle, then pushes every package's tag in one atomic push, so a publish
   that stops leaves every package tagged or none, and then makes one GitHub
@@ -186,7 +208,7 @@ organization secrets:
   [cloud-human-confidence.yml](../.github/workflows/cloud-human-confidence.yml)
   runs the Human Confidence example's live test of a key outside Bespoke
   with it, on the staging cloud, expecting the cloud to answer the source as
-  null and the example's answer to carry none.
+  null and the example to count an empty value as `Medium`.
 - `_51DEGREES_CLOUD_ENDPOINT`: an organization variable naming the cloud
   service the cloud tests and examples call, the API base including
   `/api/v4/`. They call the public service when it is not set.
@@ -200,7 +222,9 @@ two names that only CI uses and so have no `_51DEGREES_` prefix:
 - `RESOURCE_KEY_BESPOKE_STAGING`: an organization secret holding a Bespoke
   resource key the staging cloud resolves.
   [cloud-human-confidence.yml](../.github/workflows/cloud-human-confidence.yml)
-  runs the live test of the Bespoke key with it, expecting `Passive`.
+  runs the live test of the Bespoke key with it, expecting the cloud to
+  answer with a sealed result and the example, which has no license key
+  there, to count it as `Medium`.
 
 A cloud test with no key is skipped, naming the variable it reads.
 

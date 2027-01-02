@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -32,16 +32,14 @@ import static org.junit.Assert.assertTrue;
 
 /**
  * A Property the data file or resource key in use cannot give is answered
- * with plain text that names it and gives the tagged contact link, because
- * the examples print the answer to a console, where HTML is read as it is
- * written.
+ * with plain text that names it and says what has it, because the examples
+ * print the answer to a console, where HTML is read as it is written. The
+ * answer holds no link, because each example gives its own link once.
  */
 public class PropertyHelperMissingPropertyTests {
 
-    private static final String CONTACT_LINK =
-        "https://51degrees.com/contact-us?utm_source=code" +
-        "&utm_medium=example&utm_campaign=51degrees-java" +
-        "&utm_content=shared-src-main-java-fiftyone-devicedetection-examples-shared-propertyhelper.java";
+    private static final String NEEDS = "It needs the Enterprise data " +
+        "file, or a Resource Key that includes it.";
 
     private static AspectPropertyValue<String> missing() {
         return PropertyHelper.tryGet(() -> {
@@ -60,11 +58,18 @@ public class PropertyHelperMissingPropertyTests {
     }
 
     @Test
-    public void MissingProperty_NamesItAndGivesTheContactLink() {
+    public void MissingProperty_NamesItAndSaysWhatHasIt() {
         String message = missing().getNoValueMessage();
         assertTrue("The message does not name the property: " + message,
             message.contains("'HardwareVendor'"));
-        assertTrue("The message has no tagged contact link: " + message,
-            message.contains(CONTACT_LINK));
+        assertTrue("The message does not say what has it: " + message,
+            message.contains(NEEDS));
+    }
+
+    @Test
+    public void MissingProperty_HoldsNoLink() {
+        String message = missing().getNoValueMessage();
+        assertFalse("The message holds a link: " + message,
+            message.contains("://"));
     }
 }

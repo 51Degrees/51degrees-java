@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -71,6 +71,8 @@ public class CountriesTranslationEngine
         "query.translation",
         "query.accept-language",
         "header.accept-language");
+
+    private static final String SORTING_CULTURE_USED = "SortingCultureUsed";
 
     private static List<TranslationProperty> translations() {
         List<TranslationProperty> list = new ArrayList<>();
@@ -147,6 +149,8 @@ public class CountriesTranslationEngine
                 list.add(new ElementPropertyMetaDataDefault(
                     name, this, "", List.class, true));
             }
+            list.add(new ElementPropertyMetaDataDefault(
+                SORTING_CULTURE_USED, this, "", String.class, true));
             allProperties = list;
         }
         return allProperties;
@@ -173,7 +177,7 @@ public class CountriesTranslationEngine
             translator = null;
             comparator = String.CASE_INSENSITIVE_ORDER;
         }
-        elementData.put("SortingCultureUsed", cultureUsed[0]);
+        elementData.put(SORTING_CULTURE_USED, cultureUsed[0]);
 
         List<IWeightedValue<String>> geoCodes = readCodes(data, true);
         List<IWeightedValue<String>> popCodes = readCodes(data, false);

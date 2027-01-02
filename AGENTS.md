@@ -54,7 +54,7 @@ git submodule update --init --recursive
 
 ### Data files
 
-The examples use the free Lite data files, which need no licence key. They are
+The examples use the free Lite data files, which need no License Key. They are
 not stored in this repository. The `cxx` submodule holds the
 [data](https://github.com/51Degrees/data) repository as `cxx/data`, which has a
 link to each file, and a script downloads them into `cxx/data/device-detection`

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -102,9 +102,11 @@ public enum HumanConfidence {
         if (json == null) {
             return Fields.NONE;
         }
+        // Only text is a reason.
+        Object reason = json.opt("humanConfidenceNullReason");
         return new Fields(
             json.optString("humanConfidence", null),
-            json.optString("humanConfidenceNullReason", null));
+            reason instanceof String ? (String) reason : null);
     }
 
     /**

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -284,6 +284,54 @@ public class EvidenceKeyFilterShareUsageTests {
             for (String key : keys) {
                 assertFalse(filter.include(key), key);
             }
+        }
+    }
+
+    /**
+     * The eight query keys and the headers that hold credentials are never
+     * shared, though the Pipeline uses them. The same names from the request
+     * itself are shared.
+     */
+    @Test
+    public void keysThatAreNeverPassedOnNeverShared() {
+        for (EvidenceKeyFilterShareUsage filter : Arrays.asList(
+            defaults(),
+            filter(false, true, true))) {
+            for (String key : Arrays.asList(
+                "query.signature", "query.signature-input",
+                "query.signature-agent", "query.host", "QUERY.Protocol",
+                "query.request-method", "query.request-path",
+                "query.request-query", "header.authorization",
+                "Header.Proxy-Authorization")) {
+                assertFalse(filter.include(key, uses(key)), key);
+            }
+            for (String key : Arrays.asList(
+                "header.host", "header.signature", "header.request-method",
+                "server.request-method", "header.referer")) {
+                assertTrue(filter.include(key, uses(key)), key);
+            }
+        }
+    }
+
+    /**
+     * A sealed result and its page are never shared, though the Pipeline uses
+     * both.
+     */
+    @Test
+    public void sealedResultAndItsPageNeverShared() {
+        List<EvidenceKeyFilterShareUsage> filters = Arrays.asList(
+            defaults(),
+            filter(false, true, true));
+        for (EvidenceKeyFilterShareUsage filter : filters) {
+            for (String key : Arrays.asList(
+                "humanconfidence", "humanconfidencepage",
+                "header.humanconfidence",
+                "query.humanconfidence", "Query.HumanConfidence",
+                "query.humanconfidencepage", "QUERY.HUMANCONFIDENCEPAGE")) {
+                assertFalse(filter.include(key, uses(key)), key);
+            }
+            assertTrue(filter.include(
+                "query.myhumanconfidence", uses("query.myhumanconfidence")));
         }
     }
 

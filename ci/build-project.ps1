@@ -29,7 +29,7 @@ Push-Location $RepoName
 try {
     Write-Host "Building $Name..."
     Invoke-WithJavaHome $compileJavaHome {
-        mvn install @MavenOptions -DskipTests -Pdev
+        Invoke-Maven install @MavenOptions -DskipTests -Pdev
     }
 } finally {
     Pop-Location

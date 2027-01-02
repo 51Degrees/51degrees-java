@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -24,6 +24,7 @@ package fiftyone.pipeline.cloudrequestengine.flowelements;
 
 import fiftyone.pipeline.core.data.ElementDataBase;
 import fiftyone.pipeline.core.data.ElementPropertyMetaData;
+import fiftyone.pipeline.core.data.ElementPropertyMetaDataDefault;
 import fiftyone.pipeline.core.data.EvidenceKeyFilter;
 import fiftyone.pipeline.core.data.EvidenceKeyFilterWhitelist;
 import fiftyone.pipeline.core.data.FlowData;
@@ -98,8 +99,12 @@ public abstract class PropertyKeyedCloudEngineBase<
                     propertyMetaData = p.getItemProperties();
                 }
             }
+            Map<String, Object> values = propertyValues.toMap();
+            if (propertyMetaData == null) {
+                propertyMetaData = inferMetaData(values);
+            }
             Map<String, Object> profileData = createAPVMap(
-                propertyValues.toMap(),
+                values,
                 propertyMetaData);
 
             profile.populateFromMap(profileData);
@@ -110,6 +115,27 @@ public abstract class PropertyKeyedCloudEngineBase<
             }
             aspectData.addProfile(profile);
         }
+    }
+
+    /**
+     * Metadata that gives each value of a profile the type it has in the
+     * response.
+     * @param values the values of the profile
+     * @return metadata for each of the values
+     */
+    private List<ElementPropertyMetaData> inferMetaData(
+        Map<String, Object> values) {
+        List<ElementPropertyMetaData> result = new ArrayList<>();
+        for (Map.Entry<String, Object> value : values.entrySet()) {
+            result.add(new ElementPropertyMetaDataDefault(
+                value.getKey(),
+                this,
+                "",
+                value.getValue() == null ?
+                    Object.class : value.getValue().getClass(),
+                true));
+        }
+        return result;
     }
 
     /**

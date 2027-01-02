@@ -81,6 +81,7 @@
         </div>
     </div>
 
+    ${CONTACT_MESSAGE}
     ${FIND_OUT_MORE}
 
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -106,8 +107,8 @@
         
         // Get the Areas value from the model
         var areasWkt = '${AREAS_JS}';
-        var latitude = '${LATITUDE}';
-        var longitude = '${LONGITUDE}';
+        var latitude = '${LATITUDE_JS}';
+        var longitude = '${LONGITUDE_JS}';
         
         if (isValidValue(areasWkt) && areasWkt !== EMPTY_POLYGON) {
             // Show the map section

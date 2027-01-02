@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -61,6 +61,17 @@ public class FileWrapperDefault implements FileWrapper {
     @Override
     public BinaryReader getReader() throws IOException {
         return new BinaryReader(new FileInputStream(file));
+    }
+
+    /**
+     * Open the file with a stream and close it, without mapping it as
+     * {@link #getReader()} does, so the file is free as soon as this returns.
+     *
+     * @throws IOException if the file cannot be opened for reading
+     */
+    @Override
+    public void checkReadable() throws IOException {
+        new FileInputStream(file).close();
     }
 
     @Override

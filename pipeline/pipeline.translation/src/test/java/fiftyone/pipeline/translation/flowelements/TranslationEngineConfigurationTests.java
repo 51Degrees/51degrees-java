@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -33,6 +33,7 @@ import fiftyone.pipeline.translation.data.MissingTranslationBehavior;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 
@@ -98,6 +99,69 @@ public class TranslationEngineConfigurationTests {
         try (FlowData data = pipeline.createFlowData()) {
             data.process();
             return data.get("translation").get("CountryTranslated");
+        }
+    }
+
+    /**
+     * An Element accepts only the Evidence that can change its results.
+     *
+     * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/advertize-accepted-evidence.md">Specification</a>
+     */
+    @Test
+    public void acceptsNoEvidenceWithAFixedLanguage() throws Exception {
+        for (String fixed : new String[] {
+            null, "", " ", "fr_FR", "fr-FR", "fr", "de", "French"}) {
+            TranslationEngineBuilder builder =
+                prepared().setSourceElementDataKey("source");
+            if (fixed != null) {
+                builder.setFixedLanguage(fixed);
+            }
+            try (TranslationEngine engine = builder.build()) {
+                for (String key : new String[] {"query.translation",
+                    "query.accept-language", "Header.Accept-Language"}) {
+                    assertEquals(fixed == null || fixed.trim().isEmpty(),
+                        engine.getEvidenceKeyFilter().include(key),
+                        key + " with the fixed language " + fixed);
+                }
+            }
+        }
+    }
+
+    /**
+     * A fixed language decides the translation, whatever the request asks
+     * for. One with no source gives what a missing translation gives.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "fr_FR,Angleterre", "fr-FR,Angleterre", "FR-fr,Angleterre",
+        "fr,Angleterre", "FR,Angleterre", "fr_CA,Angleterre",
+        "fr_Latn_CA,Angleterre", "es_MX.UTF-8,Inglaterra MX",
+        "es,Inglaterra", "es_ES,Inglaterra", "es_MX,Inglaterra MX",
+        "es_AR,Inglaterra", "de,England", "de_DE,England", "en,England",
+        "French,England", "'de, fr',England"})
+    public void fixedLanguage_IsUsedWhateverTheEvidence(
+        String fixed,
+        String expected) throws Exception {
+        TranslationEngineBuilder builder = prepared()
+            .addSource("countries.es_MX.yml", "England: Inglaterra MX")
+            .addSource("countries.es_ES.yml", "England: Inglaterra")
+            .setSourceElementDataKey("source")
+            .setFixedLanguage(fixed);
+        for (String asked : new String[] {null, "fr", "es-MX"}) {
+            try (Pipeline pipeline = new PipelineBuilder()
+                    .addFlowElement(new CountrySourceElementBuilder()
+                        .setCountry("England").build())
+                    .addFlowElement(builder.build())
+                    .build();
+                FlowData data = pipeline.createFlowData()) {
+                if (asked != null) {
+                    data.addEvidence("header.accept-language", asked);
+                }
+                data.process();
+                assertEquals(expected,
+                    data.get("translation").get("CountryTranslated"),
+                    "asked for " + asked);
+            }
         }
     }
 

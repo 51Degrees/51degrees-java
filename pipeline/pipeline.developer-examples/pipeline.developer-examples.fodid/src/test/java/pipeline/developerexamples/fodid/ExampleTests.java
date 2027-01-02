@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -106,7 +106,7 @@ public class ExampleTests {
         assertFalse(json.has("factors"));
 
         // The keys were fetched once and the redeem was a POST to the bare
-        // path, carrying the resource and licence keys in the form, never
+        // path, carrying the resource and License Keys in the form, never
         // in the URL.
         assertEquals(2, transport.requests.size());
         HttpTransport.Request redeem = transport.requests.get(1);

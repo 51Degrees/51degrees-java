@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -67,6 +67,7 @@ import static org.junit.Assume.assumeFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.verify;
@@ -537,6 +538,12 @@ public class DataUpdateServiceWatchedFileTests {
                 }
                 return reader;
             });
+            // The service checks the file with checkReadable, which opens
+            // the reader above.
+            doAnswer(invocation -> {
+                wrapper.getReader().close();
+                return null;
+            }).when(wrapper).checkReadable();
             FileWrapperFactory fileWrapperFactory =
                 mock(FileWrapperFactory.class, withSettings().stubOnly());
             when(fileWrapperFactory.build(anyString())).thenReturn(wrapper);

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -158,8 +158,8 @@ public interface DataFileConfiguration {
     /**
      * If true, a {@link WatchKey} will be created to watch the file at
      * {@link #getDataFilePath()}. If the file is modified then the engine will
-     * automatically be notified so that it can refresh it's internal data
-     * structures.
+     * check it, and load it when it was published later than the data in
+     * use, or when the engine cannot tell.
      * @return true if file watcher is enabled
      */
     boolean getFileSystemWatcherEnabled();
@@ -167,8 +167,8 @@ public interface DataFileConfiguration {
     /**
      * If true, a {@link WatchKey} will be created to watch the file at
      * {@link #getDataFilePath()}. If the file is modified then the engine will
-     * automatically be notified so that it can refresh it's internal data
-     * structures.
+     * check it, and load it when it was published later than the data in
+     * use, or when the engine cannot tell.
      * @param enabled true if file watcher should be
      */
     void setFileSystemWatcherEnabled(boolean enabled);

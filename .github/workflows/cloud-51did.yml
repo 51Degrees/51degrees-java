@@ -45,6 +45,7 @@ on:
       - 'pipeline/pipeline.cloudrequestengine/**'
       - 'pipeline/owid-java/**'
       - '.github/workflows/cloud-51did.yml'
+      - 'ci/maven.ps1'
 
 # Every compiler and tool warning is an error in the builds 51Degrees runs.
 # The poms and the native CMake files read this variable.
@@ -54,7 +55,9 @@ env:
 jobs:
   cloud-51did:
     name: Cloud 51Did
-    runs-on: ubuntu-latest
+    # This image has Java 8 on it. ubuntu-latest is 26.04, which does not, so
+    # setup-java downloads it there, and the job fails when Adoptium is down.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
@@ -114,8 +117,9 @@ jobs:
           }
           # Only the Pipeline API tree is built, as in its own repository.
           $testJava = Join-Path '${{ steps.test-jdk.outputs.path }}' 'bin' 'java'
-          mvn -B -f pipeline/pom.xml `
-            -pl pipeline.did,pipeline.cloudrequestengine -am test `
+          . ./ci/maven.ps1
+          Invoke-Maven -B -f pipeline/pom.xml `
+            -pl 'pipeline.did,pipeline.cloudrequestengine' -am test `
             "-Djvm=$testJava" `
             '-Dtest=DidClientLiveTests,CloudRequestEngineLiveTests#build_Process_LicenseKeyAlone*' `
             -DfailIfNoTests=false

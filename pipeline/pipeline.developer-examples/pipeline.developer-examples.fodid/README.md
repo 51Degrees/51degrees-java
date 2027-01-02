@@ -7,7 +7,7 @@ This module holds the developer examples for the 51Did package
 | Program | What it shows |
 | --- | --- |
 | `Main` | Reads a 51Did offline. Builds a sample identifier in process, parses it back with `FodId` and shows that the match key is stable while the envelope changes on every issue. Needs no cloud access. |
-| `CreatorContextDemoServer` | Serves a small web page that creates a 51Did in the browser, verifies it from the browser, and redeems the encrypted creator context result on this server with `DidClient`, which is the only place the licence key lives. |
+| `CreatorContextDemoServer` | Serves a small web page that creates a 51Did in the browser, verifies it from the browser, and redeems the encrypted creator context result on this server with `DidClient`, which is the only place the License Key lives. |
 
 ## Creator context
 
@@ -31,7 +31,7 @@ is a web page and a server. The flow against the cloud has three steps:
    the service compares this browser against the creator from those
    values and gives no verdict without them.
 3. **Redeem** the encrypted result with `redeem`, presenting the 51Did,
-   the encrypted result and the account's licence key, and receive the
+   the encrypted result and the account's License Key, and receive the
    `status` of the redemption, the true creator context verdict, when
    the verification happened (`verifiedAt`) and how long ago that was
    (`secondsSinceVerified`).
@@ -63,10 +63,10 @@ The demo server uses the web server that ships with the JDK, the
 ### What you copy into your own server
 
 The only server-side part of the flow is the redeem call, which adds
-the licence key the browser never sees. The `redeem` method in
+the License Key the browser never sees. The `redeem` method in
 `CreatorContextDemoServer.java` is that call, and these are its
 essential lines. `DidClient` is built once at start-up from the
-resource key and the licence key (it reads `_51DEGREES_CLOUD_ENDPOINT` itself
+resource key and the License Key (it reads `_51DEGREES_CLOUD_ENDPOINT` itself
 and falls back to the public cloud). `did` and `sealedResult` are what
 the page passed on from `verify-full`, and `transaction` is the value
 the server kept for the session:
@@ -117,7 +117,7 @@ value answers 400, and the cloud is not asked.
 | Variable | Meaning |
 | --- | --- |
 | `_51DEGREES_RESOURCE_KEY` | Required. The resource key of the page, public by nature. |
-| `_51DEGREES_LICENSE_KEY` | Optional. A licence key of the same account, server side only. Only an account that holds licence keys needs one to redeem, because the licence key is what keeps redemption to the acting party's own servers, so an account holding none redeems without one. |
+| `_51DEGREES_LICENSE_KEY` | Optional. A License Key of the same account, server side only. Only an account that holds License Keys needs one to redeem, because the License Key is what keeps redemption to the acting party's own servers, so an account holding none redeems without one. |
 | `_51DEGREES_CLOUD_ENDPOINT` | Optional. The cloud API base including the `/api/v4/` segment, defaulting to `https://cloud.51degrees.com/api/v4/`. This is the same variable the cloud request engine in this repository honours, so setting it once points every 51Degrees example at the same place. A trailing slash is added where missing. A host other than cloud.51degrees.com would be used to (a) use an on premise web server, or (b) use a privately hosted version of the 51Degrees cloud for performance reasons, which is the private hosting option of the cloud service. Both run the same service, so the examples work unchanged. |
 | `_51DEGREES_EXAMPLE_HTTP_PORTS` | The port to listen on, defaulting to `5151`. If it lists several, separated by commas, the server listens on the first. |
 
@@ -173,9 +173,9 @@ from email evidence supplied as `id.email` (the demo sends
 `demo@51did.example`, so the pair is the same on every device that
 email appears on), and the random pair (`IdRandGlobal` and
 `IdRandLic`). Global identifiers are shared across customers, licensed
-ones are scoped to the licence key. The verification and creator
+ones are scoped to the License Key. The verification and creator
 context flow then carries the licensed probabilistic identifier through
-both steps, or the global one where the account holds no licence keys.
+both steps, or the global one where the account holds no License Keys.
 
 Once the 51Did has fully validated, the page shows a **copy-and-paste
 section** with a link carrying the same 51Did, and an explanation of

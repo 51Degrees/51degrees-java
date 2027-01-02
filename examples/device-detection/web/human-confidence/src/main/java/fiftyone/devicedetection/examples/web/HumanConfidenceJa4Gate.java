@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -59,6 +59,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -66,7 +67,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -92,10 +92,11 @@ public class HumanConfidenceJa4Gate {
     // Headers on the cloud's list that a visitor can set to anything. They are
     // never sent. protocol describes the connection, which only the server
     // knows. Send the signature headers only if your server verifies Web Bot
-    // Auth.
-    static final List<String> DROPPED = Arrays.asList("protocol", "id.usage",
-            "id.email", "id.salt", "signature", "signature-input",
-            "signature-agent");
+    // Auth. The last three are for your own server.
+    static final List<String> DROPPED = Arrays.asList("protocol",
+            "request-method", "id.usage", "id.email", "id.salt", "signature",
+            "signature-input", "signature-agent", "cookie", "authorization",
+            "proxy-authorization");
 
     /**
      * Calls the cloud, with a GET, or a POST of the form body when there is
@@ -111,6 +112,7 @@ public class HumanConfidenceJa4Gate {
     static Object cloud(String path, String body) throws IOException {
         HttpURLConnection connection = (HttpURLConnection)
                 URI.create(CLOUD + path).toURL().openConnection();
+        connection.setInstanceFollowRedirects(false);
         connection.setConnectTimeout(TIMEOUT_MS);
         connection.setReadTimeout(TIMEOUT_MS);
         if (body != null) {
@@ -223,6 +225,9 @@ public class HumanConfidenceJa4Gate {
                     }
                 }
                 evidence.keySet().removeAll(DROPPED);
+                // The Referer goes without its query string.
+                evidence.computeIfPresent("referer",
+                        (name, value) -> value.split("\\?", 2)[0]);
                 // Only your TLS terminator's values count, never ones the visitor
                 // sends.
                 evidence.remove("ja4");
@@ -292,8 +297,17 @@ public class HumanConfidenceJa4Gate {
         }
     }
 
-    // Each session is kept on the server, under a random id in its cookie.
-    static final Map<String, Session> SESSIONS = new ConcurrentHashMap<>();
+    // Each session is kept on the server, under a random id in its cookie. At
+    // most this many are kept, and the oldest goes first.
+    static final int MAX_SESSIONS = 10000;
+    static final Map<String, Session> SESSIONS = Collections.synchronizedMap(
+            new LinkedHashMap<String, Session>() {
+                @Override
+                protected boolean removeEldestEntry(
+                        Map.Entry<String, Session> eldest) {
+                    return size() > MAX_SESSIONS;
+                }
+            });
     static final Pattern SESSION_ID =
             Pattern.compile("(?:^|;\\s*)sid=([0-9a-f]{64})");
     static final SecureRandom RANDOM = new SecureRandom();
@@ -307,8 +321,9 @@ public class HumanConfidenceJa4Gate {
     static Session sessionOf(HttpExchange exchange) {
         String cookie = exchange.getRequestHeaders().getFirst("Cookie");
         Matcher id = SESSION_ID.matcher(cookie == null ? "" : cookie);
-        if (id.find() && SESSIONS.containsKey(id.group(1))) {
-            return SESSIONS.get(id.group(1));
+        Session known = id.find() ? SESSIONS.get(id.group(1)) : null;
+        if (known != null) {
+            return known;
         }
         byte[] bytes = new byte[32];
         RANDOM.nextBytes(bytes);
@@ -360,10 +375,13 @@ public class HumanConfidenceJa4Gate {
             exchange.getResponseHeaders().set(headers[i], headers[i + 1]);
         }
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-        // An empty answer has no body.
+        // An empty answer has no body. The -1 says so
+        // and ends the exchange, so its body is never opened.
         exchange.sendResponseHeaders(status, bytes.length == 0 ? -1 : bytes.length);
-        try (OutputStream out = exchange.getResponseBody()) {
-            out.write(bytes);
+        if (bytes.length > 0) {
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(bytes);
+            }
         }
     }
 

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -27,6 +27,9 @@ import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.engines.caching.DataKeyedCacheBase;
 import fiftyone.pipeline.engines.configuration.CacheConfiguration;
 
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+
 /**
  * The abstract base class for trackers.
  * A tracker is a data structure that stores meta-data relating to a key derived
@@ -49,6 +52,12 @@ public abstract class TrackerBase<T>
     implements Tracker {
 
     /**
+     * A lock for each key whose first value is being stored.
+     */
+    private final ConcurrentMap<DataKey, Object> locks =
+        new ConcurrentHashMap<>();
+
+    /**
      * Construct a new instance
      * @param config the cache configuration to use when building the cache that
      *              is used internally by the tracker
@@ -59,20 +68,39 @@ public abstract class TrackerBase<T>
 
     @Override
     public boolean track(FlowData flowData) {
-        boolean result = true;
         T value = get(flowData);
         if (value == null) {
-            // If the tracker does not already have a matching item
-            // then create one and store it.
-            put(flowData, newValue(flowData));
-        } else {
-            // If the tracker does already have a matching item then
-            // call Match to update it based on the new data.
-
-            result = match(flowData, value);
+            value = storeIfNew(flowData);
+            if (value == null) {
+                return true;
+            }
         }
+        // The tracker already has a matching item, so call match to update
+        // it based on the new data.
+        return match(flowData, value);
+    }
 
-        return result;
+    /**
+     * Store a new value, unless the tracker already has one. Of two requests
+     * with the same key, one stores the value and the other finds it.
+     * @param flowData the {@link FlowData} to store a value for
+     * @return the value the tracker already had, or null if a new one was
+     * stored
+     */
+    private T storeIfNew(FlowData flowData) {
+        DataKey key = generateKey(flowData);
+        Object lock = locks.computeIfAbsent(key, k -> new Object());
+        synchronized (lock) {
+            try {
+                T value = get(flowData);
+                if (value == null) {
+                    put(flowData, newValue(flowData));
+                }
+                return value;
+            } finally {
+                locks.remove(key, lock);
+            }
+        }
     }
 
     /**

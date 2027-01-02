@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -99,6 +99,14 @@ public class OnPremisePerformanceProfileTests {
             assertArrayEquals(
                 collections(PerformanceProfiles.LowMemory),
                 collections(configOf(pipeline)));
+        }
+    }
+
+    /** A concurrency of 1 reaches the engine like any other. */
+    @Test
+    public void build_ConcurrencyOfOne_EngineIsGivenOne() throws Exception {
+        try (Pipeline pipeline = builder().setConcurrency(1).build()) {
+            assertEquals(1, configOf(pipeline).getConcurrency());
         }
     }
 

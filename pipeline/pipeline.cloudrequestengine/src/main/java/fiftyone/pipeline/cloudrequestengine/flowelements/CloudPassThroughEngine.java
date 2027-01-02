@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -29,6 +29,7 @@ import fiftyone.pipeline.core.data.EvidenceKeyFilter;
 import fiftyone.pipeline.core.data.EvidenceKeyFilterWhitelist;
 import fiftyone.pipeline.core.data.FlowData;
 import fiftyone.pipeline.core.data.factories.ElementDataFactory;
+import fiftyone.pipeline.core.exceptions.PipelineConfigurationException;
 import fiftyone.pipeline.engines.data.AspectPropertyValue;
 import fiftyone.pipeline.engines.data.AspectPropertyValueDefault;
 import org.json.JSONObject;
@@ -119,6 +120,38 @@ public class CloudPassThroughEngine
             }
         }
         return super.findProduct(products);
+    }
+
+    @Override
+    protected void processEngine(
+        FlowData data,
+        CloudPassThroughData aspectData) {
+        try {
+            super.processEngine(data, aspectData);
+        } finally {
+            if (HumanConfidenceElement.ELEMENT_DATA_KEY.equals(
+                    elementDataKey) &&
+                CloudRequestEngineDefault.carriesSealedResult(data)) {
+                putHumanConfidence(data, aspectData);
+            }
+        }
+    }
+
+    /** Writes the two Human Confidence Properties where there is a reason. */
+    private void putHumanConfidence(
+        FlowData data,
+        CloudPassThroughData aspectData) {
+        CloudRequestEngine requestEngine;
+        try {
+            requestEngine = getRequestEngine().getInstance();
+        } catch (PipelineConfigurationException e) {
+            requestEngine = null;
+        }
+        String reason = HumanConfidenceElement.notRedeemedReason(
+            data, requestEngine);
+        if (reason != null) {
+            HumanConfidenceElement.putNotRedeemed(aspectData, reason);
+        }
     }
 
     @Override

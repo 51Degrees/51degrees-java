@@ -57,6 +57,9 @@ $script:PlatformNames = @(
     # GraalVM, which runs the JavaScript the tests of the JavaScript builder
     # check.
     'polyglot.engine.WarnInterpreterOnly'
+    # The JDK's networking properties, which the tests of the agent signature
+    # element's own client set to show it connects without a proxy.
+    'https.proxyHost', 'https.proxyPort'
     # GitHub Actions and its runners.
     'CI', 'GITHUB_ACTIONS', 'GITHUB_ENV', 'GITHUB_STEP_SUMMARY', 'GITHUB_TOKEN',
     'CHROME_BIN', 'CHROMEWEBDRIVER'

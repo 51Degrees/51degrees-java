@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -53,6 +53,11 @@ import static fiftyone.pipeline.engines.fiftyone.data.SetHeadersData.*;
 //! [constructor]
 /**
  * SetHeadersElement constructs the header values to be set in the HTTP response.
+ * <p>
+ * It reads the Element Data of the elements before it. The data of an
+ * on-premise Engine is not safe to use from several threads at once, so do
+ * not put this element in a parallel group with another that reads the same
+ * Engine's data.
  * @see <a href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/set-headers-element.md">Specification</a>
  */
 public class SetHeadersElement

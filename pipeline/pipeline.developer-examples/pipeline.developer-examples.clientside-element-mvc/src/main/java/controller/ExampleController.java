@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -30,6 +30,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.ModelMap;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.util.HtmlUtils;
 
 import javax.servlet.http.HttpServletRequest;
 import java.util.Random;
@@ -76,7 +77,9 @@ public class ExampleController {
         catch (Exception e) {
         	message = e.getMessage();
         }
-        model.addAttribute("message", message);
+        // The view puts the message in the page as HTML.
+        model.addAttribute("message",
+            message == null ? "" : HtmlUtils.htmlEscape(message));
         model.addAttribute("findOutMore", ExampleLinks.html());
         model.addAttribute("version", rand.nextInt());
         return "example";

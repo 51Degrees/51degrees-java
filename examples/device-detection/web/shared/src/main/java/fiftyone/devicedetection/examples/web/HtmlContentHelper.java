@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -51,10 +51,20 @@ import static fiftyone.pipeline.util.FileFinder.getFilePath;
 
 public class HtmlContentHelper {
     /**
-     * The tag of the links in the pages' "Find out more" section.
+     * The tag of the links on a page whose example does not give its own.
      */
     private static final String EXAMPLE_TAG =
             "web-shared-src-main-java-fiftyone-devicedetection-examples-web-htmlcontenthelper.java";
+
+    /**
+     * Text as HTML, so that the page shows it as it is.
+     * @param text the text
+     * @return the text with the characters HTML gives a meaning escaped
+     */
+    public static String escape(String text) {
+        return text.replace("&", "&amp;").replace("<", "&lt;")
+            .replace(">", "&gt;").replace("\"", "&quot;");
+    }
 
     /**
      * Helper to output HTML headers
@@ -91,9 +101,9 @@ public class HtmlContentHelper {
         for (String headerName: response.getHeaderNames()) {
             out.append("<tr class=\"c-eg-table__row c-eg-table__row--present\">" +
                             "<td class=\"c-eg-table__cell c-eg-table__cell--key\">")
-                    .append(headerName)
+                    .append(escape(headerName))
                     .append("</td><td class=\"c-eg-table__cell\">")
-                    .append(response.getHeader(headerName))
+                    .append(escape(response.getHeader(headerName)))
                     .append("</td></tr>\n");
         }
         out.append("</tbody></table></div>");
@@ -133,8 +143,9 @@ public class HtmlContentHelper {
         for (Map.Entry<String, Object> evidence : flowData.getEvidence().asKeyMap().entrySet()) {
             if (engine.getEvidenceKeyFilter().include(evidence.getKey())) {
                 out.println("<tr class=\"c-eg-table__row c-eg-table__row--present\">");
-                out.println("<td class=\"c-eg-table__cell c-eg-table__cell--key\">" + evidence.getKey() +
-                        "</td><td class=\"c-eg-table__cell\">" + evidence.getValue() + "</td></tr>");
+                out.println("<td class=\"c-eg-table__cell c-eg-table__cell--key\">" + escape(evidence.getKey()) +
+                        "</td><td class=\"c-eg-table__cell\">" +
+                        escape(String.valueOf(evidence.getValue())) + "</td></tr>");
             }
         }
         out.println("</tbody></table>\n" +
@@ -239,7 +250,7 @@ public class HtmlContentHelper {
         if (onPremise != null && DataFileHelper.hasProperty(onPremise, property) == false) {
             return DataFileHelper.NEEDS_ENTERPRISE;
         }
-        return asString(tryGet(value));
+        return escape(asString(tryGet(value)));
     }
 
     public static void doUachInfo(PrintWriter out) {
@@ -274,47 +285,83 @@ public class HtmlContentHelper {
      * </ul>
      * @param out the PrintWriter to write to
      * @param flowData the flowdata used to determine the engine and, for on-premise, the tier
+     * @param example the example's tag, which its link carries
      */
-    public static void doContactUsMessage(PrintWriter out, FlowData flowData) {
+    public static void doContactUsMessage(PrintWriter out, FlowData flowData,
+                                          String example) {
         FlowElement<?, ?> engine = getFlowElement(flowData);
         if (engine instanceof CloudRequestEngine) {
             // Cloud engine, which cannot tell whether the key is free, so
             // always show.
-            doContactUsMessage(out, true);
+            doContactUsMessage(out, true, example);
         } else {
             // On-premise engine - only show on the free Lite data tier.
             boolean isLite = ((DeviceDetectionHashEngine) engine)
                     .getDataSourceTier().equals("Lite");
             if (isLite) {
-                doContactUsMessage(out, false);
+                doContactUsMessage(out, false, example);
             }
         }
+    }
+
+    /**
+     * As {@link #doContactUsMessage(PrintWriter, FlowData, String)}, with
+     * the link tagged with this helper's file.
+     * @param out the PrintWriter to write to
+     * @param flowData the flowdata used to determine the engine and, for on-premise, the tier
+     * @deprecated give the example's tag
+     */
+    @Deprecated
+    public static void doContactUsMessage(PrintWriter out, FlowData flowData) {
+        doContactUsMessage(out, flowData, EXAMPLE_TAG);
     }
 
     /**
      * Outputs the contact-us message banner markup.
      * @param out the PrintWriter to write to
      * @param cloud true for the cloud variant, false for the on-premise variant
+     * @param example the example's tag, which its link carries
      */
-    private static void doContactUsMessage(PrintWriter out, boolean cloud) {
+    private static void doContactUsMessage(PrintWriter out, boolean cloud,
+                                           String example) {
+        String text = cloud ?
+                "Want to try on-premise? Contact us to discuss requirements." :
+                "The paid data file adds daily automatic updates, non-human " +
+                        "identification and IP intelligence. Contact us to " +
+                        "explore the options.";
         // language=html
-        if (cloud) {
-            out.append("<div class=\"c-eg-message\">\n" +
-                    "  <p class=\"c-eg-message__text\">Want to try on-premise? <a href=\"https://51degrees.com/contact-us?utm_source=code&utm_medium=example&utm_campaign=51degrees-java&utm_content=web-shared-src-main-java-fiftyone-devicedetection-examples-web-htmlcontenthelper.java&utm_term=contact-us\">Contact us</a> to discuss requirements.</p>\n" +
-                    "  <a class=\"b-btn c-eg-message__cta\" href=\"https://51degrees.com/contact-us?utm_source=code&utm_medium=example&utm_campaign=51degrees-java&utm_content=web-shared-src-main-java-fiftyone-devicedetection-examples-web-htmlcontenthelper.java&utm_term=contact-us\">Contact us</a>\n" +
-                    "</div>\n");
-        } else {
-            out.append("<div class=\"c-eg-message\">\n" +
-                    "  <p class=\"c-eg-message__text\">The paid data file adds daily automatic updates, non-human identification and IP intelligence. <a href=\"https://51degrees.com/contact-us?utm_source=code&utm_medium=example&utm_campaign=51degrees-java&utm_content=web-shared-src-main-java-fiftyone-devicedetection-examples-web-htmlcontenthelper.java&utm_term=contact-us\">Contact us</a> to explore the options.</p>\n" +
-                    "  <a class=\"b-btn c-eg-message__cta\" href=\"https://51degrees.com/contact-us?utm_source=code&utm_medium=example&utm_campaign=51degrees-java&utm_content=web-shared-src-main-java-fiftyone-devicedetection-examples-web-htmlcontenthelper.java&utm_term=contact-us\">Contact us</a>\n" +
-                    "</div>\n");
-        }
+        out.append("<div class=\"c-eg-message\">\n" +
+                "  <p class=\"c-eg-message__text\">" + text + "</p>\n" +
+                "  <a class=\"b-btn c-eg-message__cta\" href=\"" +
+                FindOutMore.link("contact-us", example, "contact-us") +
+                "\">Contact us</a>\n" +
+                "</div>\n");
     }
 
+    /**
+     * As {@link #doHtmlPostamble(PrintWriter, FlowData, String)}, with the
+     * links tagged with this helper's file.
+     * @param out the PrintWriter to write to
+     * @param flowData the flowdata used to determine the engine
+     * @deprecated give the example's tag
+     */
+    @Deprecated
     public static void doHtmlPostamble(PrintWriter out, FlowData flowData) {
+        doHtmlPostamble(out, flowData, EXAMPLE_TAG);
+    }
+
+    /**
+     * Helper to end the page with the contact-us message, where there is one,
+     * and the "Find out more" section.
+     * @param out the PrintWriter to write to
+     * @param flowData the flowdata used to determine the engine
+     * @param example the example's tag, which the links carry
+     */
+    public static void doHtmlPostamble(PrintWriter out, FlowData flowData,
+                                       String example) {
         // language=html
-        doContactUsMessage(out, flowData);
-        out.append(FindOutMore.html(EXAMPLE_TAG,
+        doContactUsMessage(out, flowData, example);
+        out.append(FindOutMore.html(example,
                 getFlowElement(flowData) instanceof CloudRequestEngine ?
                         FindOutMore.CLOUD_REPOSITORIES :
                         FindOutMore.ON_PREMISE_REPOSITORIES));

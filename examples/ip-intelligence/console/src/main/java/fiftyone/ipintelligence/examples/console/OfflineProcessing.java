@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -36,9 +36,9 @@
  * for the complete list. The commented-out `getPopulatedProperties` call further down shows how to
  * output every populated property instead of the fixed subset.
  *
- * As well as explaining the basic operation of offline processing using the defaults, for
- * advanced operation this example can be used to experiment with tuning IP Intelligence for
- * performance using Performance Profile settings.
+ * As well as explaining the basic operation of offline processing using the defaults, this
+ * example compares the time two Performance Profiles take to process the same records, and can be
+ * used to experiment with tuning IP Intelligence for performance.
  *
  * Evidence files can be obtained from the [data repository](https://github.com/51Degrees/data).
  *
@@ -70,8 +70,11 @@ import org.yaml.snakeyaml.Yaml;
 
 import java.io.*;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -92,9 +95,9 @@ import static fiftyone.pipeline.util.FileFinder.getFilePath;
  * We create a IP Intelligence pipeline to read the data and find out about the associated IP addresses,
  * we write this data to a YAML formatted output stream.
  * <p>
- * As well as explaining the basic operation of offline processing using the defaults, for advanced
- * operation this example can be used to experiment with tuning IP Intelligence for performance
- * using Performance Profile settings.
+ * As well as explaining the basic operation of offline processing using the defaults, this example
+ * compares the time two Performance Profiles take to process the same records, and can be used to
+ * experiment with tuning IP Intelligence for performance.
  */
 public class OfflineProcessing {
     /**
@@ -114,6 +117,19 @@ public class OfflineProcessing {
     // can be obtained from the [data repository](https://github.com/51Degrees/data)
     public static final String HEADER_EVIDENCE_YML =
             dataDir + "/evidence.yml";
+
+    // the number of records to write to the output
+    private static final int RECORDS_TO_WRITE = 20;
+    // the most records to time each performance profile with
+    private static final int RECORDS_TO_TIME = 1000;
+
+    // The profiles to compare. LowMemory reads the data file from disk as it
+    // is needed, and Balanced keeps part of it in memory. HighPerformance and
+    // MaxPerformance can be added where there is memory to hold the data file.
+    private static final Constants.PerformanceProfiles[] PROFILES_TO_COMPARE = {
+            Constants.PerformanceProfiles.LowMemory,
+            Constants.PerformanceProfiles.Balanced
+    };
 
     /**
      * Where to ask for a copy of the Enterprise data file, tagged with this
@@ -211,8 +227,9 @@ public class OfflineProcessing {
             try (Writer writer = new OutputStreamWriter(os)) {
                 // read a batch of IP evidence from the stream
                 int count = 0;
+                List<Map<String, String>> records = new ArrayList<>();
                 boolean needsEnterprise = false;
-                while (evidenceIterator.hasNext() && count < 20) {
+                while (evidenceIterator.hasNext() && count < RECORDS_TO_WRITE) {
                     // Flow data is the container for inputs and outputs that
                     // flow through the pipeline a flowdata instance is
                     // created by the pipeline factory method it's important
@@ -222,9 +239,11 @@ public class OfflineProcessing {
                         // the evidence values in the test YAML data are read
                         // as a Map<String, String> - add the evidence to the
                         // flowData
-                        flowData.addEvidence(
+                        Map<String, String> evidence =
                                 filterEvidence((Map<?, ?>) evidenceIterator.next(),
-                                        "server."));
+                                        "server.");
+                        records.add(evidence);
+                        flowData.addEvidence(evidence);
 
                         /*
                           ---- Do the processing ----
@@ -280,6 +299,14 @@ public class OfflineProcessing {
                 }
                 // finish the last YAML document
                 writer.write("...\n");
+
+                // read more records, to time the performance profiles with
+                while (evidenceIterator.hasNext() && records.size() < RECORDS_TO_TIME) {
+                    records.add(filterEvidence(
+                            (Map<?, ?>) evidenceIterator.next(), "server."));
+                }
+                compareProfiles(dataFileLocation, records, writer);
+
                 // The section is written as comments, so the output stays a
                 // valid YAML stream.
                 FindOutMore.writeCommented(new PrintWriter(writer), "# ",
@@ -291,7 +318,58 @@ public class OfflineProcessing {
             pipeline.close();
         }
     }
-	
+
+    /**
+     * Processes the same records with each of the profiles in
+     * {@link #PROFILES_TO_COMPARE}, and writes the time each one took as YAML
+     * comments.
+     *
+     * @param dataFileLocation the data file to use
+     * @param records          the evidence to process
+     * @param writer           where to write the times
+     */
+    private static void compareProfiles(String dataFileLocation,
+                                        List<Map<String, String>> records,
+                                        Writer writer) throws Exception {
+        writer.write(String.format(Locale.ROOT,
+                "# Time to process %,d records with each performance profile:%n",
+                records.size()));
+        for (Constants.PerformanceProfiles profile : PROFILES_TO_COMPARE) {
+            try (Pipeline pipeline = new IPIntelligencePipelineBuilder()
+                    .useOnPremise(dataFileLocation, false)
+                    // Usage sharing is off because this example's evidence is already
+                    // known to 51Degrees. In production, leave usage sharing on.
+                    .setShareUsage(false)
+                    .setAutoUpdate(false)
+                    .setPerformanceProfile(profile)
+                    .build()) {
+                // the first run warms up the JVM and isn't reported
+                timeRecords(pipeline, records);
+                writer.write(String.format(Locale.ROOT, "#   %s: %,.3f ms%n",
+                        profile, timeRecords(pipeline, records) / 1_000_000.0));
+            }
+        }
+    }
+
+    /**
+     * Processes each record and reads a property from its result.
+     *
+     * @param pipeline the pipeline to use
+     * @param records  the evidence to process
+     * @return the time taken in nanoseconds
+     */
+    private static long timeRecords(Pipeline pipeline,
+                                    List<Map<String, String>> records) throws Exception {
+        long start = System.nanoTime();
+        for (Map<String, String> evidence : records) {
+            try (FlowData flowData = pipeline.createFlowData()) {
+                flowData.addEvidence(evidence).process();
+                flowData.get(IPIntelligenceData.class).getRegisteredName();
+            }
+        }
+        return System.nanoTime() - start;
+    }
+
     /**
      * Filter entries that are not keyed on the required prefix, or that
      * have no name or no value

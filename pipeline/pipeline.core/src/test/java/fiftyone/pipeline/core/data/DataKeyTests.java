@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -181,6 +181,48 @@ public class DataKeyTests {
         DataKey key1 = new DataKeyBuilderDefault().add(1, "abc", null).build();
         DataKey key2 = new DataKeyBuilderDefault().add(1, "abc", "value").build();
         assertFalse(key1.equals(key2));
+    }
+
+    /**
+     * Keys sort by how many pieces of Evidence they hold, then by each
+     * name and its value in turn, with text after anything else.
+     */
+    @Test
+    public void DataKey_CompareTo_Sorted() {
+        DataKey[] sorted = {
+            new DataKeyBuilderDefault().add(1, "b", "z").build(),
+            new DataKeyBuilderDefault()
+                .add(1, "a", 5).add(2, "b", "x").build(),
+            new DataKeyBuilderDefault()
+                .add(1, "a", "x").add(2, "b", null).build(),
+            new DataKeyBuilderDefault()
+                .add(1, "a", "x").add(2, "b", "x").build(),
+            new DataKeyBuilderDefault()
+                .add(1, "a", "x").add(2, "b", "y").build(),
+            new DataKeyBuilderDefault()
+                .add(1, "a", "x").add(2, "c", "x").build()
+        };
+        for (int i = 0; i < sorted.length; i++) {
+            for (int j = 0; j < sorted.length; j++) {
+                assertEquals(
+                    i + " and " + j,
+                    Integer.compare(i, j),
+                    Integer.signum(sorted[i].compareTo(sorted[j])));
+            }
+        }
+    }
+
+    /**
+     * Keys that differ only in values that aren't text compare as 0, and
+     * aren't equal.
+     */
+    @Test
+    public void DataKey_CompareTo_OtherValues() {
+        DataKey key = new DataKeyBuilderDefault().add(1, "a", 1).build();
+        DataKey key2 = new DataKeyBuilderDefault().add(1, "a", 2).build();
+
+        assertEquals(0, key.compareTo(key2));
+        assertFalse(key.equals(key2));
     }
 
     private class EqualityTest {

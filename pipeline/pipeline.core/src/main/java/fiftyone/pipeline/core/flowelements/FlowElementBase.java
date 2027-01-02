@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -29,6 +29,8 @@ import fiftyone.pipeline.core.typed.TypedKeyDefault;
 import fiftyone.pipeline.util.Types;
 import org.slf4j.Logger;
 
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -88,6 +90,15 @@ public abstract class FlowElementBase<
     @Override
     public void addPipeline(Pipeline pipeline) {
         pipelines.add(pipeline);
+    }
+
+    /**
+     * Undo {@link #addPipeline(Pipeline)} for a Pipeline that failed to
+     * build, so the element is not left in a Pipeline that does not exist.
+     * @param pipeline the Pipeline that failed to build
+     */
+    void removePipeline(Pipeline pipeline) {
+        pipelines.remove(pipeline);
     }
 
     /**
@@ -223,6 +234,135 @@ public abstract class FlowElementBase<
                     "in constructor for '" + getClass().getSimpleName() + "'.");
         }
         return dataFactory;
+    }
+
+    /**
+     * The text of a log entry about an error in the Flow Data, which any
+     * element of the Pipeline can have recorded, or the message of the error
+     * for a page. Each element is given the text in turn, and overrides this
+     * to change it. The error itself is not changed. Where no element of the
+     * Pipeline gives a text, the error is logged, or its message written, as
+     * it is.
+     * @param text the text of the error so far
+     * @param data the Flow Data the error is recorded in
+     * @param error the error
+     * @param element the element that recorded the error
+     * @return the text to use, or null to leave it to the other elements,
+     * which is what an element does unless it overrides this
+     */
+    protected String errorLogText(
+        String text,
+        FlowData data,
+        Throwable error,
+        FlowElement<?, ?> element) {
+        return null;
+    }
+
+    /**
+     * The text of an error in the Flow Data after every element of its
+     * Pipeline has been given it, with the members of each parallel group,
+     * and the element that recorded the error.
+     * @param text the text
+     * @param error the error
+     * @param data the Flow Data the error is recorded in
+     * @return the text, or null where no element gives one
+     */
+    static String shownBy(String text, FlowError error, FlowData data) {
+        List<FlowElement<?, ?>> elements = new ArrayList<>();
+        if (data.getPipeline() != null) {
+            addElements(data.getPipeline().getFlowElements(), elements);
+        }
+        if (elements.contains(error.getFlowElement()) == false) {
+            elements.add(error.getFlowElement());
+        }
+        boolean given = false;
+        for (FlowElement<?, ?> element : elements) {
+            if (element instanceof FlowElementBase) {
+                try {
+                    String shown = ((FlowElementBase<?, ?>) element)
+                        .errorLogText(
+                            text,
+                            data,
+                            error.getThrowable(),
+                            error.getFlowElement());
+                    if (shown != null) {
+                        text = shown;
+                        given = true;
+                    }
+                } catch (Throwable e) {
+                    // The text stays as it is.
+                    given = true;
+                }
+            }
+        }
+        return given ? text : null;
+    }
+
+    /** Add the elements, with the members of each parallel group. */
+    private static void addElements(
+        List<FlowElement<?, ?>> from,
+        List<FlowElement<?, ?>> to) {
+        if (from == null) {
+            return;
+        }
+        for (FlowElement<?, ?> element : from) {
+            if (element instanceof ParallelElements) {
+                addElements(((ParallelElements) element).getFlowElements(), to);
+            } else {
+                to.add(element);
+            }
+        }
+    }
+
+    /**
+     * The message of an error in the Flow Data for a page, as every element
+     * of the Pipeline leaves it. An error with no message gives its type.
+     * @param error the error, which has a throwable
+     * @param data the Flow Data the error is recorded in
+     * @return the message
+     */
+    protected static String errorMessage(FlowError error, FlowData data) {
+        String message;
+        try {
+            message = error.getThrowable().getMessage();
+            if (message == null) {
+                message = error.getThrowable().getClass().getName();
+            }
+        } catch (Throwable e) {
+            message = NOT_PRINTED;
+        }
+        String shown = shownBy(message, error, data);
+        return shown == null ? message : shown;
+    }
+
+    /** The text of a log entry about an error that can't be printed. */
+    protected static final String NOT_PRINTED =
+        "The error could not be printed.";
+
+    /**
+     * The text of an error with its stack trace and causes.
+     * @param error the error
+     * @return the text, or null where the error can't be printed
+     */
+    static String printed(Throwable error) {
+        try {
+            StringWriter text = new StringWriter();
+            error.printStackTrace(new PrintWriter(text, true));
+            return text.toString().trim();
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
+    /**
+     * The text of an error for a log entry, with its stack trace and causes,
+     * or a fixed text where the error can't be printed.
+     * @param error the error
+     * @return the text
+     */
+    protected static String errorText(Throwable error) {
+        String text = printed(error);
+        return text == null ? NOT_PRINTED : text;
     }
 
     @Override

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -47,12 +47,12 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Runs the cloud examples that list a key's properties against a stand-in
- * for the cloud service, once with a free resource key and once with a key
- * that has the paid location properties. With the free key each example
- * should say which properties need a paid Resource Key and link to the
- * contact page, tagged with the example, before its Find out more section.
- * With the paid key it should not.
+ * Runs the cloud examples against a stand-in for the cloud service, once
+ * with a free resource key and once with a key that has the paid
+ * properties. With the free key each example should say which properties
+ * need a paid Resource Key and link to the contact page, tagged with the
+ * example, before its Find out more section. With the paid key it should
+ * not.
  */
 public class PaidPropertiesStandInTest {
 
@@ -78,8 +78,42 @@ public class PaidPropertiesStandInTest {
         property("Latitude", "Single") + "," +
         property("Longitude", "Single");
 
+    /**
+     * The rest of the paid IP properties the getting started examples ask
+     * for.
+     */
+    private static final String MORE_PAID_PROPERTIES = PAID_PROPERTIES + "," +
+        property("CountryCode3", "String") + "," +
+        property("State", "String") + "," +
+        property("Areas", "String") + "," +
+        property("RegisteredName", "String") + "," +
+        property("RegisteredOwner", "String") + "," +
+        property("RegisteredCountry", "String") + "," +
+        property("IpRangeStart", "IPAddress") + "," +
+        property("IpRangeEnd", "IPAddress") + "," +
+        property("AccuracyRadiusMin", "Int32") + "," +
+        property("TimeZoneOffset", "Int32");
+
+    private static final String FREE_DEVICE_PROPERTIES =
+        property("IsMobile", "Boolean") + "," +
+        property("DeviceType", "String");
+
+    private static final String PAID_DEVICE_PROPERTIES =
+        FREE_DEVICE_PROPERTIES + "," +
+        property("PlatformName", "String") + "," +
+        property("PlatformVersion", "String") + "," +
+        property("BrowserName", "String") + "," +
+        property("BrowserVersion", "String") + "," +
+        property("HardwareVendor", "String") + "," +
+        property("HardwareName", "Array") + "," +
+        property("ScreenPixelsWidth", "Int32") + "," +
+        property("ScreenPixelsHeight", "Int32");
+
     private static final String FREE_LOOKUP =
         "{\"ip\":{\"country\":\"United States\"}}";
+
+    private static final String FREE_DEVICE =
+        "\"device\":{\"ismobile\":false,\"devicetype\":\"Desktop\"}";
 
     private static final String PAID_LOOKUP =
         "{\"ip\":{\"country\":\"United States\",\"countrycode\":\"US\"," +
@@ -87,6 +121,8 @@ public class PaidPropertiesStandInTest {
         "\"latitude\":37.4,\"longitude\":-122.1}}";
 
     private volatile String properties;
+
+    private volatile String deviceProperties = FREE_DEVICE_PROPERTIES;
 
     /**
      * How many more requests for the key's list of properties to answer
@@ -123,7 +159,9 @@ public class PaidPropertiesStandInTest {
                     return;
                 }
                 answer(exchange, "{\"Products\":{\"ip\":{\"DataTier\":" +
-                    "\"CloudV5\",\"Properties\":[" + properties + "]}}}");
+                    "\"CloudV5\",\"Properties\":[" + properties + "]}," +
+                    "\"device\":{\"DataTier\":\"CloudV4\"," +
+                    "\"Properties\":[" + deviceProperties + "]}}}");
             } else if (path.endsWith("evidencekeys")) {
                 answer(exchange, EVIDENCE_KEYS);
             } else if (path.endsWith("json")) {
@@ -157,8 +195,14 @@ public class PaidPropertiesStandInTest {
      * normally with its Find out more section.
      */
     private String run(Class<?> example, boolean paid) throws Exception {
-        properties = paid ? PAID_PROPERTIES : FREE_PROPERTIES;
-        lookup = paid ? PAID_LOOKUP : FREE_LOOKUP;
+        return run(example, paid ? PAID_PROPERTIES : FREE_PROPERTIES,
+            paid ? PAID_LOOKUP : FREE_LOOKUP);
+    }
+
+    private String run(Class<?> example, String keyProperties, String answer)
+        throws Exception {
+        properties = keyProperties;
+        lookup = answer;
         Map<String, String> environment = new HashMap<>();
         environment.put(KeyHelper.RESOURCE_KEY_VARIABLE, RESOURCE_KEY);
         environment.put(GettingStartedCloud.CLOUD_END_POINT_NAME, "http://" +
@@ -184,18 +228,27 @@ public class PaidPropertiesStandInTest {
      * more section, and that it never says to add them to a key.
      */
     private static void requireNote(Class<?> example, String output) {
+        requireNote(example, output,
+            "CountryCode, Region, Town, Latitude, and Longitude",
+            "CountryCode and Region");
+    }
+
+    private static void requireNote(Class<?> example, String output,
+                                    String names, String proNames) {
         String tag =
             "console-src-main-java-fiftyone-ipintelligence-examples-console-" +
                 example.getSimpleName().toLowerCase(Locale.ROOT) + ".java";
-        String note = "CountryCode, Region, Town, Latitude, and Longitude " +
-            "are" + NOTE + "They need a Pro or Bespoke Resource Key, " +
-            "because only those have CountryCode and Region: create one " +
+        String note = names +
+            " are" + NOTE + "They need a Pro or Bespoke Resource Key, " +
+            "because only those have " + proNames + ": create one " +
             "that includes them at " + FindOutMore.link("configure", tag, "create-key") +
             ", or contact us about which key you need at " +
             FindOutMore.link("contact-us", tag, "paid-properties");
         assertFalse(output, output.contains("configuration page"));
         assertTrue("The output should hold the line\n" + note + "\n" +
             output, output.contains(note + System.lineSeparator()));
+        assertEquals("The output should link to the contact page once.\n" +
+            output, 1, output.split("51degrees.com/contact-us", -1).length - 1);
         assertTrue("The '" + FindOutMore.HEADING + "' section should " +
                 "follow the note.\n" + output,
             output.lastIndexOf(FindOutMore.HEADING) > output.indexOf(note));
@@ -205,6 +258,57 @@ public class PaidPropertiesStandInTest {
         assertFalse("No property should need a paid Resource Key.\n" +
             output, output.contains(NOTE));
         assertFalse(output, output.contains("utm_term=paid-properties"));
+    }
+
+    @Test
+    public void gettingStartedCloud_FreeKey() throws Exception {
+        String output = run(GettingStartedCloud.class, false);
+        assertTrue(output, output.contains("\tCountry: United States"));
+        assertTrue(output, output.contains("\tTown: Unknown. The property"));
+        requireNote(GettingStartedCloud.class, output,
+            "RegisteredName, RegisteredOwner, RegisteredCountry, " +
+            "IpRangeStart, IpRangeEnd, CountryCode, CountryCode3, Region, " +
+            "State, Town, Latitude, Longitude, Areas, AccuracyRadiusMin, " +
+            "and TimeZoneOffset",
+            "RegisteredName, RegisteredOwner, RegisteredCountry, " +
+            "IpRangeStart, IpRangeEnd, CountryCode, Region, and State");
+    }
+
+    @Test
+    public void gettingStartedCloud_PaidKey() throws Exception {
+        String output = run(GettingStartedCloud.class,
+            MORE_PAID_PROPERTIES, PAID_LOOKUP);
+        assertTrue(output, output.contains("\tTown: Mountain View"));
+        requireNoNote(output);
+        assertFalse(output, output.contains("contact-us"));
+    }
+
+    @Test
+    public void gettingStartedCloudMixed_FreeKey() throws Exception {
+        String output = run(GettingStartedCloudMixed.class, FREE_PROPERTIES,
+            FREE_LOOKUP.replaceFirst("\\{", "{" + FREE_DEVICE + ","));
+        assertTrue(output, output.contains("\tDevice Type: Desktop"));
+        assertTrue(output, output.contains("\tCountry: United States"));
+        requireNote(GettingStartedCloudMixed.class, output,
+            "PlatformName, PlatformVersion, BrowserName, BrowserVersion, " +
+            "HardwareVendor, HardwareName, ScreenPixelsWidth, " +
+            "ScreenPixelsHeight, CountryCode, Region, State, Town, " +
+            "Latitude, Longitude, RegisteredName, RegisteredOwner, " +
+            "RegisteredCountry, IpRangeStart, IpRangeEnd, " +
+            "AccuracyRadiusMin, and TimeZoneOffset",
+            "CountryCode, Region, State, RegisteredName, RegisteredOwner, " +
+            "RegisteredCountry, IpRangeStart, and IpRangeEnd");
+    }
+
+    @Test
+    public void gettingStartedCloudMixed_PaidKey() throws Exception {
+        deviceProperties = PAID_DEVICE_PROPERTIES;
+        String output = run(GettingStartedCloudMixed.class,
+            MORE_PAID_PROPERTIES,
+            PAID_LOOKUP.replaceFirst("\\{", "{" + FREE_DEVICE + ","));
+        assertTrue(output, output.contains("\tTown: Mountain View"));
+        requireNoNote(output);
+        assertFalse(output, output.contains("contact-us"));
     }
 
     @Test

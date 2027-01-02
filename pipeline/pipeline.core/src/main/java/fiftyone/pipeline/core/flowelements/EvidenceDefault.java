@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -59,16 +59,25 @@ class EvidenceDefault extends DataBase implements Evidence {
         finished = true;
     }
 
+    /**
+     * Set the value of a key, or remove the key where the value is null.
+     */
     @Override
     public void put(String key, Object value) {
         checkNotFinished();
-        super.put(key, value);
+        if (value == null) {
+            removeValue(key);
+        } else {
+            super.put(key, value);
+        }
     }
 
     @Override
     public void populateFromMap(Map<String, Object> values) {
         checkNotFinished();
-        super.populateFromMap(values);
+        for (Map.Entry<String, Object> entry : values.entrySet()) {
+            put(entry.getKey(), entry.getValue());
+        }
     }
 
     private void checkNotFinished() {

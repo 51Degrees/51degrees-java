@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -27,6 +27,7 @@ import fiftyone.pipeline.core.data.DataKeyBuilder;
 import fiftyone.pipeline.core.data.DataKeyBuilderDefault;
 import fiftyone.pipeline.core.data.EvidenceKeyFilter;
 import fiftyone.pipeline.core.data.FlowData;
+import fiftyone.pipeline.core.data.PassedOnEvidence;
 import fiftyone.pipeline.engines.configuration.CacheConfiguration;
 import fiftyone.pipeline.engines.fiftyone.data.EvidenceKeyFilterShareUsage;
 import fiftyone.pipeline.engines.fiftyone.data.ShareUsageEvidence;
@@ -34,6 +35,8 @@ import fiftyone.pipeline.engines.trackers.TrackerBase;
 
 import java.util.Date;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 
 /**
  * A tracker used by share usage to attempt to avoid repeatedly sending data
@@ -53,6 +56,14 @@ public class ShareUsageTracker extends TrackerBase<Date> {
      * The interval in milliseconds.
      */
     private final long interval;
+
+    /**
+     * The time in milliseconds since a moment of its own, which decides when
+     * the interval has passed. It goes on at the same rate when the time of
+     * the system is set. Tests replace it, so that the interval passes without
+     * waiting for it.
+     */
+    LongSupplier clock = () -> TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
 
     /**
      * Construct a new instance.
@@ -75,7 +86,7 @@ public class ShareUsageTracker extends TrackerBase<Date> {
     @Override
     protected Date newValue(FlowData data) {
         // The time the new evidence is shared.
-        return new Date();
+        return new TimeShared(clock.getAsLong());
     }
 
     @Override
@@ -83,12 +94,35 @@ public class ShareUsageTracker extends TrackerBase<Date> {
         // Sharing a repeat stores the time in the cached value, so the next
         // interval starts from this share.
         long now = System.currentTimeMillis();
+        long elapsed = clock.getAsLong();
         synchronized (value) {
-            if (value.getTime() <= now - interval) {
+            // A subclass can give a Date of its own, which has only the time
+            // of the system.
+            TimeShared shared = value instanceof TimeShared ?
+                (TimeShared) value : null;
+            long since = shared == null ?
+                now - value.getTime() : elapsed - shared.elapsed;
+            if (since >= interval) {
                 value.setTime(now);
+                if (shared != null) {
+                    shared.elapsed = elapsed;
+                }
                 return true;
             }
             return false;
+        }
+    }
+
+    /** When evidence was shared, with the time on the tracker's own clock. */
+    private static final class TimeShared extends Date {
+
+        private static final long serialVersionUID = 1L;
+
+        private long elapsed;
+
+        TimeShared(long elapsed) {
+            super();
+            this.elapsed = elapsed;
         }
     }
 
@@ -122,7 +156,9 @@ public class ShareUsageTracker extends TrackerBase<Date> {
                 builder.add(
                     filter.order(entry.getKey()),
                     entry.getKey(),
-                    entry.getValue());
+                    PassedOnEvidence.valueOf(
+                        entry.getKey(),
+                        entry.getValue()));
             }
         }
         return builder.build();

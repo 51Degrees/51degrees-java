@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -58,6 +58,9 @@ public class GeoLocationCloudEngine extends CloudAspectEngineBase<CloudGeoData> 
     protected Class<CloudGeoData> getDataType() {
         return CloudGeoData.class;
     }
+
+    private static final Map<String, Class<?>> GETTER_TYPES =
+        typesOfAccessors(CloudGeoData.class);
 
     private CloudRequestEngine cloudRequestEngine = null;
     private volatile List<AspectPropertyMetaData> properties;
@@ -205,6 +208,15 @@ public class GeoLocationCloudEngine extends CloudAspectEngineBase<CloudGeoData> 
                     toAspectPropertyValue(geoObj, key, value));
             }
 
+            // Any other value in the response takes its type from its getter
+            // or from the value itself.
+            for (String key : geoObj.keySet()) {
+                if (key.endsWith("nullreason") == false &&
+                    methodData.containsKey(key) == false) {
+                    methodData.put(key, getInferredValue(geoObj, key));
+                }
+            }
+
             aspectData.populateFromMap(methodData);
         }
         else {
@@ -259,6 +271,29 @@ public class GeoLocationCloudEngine extends CloudAspectEngineBase<CloudGeoData> 
             result.setValue(value);
         }
         return result;
+    }
+
+    /**
+     * Get a value that the metadata does not describe, as the type its typed
+     * getter gives, or as it is in the response where it has none.
+     * @param geoObj the response's part for this engine
+     * @param key the property name
+     * @return the property value
+     */
+    private static AspectPropertyValue<?> getInferredValue(
+        JSONObject geoObj,
+        String key) {
+        Object value = geoObj.get(key);
+        if (value == JSONObject.NULL) {
+            return toAspectPropertyValue(geoObj, key, value);
+        }
+        if (value instanceof JSONArray) {
+            value = ((JSONArray) value).toList();
+        } else if (value instanceof JSONObject) {
+            value = ((JSONObject) value).toMap();
+        }
+        return inferValue(
+            key, value, GETTER_TYPES.get(key.toLowerCase(Locale.ROOT)));
     }
 
     @Override

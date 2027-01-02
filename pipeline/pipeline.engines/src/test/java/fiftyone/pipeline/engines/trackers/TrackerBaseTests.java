@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -32,12 +32,18 @@ import org.junit.Test;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mock;
 
 public class TrackerBaseTests {
+
+    private static final int TEST_MILLIS = 60000;
 
     @Test
     public void TrackerBase_Track() throws IOException {
@@ -55,6 +61,66 @@ public class TrackerBaseTests {
         assertTrue(tracker.track(data1));
         assertFalse(tracker.track(data2));
         tracker.close();
+    }
+
+    /**
+     * Of two requests with the same evidence, one is tracked as new and the
+     * other as a repeat.
+     */
+    @Test(timeout = TEST_MILLIS)
+    public void TrackerBase_Track_SameEvidence() throws Exception {
+        CountDownLatch making = new CountDownLatch(1);
+        CountDownLatch looked = new CountDownLatch(1);
+        TestTracker tracker = new TestTracker(newConfig(), 1) {
+            @Override
+            public TrackerCount get(FlowData data) {
+                TrackerCount value = super.get(data);
+                if (making.getCount() == 0) {
+                    looked.countDown();
+                }
+                return value;
+            }
+
+            @Override
+            protected TrackerCount newValue(FlowData data) {
+                making.countDown();
+                await(looked);
+                return super.newValue(data);
+            }
+        };
+        FlowData first = newData("1.2.3.4");
+        FlowData second = newData("1.2.3.4");
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            Future<Boolean> firstResult =
+                executor.submit(() -> tracker.track(first));
+            making.await();
+            boolean secondResult = tracker.track(second);
+
+            assertTrue(firstResult.get());
+            assertFalse(secondResult);
+        } finally {
+            executor.shutdownNow();
+            tracker.close();
+        }
+    }
+
+    private static CacheConfiguration newConfig() {
+        return new CacheConfiguration(new LruPutCache.Builder(), 100);
+    }
+
+    private static FlowData newData(String value) {
+        Map<String, Object> map = new HashMap<>();
+        map.put("test.field1", value);
+        return MockFlowData.createFromEvidence(map, true);
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            latch.await();
+        } catch (InterruptedException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     public class TestTracker extends TrackerBase<TestTracker.TrackerCount> {

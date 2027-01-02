@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -26,11 +26,19 @@ import fiftyone.ipintelligence.examples.shared.DataFileHelper;
 import fiftyone.ipintelligence.shared.testhelpers.FileUtils;
 import org.junit.Test;
 
+import org.yaml.snakeyaml.Yaml;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.FileInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Objects;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
 
 
@@ -55,4 +63,38 @@ public class OfflineProcessingTest {
         }
     }
 
+    /**
+     * The example ends with the time each performance profile took for the
+     * same records, as comments, so the output is still a YAML stream with
+     * one document for each record.
+     */
+    @Test
+    public void offlineProcessing_ComparesPerformanceProfiles()
+            throws Exception {
+        String dataFile = DataFileHelper.findAvailableDataFile(
+                DataFileHelper.LITE_DATA_FILE_REL_PATH);
+        assumeTrue("Skipping test, no Lite IP Intelligence data file found",
+                dataFile != null);
+        String evidence = "---\nserver.client-ip: '116.154.188.222'\n" +
+                "---\nserver.client-ip: '45.236.48.61'\n";
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+
+        OfflineProcessing.run(dataFile,
+                new ByteArrayInputStream(
+                        evidence.getBytes(StandardCharsets.UTF_8)),
+                output);
+
+        String text = output.toString("UTF-8");
+        assertTrue(text, text.contains("# Time to process 2 records"));
+        for (String profile : new String[]{"LowMemory", "Balanced"}) {
+            assertTrue("The output should have a time for " + profile + "\n" +
+                    text, Pattern.compile("(?m)^#   " + profile +
+                            ": [\\d,]+\\.\\d{3} ms\\R").matcher(text).find());
+        }
+        int documents = 0;
+        for (Object document : new Yaml().loadAll(text)) {
+            documents++;
+        }
+        assertEquals(text, 2, documents);
+    }
 }

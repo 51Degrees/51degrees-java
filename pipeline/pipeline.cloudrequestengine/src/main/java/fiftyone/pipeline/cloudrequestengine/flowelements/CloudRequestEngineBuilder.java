@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -48,6 +48,11 @@ import java.util.function.Function;
 
 /**
  * Builder for the {@link CloudRequestEngine}.
+ * <p>
+ * An error of the {@link HttpClient} given to the builder is recorded in the
+ * Flow Data as it is, as the same object. The log entry for an error in the
+ * Flow Data is text, with the License Key, the sealed result, and the
+ * transaction left out, whichever element recorded the error.
  */
 @ElementBuilder
 public class CloudRequestEngineBuilder extends

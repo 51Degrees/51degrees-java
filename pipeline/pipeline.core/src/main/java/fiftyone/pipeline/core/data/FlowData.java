@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -53,6 +53,9 @@ public interface FlowData extends AutoCloseable {
      * Close the Element Data that needs it and give pooled Element Data back
      * to its pool. It throws no checked exception, so a try-with-resources
      * block needs no catch for it.
+     * <p>
+     * Keeping a reference to Element Data after this Flow Data is closed is
+     * not supported. Read the values needed before closing it.
      * @throws fiftyone.pipeline.core.exceptions.CloseException if closing
      * Element Data threw a checked exception, which is the cause
      */
@@ -140,7 +143,7 @@ public interface FlowData extends AutoCloseable {
     /**
      * Add a single item of evidence.
      * @param key name identifying piece of evidence
-     * @param value the piece of evidence
+     * @param value the piece of evidence, or null to remove the key
      * @return this {@link FlowData} instance
      */
     FlowData addEvidence(String key, Object value);
@@ -340,7 +343,8 @@ public interface FlowData extends AutoCloseable {
      * value, are left out.
      * @param matcher if a property passed to this matcher returns true then it
      *                will be included in the results
-     * @return all the element data values that match the matcher
+     * @return all the element data values that match the matcher, whose keys
+     * match in any letter case
      * @throws IllegalStateException if this FlowData has not been processed
      */
     Map<String, String> getWhere(PropertyMatcher matcher)

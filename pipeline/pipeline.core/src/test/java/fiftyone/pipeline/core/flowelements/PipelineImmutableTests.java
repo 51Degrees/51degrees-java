@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -30,6 +30,7 @@ import org.slf4j.ILoggerFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.Arrays;
 import java.util.Collections;
 
 import static org.junit.Assert.assertEquals;
@@ -104,6 +105,29 @@ public class PipelineImmutableTests {
                     flowData.getDataKeys().stream().anyMatch(
                         k -> k.equalsIgnoreCase(ten.getElementDataKey())));
             }
+        }
+    }
+
+    /**
+     * A parallel group holds its own list of members.
+     */
+    @Test
+    public void parallelGroup_HoldsItsOwnMembers()
+        throws Exception {
+        MultiplyByFiveElement five = new MultiplyByFiveElement(
+            mock(Logger.class));
+        MultiplyByTenElement ten = new MultiplyByTenElement(
+            mock(Logger.class));
+        FlowElement<?, ?>[] group = new FlowElement<?, ?>[] { five, ten };
+        try (Pipeline pipeline = new PipelineBuilder(loggerFactory)
+                .addFlowElementsParallel(group)
+                .build()) {
+            group[0] = ten;
+
+            assertEquals(
+                Arrays.asList(five, ten),
+                ((ParallelElements) pipeline.getFlowElements().get(0))
+                    .getFlowElements());
         }
     }
 }

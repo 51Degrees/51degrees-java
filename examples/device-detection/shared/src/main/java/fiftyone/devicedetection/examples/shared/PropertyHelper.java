@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -37,6 +37,8 @@ public class PropertyHelper {
      * Try to carry out a 'get' on a property getter, and catch a
      * {@link PropertyMissingException} to avoid the example breaking if the
      * resource key, or data file are not configured correctly by the user.
+     * The answer then names the property and says what has it. The example
+     * gives the link to the contact page, once, tagged with its own file.
      *
      * @param supplier to use e.g. DeviceData::getIsMobile()
      * @return value
@@ -48,8 +50,8 @@ public class PropertyHelper {
             String message =
                     "The property '" + e.getPropertyName() + "' is not " +
                     "available with the data file or resource key in use. " +
-                    "Contact us about one that has it at " +
-                    "https://51degrees.com/contact-us?utm_source=code&utm_medium=example&utm_campaign=51degrees-java&utm_content=shared-src-main-java-fiftyone-devicedetection-examples-shared-propertyhelper.java&utm_term=property-not-available";
+                    "It needs the Enterprise data file, or a Resource Key " +
+                    "that includes it.";
             AspectPropertyValue<T> result = new AspectPropertyValueDefault<>();
             result.setNoValueMessage(message);
             return result;

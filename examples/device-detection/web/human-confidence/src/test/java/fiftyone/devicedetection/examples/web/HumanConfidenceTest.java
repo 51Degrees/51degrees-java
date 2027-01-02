@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -407,11 +407,14 @@ public class HumanConfidenceTest {
     public void stylesheetHasTheStatusColors() throws IOException {
         String base = start(true);
         String page = read(open(base));
-        assertTrue(page, page.contains(
-                "<link rel=\"stylesheet\" href=\"human-confidence.css\">"));
-        HttpURLConnection connection = open(base + "human-confidence.css");
-        String css = read(connection);
-        assertEquals(200, connection.getResponseCode());
+        // The example's own stylesheet is linked after the shared one.
+        int shared = page.indexOf(
+                "<link rel=\"stylesheet\" href=\"examples-main.min.css\">");
+        int own = page.indexOf(
+                "<link rel=\"stylesheet\" href=\"human-confidence.css\">");
+        assertTrue(page, shared >= 0 && own > shared);
+        readStylesheet(base + "examples-main.min.css");
+        String css = readStylesheet(base + "human-confidence.css");
         // The page sets these classes on each result, so the example's own
         // stylesheet must color them.
         String[] rules = {
@@ -424,6 +427,14 @@ public class HumanConfidenceTest {
         for (String rule : rules) {
             assertTrue(rule, css.contains(rule));
         }
+    }
+
+    /** Reads a stylesheet, which must be served with the type of one. */
+    private static String readStylesheet(String url) throws IOException {
+        HttpURLConnection connection = open(url);
+        assertEquals(url, 200, connection.getResponseCode());
+        assertEquals(url, "text/css", connection.getContentType());
+        return read(connection);
     }
 
     @Test

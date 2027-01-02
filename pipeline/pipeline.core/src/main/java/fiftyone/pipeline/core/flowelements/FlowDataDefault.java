@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -83,6 +83,13 @@ class FlowDataDefault implements FlowData {
      */
     private volatile boolean finished = false;
 
+    /**
+     * The properties that {@link #getWhere(PropertyMatcher)} and
+     * {@link #getAs(String, Class)} use, set when processing ends. Null where
+     * they are read from the Pipeline.
+     */
+    private volatile PipelineProperties properties = null;
+
     static final String FINISHED_MESSAGE =
         "This Flow Data has finished processing, so it is read only. " +
         "Add Evidence before processing, and Element Data and errors only " +
@@ -119,6 +126,10 @@ class FlowDataDefault implements FlowData {
             try {
                 pipeline.process(this);
             } finally {
+                if (pipeline instanceof PipelineDefault) {
+                    properties =
+                        ((PipelineDefault) pipeline).getLoadedProperties();
+                }
                 finished = true;
                 // Evidence made by this package refuses writes from now on
                 // too, including through getEvidence().
@@ -191,8 +202,33 @@ class FlowDataDefault implements FlowData {
                     error.getFlowElement().getClass().getSimpleName() +
                     "-" + error.getFlowElement().hashCode();
             }
-            logger.error(message, error.getThrowable());
+            String text = logText(error);
+            if (text == null) {
+                logger.error(message, error.getThrowable());
+            } else {
+                logger.error(message + ": " + text);
+            }
         }
+    }
+
+    /**
+     * The text to log for an error, as every element of the Pipeline leaves
+     * it, whichever of them recorded the error.
+     * @param error the error
+     * @return the text, or null to log the error itself, where it can be
+     * printed and no element gives a text
+     */
+    private String logText(FlowError error) {
+        if (error.getThrowable() == null) {
+            return null;
+        }
+        String text = FlowElementBase.printed(error.getThrowable());
+        if (text != null) {
+            return FlowElementBase.shownBy(text, error, this);
+        }
+        String shown = FlowElementBase.shownBy(
+            FlowElementBase.NOT_PRINTED, error, this);
+        return shown == null ? FlowElementBase.NOT_PRINTED : shown;
     }
 
     @Override
@@ -293,7 +329,10 @@ class FlowDataDefault implements FlowData {
             throw new PipelineDataException(message);
         }
 
-        ElementPropertyMetaData property = pipeline.getMetaDataForProperty(key);
+        PipelineProperties kept = properties;
+        ElementPropertyMetaData property = kept == null ?
+            pipeline.getMetaDataForProperty(key) :
+            ((PipelineDefault) pipeline).getMetaDataForProperty(key, kept);
 
         try {
             result = type.cast(
@@ -488,8 +527,43 @@ class FlowDataDefault implements FlowData {
             throw new IllegalStateException(
                 "This instance has not yet been processed.");
         }
-        Map<String, String> map = new HashMap<>();
-        for (FlowElement<?, ?> element : pipeline.getFlowElements()) {
+        Map<String, String> map =
+            new TreeMap<>(Comparator.nullsFirst(
+                String.CASE_INSENSITIVE_ORDER));
+        PipelineProperties kept = properties;
+        if (kept == null) {
+            addWhere(pipeline.getFlowElements(), matcher, map);
+        } else {
+            for (int i = 0; i < kept.getElements().size(); i++) {
+                FlowElement<?, ?> element = kept.getElements().get(i);
+                if (data.containsKey(element.getElementDataKey())) {
+                    addWhere(element, kept.getList(i), matcher, map);
+                }
+            }
+        }
+        return map;
+    }
+
+    /**
+     * Add the values of the matching properties of the elements given. A
+     * parallel group has no Element Data key or properties of its own, so
+     * its members are looked at instead.
+     * @param elements the elements to look at
+     * @param matcher the matcher that picks the properties
+     * @param map the map to add the values to
+     */
+    private void addWhere(
+        List<FlowElement<?, ?>> elements,
+        PropertyMatcher matcher,
+        Map<String, String> map) {
+        for (FlowElement<?, ?> element : elements) {
+            if (element instanceof ParallelElements) {
+                addWhere(
+                    ((ParallelElements) element).getFlowElements(),
+                    matcher,
+                    map);
+                continue;
+            }
             // An element that did not run, for example because an earlier
             // one stopped processing, has no data, and a property may have
             // no value. Neither is the caller's mistake, so both are left
@@ -498,38 +572,49 @@ class FlowDataDefault implements FlowData {
             if (data.containsKey(element.getElementDataKey()) == false) {
                 continue;
             }
-            ElementData elementData = get(element.getElementDataKey());
-            // We know the property has extends ElementPropertyMetaData as it
-            // is a constraint of the FlowElement interface, so don't check this
-            // cast
-            for (Object propertyObject : element.getProperties()) {
-                ElementPropertyMetaData property =
-                    (ElementPropertyMetaData)propertyObject;
-                if (property.isAvailable() && matcher.isMatch(property)) {
-                    Object value = elementData.get(
-                        property.getName().toLowerCase(Locale.ROOT));
-                    if (value != null) {
-                        map.put(
-                            element.getElementDataKey() + "." +
-                                property.getName(),
-                            value.toString());
-                    }
+            addWhere(element, element.getProperties(), matcher, map);
+        }
+    }
+
+    /**
+     * Add the values of the matching properties of an element that has
+     * Element Data.
+     * @param element the element
+     * @param properties the properties of the element
+     * @param matcher the matcher that picks the properties
+     * @param map the map to add the values to
+     */
+    private void addWhere(
+        FlowElement<?, ?> element,
+        List<? extends ElementPropertyMetaData> properties,
+        PropertyMatcher matcher,
+        Map<String, String> map) {
+        ElementData elementData = get(element.getElementDataKey());
+        for (ElementPropertyMetaData property : properties) {
+            if (property.isAvailable() && matcher.isMatch(property)) {
+                Object value = elementData.get(
+                    property.getName().toLowerCase(Locale.ROOT));
+                if (value != null) {
+                    map.put(
+                        element.getElementDataKey() + "." +
+                            property.getName(),
+                        value.toString());
                 }
             }
         }
-        return map;
     }
 
     @Override
     public DataKey generateKey(EvidenceKeyFilter filter) {
         Map<String, Object> evidenceMap = evidence.asKeyMap();
+        EvidenceKeyFilter own = filter.forEvidence(evidenceMap);
         DataKeyBuilder builder = new DataKeyBuilderDefault();
         for (String key : evidenceMap.keySet()) {
-            if (filter.include(key)) {
+            if (own.include(key)) {
                 builder.add(
-                    filter.order(key),
+                    own.order(key),
                     key,
-                    evidenceMap.get(key));
+                    own.getDataKeyValue(key, evidenceMap.get(key)));
             }
         }
         return builder.build();
