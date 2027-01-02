@@ -406,10 +406,16 @@ public class HumanConfidenceTest {
     @Test
     public void stylesheetHasTheStatusColors() throws IOException {
         String base = start(true);
-        HttpURLConnection connection = open(base + "examples-main.min.css");
-        String css = read(connection);
-        assertEquals(200, connection.getResponseCode());
-        // The page sets these classes on each result, so the served
+        String page = read(open(base));
+        // The example's own stylesheet is linked after the shared one.
+        int shared = page.indexOf(
+                "<link rel=\"stylesheet\" href=\"examples-main.min.css\">");
+        int own = page.indexOf(
+                "<link rel=\"stylesheet\" href=\"human-confidence.css\">");
+        assertTrue(page, shared >= 0 && own > shared);
+        readStylesheet(base + "examples-main.min.css");
+        String css = readStylesheet(base + "human-confidence.css");
+        // The page sets these classes on each result, so the example's own
         // stylesheet must color them.
         String[] rules = {
             ".c-eg-status{",
@@ -421,6 +427,14 @@ public class HumanConfidenceTest {
         for (String rule : rules) {
             assertTrue(rule, css.contains(rule));
         }
+    }
+
+    /** Reads a stylesheet, which must be served with the type of one. */
+    private static String readStylesheet(String url) throws IOException {
+        HttpURLConnection connection = open(url);
+        assertEquals(url, 200, connection.getResponseCode());
+        assertEquals(url, "text/css", connection.getContentType());
+        return read(connection);
     }
 
     @Test
