@@ -403,7 +403,9 @@ public abstract class CloudAspectEngineBase<TData extends AspectData>
                     item.category,
                     item.getPropertyType(),
                     true,
-                    loadElementProperties(item.itemProperties)));
+                    loadElementProperties(item.itemProperties),
+                    item.delayExecution != null ? item.delayExecution : false,
+                    item.evidenceProperties != null ? item.evidenceProperties : new ArrayList<String>()));
             }
         }
         return result;

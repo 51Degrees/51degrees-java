@@ -771,6 +771,88 @@ public class JsonBuilderTests {
         assertEquals("xyz", first.getString("value2"), json);
     }
 
+    /**
+     * A Property of the items in a list of Element Data has its delay
+     * execution flag and its evidence properties written beside it, whatever
+     * the letter case of the list's name in the metadata. See the Process
+     * section of the JSON Builder specification.
+     */
+    @Test
+    public void JsonBuilder_ItemProperties_DelayedExecution()
+        throws Exception {
+        ElementPropertyMetaData script = new ElementPropertyMetaDataDefault(
+            "Script", testEngine, "", JavaScript.class, true, null, true,
+            null);
+        ElementPropertyMetaData name = new ElementPropertyMetaDataDefault(
+            "Name", testEngine, "", String.class, true, null, false,
+            Arrays.asList("Profiles.Script"));
+        Map<String, Map<String, ElementPropertyMetaData>> metaData =
+            new HashMap<>();
+        metaData.put("test", Collections.singletonMap("profiles",
+            new ElementPropertyMetaDataDefault(
+                "Profiles", testEngine, "", List.class, true,
+                Arrays.asList(script, name))));
+        when(pipeline.getElementAvailableProperties()).thenReturn(metaData);
+        Map<String, Object> itemValues = new HashMap<>();
+        itemValues.put("Script", new JavaScript("var x = 1;"));
+        itemValues.put("Name", "abc");
+        ElementData item = mock(ElementData.class);
+        when(item.asKeyMap()).thenReturn(itemValues);
+        when(elementDataMock.asKeyMap()).thenReturn(
+            Collections.singletonMap(
+                "Profiles", Collections.singletonList(item)));
+
+        String json = testIteration(1);
+
+        JSONObject first = new JSONObject(json).getJSONObject("test")
+            .getJSONArray("profiles").getJSONObject(0);
+        assertEquals("var x = 1;", first.opt("script"), json);
+        assertTrue(first.optBoolean("scriptdelayexecution"), json);
+        assertEquals(
+            Collections.singletonList("test.profiles.script"),
+            first.getJSONArray("nameevidenceproperties").toList(),
+            json);
+        assertFalse(first.has("namedelayexecution"), json);
+    }
+
+    /**
+     * An item of a list that is null is written as null in its place, and the
+     * other items are written as they are in any list.
+     */
+    @Test
+    public void JsonBuilder_ListWithNullItems_WrittenAsNull()
+        throws Exception {
+        ElementData item = mock(ElementData.class);
+        when(item.asKeyMap()).thenReturn(
+            Collections.singletonMap("Name", "abc"));
+        Map<String, Object> map = new HashMap<>();
+        map.put("onlynull", Collections.singletonList(null));
+        map.put("text", Arrays.asList(null, "one", null));
+        map.put("items", Arrays.asList(null, item, null));
+        map.put("weighted", Arrays.asList(
+            null, new WeightedValue<>(65535, "value"), null));
+        when(elementDataMock.asKeyMap()).thenReturn(map);
+
+        String json = testIteration(1);
+
+        JSONObject element = new JSONObject(json).getJSONObject("test");
+        assertEquals(Collections.singletonList(null),
+            element.getJSONArray("onlynull").toList(), json);
+        assertEquals(Arrays.asList(null, "one", null),
+            element.getJSONArray("text").toList(), json);
+        JSONArray items = element.getJSONArray("items");
+        assertEquals(3, items.length(), json);
+        assertTrue(items.isNull(0), json);
+        assertEquals("abc", items.getJSONObject(1).getString("name"), json);
+        assertTrue(items.isNull(2), json);
+        JSONArray weighted = element.getJSONArray("weighted");
+        assertEquals(3, weighted.length(), json);
+        assertTrue(weighted.isNull(0), json);
+        assertEquals("value",
+            weighted.getJSONObject(1).getString("value"), json);
+        assertTrue(weighted.isNull(2), json);
+    }
+
     private String testIteration(int iteration) throws Exception {
         return testIteration(iteration, null);
     }
