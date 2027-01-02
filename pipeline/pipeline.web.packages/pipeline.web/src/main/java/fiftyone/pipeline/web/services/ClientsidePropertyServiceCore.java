@@ -732,6 +732,11 @@ public interface ClientsidePropertyServiceCore {
             boolean notCached,
             String content,
             String contentType) {
+            // JSON is always UTF-8, and a browser reads a script with no
+            // charset in the encoding of its page. This does nothing if the
+            // application has taken the response's writer, which keeps its
+            // encoding.
+            response.setCharacterEncoding(StandardCharsets.UTF_8.name());
             response.setContentType("application/" + contentType);
             response.setContentLength(content == null ?
                 0 :
